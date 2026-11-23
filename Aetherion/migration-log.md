@@ -52,7 +52,7 @@
 ## 2026-11-23 — A0.2 trading calendar, validation, and CSV fixtures
 - Verified the committed A0.1 baseline before implementation: solution build succeeded with 0 warnings/errors and all 64 existing tests passed.
 - Added `ITradingCalendar` and a deterministic US equity/ETF calendar for explicit NYSE, Nasdaq, and NYSE Arca selection. Recurring holiday rules cover weekends, observed fixed holidays, MLK Day (from 1998), Good Friday, Memorial Day, Juneteenth (from 2022), Independence Day, Labor Day, Thanksgiving, and Christmas. Exceptional closures are supplied per instance. The legacy `IMarketCalendar` remains implemented for compatibility.
-- Calendar coverage is deliberately limited to 1900–2200 and does not model early closes or provide an authoritative historical exchange schedule. These limitations are documented in `docs/TRADING_CALENDAR.md`.
+- The initial calendar coverage claim of 1900–2200 was corrected in the A0.2 refinement below. Current support is 1971–2200; the calendar does not model early closes or provide an authoritative historical exchange schedule.
 - Added structured, stable-code market-data diagnostics and configurable validation for instrument/session/order/duplicate/provenance/adjustment consistency, missing sessions and adjusted close, availability, suspicious price/volume changes, and expected coverage.
 - Added CSV fixture schema v1 and a strict offline UTF-8 parser with invariant decimal/date/timestamp formats, quoted-field escaping and multiline handling, physical source line diagnostics, and no sorting, interpolation, or silent repair. Candidate data becomes an immutable snapshot only after blocking errors are absent.
 - Enforced source, dataset, and adjustment metadata consistency for bar-level provenance in `MarketDataSnapshot`. CSV configuration retains explicit dataset identity and does not substitute retrieval or snapshot timestamps for unknown historical availability.
@@ -64,6 +64,14 @@
   - `dotnet test Aetherion.slnx` — 114 passed, 0 failed, 0 skipped.
   - `dotnet run --project src/Aetherion.Cli -- --help` and `dotnet run --project src/Aetherion.Cli -- run` — succeeded; the existing A0.0 scaffold remains unchanged.
 - A0.3 snapshot/experiment fingerprints, providers, persistence, full historical calendars, and walk-forward work remain deferred.
+
+## 2026-11-23 — A0.2 calendar and missing-session refinement
+- Reviewed A0.2 implementation commit `2d33fd6`.
+- Corrected NYSE New Year's observance: when January 1 falls on Saturday, the preceding Friday remains a trading session; when January 1 falls on Sunday, Monday January 2 remains the observed closure. Corrected the December 31, 2021 assertion and added Saturday cases for 2005, 2011, and 2022 and Sunday cases for 1984, 2006, 2017, and 2023.
+- Restricted calculated calendar support to 1971–2200 instead of claiming pre-1971 reliability. Washington's Birthday and Memorial Day use modern Monday rules, so pre-1971 dates are explicitly unsupported. `docs/TRADING_CALENDAR.md` now distinguishes calculated recurring closures from caller-supplied exceptional closures and explains the historical-coverage limitations.
+- Missing expected sessions remain warnings by default. Added opt-in `RequireCompleteSessions` strict mode, which promotes detected missing-session diagnostics to errors and blocks CSV snapshot creation; data is never filled or repaired.
+- Verification: `dotnet restore Aetherion.slnx` succeeded; `dotnet build Aetherion.slnx` succeeded with 0 warnings and 0 errors; `dotnet test Aetherion.slnx` passed 104 unit, 5 research, and 13 integration tests (122 total; 0 failed, 0 skipped).
+- Refinement implementation commit: `3fa617a285118dccb0c703d9bd2561c0475ca63a`.
 
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
