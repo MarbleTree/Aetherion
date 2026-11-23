@@ -4,17 +4,23 @@ namespace Aetherion.MarketData.Calendars;
 
 public static class UsEquityHolidayRules
 {
+    public const int MinimumSupportedYear = 1971;
+    public const int MaximumSupportedYear = 2200;
+
     public static ImmutableArray<DateOnly> GetHolidays(int year)
     {
-        if (year is < 1900 or > 2200)
+        if (year is < MinimumSupportedYear or > MaximumSupportedYear)
         {
-            throw new ArgumentOutOfRangeException(nameof(year), year, "Supported calendar years are 1900 through 2200.");
+            throw new ArgumentOutOfRangeException(
+                nameof(year),
+                year,
+                $"Supported calendar years are {MinimumSupportedYear} through {MaximumSupportedYear}.");
         }
 
         HashSet<DateOnly> holidays = [];
         for (int holidayYear = year - 1; holidayYear <= year + 1; holidayYear++)
         {
-            AddObservedHoliday(holidays, new DateOnly(holidayYear, 1, 1));
+            AddObservedNewYear(holidays, new DateOnly(holidayYear, 1, 1));
             if (holidayYear >= 1998)
             {
                 holidays.Add(NthWeekdayOfMonth(holidayYear, 1, DayOfWeek.Monday, 3));
@@ -49,6 +55,18 @@ public static class UsEquityHolidayRules
             _ => actualDate
         };
         holidays.Add(observedDate);
+    }
+
+    private static void AddObservedNewYear(HashSet<DateOnly> holidays, DateOnly actualDate)
+    {
+        if (actualDate.DayOfWeek == DayOfWeek.Sunday)
+        {
+            holidays.Add(actualDate.AddDays(1));
+        }
+        else if (actualDate.DayOfWeek != DayOfWeek.Saturday)
+        {
+            holidays.Add(actualDate);
+        }
     }
 
     private static DateOnly NthWeekdayOfMonth(int year, int month, DayOfWeek weekday, int occurrence)

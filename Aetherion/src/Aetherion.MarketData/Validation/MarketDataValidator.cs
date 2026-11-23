@@ -221,6 +221,7 @@ public sealed class MarketDataValidator
                         calendar,
                         presentDates,
                         reportedMissingDates,
+                        options.RequireCompleteSessions,
                         diagnostics);
                     AddChangeDiagnostics(prior.Bar, bar, currentRow, options, diagnostics);
                 }
@@ -241,6 +242,7 @@ public sealed class MarketDataValidator
                     calendar,
                     presentDates,
                     reportedMissingDates,
+                    options.RequireCompleteSessions,
                     diagnostics);
             }
 
@@ -296,6 +298,7 @@ public sealed class MarketDataValidator
         ITradingCalendar calendar,
         HashSet<DateOnly> presentDates,
         HashSet<DateOnly> reportedMissingDates,
+        bool requireCompleteSessions,
         List<MarketDataDiagnostic> diagnostics)
     {
         if (end < start)
@@ -329,7 +332,7 @@ public sealed class MarketDataValidator
             {
                 diagnostics.Add(new MarketDataDiagnostic(
                     "data.missing_trading_session",
-                    MarketDataDiagnosticSeverity.Warning,
+                    requireCompleteSessions ? MarketDataDiagnosticSeverity.Error : MarketDataDiagnosticSeverity.Warning,
                     "Expected trading session is missing from the candidate data.",
                     date));
             }

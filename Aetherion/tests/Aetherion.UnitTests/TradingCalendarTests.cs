@@ -30,12 +30,34 @@ public sealed class TradingCalendarTests
         Assert.True(calendar.IsTradingSession(new DateOnly(2024, 6, 17)));
     }
 
-    [Fact]
-    public void HolidayRules_IncludeObservedNewYearOnPriorCrossYearDate()
+    [Theory]
+    [InlineData(2005, 2004)]
+    [InlineData(2011, 2010)]
+    [InlineData(2022, 2021)]
+    public void HolidayRules_SaturdayNewYearDoesNotCloseThePriorFriday(int newYearYear, int priorFridayYear)
     {
-        Assert.Contains(new DateOnly(2021, 12, 31), UsEquityHolidayRules.GetHolidays(2021));
-        Assert.Contains(new DateOnly(2023, 1, 2), UsEquityHolidayRules.GetHolidays(2023));
-        Assert.False(calendar.IsTradingSession(new DateOnly(2021, 12, 31)));
+        DateOnly newYear = new(newYearYear, 1, 1);
+        DateOnly priorFriday = new(priorFridayYear, 12, 31);
+
+        Assert.Equal(DayOfWeek.Saturday, newYear.DayOfWeek);
+        Assert.True(calendar.IsTradingSession(priorFriday));
+        Assert.DoesNotContain(priorFriday, UsEquityHolidayRules.GetHolidays(priorFridayYear));
+        Assert.True(calendar.IsTradingSession(new DateOnly(newYearYear, 1, 3)));
+    }
+
+    [Theory]
+    [InlineData(1984)]
+    [InlineData(2006)]
+    [InlineData(2017)]
+    [InlineData(2023)]
+    public void HolidayRules_SundayNewYearIsObservedOnMonday(int newYearYear)
+    {
+        DateOnly newYear = new(newYearYear, 1, 1);
+        DateOnly observedMonday = new(newYearYear, 1, 2);
+
+        Assert.Equal(DayOfWeek.Sunday, newYear.DayOfWeek);
+        Assert.Contains(observedMonday, UsEquityHolidayRules.GetHolidays(newYearYear));
+        Assert.False(calendar.IsTradingSession(observedMonday));
     }
 
     [Fact]
@@ -72,7 +94,9 @@ public sealed class TradingCalendarTests
     public void UnsupportedExchangeAndDateFailExplicitly()
     {
         Assert.Throws<NotSupportedException>(() => new UsEquityTradingCalendar("LSE"));
-        Assert.Throws<NotSupportedException>(() => calendar.IsTradingSession(new DateOnly(1899, 12, 31)));
+        Assert.Throws<NotSupportedException>(() => calendar.IsTradingSession(new DateOnly(1970, 12, 31)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UsEquityHolidayRules.GetHolidays(1970));
+        Assert.Throws<ArgumentException>(() => new UsEquityTradingCalendar("NYSE", [new DateOnly(1970, 12, 31)]));
         Assert.Throws<ArgumentException>(() => new UsEquityTradingCalendar("NYSE", [new DateOnly(2201, 1, 1)]));
     }
 

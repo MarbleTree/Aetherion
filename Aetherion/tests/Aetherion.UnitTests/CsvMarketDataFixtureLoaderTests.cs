@@ -41,6 +41,22 @@ public sealed class CsvMarketDataFixtureLoaderTests
         Assert.Equal(2, result.Snapshot!.Bars.Length);
         MarketDataDiagnostic missing = Assert.Single(result.Validation.Diagnostics.Where(diagnostic => diagnostic.Code == "data.missing_trading_session"));
         Assert.Equal(new DateOnly(2024, 1, 4), missing.SessionDate);
+        Assert.Equal(MarketDataDiagnosticSeverity.Warning, missing.Severity);
+    }
+
+    [Fact]
+    public async Task LoadAsync_StrictCompletenessMakesMissingSessionBlocking()
+    {
+        await using FileStream stream = File.OpenRead(FixturePath("missing-session.csv"));
+        CsvFixtureLoadOptions options = CreateOptions(new MarketDataValidationOptions { RequireCompleteSessions = true });
+
+        CsvFixtureLoadResult result = await Loader.LoadAsync(stream, options);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Snapshot);
+        Assert.Equal(
+            MarketDataDiagnosticSeverity.Error,
+            Assert.Single(result.Validation.Diagnostics.Where(diagnostic => diagnostic.Code == "data.missing_trading_session")).Severity);
     }
 
     [Fact]

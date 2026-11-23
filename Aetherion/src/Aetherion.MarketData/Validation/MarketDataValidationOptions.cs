@@ -8,6 +8,8 @@ public sealed record MarketDataValidationOptions
 
     public bool RequireAdjustedClose { get; init; }
 
+    public bool RequireCompleteSessions { get; init; }
+
     public decimal? SuspiciousPriceChangeFraction { get; init; }
 
     public decimal? SuspiciousVolumeChangeFraction { get; init; }

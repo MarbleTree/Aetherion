@@ -25,7 +25,7 @@ Instrument identity, source ID, dataset ID, retrieval timestamp, adjustment poli
 
 ## Loading and validation
 
-`CsvMarketDataFixtureLoader` parses into candidate bars, runs `MarketDataValidator`, and creates an immutable `MarketDataSnapshot` only when there are no errors and at least one valid row. Warnings do not modify data. Duplicate dates, invalid values, unknown schema versions, malformed quoting, inconsistent provenance, unsupported session dates, or other blocking errors prevent snapshot creation. Valid candidate rows remain available for diagnostics, but are never represented as a successful partial snapshot.
+`CsvMarketDataFixtureLoader` parses into candidate bars, runs `MarketDataValidator`, and creates an immutable `MarketDataSnapshot` only when there are no errors and at least one valid row. A missing trading session is a warning by default; setting `RequireCompleteSessions` makes gaps blocking errors. Other warnings do not modify data. Duplicate dates, invalid values, unknown schema versions, malformed quoting, inconsistent provenance, unsupported session dates, or other blocking errors prevent snapshot creation. Valid candidate rows remain available for diagnostics, but are never represented as a successful partial snapshot.
 
 Rows are not sorted or repaired. Missing sessions are diagnosed; prices and volumes are never interpolated or filled. Suspicious change warnings are emitted only when thresholds are configured. No network service is used.
 

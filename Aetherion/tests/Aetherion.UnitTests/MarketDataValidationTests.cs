@@ -23,8 +23,32 @@ public sealed class MarketDataValidationTests
 
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "data.duplicate_session");
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "data.out_of_order_session");
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "data.missing_trading_session");
+        Assert.Equal(
+            MarketDataDiagnosticSeverity.Warning,
+            Assert.Single(result.Diagnostics.Where(diagnostic => diagnostic.Code == "data.missing_trading_session")).Severity);
         Assert.True(result.HasErrors);
+    }
+
+    [Fact]
+    public void Validate_MissingSessionsAreWarningsByDefaultAndErrorsInStrictMode()
+    {
+        MarketBar[] bars =
+        [
+            CreateBar(new DateOnly(2024, 1, 3), 100m),
+            CreateBar(new DateOnly(2024, 1, 5), 102m)
+        ];
+
+        MarketDataValidationResult defaultResult = Validate(bars);
+        MarketDataValidationResult strictResult = Validate(bars, new MarketDataValidationOptions { RequireCompleteSessions = true });
+
+        Assert.Equal(
+            MarketDataDiagnosticSeverity.Warning,
+            Assert.Single(defaultResult.Diagnostics.Where(diagnostic => diagnostic.Code == "data.missing_trading_session")).Severity);
+        Assert.False(defaultResult.HasErrors);
+        Assert.Equal(
+            MarketDataDiagnosticSeverity.Error,
+            Assert.Single(strictResult.Diagnostics.Where(diagnostic => diagnostic.Code == "data.missing_trading_session")).Severity);
+        Assert.True(strictResult.HasErrors);
     }
 
     [Fact]
@@ -109,6 +133,9 @@ public sealed class MarketDataValidationTests
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "data.suspicious_price_change");
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "data.suspicious_volume_change");
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "data.missing_trading_session");
+        Assert.Equal(
+            MarketDataDiagnosticSeverity.Warning,
+            Assert.Single(result.Diagnostics.Where(diagnostic => diagnostic.Code == "data.missing_trading_session")).Severity);
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == "data.stale_or_incomplete");
     }
 
@@ -155,7 +182,7 @@ public sealed class MarketDataValidationTests
         MarketDataValidationResult missingAdjustedResult = Validate(
             [missingAdjustedClose],
             new MarketDataValidationOptions { RequireAdjustedClose = true });
-        MarketBar unsupportedDate = CreateBar(new DateOnly(1899, 12, 30), 100m);
+        MarketBar unsupportedDate = CreateBar(new DateOnly(1970, 12, 31), 100m);
         MarketDataValidationResult unsupportedDateResult = Validate([unsupportedDate]);
 
         Assert.Equal(

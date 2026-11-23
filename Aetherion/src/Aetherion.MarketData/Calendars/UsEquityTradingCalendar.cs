@@ -26,9 +26,13 @@ public sealed class UsEquityTradingCalendar : ITradingCalendar, IMarketCalendar
         }
 
         this.exceptionalClosures = (exceptionalClosures ?? []).ToImmutableHashSet();
-        if (this.exceptionalClosures.Any(date => date == default || date.Year is < 1900 or > 2200))
+        if (this.exceptionalClosures.Any(date =>
+            date == default
+            || date.Year is < UsEquityHolidayRules.MinimumSupportedYear or > UsEquityHolidayRules.MaximumSupportedYear))
         {
-            throw new ArgumentException("Exceptional closure dates must be within 1900 through 2200.", nameof(exceptionalClosures));
+            throw new ArgumentException(
+                $"Exceptional closure dates must be within {UsEquityHolidayRules.MinimumSupportedYear} through {UsEquityHolidayRules.MaximumSupportedYear}.",
+                nameof(exceptionalClosures));
         }
 
         Exchange = normalizedExchange;
@@ -96,9 +100,11 @@ public sealed class UsEquityTradingCalendar : ITradingCalendar, IMarketCalendar
 
     private static void EnsureSupported(DateOnly date)
     {
-        if (date == default || date.Year is < 1900 or > 2200)
+        if (date == default
+            || date.Year is < UsEquityHolidayRules.MinimumSupportedYear or > UsEquityHolidayRules.MaximumSupportedYear)
         {
-            throw new NotSupportedException("The US equity calendar supports dates from 1900 through 2200.");
+            throw new NotSupportedException(
+                $"The US equity calendar supports dates from {UsEquityHolidayRules.MinimumSupportedYear} through {UsEquityHolidayRules.MaximumSupportedYear}.");
         }
     }
 
