@@ -29,6 +29,16 @@ public sealed class ArchitectureAndCliIntegrationTests
     }
 
     [Fact]
+    public void DomainProject_HasNoProjectOrPackageDependencies()
+    {
+        string projectPath = Path.Combine(FindSolutionRoot(), "src", "Aetherion.Domain", "Aetherion.Domain.csproj");
+        XDocument document = XDocument.Load(projectPath);
+
+        Assert.Empty(document.Descendants("ProjectReference"));
+        Assert.Empty(document.Descendants("PackageReference"));
+    }
+
+    [Fact]
     public void AetherionProjects_ConsumeTensorSpaceOnlyThroughThePinnedPackage()
     {
         string solutionRoot = FindSolutionRoot();

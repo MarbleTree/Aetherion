@@ -33,5 +33,21 @@
   - `dotnet run --project src/Aetherion.Cli -- --help` — succeeded.
 - Remaining limitations are unchanged: no validated forecasting model, provider, persistence, or UI; published TensorSpace feed/distribution is still undecided.
 
+## 2026-11-23 — A0.1 financial domain contracts
+- Added stable instrument identity with ordinal ID equality, validated generic exchange/currency tokens, current ticker metadata, and Equity/ETF asset types.
+- Refined `MarketBar` with positive raw OHLC validation, nullable adjusted close, decimal volume, explicit adjustment policy, optional immutable provenance, and default-date rejection.
+- Added UTC-validated `MarketDataProvenance`, explicit adjustment policies, and Domain-owned immutable `MarketDataSnapshot` with copied ordered bars, dataset version, coverage dates, and instrument/adjustment consistency checks.
+- Added point-in-time status and filtered-bar methods: known availability at the cutoff is included; later and unknown observations are excluded. Bar-level provenance overrides snapshot-level defaults.
+- Hardened `ResearchExperimentRequest` by copying input collections and requiring ordered bars for the requested stable instrument identity. Kept the deterministic A0.0 scaffold; it now fails explicitly instead of substituting raw close when adjusted close is missing.
+- Compatibility changes are documented in `docs/MARKET_DATA_CONTRACTS.md`: `Instrument` equality now uses stable ID; `AdjustedClose` is nullable; `Volume` is decimal; `MarketDataSnapshot` moved from MarketData.Contracts to Domain.MarketData, and the snapshot-store interface now uses the Domain type.
+- No TensorSpace or external dependencies were added. No ingestion, calendar, provider, persistence implementation, corporate-action processing, forecasting, or UI work was performed.
+- Deferred: canonical SHA-256 snapshot fingerprinting (snapshot ID and dataset version are caller-supplied), symbol history, provider revision registry, and a complete walk-forward engine.
+- Verification:
+  - `dotnet restore Aetherion.slnx` — succeeded using the configured TensorSpace local package feed.
+  - `dotnet build Aetherion.slnx` — succeeded, 0 warnings, 0 errors.
+  - `dotnet test Aetherion.slnx` — succeeded: 49 unit, 5 research, and 10 integration tests passed (64 total; 0 failed, 0 skipped).
+  - `dotnet run --project src/Aetherion.Cli -- --help` — succeeded.
+  - `dotnet run --project src/Aetherion.Cli -- run` — succeeded and retained the deterministic A0.0 scaffold output.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

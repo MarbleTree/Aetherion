@@ -20,20 +20,44 @@ public sealed record ResearchExperimentRequest
         ArgumentNullException.ThrowIfNull(trainingBars);
         ArgumentNullException.ThrowIfNull(horizons);
 
-        if (trainingBars.Count == 0)
+        MarketBar[] copiedTrainingBars = trainingBars.ToArray();
+        if (copiedTrainingBars.Length == 0)
         {
             throw new ArgumentException("At least one training bar is required.", nameof(trainingBars));
         }
 
-        if (horizons.Count == 0)
+        DateOnly? previousSessionDate = null;
+        foreach (MarketBar? bar in copiedTrainingBars)
+        {
+            ArgumentNullException.ThrowIfNull(bar);
+            if (!instrument.Equals(bar.Instrument))
+            {
+                throw new ArgumentException("Every training bar must belong to the requested instrument identity.", nameof(trainingBars));
+            }
+
+            if (previousSessionDate.HasValue && bar.SessionDate <= previousSessionDate.Value)
+            {
+                throw new ArgumentException("Training bars must have strictly increasing, unique session dates.", nameof(trainingBars));
+            }
+
+            previousSessionDate = bar.SessionDate;
+        }
+
+        ForecastHorizon[] copiedHorizons = horizons.ToArray();
+        if (copiedHorizons.Length == 0)
         {
             throw new ArgumentException("At least one forecast horizon is required.", nameof(horizons));
         }
 
+        if (copiedHorizons.Any(horizon => horizon.TradingDays <= 0))
+        {
+            throw new ArgumentException("Forecast horizons must be valid positive trading-day counts.", nameof(horizons));
+        }
+
         ExperimentName = experimentName.Trim();
         Instrument = instrument;
-        TrainingBars = trainingBars;
-        Horizons = horizons;
+        TrainingBars = Array.AsReadOnly(copiedTrainingBars);
+        Horizons = Array.AsReadOnly(copiedHorizons);
     }
 
     public string ExperimentName { get; }

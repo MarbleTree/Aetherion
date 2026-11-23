@@ -1,7 +1,7 @@
 # Aetherion + TensorSpace
 
 ## Status
-Aetherion **A0.0 repository and solution foundation** is implemented in `Aetherion/Aetherion`.
+Aetherion **A0.0 repository foundation and A0.1 financial domain contracts** are implemented in `Aetherion/Aetherion`.
 
 ## Solution layout
 ```text
@@ -51,5 +51,6 @@ dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- --help
 
 ## Documentation index
 - Aetherion docs: `Aetherion/docs`
+- Financial domain contracts: `Aetherion/docs/MARKET_DATA_CONTRACTS.md`
 - Cross-repo integration docs: `Integration`
 - TensorSpace docs/contracts/packages: `TensorSpace`

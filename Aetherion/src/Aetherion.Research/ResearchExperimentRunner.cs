@@ -15,7 +15,8 @@ public sealed class ResearchExperimentRunner : IResearchExperimentRunner
         cancellationToken.ThrowIfCancellationRequested();
 
         var originBar = request.TrainingBars[^1];
-        decimal baselinePrediction = originBar.AdjustedClose;
+        decimal baselinePrediction = originBar.AdjustedClose
+            ?? throw new InvalidOperationException("The A0.0 scaffold requires an adjusted close; raw close is not substituted.");
         ForecastPoint[] forecasts = request.Horizons
             .Select(horizon => new ForecastPoint(originBar.SessionDate, horizon, baselinePrediction))
             .ToArray();

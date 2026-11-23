@@ -1,7 +1,7 @@
 # Aetherion — Architecture
 
 ## Dependency boundaries
-`Aetherion.Domain` (Instrument, MarketBar, Forecast, Experiment) has no UI/DB/provider dependency. `Aetherion.Analysis` defines financial model interfaces and adapters to TensorSpace. `Aetherion.Research` owns walk-forward orchestration, evaluation and experiment metadata. `Aetherion.Application` coordinates use cases and repositories. Infrastructure adapters implement provider/persistence contracts. Hosts: CLI first, WPF desktop later, ASP.NET Core API/web eventually.
+`Aetherion.Domain` owns `Instrument`, `MarketBar`, `MarketDataProvenance`, `MarketDataSnapshot`, and research value types; it has no UI/DB/provider/TensorSpace dependency. `Aetherion.Analysis` defines financial model interfaces and adapters to TensorSpace. `Aetherion.Research` owns walk-forward orchestration, evaluation and experiment metadata. `Aetherion.Application` coordinates use cases and repositories. Infrastructure adapters implement provider/persistence contracts. Hosts: CLI first, WPF desktop later, ASP.NET Core API/web eventually.
 
 ## Target project map
 ```text
@@ -30,6 +30,13 @@ Aetherion/
 
 ## Dependency rule
 Aetherion may reference TensorSpace; TensorSpace must never reference Aetherion. Domain and Research do not depend on desktop/web hosts. Market data providers and storage are replaceable adapters. API and desktop invoke the same application use cases, not each other.
+
+## A0.1 financial data contracts
+- `Instrument` equality is based on the stable, ordinal instrument ID; symbols are descriptive and may differ across time.
+- `MarketBar` contains raw OHLC, optional adjusted close, decimal volume, an explicit adjustment policy, and optional bar-level provenance.
+- `MarketDataSnapshot` is an immutable Domain object with ordered bars, dataset version, provenance, creation time, and coverage range. Snapshot storage remains an interface in `Aetherion.MarketData`.
+- Point-in-time selection includes only bars with a known availability timestamp at or before the UTC cutoff. Unknown availability is preserved and excluded, never inferred from retrieval or snapshot creation time.
+- See [`MARKET_DATA_CONTRACTS.md`](MARKET_DATA_CONTRACTS.md) for validation, compatibility changes, and deferred decisions.
 
 ## Execution flow
 Market data adapter -> validated, point-in-time snapshot -> research experiment -> training-window transform -> TensorSpace fit -> financial forecast adapter -> score after actuals -> immutable experiment record. Persist raw and adjusted data separately where possible.

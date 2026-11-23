@@ -1,3 +1,5 @@
+using Aetherion.Domain.MarketData;
+
 namespace Aetherion.MarketData.Contracts;
 
 public interface IDataSnapshotStore
