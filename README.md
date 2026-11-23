@@ -26,16 +26,27 @@ Aetherion/
 
 ## TensorSpace integration (A0.0)
 - Aetherion uses **version-pinned** `TensorSpace.SignalProcessing` **1.0.0**.
-- Temporary local integration is configured through `RestoreAdditionalProjectSources` in `Aetherion/Directory.Build.props` and points to local TensorSpace `bin/Release` package directories.
+- The local feed defaults to `TensorSpace\artifacts\packages` and is configurable with the `TensorSpaceLocalPackageFeed` MSBuild property. Package versions remain pinned in `Aetherion\Directory.Packages.props`.
 - This avoids source duplication and keeps TensorSpace consumption strictly through public package contracts.
 
-## Build and test
-From `Aetherion/Aetherion`:
+From the repository root, pack TensorSpace's package projects and restore Aetherion against that feed:
 
 ```powershell
-dotnet build Aetherion.slnx
-dotnet test Aetherion.slnx
-dotnet run --project src\Aetherion.Cli -- --help
+dotnet pack TensorSpace\src\TensorSpace.Core\TensorSpace.Core.csproj --configuration Release --output TensorSpace\artifacts\packages
+dotnet pack TensorSpace\src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj --configuration Release --output TensorSpace\artifacts\packages
+$feed = (Resolve-Path .\TensorSpace\artifacts\packages).Path
+dotnet restore Aetherion\Aetherion.slnx "-p:TensorSpaceLocalPackageFeed=$feed"
+```
+
+For a different local feed location, pass its absolute path as `TensorSpaceLocalPackageFeed` to `dotnet restore`.
+
+## Build and test
+From the repository root, after the pack and restore steps above:
+
+```powershell
+dotnet build Aetherion\Aetherion.slnx --no-restore
+dotnet test Aetherion\Aetherion.slnx --no-build
+dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- --help
 ```
 
 ## Documentation index

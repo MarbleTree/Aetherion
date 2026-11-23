@@ -31,5 +31,6 @@ public sealed class ResearchExperimentRunnerTests
         Assert.Equal(new DateOnly(2026, 1, 6), result.OriginDate);
         Assert.Equal(3, result.Forecasts.Count);
         Assert.All(result.Forecasts, forecast => Assert.Equal(606m, forecast.PredictedAdjustedClose));
+        Assert.Contains("not a validated forecasting model", result.Notes, StringComparison.Ordinal);
     }
 }

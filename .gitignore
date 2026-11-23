@@ -1,6 +1,7 @@
 # Build outputs
 **/bin/
 **/obj/
+TensorSpace/artifacts/packages/
 
 # Visual Studio
 .vs/

@@ -8,6 +8,7 @@
 	<AnalysisLevel>latest</AnalysisLevel>
 	<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 	<Deterministic>true</Deterministic>
-	<RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(MSBuildThisFileDirectory)..\TensorSpace\src\TensorSpace.Core\bin\Release;$(MSBuildThisFileDirectory)..\TensorSpace\src\TensorSpace.SignalProcessing\bin\Release;$(MSBuildThisFileDirectory)..\TensorSpace\src\TensorSpace.Serialization.Json\bin\Release</RestoreAdditionalProjectSources>
+	<TensorSpaceLocalPackageFeed Condition="'$(TensorSpaceLocalPackageFeed)' == ''">$(MSBuildThisFileDirectory)..\TensorSpace\artifacts\packages</TensorSpaceLocalPackageFeed>
+	<RestoreAdditionalProjectSources Condition="'$(TensorSpaceLocalPackageFeed)' != ''">$(RestoreAdditionalProjectSources);$(TensorSpaceLocalPackageFeed)</RestoreAdditionalProjectSources>
   </PropertyGroup>
 </Project>

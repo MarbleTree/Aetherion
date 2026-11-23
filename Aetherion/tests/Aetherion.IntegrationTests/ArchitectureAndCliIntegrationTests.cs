@@ -29,6 +29,38 @@ public sealed class ArchitectureAndCliIntegrationTests
     }
 
     [Fact]
+    public void AetherionProjects_ConsumeTensorSpaceOnlyThroughThePinnedPackage()
+    {
+        string solutionRoot = FindSolutionRoot();
+        string[] projectPaths = Directory.GetFiles(Path.Combine(solutionRoot, "src"), "*.csproj", SearchOption.AllDirectories);
+
+        foreach (string projectPath in projectPaths)
+        {
+            XDocument document = XDocument.Load(projectPath);
+            Assert.DoesNotContain(
+                document.Descendants("ProjectReference"),
+                reference => ((string?)reference.Attribute("Include"))?.Contains("TensorSpace", StringComparison.OrdinalIgnoreCase) == true);
+
+            string projectName = Path.GetFileNameWithoutExtension(projectPath);
+            string[] tensorSpacePackages = document
+                .Descendants("PackageReference")
+                .Select(reference => (string?)reference.Attribute("Include"))
+                .Where(include => include?.StartsWith("TensorSpace.", StringComparison.Ordinal) == true)
+                .Select(include => include!)
+                .ToArray();
+
+            if (string.Equals(projectName, "Aetherion.Analysis", StringComparison.Ordinal))
+            {
+                Assert.Equal(["TensorSpace.SignalProcessing"], tensorSpacePackages);
+            }
+            else
+            {
+                Assert.Empty(tensorSpacePackages);
+            }
+        }
+    }
+
+    [Fact]
     public void TensorSpacePackageVersion_IsPinnedTo100()
     {
         string solutionRoot = FindSolutionRoot();
@@ -77,6 +109,54 @@ public sealed class ArchitectureAndCliIntegrationTests
         Assert.Equal(0, exitCode);
         Assert.Contains("Usage:", output, StringComparison.Ordinal);
         Assert.Contains("aetherion run", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CliRun_ExecutesScaffoldSuccessfully()
+    {
+        using var writer = new StringWriter();
+
+        int exitCode = await AetherionCliHost.RunAsync(["run"], writer, CancellationToken.None);
+        string output = writer.ToString();
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("not a validated forecasting model", output, StringComparison.Ordinal);
+        Assert.Contains("Forecast count: 3", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CliRun_UnknownCommandReturnsFailure()
+    {
+        using var writer = new StringWriter();
+
+        int exitCode = await AetherionCliHost.RunAsync(["forecast"], writer, CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Unknown command 'forecast'.", writer.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CliRun_UnsupportedArgumentsReturnFailure()
+    {
+        using var writer = new StringWriter();
+
+        int exitCode = await AetherionCliHost.RunAsync(["run", "--unknown"], writer, CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Unsupported arguments.", writer.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CliRun_CancellationReturnsCanceledExitCode()
+    {
+        using var writer = new StringWriter();
+        using var cancellationSource = new CancellationTokenSource();
+        cancellationSource.Cancel();
+
+        int exitCode = await AetherionCliHost.RunAsync(["run"], writer, cancellationSource.Token);
+
+        Assert.Equal(130, exitCode);
+        Assert.Contains("Operation canceled.", writer.ToString(), StringComparison.Ordinal);
     }
 
     private static string FindSolutionRoot()

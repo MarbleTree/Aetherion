@@ -25,7 +25,8 @@ Aetherion/
 ## A0.0 implementation status
 - Implemented in `Aetherion/Aetherion.slnx` with all `src/` and `tests/` projects above.
 - `Aetherion.Analysis` consumes TensorSpace via `TensorSpace.SignalProcessing` package only.
-- Temporary local package feed paths are configured in `Directory.Build.props` until published package distribution is finalized.
+- Temporary local package feed is configurable with `TensorSpaceLocalPackageFeed` in `Directory.Build.props`; its default is `TensorSpace/artifacts/packages`.
+- Build TensorSpace.Core and TensorSpace.SignalProcessing packages into that feed before restoring Aetherion. The exact commands are in the repository README.
 
 ## Dependency rule
 Aetherion may reference TensorSpace; TensorSpace must never reference Aetherion. Domain and Research do not depend on desktop/web hosts. Market data providers and storage are replaceable adapters. API and desktop invoke the same application use cases, not each other.
