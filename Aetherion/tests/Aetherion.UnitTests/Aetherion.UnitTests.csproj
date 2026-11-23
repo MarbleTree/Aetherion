@@ -19,8 +19,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="Fixtures\**\*.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Aetherion.Domain\Aetherion.Domain.csproj" />
     <ProjectReference Include="..\..\src\Aetherion.Analysis\Aetherion.Analysis.csproj" />
+    <ProjectReference Include="..\..\src\Aetherion.MarketData\Aetherion.MarketData.csproj" />
   </ItemGroup>
 
 </Project>

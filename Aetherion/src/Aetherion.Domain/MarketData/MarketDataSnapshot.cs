@@ -41,12 +41,14 @@ public sealed class MarketDataSnapshot
             }
 
             if (bar.Provenance is not null
-                && !string.Equals(
-                    bar.Provenance.ProviderAdjustmentDescription,
-                    provenance.ProviderAdjustmentDescription,
-                    StringComparison.Ordinal))
+                && (!string.Equals(bar.Provenance.SourceId, provenance.SourceId, StringComparison.Ordinal)
+                    || !string.Equals(bar.Provenance.DatasetId, provenance.DatasetId, StringComparison.Ordinal)
+                    || !string.Equals(
+                        bar.Provenance.ProviderAdjustmentDescription,
+                        provenance.ProviderAdjustmentDescription,
+                        StringComparison.Ordinal)))
             {
-                throw new ArgumentException("Bar and snapshot provider-defined adjustment descriptions must match.", nameof(bars));
+                throw new ArgumentException("Bar and snapshot source, dataset, and adjustment metadata must match.", nameof(bars));
             }
 
             copiedBars.Add(bar);

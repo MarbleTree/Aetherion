@@ -1,0 +1,5 @@
+# Aetherion Market Data Fixture v1
+SessionDate,Open,High,Low,Close,AdjustedClose,Volume,DataAvailableAtUtc,ProviderRevisionId
+2024-01-03,100,102,99,101,101,1000,2024-01-03T22:00:00Z,rev-001
+2024-01-04,101,103,100,102,102,1100,2024-01-04T22:00:00Z,rev-002
+2024-01-05,102,104,101,103,103,1200,2024-01-05T22:00:00Z,rev-003

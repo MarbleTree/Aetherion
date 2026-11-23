@@ -1,7 +1,7 @@
 # Aetherion + TensorSpace
 
 ## Status
-Aetherion **A0.0 repository foundation and A0.1 financial domain contracts** are implemented in `Aetherion/Aetherion`.
+Aetherion **A0.0 repository foundation, A0.1 financial domain contracts, and A0.2 offline market-data preparation** are implemented in `Aetherion/Aetherion`.
 
 ## Solution layout
 ```text
@@ -52,5 +52,7 @@ dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- --help
 ## Documentation index
 - Aetherion docs: `Aetherion/docs`
 - Financial domain contracts: `Aetherion/docs/MARKET_DATA_CONTRACTS.md`
+- US equity trading calendar: `Aetherion/docs/TRADING_CALENDAR.md`
+- Offline CSV fixture schema: `Aetherion/docs/CSV_FIXTURE_FORMAT.md`
 - Cross-repo integration docs: `Integration`
 - TensorSpace docs/contracts/packages: `TensorSpace`

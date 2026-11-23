@@ -38,6 +38,13 @@ Aetherion may reference TensorSpace; TensorSpace must never reference Aetherion.
 - Point-in-time selection includes only bars with a known availability timestamp at or before the UTC cutoff. Unknown availability is preserved and excluded, never inferred from retrieval or snapshot creation time.
 - See [`MARKET_DATA_CONTRACTS.md`](MARKET_DATA_CONTRACTS.md) for validation, compatibility changes, and deferred decisions.
 
+## A0.2 market-data preparation
+- `Aetherion.MarketData` now contains the `ITradingCalendar` contract, an explicitly selected US equity/ETF calendar, structured candidate-data validation, and an offline versioned CSV fixture loader.
+- The loader parses candidates without sorting or repairing them, runs validation, and constructs the immutable Domain snapshot only when there are no blocking errors. Warnings are retained; missing sessions and suspicious values are never filled or corrected.
+- A0.2 enforces one snapshot source and dataset identity across bar provenance, as well as consistent adjustment policy and provider-defined adjustment description. Bar-level historical availability and revision metadata remain intact; unknown availability stays unknown.
+- The US calendar implements recurring NYSE-style weekday holidays for supported exchanges and accepts caller-supplied exceptional closures. It is not a comprehensive historical exchange schedule and does not model early closes; see [`TRADING_CALENDAR.md`](TRADING_CALENDAR.md).
+- CSV schema v1 and its strict parsing rules are documented in [`CSV_FIXTURE_FORMAT.md`](CSV_FIXTURE_FORMAT.md). No provider, network dependency, database, or numerical/forecasting model was added.
+
 ## Execution flow
 Market data adapter -> validated, point-in-time snapshot -> research experiment -> training-window transform -> TensorSpace fit -> financial forecast adapter -> score after actuals -> immutable experiment record. Persist raw and adjusted data separately where possible.
 

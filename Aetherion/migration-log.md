@@ -49,5 +49,21 @@
   - `dotnet run --project src/Aetherion.Cli -- --help` — succeeded.
   - `dotnet run --project src/Aetherion.Cli -- run` — succeeded and retained the deterministic A0.0 scaffold output.
 
+## 2026-11-23 — A0.2 trading calendar, validation, and CSV fixtures
+- Verified the committed A0.1 baseline before implementation: solution build succeeded with 0 warnings/errors and all 64 existing tests passed.
+- Added `ITradingCalendar` and a deterministic US equity/ETF calendar for explicit NYSE, Nasdaq, and NYSE Arca selection. Recurring holiday rules cover weekends, observed fixed holidays, MLK Day (from 1998), Good Friday, Memorial Day, Juneteenth (from 2022), Independence Day, Labor Day, Thanksgiving, and Christmas. Exceptional closures are supplied per instance. The legacy `IMarketCalendar` remains implemented for compatibility.
+- Calendar coverage is deliberately limited to 1900–2200 and does not model early closes or provide an authoritative historical exchange schedule. These limitations are documented in `docs/TRADING_CALENDAR.md`.
+- Added structured, stable-code market-data diagnostics and configurable validation for instrument/session/order/duplicate/provenance/adjustment consistency, missing sessions and adjusted close, availability, suspicious price/volume changes, and expected coverage.
+- Added CSV fixture schema v1 and a strict offline UTF-8 parser with invariant decimal/date/timestamp formats, quoted-field escaping and multiline handling, physical source line diagnostics, and no sorting, interpolation, or silent repair. Candidate data becomes an immutable snapshot only after blocking errors are absent.
+- Enforced source, dataset, and adjustment metadata consistency for bar-level provenance in `MarketDataSnapshot`. CSV configuration retains explicit dataset identity and does not substitute retrieval or snapshot timestamps for unknown historical availability.
+- Added synthetic deterministic fixtures plus calendar, validator, CSV, and CSV-to-snapshot integration tests. No provider, network dependency, database, external package, forecast model, or A0.3 experiment feature was added.
+- Documentation updated: `README.md`, `docs/ARCHITECTURE.md`, `docs/MARKET_DATA_CONTRACTS.md`; created `docs/TRADING_CALENDAR.md` and `docs/CSV_FIXTURE_FORMAT.md`.
+- Verification:
+  - `dotnet restore Aetherion.slnx` — succeeded.
+  - `dotnet build Aetherion.slnx` — succeeded, 0 warnings, 0 errors.
+  - `dotnet test Aetherion.slnx` — 114 passed, 0 failed, 0 skipped.
+  - `dotnet run --project src/Aetherion.Cli -- --help` and `dotnet run --project src/Aetherion.Cli -- run` — succeeded; the existing A0.0 scaffold remains unchanged.
+- A0.3 snapshot/experiment fingerprints, providers, persistence, full historical calendars, and walk-forward work remain deferred.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

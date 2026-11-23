@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Aetherion.Cli\Aetherion.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Aetherion.Domain\Aetherion.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Aetherion.MarketData\Aetherion.MarketData.csproj" />
   </ItemGroup>
 
 </Project>
