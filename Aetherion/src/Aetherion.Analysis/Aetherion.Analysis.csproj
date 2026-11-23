@@ -1,0 +1,8 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Aetherion.Domain\Aetherion.Domain.csproj" />
+    <PackageReference Include="TensorSpace.SignalProcessing" />
+  </ItemGroup>
+
+</Project>

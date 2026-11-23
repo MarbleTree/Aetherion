@@ -1,0 +1,9 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Aetherion.Domain\Aetherion.Domain.csproj" />
+    <ProjectReference Include="..\Aetherion.Research\Aetherion.Research.csproj" />
+    <ProjectReference Include="..\Aetherion.MarketData\Aetherion.MarketData.csproj" />
+  </ItemGroup>
+
+</Project>
