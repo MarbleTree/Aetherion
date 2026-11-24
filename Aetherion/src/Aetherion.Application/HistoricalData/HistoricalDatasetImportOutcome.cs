@@ -1,0 +1,3 @@
+namespace Aetherion.Application.HistoricalData;
+
+public sealed record HistoricalDatasetImportOutcome(HistoricalDatasetStoredImport StoredImport);

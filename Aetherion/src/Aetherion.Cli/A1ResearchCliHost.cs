@@ -9,6 +9,11 @@ public static class A1ResearchCliHost
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
+        if (args.Length > 0 && string.Equals(args[0], "data", StringComparison.OrdinalIgnoreCase))
+        {
+            return await A1HistoricalDataCliHost.RunAsync(args[1..], output, cancellationToken).ConfigureAwait(false);
+        }
+
         if (args.Length == 0 || args.Any(IsHelp))
         {
             await WriteHelpAsync(output).ConfigureAwait(false);
@@ -664,8 +669,12 @@ public static class A1ResearchCliHost
           aetherion a1 inspect --execution <id> --store <directory>
           aetherion a1 export --execution <id> --store <directory> --format json|forecasts-csv|evaluation-csv|metrics-csv --output <path> [--overwrite]
           aetherion a1 compare --left <id> --right <id> --store <directory>
+          aetherion a1 data import --config <file>
+          aetherion a1 data inspect --import-id <id> --store <directory>
+          aetherion a1 data list --store <directory>
+          aetherion a1 data export --import-id <id> --store <directory> --output <path> [--overwrite]
 
-        All input data is loaded from validated local CSV snapshots; no network provider is used.
+        Research inputs are local CSV snapshots; historical-data imports are offline and provider-neutral.
         Validation uses deterministic synthetic snapshots; without a scenario selection, all six A1.6 scenarios run.
         """);
 

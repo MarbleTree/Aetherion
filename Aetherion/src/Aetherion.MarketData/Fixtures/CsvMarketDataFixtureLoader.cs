@@ -89,7 +89,7 @@ public sealed class CsvMarketDataFixtureLoader
             content = content[1..];
         }
 
-        CsvParseResult parsed = ParseRecords(content, cancellationToken);
+        CsvTextParser.CsvParseResult parsed = CsvTextParser.ParseRecords(content, cancellationToken);
         List<MarketDataDiagnostic> diagnostics = [.. parsed.Diagnostics];
         if (parsed.Records.Count < 2)
         {
@@ -100,7 +100,7 @@ public sealed class CsvMarketDataFixtureLoader
             return new CsvFixtureLoadResult(null, [], diagnostics);
         }
 
-        CsvRecord versionRecord = parsed.Records[0];
+        CsvTextParser.CsvRecord versionRecord = parsed.Records[0];
         if (versionRecord.Fields.Count != 1 || !string.Equals(versionRecord.Fields[0], SchemaVersion, StringComparison.Ordinal))
         {
             diagnostics.Add(new MarketDataDiagnostic(
@@ -111,7 +111,7 @@ public sealed class CsvMarketDataFixtureLoader
             return new CsvFixtureLoadResult(null, [], diagnostics);
         }
 
-        CsvRecord headerRecord = parsed.Records[1];
+        CsvTextParser.CsvRecord headerRecord = parsed.Records[1];
         Dictionary<string, int>? columnIndexes = ValidateHeader(headerRecord, diagnostics);
         if (columnIndexes is null)
         {
@@ -120,7 +120,7 @@ public sealed class CsvMarketDataFixtureLoader
 
         List<MarketBar> candidateBars = [];
         List<int> candidateRowNumbers = [];
-        foreach (CsvRecord record in parsed.Records.Skip(2))
+        foreach (CsvTextParser.CsvRecord record in parsed.Records.Skip(2))
         {
             cancellationToken.ThrowIfCancellationRequested();
             ParseBar(record, columnIndexes, options, candidateBars, candidateRowNumbers, diagnostics);
@@ -170,7 +170,7 @@ public sealed class CsvMarketDataFixtureLoader
     }
 
     private static Dictionary<string, int>? ValidateHeader(
-        CsvRecord headerRecord,
+        CsvTextParser.CsvRecord headerRecord,
         List<MarketDataDiagnostic> diagnostics)
     {
         Dictionary<string, int> indexes = new(StringComparer.Ordinal);
@@ -213,7 +213,7 @@ public sealed class CsvMarketDataFixtureLoader
     }
 
     private static void ParseBar(
-        CsvRecord record,
+        CsvTextParser.CsvRecord record,
         IReadOnlyDictionary<string, int> columnIndexes,
         CsvFixtureLoadOptions options,
         List<MarketBar> candidateBars,
@@ -284,7 +284,7 @@ public sealed class CsvMarketDataFixtureLoader
 
     private static DateOnly? ParseDate(
         string columnName,
-        CsvRecord record,
+        CsvTextParser.CsvRecord record,
         IReadOnlyDictionary<string, int> columnIndexes,
         List<MarketDataDiagnostic> diagnostics,
         ref bool valid)
@@ -302,7 +302,7 @@ public sealed class CsvMarketDataFixtureLoader
 
     private static decimal? ParseDecimal(
         string columnName,
-        CsvRecord record,
+        CsvTextParser.CsvRecord record,
         IReadOnlyDictionary<string, int> columnIndexes,
         List<MarketDataDiagnostic> diagnostics,
         ref bool valid,
@@ -330,7 +330,7 @@ public sealed class CsvMarketDataFixtureLoader
 
     private static DateTimeOffset? ParseTimestamp(
         string columnName,
-        CsvRecord record,
+        CsvTextParser.CsvRecord record,
         IReadOnlyDictionary<string, int> columnIndexes,
         List<MarketDataDiagnostic> diagnostics,
         ref bool valid)
@@ -360,7 +360,7 @@ public sealed class CsvMarketDataFixtureLoader
     private static void AddInvalidValueDiagnostic(
         string columnName,
         string expectedFormat,
-        CsvRecord record,
+        CsvTextParser.CsvRecord record,
         List<MarketDataDiagnostic> diagnostics)
     {
         diagnostics.Add(new MarketDataDiagnostic(
@@ -372,7 +372,7 @@ public sealed class CsvMarketDataFixtureLoader
 
     private static string GetValue(
         string columnName,
-        CsvRecord record,
+        CsvTextParser.CsvRecord record,
         IReadOnlyDictionary<string, int> columnIndexes) => record.Fields[columnIndexes[columnName]];
 
     private static string? NullIfBlank(string value)
@@ -381,146 +381,4 @@ public sealed class CsvMarketDataFixtureLoader
         return normalized.Length == 0 ? null : normalized;
     }
 
-    private static CsvParseResult ParseRecords(string text, CancellationToken cancellationToken)
-    {
-        List<CsvRecord> records = [];
-        List<MarketDataDiagnostic> diagnostics = [];
-        int index = 0;
-        int physicalLine = 1;
-
-        while (index < text.Length)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            int recordStartLine = physicalLine;
-            List<string> fields = [];
-            StringBuilder field = new();
-            CsvFieldState state = CsvFieldState.Start;
-            bool invalidRecord = false;
-            bool ended = false;
-
-            while (index < text.Length && !ended)
-            {
-                char character = text[index];
-                if (state == CsvFieldState.Quoted)
-                {
-                    if (character == '"')
-                    {
-                        if (index + 1 < text.Length && text[index + 1] == '"')
-                        {
-                            field.Append('"');
-                            index += 2;
-                        }
-                        else
-                        {
-                            state = CsvFieldState.AfterQuote;
-                            index++;
-                        }
-                    }
-                    else if (IsNewline(character))
-                    {
-                        int newlineLength = NewlineLength(text, index);
-                        field.Append('\n');
-                        index += newlineLength;
-                        physicalLine++;
-                    }
-                    else
-                    {
-                        field.Append(character);
-                        index++;
-                    }
-
-                    continue;
-                }
-
-                if (IsNewline(character))
-                {
-                    fields.Add(field.ToString());
-                    index += NewlineLength(text, index);
-                    physicalLine++;
-                    ended = true;
-                    continue;
-                }
-
-                if (character == ',')
-                {
-                    fields.Add(field.ToString());
-                    field.Clear();
-                    state = CsvFieldState.Start;
-                    index++;
-                    continue;
-                }
-
-                if (state == CsvFieldState.Start && character == '"')
-                {
-                    state = CsvFieldState.Quoted;
-                    index++;
-                    continue;
-                }
-
-                if (state == CsvFieldState.AfterQuote)
-                {
-                    invalidRecord = true;
-                    state = CsvFieldState.Unquoted;
-                    index++;
-                    continue;
-                }
-
-                if (character == '"')
-                {
-                    invalidRecord = true;
-                }
-
-                field.Append(character);
-                state = CsvFieldState.Unquoted;
-                index++;
-            }
-
-            if (!ended)
-            {
-                if (state == CsvFieldState.Quoted)
-                {
-                    diagnostics.Add(new MarketDataDiagnostic(
-                        "csv.malformed_quotes",
-                        MarketDataDiagnosticSeverity.Error,
-                        "Quoted field was not terminated before end of file.",
-                        rowNumber: recordStartLine));
-                    break;
-                }
-
-                fields.Add(field.ToString());
-            }
-
-            if (invalidRecord)
-            {
-                diagnostics.Add(new MarketDataDiagnostic(
-                    "csv.malformed_quotes",
-                    MarketDataDiagnosticSeverity.Error,
-                    "Quote found outside a properly quoted CSV field.",
-                    rowNumber: recordStartLine));
-            }
-            else
-            {
-                records.Add(new CsvRecord(fields, recordStartLine));
-            }
-        }
-
-        return new CsvParseResult(records, diagnostics);
-    }
-
-    private static bool IsNewline(char character) => character is '\r' or '\n';
-
-    private static int NewlineLength(string text, int index) =>
-        text[index] == '\r' && index + 1 < text.Length && text[index + 1] == '\n' ? 2 : 1;
-
-    private enum CsvFieldState
-    {
-        Start,
-        Unquoted,
-        Quoted,
-        AfterQuote
-    }
-
-    private sealed record CsvRecord(List<string> Fields, int StartLine);
-
-    private sealed record CsvParseResult(List<CsvRecord> Records, List<MarketDataDiagnostic> Diagnostics);
 }

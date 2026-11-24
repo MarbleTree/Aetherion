@@ -1,6 +1,6 @@
 # A1 Readiness Checklist
 
-**Status:** A1.0-A1.6 are implemented. A1.6 remains stopped for review/acceptance; see the controlled-validation docs below. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
+**Status:** A1.0-A1.6 are implemented and accepted. A1.7.1 is implemented and stopped for review; do not begin A1.7.2 before review/acceptance. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
 
 ## A1.0 completed contracts and decisions
 
@@ -81,6 +81,16 @@
 - [x] Integration tests verify deterministic scenario generation, analytical naive errors, availability/window boundaries, evaluation-as-of and outcome-availability isolation, CLI output, empty cohorts, and repeatability across the complete suite.
 - [x] No TensorSpace, A0/A1 fingerprint schema, A1.4 metric semantics, external data provider, network dependency, database, UI, or new forecasting algorithm changed.
 - [x] Synthetic results are explicitly not represented as historical market performance. Supplied availability/revision metadata remains an external point-in-time truth limitation.
+
+## A1.7.1 historical market-data foundation
+
+- [x] Reused A0 `Instrument`, market-data diagnostics/calendar contracts, and the shared CSV record parser. Added a versioned offline historical-import specification and strict local CSV importer; no A0/A1 fingerprint contracts or TensorSpace components changed.
+- [x] Retained source bytes and SHA-256 separately from sorted normalized observations. Required OHLCV and explicitly enabled optional adjusted-close, per-row availability, and provider-revision columns are validated; all invalid/excluded rows, duplicates, gaps, nontrading dates, and ordering changes are reported without filling or interpolation.
+- [x] Preserved retrieval time, per-observation availability, provider/dataset revision identity, adjustment methodology, and dataset import time as distinct values. Retrieval time is never substituted for historical availability; unknown availability remains unknown. Raw close is normalized as adjusted close only under the explicit equivalence declaration.
+- [x] Added deterministic quality and research-readiness reports and a separate `aetherion.a1.historical-import.v1` research fingerprint. The immutable local package verifies checksums and replays normalization on read; it is not a signed/authenticating archive.
+- [x] Added offline `a1 data import|inspect|list|export` commands. They do not execute forecasts or use a network service. A1.7.2 conversion must preserve provenance and remain subject to the existing A1.2/A1.4 safeguards.
+- [x] Added [`A1_HISTORICAL_DATA_ARCHITECTURE.md`](A1_HISTORICAL_DATA_ARCHITECTURE.md), [`A1_HISTORICAL_IMPORT_SPECIFICATION_V1.md`](A1_HISTORICAL_IMPORT_SPECIFICATION_V1.md), [`A1_HISTORICAL_DATA_QUALITY.md`](A1_HISTORICAL_DATA_QUALITY.md), [`A1_HISTORICAL_RESEARCH_READINESS.md`](A1_HISTORICAL_RESEARCH_READINESS.md), and [`A1_HISTORICAL_DATA_CLI.md`](A1_HISTORICAL_DATA_CLI.md); updated reproducibility design, README, and migration log.
+- [x] Limitations: no provider-specific policy/client, authoritative complete exchange calendar, leading/trailing range coverage inference, provider authenticity, or revision-vintage reconstruction. Adjusted historical prices can incorporate later events; point-in-time labels do not establish external truth.
 
 ## Remaining readiness for later milestones
 

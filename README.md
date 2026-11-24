@@ -1,7 +1,7 @@
 # Aetherion + TensorSpace
 
 ## Status
-Aetherion **A0.0–A0.5** and **A1.0–A1.6** are implemented in `Aetherion/Aetherion`. A1.6 is complete and stopped for review/acceptance; see its validation design, measured synthetic results, and documented limitations before any later milestone.
+Aetherion **A0.0–A0.5** and **A1.0–A1.6** are implemented in `Aetherion/Aetherion`. A1.7.1 is implemented and stopped for review/acceptance; do not begin A1.7.2 before review. See the historical-data design and explicit provenance limitations below.
 
 ## Solution layout
 ```text
@@ -87,6 +87,19 @@ dotnet run --project Aetherion\src\Aetherion.Cli -- a1 validate --output-dir .\v
 
 See [`A1_CONTROLLED_VALIDATION_DESIGN.md`](Aetherion/docs/A1_CONTROLLED_VALIDATION_DESIGN.md), [`A1_VALIDATION_SCENARIOS.md`](Aetherion/docs/A1_VALIDATION_SCENARIOS.md), [`A1_VALIDATION_REPORT_SCHEMA_V1.md`](Aetherion/docs/A1_VALIDATION_REPORT_SCHEMA_V1.md), and [`A1_VALIDATION_RESULTS.md`](Aetherion/docs/A1_VALIDATION_RESULTS.md). A fresh output directory is required; reports and underlying artifacts are emitted as local JSON.
 
+## A1.7.1 offline historical-data import foundation
+
+A1.7.1 adds a provider-neutral, local CSV import workflow with source-byte preservation, deterministic normalization/quality reporting, explicit provenance and availability policies, research-readiness assessment, and an independent versioned import fingerprint. Unknown availability is not inferred from retrieval time, and raw `Close` is not substituted for adjusted close without an explicit declaration. Imports remain offline and do not execute forecasts.
+
+```powershell
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 data import --config .\historical-import.json
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 data list --store .\historical-store
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 data inspect --import-id <import-id> --store .\historical-store
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 data export --import-id <import-id> --store .\historical-store --output .\normalized.json
+```
+
+See [`A1_HISTORICAL_DATA_ARCHITECTURE.md`](Aetherion/docs/A1_HISTORICAL_DATA_ARCHITECTURE.md), [`A1_HISTORICAL_IMPORT_SPECIFICATION_V1.md`](Aetherion/docs/A1_HISTORICAL_IMPORT_SPECIFICATION_V1.md), [`A1_HISTORICAL_DATA_QUALITY.md`](Aetherion/docs/A1_HISTORICAL_DATA_QUALITY.md), [`A1_HISTORICAL_RESEARCH_READINESS.md`](Aetherion/docs/A1_HISTORICAL_RESEARCH_READINESS.md), and [`A1_HISTORICAL_DATA_CLI.md`](Aetherion/docs/A1_HISTORICAL_DATA_CLI.md). Reproducible checksums/fingerprints do not prove source authenticity, historical availability, or provider revision completeness. A1.7.2 is not included.
+
 ## Documentation index
 - Aetherion docs: `Aetherion/docs`
 - Financial domain contracts: `Aetherion/docs/MARKET_DATA_CONTRACTS.md`
@@ -99,5 +112,6 @@ See [`A1_CONTROLLED_VALIDATION_DESIGN.md`](Aetherion/docs/A1_CONTROLLED_VALIDATI
 - A1 readiness checklist: `Aetherion/docs/A1_READINESS.md`
 - A1.6 controlled-validation design, scenarios, report schema, and measured results: `Aetherion/docs/A1_CONTROLLED_VALIDATION_DESIGN.md`, `Aetherion/docs/A1_VALIDATION_SCENARIOS.md`, `Aetherion/docs/A1_VALIDATION_REPORT_SCHEMA_V1.md`, `Aetherion/docs/A1_VALIDATION_RESULTS.md`
 - A1.5 CLI/configuration, specification, fingerprint, and artifact schemas: `Aetherion/docs/A1_RESEARCH_CLI.md`, `Aetherion/docs/A1_RESEARCH_EXPERIMENT_SPECIFICATION.md`, `Aetherion/docs/A1_FINGERPRINT_SCHEMA_V1.md`, `Aetherion/docs/A1_ARTIFACT_SCHEMA_V1.md`
+- A1.7.1 historical-data architecture, import specification, quality, readiness, and CLI: `Aetherion/docs/A1_HISTORICAL_DATA_ARCHITECTURE.md`, `Aetherion/docs/A1_HISTORICAL_IMPORT_SPECIFICATION_V1.md`, `Aetherion/docs/A1_HISTORICAL_DATA_QUALITY.md`, `Aetherion/docs/A1_HISTORICAL_RESEARCH_READINESS.md`, `Aetherion/docs/A1_HISTORICAL_DATA_CLI.md`
 - Cross-repo integration docs: `Integration`
 - TensorSpace docs/contracts/packages: `TensorSpace`
