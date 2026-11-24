@@ -25,6 +25,12 @@ Each `ForecastHorizonResult` records horizon, target session, explicit status, o
 
 ## A1.1 baseline implementations
 
+`NaiveForecastModel` (`baseline.naive`, `1.0`) repeats the last eligible origin adjusted close for each explicit target. `HistoricalDriftForecastModel` (`baseline.drift`, `1.0`) estimates the arithmetic mean of consecutive one-session simple returns and compounds it by each integer trading-session horizon, using checked decimal arithmetic only. Both reject nonempty model configuration, ignore optional seeds, validate their results against the request, and propagate cancellation.
+
+Drift requires a caller-supplied `TrainingSessionSequence` containing the expected trading-session dates and calendar identifier/version. The caller must derive it from calendar-based validation; Research does not reference MarketData or guess session continuity from calendar-day differences. Fewer than two observations yield per-target `InsufficientHistory`; absent or mismatched continuity yields per-target `InvalidInput`; overflow and nonpositive growth/predictions yield `NumericalFailure` with diagnostics. A compounding failure at one horizon does not discard other successful horizon results.
+
+## A1.1 baseline implementations
+
 `NaiveForecastModel` (`baseline.naive`, `1.0`) repeats the last eligible origin adjusted close for each explicit target. `HistoricalDriftForecastModel` (`baseline.drift`, `1.0`) estimates the arithmetic mean of consecutive one-session simple returns and compounds it by each integer trading-session horizon, using checked decimal arithmetic only. Both reject nonempty model configuration, ignore optional seeds, validate their results against the request, and propagate cancellation. Drift requires a caller-supplied `TrainingSessionSequence` with calendar identifier/version and expected trading-session dates; the model rejects missing/unverified sequence coverage rather than guessing from dates or using a MarketData calendar dependency.
 
 Fewer than two drift observations produce per-target `InsufficientHistory`; absent or mismatched session continuity produces per-target `InvalidInput`; overflow and nonpositive growth/predictions produce `NumericalFailure` with stable diagnostics. Per-horizon compounding failures do not discard successful forecasts at other horizons. These implementations do not establish point-in-time source truth beyond the request's explicit provenance values.
