@@ -98,6 +98,27 @@ public sealed class ForecastEvaluationCalculatorTests
     }
 
     [Fact]
+    public void Calculate_DetectsAnAllZeroNaiveCohortFromItsUnderlyingErrors()
+    {
+        ForecastEvaluationCalculationResult result = Calculate(
+        [
+            Input("baseline.naive", 1, 100m, 100m),
+            Input("model.test", 1, 101m, 100m),
+            Input("baseline.naive", 2, 100m, 100m),
+            Input("model.test", 2, 102m, 100m)
+        ],
+        metrics: [ForecastMetric.RelativeMaeVsNaive],
+        denominatorPolicy: RelativeMetricDenominatorPolicy.MarkUndefinedWhenNaiveMaeIsZero);
+        ForecastEvaluationAggregate model = Assert.Single(result.Aggregates.Where(
+            aggregate => aggregate.ModelIdentity.ModelIdentifier == "model.test"));
+
+        Assert.Equal(ForecastEvaluationStatus.Completed, result.Status);
+        Assert.Equal(ForecastMetricCalculationStatus.UndefinedZeroNaiveMae, model.BaselineComparison.RelativeMae.Status);
+        Assert.Equal(0m, model.BaselineComparison.NaiveMatchedMae);
+        Assert.Equal(2, model.BaselineComparison.MatchedRows);
+    }
+
+    [Fact]
     public void Calculate_PreservesEmptyAndSingleObservationCohortsAndSeparateHorizons()
     {
         ForecastEvaluationCalculationResult empty = Calculate(
@@ -132,6 +153,74 @@ public sealed class ForecastEvaluationCalculatorTests
         Assert.Equal(ForecastMetricCalculationStatus.Calculated, Metric(aggregate, ForecastMetric.RootMeanSquaredError).Status);
         Assert.True(double.IsFinite(Metric(aggregate, ForecastMetric.RootMeanSquaredError).Value!.Value));
         Assert.Equal(decimal.MaxValue - 1m, Metric(aggregate, ForecastMetric.MeanAbsoluteError).ExactPriceValue);
+    }
+
+    [Fact]
+    public void CalculateMae_ReportsPositiveDoubleWhenDecimalMeanUnderflows()
+    {
+        ForecastEvaluationCalculationResult result = Calculate(
+        [
+            Input("model.tiny", 1, 1m, 1m),
+            Input("model.tiny", 2, 1.0000000000000000000000000001m, 1m)
+        ],
+        metrics: [ForecastMetric.MeanAbsoluteError]);
+        ForecastMetricResult mae = Metric(Assert.Single(result.Aggregates), ForecastMetric.MeanAbsoluteError);
+
+        Assert.Equal(ForecastMetricCalculationStatus.Calculated, mae.Status);
+        Assert.True(mae.Value > 0);
+        Assert.Equal(5e-29, mae.Value!.Value, 1e-43);
+        Assert.Null(mae.ExactPriceValue);
+        Assert.Equal(2, mae.Denominator);
+        Assert.Equal(2, Assert.Single(result.Aggregates).ScoreableRows);
+    }
+
+    [Fact]
+    public void CalculateRelativeMae_DoesNotRejectPositiveUnderflowAsExactZero()
+    {
+        ForecastEvaluationCalculationResult result = Calculate(
+        [
+            Input("baseline.naive", 1, 1m, 1m),
+            Input("model.test", 1, 1m, 1m),
+            Input("baseline.naive", 2, 1.0000000000000000000000000001m, 1m),
+            Input("model.test", 2, 1.0000000000000000000000000002m, 1m)
+        ],
+        metrics: [ForecastMetric.RelativeMaeVsNaive],
+        denominatorPolicy: RelativeMetricDenominatorPolicy.RejectEvaluationWhenNaiveMaeIsZero);
+        ForecastEvaluationAggregate model = Assert.Single(result.Aggregates.Where(
+            aggregate => aggregate.ModelIdentity.ModelIdentifier == "model.test"));
+
+        Assert.Equal(ForecastEvaluationStatus.Completed, result.Status);
+        Assert.Equal(ForecastMetricCalculationStatus.Calculated, model.BaselineComparison.RelativeMae.Status);
+        Assert.Equal(2d, model.BaselineComparison.RelativeMae.Value);
+        Assert.Null(model.BaselineComparison.NaiveMatchedMae);
+        Assert.Equal(1e-28m, model.BaselineComparison.ModelMatchedMae);
+        Assert.Equal(2, model.BaselineComparison.MatchedRows);
+        Assert.Equal(2, model.BaselineComparison.ModelScoreableRows);
+        Assert.Equal(2, model.BaselineComparison.NaiveScoreableRows);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == "evaluation.zero_naive_mae_policy_rejected");
+    }
+
+    [Fact]
+    public void CalculateMae_PreservesMixedSmallAndOrdinaryErrorsDeterministically()
+    {
+        ForecastEvaluationInput[] inputs =
+        [
+            Input("model.mixed", 1, 1.25m, 1m),
+            Input("model.mixed", 2, 1.0000000000000000000000000001m, 1m)
+        ];
+
+        ForecastEvaluationCalculationResult first = Calculate(inputs, metrics: [ForecastMetric.MeanAbsoluteError]);
+        ForecastEvaluationCalculationResult repeated = Calculate(inputs, metrics: [ForecastMetric.MeanAbsoluteError]);
+        ForecastMetricResult firstMae = Metric(Assert.Single(first.Aggregates), ForecastMetric.MeanAbsoluteError);
+        ForecastMetricResult repeatedMae = Metric(Assert.Single(repeated.Aggregates), ForecastMetric.MeanAbsoluteError);
+
+        Assert.Equal(0.125, firstMae.Value);
+        Assert.Null(firstMae.ExactPriceValue);
+        Assert.Equal(firstMae.Status, repeatedMae.Status);
+        Assert.Equal(firstMae.Value, repeatedMae.Value);
+        Assert.Equal(firstMae.ExactPriceValue, repeatedMae.ExactPriceValue);
+        Assert.Equal(first.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)),
+            repeated.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)));
     }
 
     [Fact]

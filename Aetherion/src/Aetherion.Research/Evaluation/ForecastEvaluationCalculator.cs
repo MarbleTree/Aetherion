@@ -253,22 +253,29 @@ public sealed class ForecastEvaluationCalculator
                 }
             }
 
+            decimal[] modelMatchedErrors = matched
+                .Select(pair => pair.Model.AbsoluteError!.Value)
+                .ToArray();
+            decimal[] naiveMatchedErrors = matched
+                .Select(pair => pair.Naive.AbsoluteError!.Value)
+                .ToArray();
+            MaeCalculation modelMatchedMaeCalculation = matched.Count == 0 || notCalculatedByPolicy
+                ? MaeCalculation.Empty
+                : CalculateMae(modelMatchedErrors);
+            MaeCalculation naiveMatchedMaeCalculation = matched.Count == 0 || notCalculatedByPolicy
+                ? MaeCalculation.Empty
+                : CalculateMae(naiveMatchedErrors);
+
             int modelFailuresExcluded = CountPairedFailures(groupRecords, naiveGroup, isModelFailure: true);
             int naiveFailuresExcluded = CountPairedFailures(groupRecords, naiveGroup, isModelFailure: false);
             ForecastMetricResult relativeMae = CreateRelativeMaeResult(
                 specification,
                 naiveIdentity.HasValue,
-                scoreableRecords.Length,
-                naiveGroup.Count(record => record.IsScoreable),
-                matched,
+                matched.Count,
+                modelMatchedMaeCalculation,
+                naiveMatchedMaeCalculation,
                 notCalculatedByPolicy,
                 diagnostics);
-            decimal? modelMatchedMae = matched.Count == 0 || notCalculatedByPolicy
-                ? null
-                : MeanAbsoluteError(matched.Select(pair => pair.Model.AbsoluteError!.Value));
-            decimal? naiveMatchedMae = matched.Count == 0 || notCalculatedByPolicy
-                ? null
-                : MeanAbsoluteError(matched.Select(pair => pair.Naive.AbsoluteError!.Value));
             ForecastBaselineComparison comparison = new(
                 relativeMae,
                 scoreableRecords.Length,
@@ -278,8 +285,8 @@ public sealed class ForecastEvaluationCalculator
                 naiveFailuresExcluded,
                 scoreableRecords.Length - matched.Count,
                 naiveGroup.Count(record => record.IsScoreable) - matched.Count,
-                modelMatchedMae,
-                naiveMatchedMae);
+                modelMatchedMaeCalculation.DecimalMean,
+                naiveMatchedMaeCalculation.DecimalMean);
 
             ImmutableArray<ForecastMetricResult>.Builder metrics = ImmutableArray.CreateBuilder<ForecastMetricResult>(Enum.GetValues<ForecastMetric>().Length);
             foreach (ForecastMetric metric in Enum.GetValues<ForecastMetric>().Order())
@@ -361,7 +368,7 @@ public sealed class ForecastEvaluationCalculator
         {
             return metric switch
             {
-                ForecastMetric.MeanAbsoluteError => CreateMaeResult(scoreableRecords),
+                ForecastMetric.MeanAbsoluteError => CreateMaeResult(scoreableRecords, diagnostics),
                 ForecastMetric.RootMeanSquaredError => CreateRmseResult(scoreableRecords),
                 ForecastMetric.DirectionalAccuracy => CreateDirectionalAccuracyResult(groupRecords),
                 _ => throw new ArgumentOutOfRangeException(nameof(metric), metric, "Unsupported forecast metric.")
@@ -379,21 +386,20 @@ public sealed class ForecastEvaluationCalculator
     private static ForecastMetricResult CreateRelativeMaeResult(
         ForecastEvaluationSpecification specification,
         bool naiveBaselineAvailable,
-        int modelScoreableRows,
-        int naiveScoreableRows,
-        List<(ForecastEvaluationRecord Model, ForecastEvaluationRecord Naive)> matched,
+        int matchedCount,
+        MaeCalculation modelMae,
+        MaeCalculation naiveMae,
         bool notCalculatedByPolicy,
         ImmutableArray<ForecastEvaluationDiagnostic>.Builder diagnostics)
     {
-        int count = matched.Count;
         if (!specification.Metrics.Contains(ForecastMetric.RelativeMaeVsNaive))
         {
-            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.NotSelected, null, null, null, count);
+            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.NotSelected, null, null, null, matchedCount);
         }
 
         if (notCalculatedByPolicy)
         {
-            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.NotCalculatedPolicyRejected, null, null, null, count);
+            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.NotCalculatedPolicyRejected, null, null, null, matchedCount);
         }
 
         if (!naiveBaselineAvailable)
@@ -401,38 +407,69 @@ public sealed class ForecastEvaluationCalculator
             return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.UnavailableNaiveBaseline, null, null, null, 0);
         }
 
-        if (count == 0)
+        if (matchedCount == 0)
         {
             return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.UndefinedEmptyCohort, null, null, null, 0);
         }
 
-        decimal modelMae = MeanAbsoluteError(matched.Select(pair => pair.Model.AbsoluteError!.Value));
-        decimal naiveMae = MeanAbsoluteError(matched.Select(pair => pair.Naive.AbsoluteError!.Value));
-        if (naiveMae == 0)
+        if (modelMae.IsNumericalFailure || naiveMae.IsNumericalFailure
+            || !modelMae.Mean.HasValue || !naiveMae.Mean.HasValue)
         {
-            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.UndefinedZeroNaiveMae, null, null, null, count);
+            diagnostics.Add(new ForecastEvaluationDiagnostic(
+                MetricNumericalFailureCode,
+                "Relative MAE could not be calculated because a matched-cohort MAE is outside its supported numeric representation."));
+            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.NumericalFailure, null, null, null, matchedCount);
         }
 
-        double relativeMae = decimal.ToDouble(modelMae) / decimal.ToDouble(naiveMae);
+        if (naiveMae.IsAllErrorsExactlyZero)
+        {
+            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.UndefinedZeroNaiveMae, null, null, null, matchedCount);
+        }
+
+        if (naiveMae.Mean.Value <= 0)
+        {
+            diagnostics.Add(new ForecastEvaluationDiagnostic(
+                MetricNumericalFailureCode,
+                "Naive matched-cohort MAE is positive but its calculated denominator is not positive."));
+            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.NumericalFailure, null, null, null, matchedCount);
+        }
+
+        double relativeMae = modelMae.Mean.Value / naiveMae.Mean.Value;
         if (!double.IsFinite(relativeMae))
         {
             diagnostics.Add(new ForecastEvaluationDiagnostic(
                 MetricNumericalFailureCode,
                 "Relative MAE is outside the finite double range for the matched cohort."));
-            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.NumericalFailure, null, null, null, count);
+            return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.NumericalFailure, null, null, null, matchedCount);
         }
 
-        return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.Calculated, relativeMae, null, null, count);
+        return new ForecastMetricResult(ForecastMetric.RelativeMaeVsNaive, ForecastMetricCalculationStatus.Calculated, relativeMae, null, null, matchedCount);
     }
 
-    private static ForecastMetricResult CreateMaeResult(ImmutableArray<ForecastEvaluationRecord> rows)
+    private static ForecastMetricResult CreateMaeResult(
+        ImmutableArray<ForecastEvaluationRecord> rows,
+        ImmutableArray<ForecastEvaluationDiagnostic>.Builder diagnostics)
     {
-        decimal mae = MeanAbsoluteError(rows.Select(row => row.AbsoluteError!.Value));
+        MaeCalculation mae = CalculateMae(rows.Select(row => row.AbsoluteError!.Value).ToArray());
+        if (mae.IsNumericalFailure || !mae.Mean.HasValue)
+        {
+            diagnostics.Add(new ForecastEvaluationDiagnostic(
+                MetricNumericalFailureCode,
+                "MAE is outside its supported numeric representation."));
+            return new ForecastMetricResult(
+                ForecastMetric.MeanAbsoluteError,
+                ForecastMetricCalculationStatus.NumericalFailure,
+                null,
+                null,
+                null,
+                rows.Length);
+        }
+
         return new ForecastMetricResult(
             ForecastMetric.MeanAbsoluteError,
             ForecastMetricCalculationStatus.Calculated,
-            decimal.ToDouble(mae),
-            mae,
+            mae.Mean.Value,
+            mae.DecimalMean,
             null,
             rows.Length);
     }
@@ -504,17 +541,76 @@ public sealed class ForecastEvaluationCalculator
             && other.IsScoreable);
     }
 
-    private static decimal MeanAbsoluteError(IEnumerable<decimal> errors)
+    private static MaeCalculation CalculateMae(decimal[] errors)
     {
-        decimal mean = 0;
-        int count = 0;
-        foreach (decimal error in errors)
+        if (errors.Length == 0)
         {
-            count++;
-            mean += (error - mean) / count;
+            return MaeCalculation.Empty;
         }
 
-        return mean;
+        bool allErrorsExactlyZero = errors.All(error => error == 0m);
+        if (allErrorsExactlyZero)
+        {
+            return new MaeCalculation(false, true, 0d, 0m, false);
+        }
+
+        double sum = 0;
+        double compensation = 0;
+        decimal decimalMean = 0;
+        bool decimalMeanAvailable = true;
+        for (int index = 0; index < errors.Length; index++)
+        {
+            decimal error = errors[index];
+            if (error < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(errors), "Absolute errors must be nonnegative.");
+            }
+
+            double value = decimal.ToDouble(error);
+            double next = sum + value;
+            if (!double.IsFinite(next))
+            {
+                return MaeCalculation.NumericalFailure;
+            }
+
+            compensation += sum >= value
+                ? (sum - next) + value
+                : (value - next) + sum;
+            sum = next;
+
+            if (decimalMeanAvailable)
+            {
+                try
+                {
+                    decimal difference = error - decimalMean;
+                    decimal increment = difference / (index + 1);
+                    decimal nextMean = decimalMean + increment;
+                    if (increment * (index + 1) != difference || nextMean - decimalMean != increment)
+                    {
+                        decimalMeanAvailable = false;
+                    }
+                    else
+                    {
+                        decimalMean = nextMean;
+                    }
+                }
+                catch (OverflowException)
+                {
+                    decimalMeanAvailable = false;
+                }
+            }
+        }
+
+        double mean = (sum + compensation) / errors.Length;
+        if (!double.IsFinite(mean) || mean <= 0)
+        {
+            return MaeCalculation.NumericalFailure;
+        }
+
+        decimal? decimalMeanValue = decimalMeanAvailable && decimalMean > 0
+            ? decimalMean
+            : null;
+        return new MaeCalculation(false, false, mean, decimalMeanValue, false);
     }
 
     private static AggregateKey? FindNaiveIdentity(
@@ -540,6 +636,18 @@ public sealed class ForecastEvaluationCalculator
     private static bool IsNaiveBaselineAggregate(ForecastEvaluationAggregate aggregate) =>
         aggregate.ModelIdentity.Equals(NaiveModelIdentity)
         && string.Equals(aggregate.ModelConfiguration.CanonicalJson, EmptyConfiguration, StringComparison.Ordinal);
+
+    private readonly record struct MaeCalculation(
+        bool IsEmpty,
+        bool IsAllErrorsExactlyZero,
+        double? Mean,
+        decimal? DecimalMean,
+        bool IsNumericalFailure)
+    {
+        public static MaeCalculation Empty { get; } = new(true, false, null, null, false);
+
+        public static MaeCalculation NumericalFailure { get; } = new(false, false, null, null, true);
+    }
 
     private static ForecastPriceDirection GetDirection(int comparison) => comparison switch
     {
