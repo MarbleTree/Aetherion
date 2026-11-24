@@ -51,8 +51,14 @@ Aetherion may reference TensorSpace; TensorSpace must never reference Aetherion.
 - Implemented A0.3 flow: validated CSV snapshot -> snapshot fingerprint -> immutable specification -> specification fingerprint -> reproducibility manifest and execution record -> local JSON store. The existing constant-price CLI runner remains an A0.0 scaffold, not a validated model.
 - Canonical field ordering, number/date rules, schema versioning, manifest metadata, lifecycle, storage behavior, and limitations are specified in [`EXPERIMENT_REPRODUCIBILITY.md`](EXPERIMENT_REPRODUCIBILITY.md).
 
+## A0.4 research CLI and export workflow
+- `Aetherion.Application` orchestrates strict versioned JSON configuration, config-relative local CSV loading, A0.2 validation/availability checks, existing A0.3 fingerprints, manifest creation, execution lifecycle persistence, and the unchanged constant-price research scaffold.
+- The scaffold's durable result uses a schema-v1 JSON artifact under the execution store's `results/` subdirectory. Execution records remain in the A0.3 store root so existing record listing and storage APIs are preserved. Artifact publication precedes the Completed record update; there is no transaction spanning the files.
+- CLI commands support research run, inspect, list, deterministic content export, and a distinct execution-audit JSON export. Content JSON/CSV omit execution-specific metadata; audit JSON intentionally includes it. Export publication is protected against silent overwrite and storage-directory conflicts.
+- A0.4 adds no TensorSpace numerical adapter, forecasting model, walk-forward evaluation, metric, market-data provider, persistence database, or UI. Command/configuration and export schemas are described in [`RESEARCH_CLI.md`](RESEARCH_CLI.md) and [`RESEARCH_EXPORT_FORMATS.md`](RESEARCH_EXPORT_FORMATS.md).
+
 ## Future research flow
-Validated point-in-time snapshot -> future model-specific training/evaluation use cases -> TensorSpace computation through `Aetherion.Analysis` -> immutable experiment results. A0.3 does not implement training, forecasts, walk-forward evaluation, metrics, or backtesting. Persist raw and adjusted data separately where possible.
+Validated point-in-time snapshot -> future model-specific training/evaluation use cases -> TensorSpace computation through `Aetherion.Analysis` -> immutable experiment results. A0.4 persists only the existing non-predictive constant-price scaffold output; it does not implement validated forecasting, training, walk-forward evaluation, metrics, or backtesting. Persist raw and adjusted data separately where possible.
 
 ## Model registry
 Stable model ID/version and typed configuration; baseline random walk and drift, fixed-harmonic, later adaptive-wave, cross-asset and custom user equation. A model's fit artifact cannot see future actuals.

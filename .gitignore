@@ -2,6 +2,7 @@
 **/bin/
 **/obj/
 TensorSpace/artifacts/packages/
+Aetherion/research-store/
 
 # Visual Studio
 .vs/

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "experimentName": "A0.4 Synthetic Research Fixture",
+  "marketData": {
+    "csvPath": "../fixtures/a0.4-sample.csv",
+    "instrumentId": "SYNTH-XNAS",
+    "symbol": "SYNTH",
+    "exchange": "XNAS",
+    "currency": "USD",
+    "assetType": "Equity",
+    "sourceId": "synthetic-fixture",
+    "datasetId": "a0.4-sample",
+    "datasetVersion": "1",
+    "adjustmentPolicy": "SplitAdjusted"
+  },
+  "research": {
+    "horizons": [1, 2, 3, 5],
+    "modelId": "constant-price-scaffold",
+    "modelVersion": "a0",
+    "modelConfiguration": {},
+    "evaluationConfiguration": {},
+    "randomSeed": 17,
+    "dataAvailableByUtc": "2024-01-09T00:00:00Z"
+  },
+  "storage": {
+    "directory": "../research-store"
+  }
+}

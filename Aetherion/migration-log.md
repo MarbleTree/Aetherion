@@ -96,5 +96,20 @@
 - Verification: `dotnet test Aetherion.slnx` passed 104 unit, 19 research, and 21 integration tests (144 total; 0 failed, 0 skipped).
 - A0.3 remains stopped for review; no A0.4 functionality was started.
 
+## 2026-11-24 — A0.4 research CLI, deterministic export, and reproducibility
+- Added strict version-1 JSON run configuration with credential-field rejection, config-relative CSV/storage paths, explicit policy metadata, optional random seed, and optional historical-availability cutoff. The cutoff rejects unknown or unavailable rows; it does not invent availability or claim complete A1 leakage protection.
+- Added Application orchestration that reuses A0.2 CSV validation/calendar and A0.3 snapshot/specification fingerprinting, manifest, and execution-store contracts. It persists Created -> Running -> Completed/Failed/Canceled lifecycle updates and reports terminal-state persistence failures without dropping the original failure.
+- Added a versioned durable scaffold result artifact under `<store>/results/`, linked from the Completed record. This subdirectory keeps existing A0.3 root-level record listing/storage behavior unchanged. Artifact publication and record update are separate operations; orphan files and missing/corrupt completed-result references are explicit, non-transactional cases.
+- Added JSON research-content and CSV content exports with fixed schema/property/column order, invariant values, UTF-8 without BOM, ISO session dates, deterministic row ordering, RFC 4180 CSV escaping, and no-overwrite-by-default safe publication. Added separate execution-audit JSON; execution-specific timestamps/IDs are not presented as deterministic content.
+- Added `research run`, `inspect`, `list`, and `export`; kept legacy `run` and its behavior. Inspect/list/export require an explicit `--store` path since each run config may select an arbitrary storage directory. Added exit-code documentation and Ctrl+C cancellation support.
+- Added synthetic sample fixture/configuration, `docs/RESEARCH_CLI.md`, `docs/RESEARCH_EXPORT_FORMATS.md`, and updates to README, architecture, reproducibility docs, and `.gitignore` for generated local store data.
+- Added end-to-end coverage for repeated executions and identical content bytes, config-relative paths from differing working directories, cultures, data/config mutations, lifecycle reload/failure/cancellation, CSV escaping/BOM/line endings, CLI commands, no-overwrite/protected paths, missing/corrupt artifacts, unknown availability, and unsupported config schemas.
+- No TensorSpace API/fingerprint schema changes, forecasting model, walk-forward evaluation, metric, market-data service, database, or UI was added. The existing constant-price scaffold remains explicitly non-predictive.
+- Verification:
+  - `dotnet build Aetherion.slnx` — succeeded, 0 warnings, 0 errors.
+  - Unit tests — 104 passed; Research tests — 19 passed; Integration tests — 28 passed (151 total; 0 failed, 0 skipped).
+  - Sample CLI run/help, legacy CLI run, research inspect/list/export, and repeated deterministic fingerprint/export comparison — verified separately before commit.
+- A0.4 is complete and stopped for review; do not begin A0.5/A1.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
