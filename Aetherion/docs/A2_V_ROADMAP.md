@@ -1,6 +1,6 @@
 # Aetherion A2-V — Research Visualization and Market Data Integration Roadmap
 
-**Status: A2-V.0 design prepared for architecture review; not accepted.** A2-V is a parallel workstream supporting A2 research; it does not change A2.0–A2.6 milestone numbering or authorize a new experiment. No production code, provider package, ScottPlot package, or market data is added by this design.
+**Status: A2-V.0 architecture accepted; A2-V.1 implementation is complete and pending review.** A2-V is a parallel workstream supporting A2 research; it does not change A2.0–A2.6 milestone numbering or authorize a new experiment. A2-V.1 adds no provider package, ScottPlot package, or market data.
 
 ## Direction
 
@@ -21,8 +21,8 @@ The initial system is an offline, CLI-first pipeline: user-supplied Yahoo Financ
 
 | Milestone | Proposed deliverables | Dependencies | Acceptance gate |
 |---|---|---|---|
-| **A2-V.0 — Architecture and specifications** | The seven documents linked below: architecture, conversion, replay, chart, CLI, roadmap, and test plan. Technology, project graph, schemas, provenance, input/output rules, and tests are specified. | A1.7.1/A1.7.2 contracts; architecture review. | Seven documents consistent; no source or executable configuration change; reviewer accepts boundaries and resolves open decisions. |
-| **A2-V.1 — Yahoo Finance JSON conversion** | A small provider/format registry, offline converter API, Yahoo daily chart JSON parser, deterministic A1-compatible CSV, and conversion report; integrate with the existing importer. | Accepted A2-V.0; verified CSV mapping; authorized local source bytes. | Conversion and importer agree on row/index/date mapping; exact original and converted hashes recorded; malformed, null, duplicate, incomplete, oversized, and unsupported inputs have explicit results; no network dependency. |
+| **A2-V.0 — Architecture and specifications (accepted)** | Seven documents specify architecture, conversion, replay, chart, CLI, roadmap, and tests. Accepted as an offline, CLI-first design; implementation refinements are recorded below. | A1.7.1/A1.7.2 contracts; architecture review. | Accepted with V0-R1 through R3 refinements for timestamp ordering/completion, invalid timestamps, and exact numeric/resource limits. |
+| **A2-V.1 — Yahoo Finance JSON conversion (implemented; review pending)** | Provider-independent conversion contracts and explicit registry in existing `Aetherion.MarketData`; offline Yahoo daily Chart JSON converter; deterministic A1-compatible CSV and versioned report; synthetic tests exercise the existing A1.7.1 importer workflow/store. | Accepted A2-V.0; verified CSV mapping; synthetic source bytes. | Exact source/output hashes; metadata/mappings, timestamp order, completion policy, limits, diagnostics and failure publication; no network, new project, or provider dependency. See the [conversion specification](A2_V_DATA_CONVERSION_SPECIFICATION.md) and [test plan](A2_V_TEST_PLAN.md). |
 | **A2-V.2 — Historical Forecast Replay** | Single-origin, five-session replay with strict/retrospective modes, existing fixed model trio, matched evaluation, price-basis and provenance warnings, and structured result. | A2-V.1 or verified A1 import; A1.7.2 immutable artifact path. | N−5 origin and horizons 1–5 exact; future mutation leaves predictions unchanged but changes outcomes; A1.4 policies and artifacts remain unchanged. |
 | **A2-V.3 — ScottPlot headless rendering** | New `Aetherion.Visualization` project; initial replay chart with actual, MA-10/MA-20, forecasts, origin and evaluation region; deterministic chart configuration and PNG output. | A2-V.2 DTO; pinned ScottPlot 5.x and approved transitive/native licensing. | No UI/desktop package; renderer works in supported CLI environments; chart semantics/config tested separately from PNG byte equality. |
 | **A2-V.4 — Integrated CLI pipeline** | Offline JSON/CSV/import-to-replay workflow and conversion-only command; safely publish PNG/CSV/JSON/report/manifest outputs. | A2-V.1–V.3; approved config/output contracts. | End-to-end synthetic fixture passes; existing CLI/import/research commands remain compatible; no overwrite/network fallback; reproducible numerical outputs and verified A1 references. |
@@ -49,9 +49,16 @@ Headless rendering uses the core package; it does not require a windowing system
 
 References: [ScottPlot 5.1.59 on NuGet](https://www.nuget.org/packages/ScottPlot/5.1.59), [ScottPlot console quickstart](https://scottplot.net/quickstart/console/), [ScottPlot license](https://github.com/ScottPlot/ScottPlot/blob/main/LICENSE), [SkiaSharp license](https://github.com/mono/SkiaSharp/blob/main/LICENSE.md), [SkiaSharp Linux native asset requirements](https://www.nuget.org/packages/SkiaSharp.NativeAssets.Linux.NoDependencies/3.119.0), [HarfBuzzSharp Linux native assets](https://www.nuget.org/packages/HarfBuzzSharp.NativeAssets.Linux/8.3.1.1), and [Microsoft `JsonDocument` .NET 10 API](https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsondocument?view=net-10.0).
 
-## A2-V.1 implementation proposal
+## Accepted review decisions and remaining findings
 
-After architecture review, start with the converter in `Aetherion.MarketData`, keeping acquisition absent. Produce A1.7.1-compatible CSV and an additive conversion report that records original JSON and output CSV hashes, row diagnostics, mappings, and conversion version. Import only through existing A1.7.1 validation/storage. Then reuse A1.7.2 for the one-origin, five-horizon forecast/evaluation and create a separate replay result. Render using `Aetherion.Visualization` with ScottPlot and orchestrate through `Aetherion.Cli`; keep forecasting/evaluation out of conversion, rendering, and CLI code.
+- **V0-R1 (implemented):** validate source timestamp ordering before completion filtering; reject out-of-order input; support exactly one explicit last-completed-session date or terminal-row exclusion; terminal exclusion is user-declared, not evidence that remaining rows are complete.
+- **V0-R2 (implemented):** reject missing, null, malformed, or unrepresentable timestamps with source-array index; never silently exclude them. Aligned blank price/volume values remain available for the existing importer.
+- **V0-R3 (implemented):** exact decimal parsing without intermediate floating point or rounding, deterministic invariant CSV bytes, explicit input/output/depth/row/diagnostic limits, and failure results without partial CSV.
+- **V0-R4 (deferred to replay design):** choose the default replay origin using the configured trading calendar when imported history is incomplete, rather than assuming the last observation is the latest complete session.
+- **V0-R5 (deferred to chart design):** default display range is 90 historical sessions plus five evaluation sessions.
+- **V0-R6 (deferred to replay/publication design):** separate deterministic research content from operational metadata; keep immutable A1 artifacts unchanged if later rendering fails.
+
+A2-V.1 conversion is implemented in the existing market-data project. Later milestones may reuse the A1.7.1 importer, then A1.7.2 for replay/evaluation, and a headless ScottPlot renderer only after their separate acceptance gates. Forecasting/evaluation remain outside conversion, and CLI orchestration remains scheduled for A2-V.4.
 
 The A1.7.2 v1 run requires exactly naive, drift, and harmonic models. First replay runs all three and can control chart visibility without changing the research run. Training-window comparisons use separate identical-origin configurations/runs and matched outcomes; do not weaken A1.7.2 v1 or introduce tuning. SMA-10/SMA-20 are trailing, chart-only calculations independent of display range and forecast inputs.
 
@@ -62,4 +69,4 @@ The A1.7.2 v1 run requires exactly naive, drift, and harmonic models. First repl
 - Use only locally supplied data the user is authorized to process. The former A1.8 SPY CSV remains outside Git and its redistribution rights remain unconfirmed; do not use it as a committed fixture or commit provider data/derived datasets.
 - A2-V remains separate from A2 numerical experiments. No A1.8 results, model parameters, TensorSpace code, provider acquisition, UI, database, or trading feature changes.
 
-**Stop:** A2-V.0 remains pending architecture review. Do not begin A2-V.1 without acceptance.
+**Stop:** Stop after A2-V.1 and request review. Do not begin A2-V.2 without approval.

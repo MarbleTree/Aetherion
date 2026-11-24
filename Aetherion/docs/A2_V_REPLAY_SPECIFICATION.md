@@ -1,6 +1,6 @@
 # Aetherion A2-V — Historical Forecast Replay Specification
 
-**Status: Proposed; pending architecture review.** Future behavior only; this design does not change A1.7.2 configuration, model, evaluator, artifact schema, or stored results. See [architecture](A2_V0_ARCHITECTURE.md), [conversion](A2_V_DATA_CONVERSION_SPECIFICATION.md), [chart](A2_V_CHART_SPECIFICATION.md), and [CLI](A2_V_CLI_SPECIFICATION.md).
+**Status: Architecture accepted; proposed for future A2-V.2 and not implemented.** Future behavior only; this design does not change A1.7.2 configuration, model, evaluator, artifact schema, or stored results. See [architecture](A2_V0_ARCHITECTURE.md), [conversion](A2_V_DATA_CONVERSION_SPECIFICATION.md), [chart](A2_V_CHART_SPECIFICATION.md), and [CLI](A2_V_CLI_SPECIFICATION.md). Accepted V0-R4 requires a calendar-based default replay origin when imported data is incomplete; the default must not simply assume that the last observation is the latest complete session.
 
 ## Purpose and limit
 

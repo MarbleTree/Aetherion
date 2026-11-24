@@ -1,6 +1,6 @@
 # Aetherion A2-V — ScottPlot Headless Chart Specification
 
-**Status: Proposed design only; pending architecture review.** This is a specification for `Aetherion.Visualization`, not a desktop/web UI. It consumes a completed, verified replay view and does not forecast, evaluate, repair, impute, or choose model parameters. See [architecture](A2_V0_ARCHITECTURE.md) and [replay contract](A2_V_REPLAY_SPECIFICATION.md).
+**Status: Architecture accepted; proposed for future A2-V.3 and not implemented.** This is a specification for `Aetherion.Visualization`, not a desktop/web UI. It consumes a completed, verified replay view and does not forecast, evaluate, repair, impute, or choose model parameters. See [architecture](A2_V0_ARCHITECTURE.md) and [replay contract](A2_V_REPLAY_SPECIFICATION.md). Accepted V0-R5 sets the default chart range to 90 historical sessions plus five evaluation sessions.
 
 ## Rendering technology and defaults
 

@@ -27,4 +27,4 @@ A2.0 documents are prepared for review only. They are not accepted, no A2.1 impl
 
 ## Separate proposed workstream: A2-V
 
-A2-V.0 separately proposes a historical forecast replay and visualization design; it does not extend, implement, or change any A2.0–A2.6 research milestone. The design is recorded in the [A2-V roadmap](A2_V_ROADMAP.md) and [repository roadmap](ROADMAP.md), and is pending architecture review. No A2-V implementation or new forecast run has begun.
+A2-V is a separate workstream and does not extend, implement, or change any A2.0–A2.6 research milestone. Its CLI-first architecture has been accepted, and A2-V.1 implements offline Yahoo JSON conversion only. No replay or forecast run has begun. See the [A2-V roadmap](A2_V_ROADMAP.md) and [repository roadmap](ROADMAP.md). Stop after A2-V.1 pending review; do not begin A2-V.2 without approval.

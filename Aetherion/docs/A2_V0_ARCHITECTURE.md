@@ -1,6 +1,6 @@
 # Aetherion A2-V.0 — Research Visualization and Market Data Integration Architecture
 
-**Status: Proposed design, pending review.** A2-V is an offline, CLI-first, parallel workstream. This document and the other [A2-V specifications](A2_V_ROADMAP.md#required-a2-v0-documents) add no code, packages, schemas, datasets, or research results.
+**Status: A2-V.0 architecture accepted.** A2-V is an offline, CLI-first, parallel workstream. The architecture and other [A2-V specifications](A2_V_ROADMAP.md#required-a2-v0-documents) define boundaries; A2-V.1 implementation is recorded in the conversion specification and does not add packages, schemas, datasets, or research results.
 
 ## Existing components and boundaries
 
@@ -89,4 +89,4 @@ Use the ScottPlot 5.x core package for static headless PNG rendering. The first 
 4. Accept normalized adjusted close as the sole initial replay basis and default retrospective mode for Yahoo-only data?
 5. Accept a new `Aetherion.Visualization` project referencing the Application replay read model, with the CLI composing conversion/replay/export?
 
-All items are review gates. A2-V.0 is design-only; do not start implementation before acceptance.
+The A2-V.0 architecture was accepted for implementation with refinements V0-R1 through R3 recorded in the conversion specification and roadmap. Replay, rendering, and CLI milestones remain proposals and require their own review before implementation.

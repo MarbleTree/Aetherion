@@ -1,6 +1,6 @@
 # Aetherion A2-V — CLI and Research Artifact Specification
 
-**Status: Proposed for architecture review; commands and schemas are not implemented.** Preserve the existing `aetherion a1 ...` command family, strict JSON configuration, cancellation/error conventions, config-relative paths, explicit store paths, and no-overwrite behavior.
+**Status: Architecture accepted; proposed for A2-V.4 and not implemented.** Preserve the existing `aetherion a1 ...` command family, strict JSON configuration, cancellation/error conventions, config-relative paths, explicit store paths, and no-overwrite behavior. A2-V.1 exposes a conversion API only and adds no CLI command.
 
 ## Command design
 

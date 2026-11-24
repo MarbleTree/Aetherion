@@ -1,25 +1,28 @@
-# Aetherion A2-V — Future Test Plan
+# Aetherion A2-V — Test Plan
 
-**Status: Test design only; no A2-V production code or tests are implemented.** Use current xUnit projects and synthetic provider-format fixtures. Do not require the A1.8 SPY CSV, original Yahoo history, network access, or a full market-data export. Tests establish conversion/replay/output correctness, not predictive superiority.
+**Status:** A2-V.0 architecture accepted; A2-V.1 conversion implementation and tests are present. Use current xUnit projects and synthetic provider-format fixtures. Do not require the A1.8 SPY CSV, original Yahoo history, network access, or a full market-data export. Conversion tests establish parsing/serialization/import compatibility, not source authenticity or predictive superiority. Replay, renderer, and integrated CLI rows remain future milestone tests.
 
 ## Conversion tests
 
 | Area | Measurable assertions |
 |---|---|
-| Schema and limits | Valid synthetic single-result daily chart parses; malformed UTF-8/JSON, duplicate JSON properties, `chart.error`, no result, multiple results, unsupported interval, missing arrays/metadata, size/depth/row overflow, and array-length mismatch fail explicitly without partial publication. |
+| Schema and limits | Synthetic single-result daily chart parses; malformed UTF-8/JSON, recursive duplicate properties, `chart.error`, missing/multiple results, unsupported interval, missing required arrays/metadata, 16 MiB input/output overflow, JSON depth >32, >250,000 rows, and array-length mismatches fail explicitly without CSV publication. |
 | Metadata | Symbol/instrument/exchange/timezone/currency/granularity map only through declared mappings; inconsistent or unsupported metadata fails or requires explicit override. No ticker-only identity guess. |
-| Timestamps and alignment | Unix seconds convert to exchange-local dates across timezone/DST examples; machine timezone does not matter. Values/volumes remain aligned by original index. Nulls and invalid elements do not shift following values; unparseable timestamp reports its original index. |
-| Numeric fidelity | Decimal parsing and invariant CSV serialization preserve representable source precision; integral volume remains integral; locale changes do not alter output. No intermediate `double` or rounding. |
-| Completion | Explicit completed-session boundary includes only eligible dates and reports later row index/date/reason; explicit last-row exclusion excludes exactly one; absent/ambiguous completion policy fails. Completion never populates source retrieval or row availability. |
-| CSV/import compatibility | Output header/order and optional columns match existing A1.7.1 importer; run generated CSV through importer to verify real validation/fingerprint path. Missing adjusted close is not synthesized; duplicate dates/OHLC/volume/calendar rules are delegated to existing import policy. |
-| Provenance/report | Source hash covers exact original bytes; CSV hash covers exact serialized bytes; source retrieval/availability/revision remain null absent evidence; report identifies converter/provider/schema/config, included/excluded counts, warnings and reasons. Same bytes/config/version yield deterministic CSV/report research content, excluding operational execution time. |
-| Offline boundary | Test converter with in-memory/local fixture and assert no HTTP/acquisition dependency or hidden downloader path. |
+| Timestamps and alignment | Unix seconds map to exchange-local dates across timezone/DST examples; machine timezone does not matter. Source order is checked before completion filtering; descending timestamps fail without sorting. Missing/null/malformed/unrepresentable timestamps fail with the original zero-based array index. Null price/volume cells remain aligned and do not shift later values. |
+| Numeric fidelity | Lexical decimal parsing has no intermediate `double`; exact .NET decimal values round-trip without rounding, unsupported precision/range and non-number values fail, insignificant trailing zeroes are removed, and culture changes do not alter bytes. |
+| Completion | Last-completed-date policy includes only dates through the declared boundary and records excluded rows; terminal-row policy excludes exactly the final timestamp. Conflicting/neither policy construction fails. Report describes exclusion as user-declared, never evidence of remaining-row completeness; completion does not populate retrieval or row availability. |
+| CSV/import compatibility | Exact header/order `Date,Open,High,Low,Close,AdjustedClose,Volume`, invariant fixed-point decimals, LF endings, final LF, UTF-8 without BOM, deterministic bytes and output SHA-256 are asserted. Adjusted-close column is always present; absent/null values are blank and never synthesized. Generated CSV is passed through the real A1.7.1 workflow/store. |
+| Provenance/report | Source SHA-256 covers exact bytes; output SHA-256 covers exact CSV bytes; schema/version, metadata, explicit mapping, calendar, policy, counts and source-index diagnostics are retained. Retrieval evidence is marked unverified, and availability/revision remain unknown absent genuine evidence. Conversion time is operational metadata. |
+| Diagnostic limits | At most 1,000 diagnostics are retained; total count and explicit truncation state are asserted. Fatal conversion returns empty CSV and null CSV hash. |
+| Offline boundary | Synthetic in-memory/local fixtures; no HTTP/acquisition dependency, hidden downloader, or external market-data call. |
+
+Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit) and `YahooFinanceConversionImportIntegrationTests` (actual importer workflow/store). All fixtures are synthetic.
 
 ## Replay and evaluation tests
 
 | # | Behavior | Test and measurable assertion |
 |---:|---|---|
-| 1 | Five-session default | For 500 completed contiguous sessions, origin is observation 495 (one-based), eligible prefix ends at 495, targets are next five expected calendar sessions and map to horizons 1–5. Test `N <= 5` explicit insufficient-data failure. |
+| 1 | Default origin and targets | For complete synthetic calendar history, preserve the approved five-session replay behavior and horizons 1–5. Also test the accepted V0-R4 calendar-based default origin when the imported history does not extend through the latest expected session; `N <= 5` produces explicit insufficient-data failure. |
 | 2 | Leakage isolation | Recording model receives no training observation/feature/normalization input after origin; one origin only; future actuals and post-origin indicators absent. |
 | 3 | Holdout mutation | Keep origin-available data/config fixed, mutate only target actuals. Each model/horizon forecast value/status remains identical; applicable actual/error changes. Import/research fingerprints may change. |
 | 4 | Calendar semantics | Weekend, holiday, exceptional closure and a missing expected session do not shift or compress targets; exact missing date remains unscored. |
@@ -44,9 +47,9 @@
 
 ## Test layers and regression gate
 
-1. **Unit:** JSON validation/conversion/serialization/report, completion policy, origin/calendar target planning, SMA, error projection, chart coordinate/model mapping and config validation.
-2. **Application/integration:** synthetic conversion through actual A1.7.1 importer, verified A1.7.2 artifact path, strict/retrospective mode, missing outcomes, manifest tamper checks and integrated output publication.
+1. **Unit:** A2-V.1 JSON validation/conversion/serialization/report and completion tests are implemented; future layers cover origin/calendar target planning, SMA, error projection, chart coordinate/model mapping and config validation.
+2. **Application/integration:** A2-V.1 synthetic conversion through actual A1.7.1 importer and artifact store is implemented; future layers cover verified A1.7.2 path, strict/retrospective mode, missing outcomes, manifest tamper checks and integrated output publication.
 3. **Renderer/CLI:** headless smoke test for supported target runtimes, synthetic chart semantics, help/config/error/no-overwrite/offline behavior.
 4. **Regression:** targeted A0/A1/A2 suites and then full suite before implementation milestone completion; no baselines/fixtures altered and no historic artifact rewritten.
 
-A five-session replay and visual chart are correctness demonstrations only. They are not validation of general model quality, independence across horizons, investment performance, or historical point-in-time validity.
+A five-session replay and visual chart are correctness demonstrations only. They are not validation of general model quality, independence across horizons, investment performance, or historical point-in-time validity. Accepted V0-R5 additionally calls for a default chart range of 90 historical sessions plus five evaluation sessions; the rendering tests must keep display range independent from training-window selection. Accepted V0-R6 requires deterministic research content to be separated from operational metadata and existing immutable A1 artifacts to remain intact if later rendering fails.
