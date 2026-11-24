@@ -89,6 +89,8 @@ Missing sessions are detected only within the observed accepted date range. No e
 
 Provider revision metadata can be per row via `ProviderRevisionId` or declared as a dataset-level `providerRevisionIdentifier`; these identities are preserved separately. Neither proves complete historical revision history.
 
+Timestamps and revision identifiers are declared source metadata, not independently verified evidence. A1.7.1 has no provider authentication, publication archive, or vintage-verification mechanism. A complete timestamp/revision set can indicate metadata completeness but cannot make the dataset independently verified or establish that adjusted values were historically available in their imported form.
+
 ## Import fingerprint
 
 Research-content identity uses SHA-256 schema `aetherion.a1.historical-import.v1` and includes normalization algorithm identity `aetherion.a1.csv-importer.v1`, source-byte checksum, and canonical research-relevant configuration, including data interpretation, optional columns, calendar/closures, and row/session policies. An algorithm behavior change requires a new algorithm identity and therefore a different fingerprint. The manifest and normalized artifact retain the algorithm identity and readers reject unsupported versions. The fingerprint excludes operational ID, import timestamp, output/store/config paths, source filename, and source retrieval timestamp. A0 and A1 fingerprint schema v1 contracts/vectors are unchanged.

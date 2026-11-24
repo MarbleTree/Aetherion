@@ -63,7 +63,7 @@ public sealed class HistoricalDatasetImportTests
     }
 
     [Fact]
-    public void Import_ExplicitAvailabilityAndRevisionEvidenceCanBePointInTimeReady()
+    public void Import_CompleteDeclaredAvailabilityAndRevisionMetadataIsNotIndependentEvidence()
     {
         string csv = "Date,Open,High,Low,Close,Volume,AdjustedClose,DataAvailableAtUtc,ProviderRevisionId\n"
             + "2024-01-08,100,102,99,101,1000,101,2024-01-08T22:15:00Z,rev-1\n"
@@ -79,10 +79,13 @@ public sealed class HistoricalDatasetImportTests
 
         HistoricalDatasetImportResult result = Import(csv, specification);
 
-        Assert.Equal(HistoricalResearchReadinessStatus.PointInTimeResearchReady, result.ReadinessAssessment.Status);
-        Assert.True(result.ReadinessAssessment.HistoricalAvailabilityVerified);
+        Assert.True(result.Succeeded);
+        Assert.Equal(HistoricalResearchReadinessStatus.PointInTimeEvidenceUnverified, result.ReadinessAssessment.Status);
+        Assert.True(result.ReadinessAssessment.AvailabilityMetadataComplete);
+        Assert.False(result.ReadinessAssessment.HistoricalEvidenceIndependentlyVerified);
         Assert.True(result.ReadinessAssessment.ForecastingCompatible);
-        Assert.Contains(result.ReadinessAssessment.Reasons, reason => reason.Contains("criteria for point-in-time readiness passed", StringComparison.Ordinal));
+        Assert.True(result.ReadinessAssessment.RevisionMetadataComplete);
+        Assert.Contains(result.ReadinessAssessment.Reasons, reason => reason.Contains("not independently verified", StringComparison.Ordinal));
         Assert.Equal(3, result.QualityReport.ProviderRevisionRows);
         Assert.Equal(new DateTimeOffset(2024, 1, 8, 22, 15, 0, TimeSpan.Zero), result.Observations[0].DataAvailableAtUtc);
         Assert.NotEqual(specification.SourceRetrievedAtUtc, result.Observations[0].DataAvailableAtUtc);
@@ -98,7 +101,9 @@ public sealed class HistoricalDatasetImportTests
 
         Assert.Null(Assert.Single(result.Observations).DataAvailableAtUtc);
         Assert.Equal(1, result.QualityReport.UnknownAvailabilityRows);
-        Assert.False(result.ReadinessAssessment.HistoricalAvailabilityVerified);
+        Assert.False(result.ReadinessAssessment.AvailabilityMetadataComplete);
+        Assert.False(result.ReadinessAssessment.HistoricalEvidenceIndependentlyVerified);
+        Assert.NotEqual(HistoricalResearchReadinessStatus.PointInTimeResearchReady, result.ReadinessAssessment.Status);
     }
 
     [Fact]
@@ -115,7 +120,8 @@ public sealed class HistoricalDatasetImportTests
 
         HistoricalDatasetImportResult result = Import(csv, specification);
 
-        Assert.True(result.ReadinessAssessment.HistoricalAvailabilityVerified);
+        Assert.True(result.ReadinessAssessment.AvailabilityMetadataComplete);
+        Assert.False(result.ReadinessAssessment.HistoricalEvidenceIndependentlyVerified);
         Assert.False(result.ReadinessAssessment.ForecastingCompatible);
         Assert.Equal(HistoricalResearchReadinessStatus.InsufficientProvenance, result.ReadinessAssessment.Status);
     }
@@ -134,9 +140,33 @@ public sealed class HistoricalDatasetImportTests
 
         HistoricalDatasetImportResult result = Import(csv, specification);
 
-        Assert.True(result.ReadinessAssessment.ProviderRevisionCoverageComplete);
+        Assert.True(result.ReadinessAssessment.RevisionMetadataComplete);
         Assert.Equal(0, result.ReadinessAssessment.ProviderRevisionRows);
-        Assert.Equal(HistoricalResearchReadinessStatus.PointInTimeResearchReady, result.ReadinessAssessment.Status);
+        Assert.Equal(HistoricalResearchReadinessStatus.PointInTimeEvidenceUnverified, result.ReadinessAssessment.Status);
+        Assert.False(result.ReadinessAssessment.HistoricalEvidenceIndependentlyVerified);
+    }
+
+    [Fact]
+    public void Import_PartialRevisionMetadataIsNotCompleteAndExplainsTheLimitation()
+    {
+        string csv = "Date,Open,High,Low,Close,Volume,AdjustedClose,DataAvailableAtUtc,ProviderRevisionId\n"
+            + "2024-01-08,100,102,99,101,1000,101,2024-01-08T22:15:00Z,rev-1\n"
+            + "2024-01-09,101,103,100,102,1100,102,2024-01-09T22:15:00Z,";
+        HistoricalDatasetImportSpecification specification = CreateSpecification(
+            priceAdjustmentPolicy: PriceAdjustmentPolicy.SplitAdjusted,
+            availabilityPolicy: HistoricalAvailabilityPolicy.ExplicitPerObservation,
+            importAdjustedCloseColumn: true,
+            importAvailabilityColumn: true,
+            importProviderRevisionColumn: true);
+
+        HistoricalDatasetImportResult result = Import(csv, specification);
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.ReadinessAssessment.AvailabilityMetadataComplete);
+        Assert.False(result.ReadinessAssessment.RevisionMetadataComplete);
+        Assert.False(result.ReadinessAssessment.HistoricalEvidenceIndependentlyVerified);
+        Assert.NotEqual(HistoricalResearchReadinessStatus.PointInTimeResearchReady, result.ReadinessAssessment.Status);
+        Assert.Contains(result.ReadinessAssessment.Reasons, reason => reason.Contains("Provider revision metadata is incomplete", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -153,6 +183,8 @@ public sealed class HistoricalDatasetImportTests
         Assert.Equal(HistoricalResearchReadinessStatus.RetrospectiveResearchReady, result.ReadinessAssessment.Status);
         Assert.True(result.ReadinessAssessment.RetrospectiveResearchCompatible);
         Assert.False(result.ReadinessAssessment.ForecastingCompatible);
+        Assert.False(result.ReadinessAssessment.AvailabilityMetadataComplete);
+        Assert.False(result.ReadinessAssessment.HistoricalEvidenceIndependentlyVerified);
         Assert.Contains(result.ReadinessAssessment.Reasons, reason => reason.Contains("stricter point-in-time readiness was not established", StringComparison.Ordinal));
         Assert.Equal(101m, Assert.Single(result.Observations).NormalizedAdjustedClose);
     }

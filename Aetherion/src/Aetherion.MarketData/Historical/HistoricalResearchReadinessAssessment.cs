@@ -10,9 +10,10 @@ public sealed class HistoricalResearchReadinessAssessment
         bool calendarCoverageComplete,
         bool adjustmentSemanticsKnown,
         bool allRowsHaveUsableAdjustedClose,
-        bool historicalAvailabilityVerified,
+        bool availabilityMetadataComplete,
+        bool historicalEvidenceIndependentlyVerified,
         int providerRevisionRows,
-        bool providerRevisionCoverageComplete,
+        bool revisionMetadataComplete,
         int totalRows,
         bool forecastingCompatible,
         bool retrospectiveResearchCompatible,
@@ -29,14 +30,45 @@ public sealed class HistoricalResearchReadinessAssessment
             throw new ArgumentOutOfRangeException(nameof(providerRevisionRows));
         }
 
+        if (historicalEvidenceIndependentlyVerified && (!availabilityMetadataComplete || !revisionMetadataComplete))
+        {
+            throw new ArgumentException("Historical evidence cannot be independently verified when availability or revision metadata is incomplete.", nameof(historicalEvidenceIndependentlyVerified));
+        }
+
+        if (status == HistoricalResearchReadinessStatus.PointInTimeResearchReady
+            && (!structuralValidity
+                || !calendarCoverageComplete
+                || !adjustmentSemanticsKnown
+                || !allRowsHaveUsableAdjustedClose
+                || !availabilityMetadataComplete
+                || !historicalEvidenceIndependentlyVerified
+                || !revisionMetadataComplete
+                || !forecastingCompatible
+                || !retrospectiveResearchCompatible
+                || totalRows == 0))
+        {
+            throw new ArgumentException("Point-in-time research readiness requires complete compatible inputs and independently verified historical evidence.", nameof(status));
+        }
+
+        if (status == HistoricalResearchReadinessStatus.PointInTimeEvidenceUnverified
+            && (!availabilityMetadataComplete
+                || historicalEvidenceIndependentlyVerified
+                || !revisionMetadataComplete
+                || !forecastingCompatible
+                || !calendarCoverageComplete))
+        {
+            throw new ArgumentException("Unverified point-in-time status requires complete metadata and compatible inputs without independent verification.", nameof(status));
+        }
+
         Status = status;
         StructuralValidity = structuralValidity;
         CalendarCoverageComplete = calendarCoverageComplete;
         AdjustmentSemanticsKnown = adjustmentSemanticsKnown;
         AllRowsHaveUsableAdjustedClose = allRowsHaveUsableAdjustedClose;
-        HistoricalAvailabilityVerified = historicalAvailabilityVerified;
+        AvailabilityMetadataComplete = availabilityMetadataComplete;
+        HistoricalEvidenceIndependentlyVerified = historicalEvidenceIndependentlyVerified;
         ProviderRevisionRows = providerRevisionRows;
-        ProviderRevisionCoverageComplete = providerRevisionCoverageComplete;
+        RevisionMetadataComplete = revisionMetadataComplete;
         TotalRows = totalRows;
         ForecastingCompatible = forecastingCompatible;
         RetrospectiveResearchCompatible = retrospectiveResearchCompatible;
@@ -57,11 +89,13 @@ public sealed class HistoricalResearchReadinessAssessment
 
     public bool AllRowsHaveUsableAdjustedClose { get; }
 
-    public bool HistoricalAvailabilityVerified { get; }
+    public bool AvailabilityMetadataComplete { get; }
+
+    public bool HistoricalEvidenceIndependentlyVerified { get; }
 
     public int ProviderRevisionRows { get; }
 
-    public bool ProviderRevisionCoverageComplete { get; }
+    public bool RevisionMetadataComplete { get; }
 
     public int TotalRows { get; }
 

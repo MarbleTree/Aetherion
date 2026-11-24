@@ -92,6 +92,14 @@
 - [x] Added [`A1_HISTORICAL_DATA_ARCHITECTURE.md`](A1_HISTORICAL_DATA_ARCHITECTURE.md), [`A1_HISTORICAL_IMPORT_SPECIFICATION_V1.md`](A1_HISTORICAL_IMPORT_SPECIFICATION_V1.md), [`A1_HISTORICAL_DATA_QUALITY.md`](A1_HISTORICAL_DATA_QUALITY.md), [`A1_HISTORICAL_RESEARCH_READINESS.md`](A1_HISTORICAL_RESEARCH_READINESS.md), and [`A1_HISTORICAL_DATA_CLI.md`](A1_HISTORICAL_DATA_CLI.md); updated reproducibility design, README, and migration log.
 - [x] Limitations: no provider-specific policy/client, authoritative complete exchange calendar, leading/trailing range coverage inference, provider authenticity, or revision-vintage reconstruction. Adjusted historical prices can incorporate later events; point-in-time labels do not establish external truth.
 
+## A1.7.1 R1 — Historical readiness evidence semantics
+
+- [x] Separated availability metadata completeness and revision metadata completeness from independent historical-evidence verification. `ForecastingCompatible` means potential normalized input compatibility only; `RetrospectiveResearchCompatible` remains an independent suitability dimension.
+- [x] Added `PointInTimeEvidenceUnverified` without changing existing enum numeric values. The CSV importer always reports `HistoricalEvidenceIndependentlyVerified = false` and never emits `PointInTimeResearchReady`, regardless of plausible timestamps/revision IDs.
+- [x] Versioned the persisted readiness report to schema v2. Legacy v1 readiness packages are checksum-verified and exactly replayed under the old rules, then exposed only as the newly recomputed v2 assessment. No stored package is rewritten; mismatches and unsupported versions are rejected.
+- [x] Updated CLI import/inspect summaries to separately show import outcome, readiness/quality, retrospective and forecast-input compatibility, metadata completeness, and independent verification.
+- [x] Independent verification requires a future trusted evidence mechanism (such as provider-certified availability metadata or archived point-in-time vintages); none is implemented in R1.
+
 ## Remaining readiness for later milestones
 
 1. **Source point-in-time truth:** verify source-specific availability timestamps and revision history. A1.2 excludes later/unknown observations, but a timestamp or fingerprint alone does not prove that the source reconstructed historical knowledge correctly or preserved prior provider revisions.

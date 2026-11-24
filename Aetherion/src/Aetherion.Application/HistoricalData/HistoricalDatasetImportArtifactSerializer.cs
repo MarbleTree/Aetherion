@@ -8,7 +8,8 @@ internal static class HistoricalDatasetImportArtifactSerializer
 {
     public const string NormalizedSchemaIdentifier = "aetherion.a1.historical-normalized.v1";
     public const string QualitySchemaIdentifier = "aetherion.a1.historical-quality.v1";
-    public const string ReadinessSchemaIdentifier = "aetherion.a1.historical-readiness.v1";
+    public const string LegacyReadinessSchemaIdentifier = "aetherion.a1.historical-readiness.v1";
+    public const string ReadinessSchemaIdentifier = "aetherion.a1.historical-readiness.v2";
     public const string ManifestSchemaIdentifier = "aetherion.a1.historical-import-manifest.v1";
 
     private static readonly JsonSerializerOptions Options = CreateOptions();
@@ -37,7 +38,7 @@ internal static class HistoricalDatasetImportArtifactSerializer
         Serialize(new QualityArtifact(QualitySchemaIdentifier, 1, result.QualityReport));
 
     public static byte[] SerializeReadiness(HistoricalDatasetImportResult result) =>
-        Serialize(new ReadinessArtifact(ReadinessSchemaIdentifier, 1, result.ReadinessAssessment));
+        Serialize(new ReadinessArtifact(ReadinessSchemaIdentifier, 2, result.ReadinessAssessment));
 
     public static byte[] SerializeManifest(HistoricalImportManifest manifest) => Serialize(manifest);
 
@@ -63,9 +64,41 @@ internal static class HistoricalDatasetImportArtifactSerializer
         ValidateEnvelope(content, QualitySchemaIdentifier, QualityProperties);
     }
 
-    public static void ValidateReadiness(byte[] content)
+    public static void ValidateAndMatchReadiness(byte[] content, HistoricalDatasetImportResult result)
     {
-        ValidateEnvelope(content, ReadinessSchemaIdentifier, ReadinessProperties);
+        using JsonDocument document = ParseDocument(content);
+        JsonElement root = document.RootElement;
+        string? schemaId = root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("schemaId", out JsonElement schemaElement)
+            && schemaElement.ValueKind == JsonValueKind.String
+                ? schemaElement.GetString()
+                : null;
+        int? schemaVersion = root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("schemaVersion", out JsonElement versionElement)
+            && versionElement.TryGetInt32(out int parsedVersion)
+                ? parsedVersion
+                : null;
+
+        if (string.Equals(schemaId, LegacyReadinessSchemaIdentifier, StringComparison.Ordinal))
+        {
+            ValidateEnvelope(content, LegacyReadinessSchemaIdentifier, ReadinessProperties, expectedVersion: 1);
+            EnsureArtifactMatches(content, SerializeLegacyReadiness(result), "legacy readiness.json");
+            return;
+        }
+
+        if (string.Equals(schemaId, ReadinessSchemaIdentifier, StringComparison.Ordinal))
+        {
+            ValidateEnvelope(content, ReadinessSchemaIdentifier, ReadinessProperties, expectedVersion: 2);
+            EnsureArtifactMatches(content, SerializeReadiness(result), "readiness.json");
+            return;
+        }
+
+        if (schemaVersion.HasValue)
+        {
+            throw new UnsupportedHistoricalDatasetArtifactSchemaException(schemaId ?? "unknown", schemaVersion.Value);
+        }
+
+        throw new CorruptHistoricalDatasetArtifactException("Stored readiness artifact has an invalid schema envelope.");
     }
 
     public static HistoricalImportManifest DeserializeManifest(byte[] content)
@@ -93,19 +126,13 @@ internal static class HistoricalDatasetImportArtifactSerializer
         }
     }
 
-    private static void ValidateEnvelope(byte[] content, string expectedSchema, string[] expectedProperties)
+    private static void ValidateEnvelope(
+        byte[] content,
+        string expectedSchema,
+        string[] expectedProperties,
+        int expectedVersion = 1)
     {
-        JsonDocument document;
-        try
-        {
-            document = JsonDocument.Parse(content, new JsonDocumentOptions { MaxDepth = 48 });
-        }
-        catch (JsonException exception)
-        {
-            throw new CorruptHistoricalDatasetArtifactException("Stored historical-import artifact is malformed JSON.", exception);
-        }
-
-        using (document)
+        using (JsonDocument document = ParseDocument(content))
         {
             ValidateNoDuplicateProperties(document.RootElement);
             JsonElement root = document.RootElement;
@@ -140,10 +167,146 @@ internal static class HistoricalDatasetImportArtifactSerializer
                 throw new CorruptHistoricalDatasetArtifactException("Historical-import artifact schemaVersion must be an integer.");
             }
 
-            if (version != 1)
+            if (version != expectedVersion)
             {
                 throw new UnsupportedHistoricalDatasetArtifactSchemaException(expectedSchema, version);
             }
+        }
+    }
+
+    private static JsonDocument ParseDocument(byte[] content)
+    {
+        try
+        {
+            return JsonDocument.Parse(content, new JsonDocumentOptions { MaxDepth = 48 });
+        }
+        catch (JsonException exception)
+        {
+            throw new CorruptHistoricalDatasetArtifactException("Stored historical-import artifact is malformed JSON.", exception);
+        }
+    }
+
+    private static byte[] SerializeLegacyReadiness(HistoricalDatasetImportResult result)
+    {
+        HistoricalResearchReadinessAssessment assessment = result.ReadinessAssessment;
+        HistoricalDataQualityReport quality = result.QualityReport;
+        bool warningsRequireReview = quality.RejectedRows > 0 || quality.Diagnostics.Any(item =>
+            item.Severity == Aetherion.MarketData.Validation.MarketDataDiagnosticSeverity.Warning
+            && item.Code is not "data.adjusted_close_missing" and not "data.availability_unknown");
+        bool provenanceComplete = IsKnownValue(result.Specification.SourceIdentifier)
+            && result.Specification.SourceRetrievedAtUtc.HasValue
+            && IsKnownValue(result.Specification.DeclaredMarket)
+            && IsKnownValue(result.Specification.DeclaredTimeZoneId)
+            && IsKnownValue(result.Specification.Instrument.Exchange)
+            && IsKnownValue(result.Specification.Instrument.Currency);
+
+        HistoricalResearchReadinessStatus status;
+        if (quality.ErrorCount > 0 || assessment.TotalRows == 0)
+        {
+            status = HistoricalResearchReadinessStatus.ImportRejected;
+        }
+        else if (!provenanceComplete || !assessment.AdjustmentSemanticsKnown)
+        {
+            status = HistoricalResearchReadinessStatus.InsufficientProvenance;
+        }
+        else if (assessment.ForecastingCompatible
+            && assessment.AvailabilityMetadataComplete
+            && assessment.RevisionMetadataComplete
+            && assessment.CalendarCoverageComplete
+            && !warningsRequireReview)
+        {
+            status = HistoricalResearchReadinessStatus.PointInTimeResearchReady;
+        }
+        else if (assessment.RetrospectiveResearchCompatible && !warningsRequireReview)
+        {
+            status = HistoricalResearchReadinessStatus.RetrospectiveResearchReady;
+        }
+        else
+        {
+            status = HistoricalResearchReadinessStatus.ImportedWithWarnings;
+        }
+
+        List<string> reasons = [];
+        if (quality.ErrorCount > 0 || assessment.TotalRows == 0)
+        {
+            reasons.Add("One or more blocking import errors exist, or no normalized observations remain.");
+        }
+
+        if (!provenanceComplete)
+        {
+            reasons.Add("Source identifier, retrieval time, declared market/time zone, exchange, or currency provenance is incomplete.");
+        }
+
+        if (!assessment.AdjustmentSemanticsKnown)
+        {
+            reasons.Add("Price-adjustment semantics are unknown; provider adjusted values are retained but are not exposed as normalized adjusted close.");
+        }
+
+        if (!assessment.AllRowsHaveUsableAdjustedClose)
+        {
+            reasons.Add("At least one accepted observation has no semantically usable adjusted-close value.");
+        }
+
+        if (!assessment.AvailabilityMetadataComplete)
+        {
+            reasons.Add("Historical observation availability is not verified for every accepted row; retrieval time is not substituted.");
+        }
+
+        if (!assessment.RevisionMetadataComplete)
+        {
+            reasons.Add("Per-observation provider revision coverage is incomplete.");
+        }
+
+        if (!assessment.CalendarCoverageComplete)
+        {
+            reasons.Add("The imported date range contains missing sessions or non-trading observations.");
+        }
+
+        if (warningsRequireReview)
+        {
+            reasons.Add("Quality warnings or explicitly excluded rows require review before research use.");
+        }
+
+        if (status == HistoricalResearchReadinessStatus.PointInTimeResearchReady)
+        {
+            reasons.Add("Structural, provenance, adjusted-price, explicit-availability, revision, calendar, and quality criteria for point-in-time readiness passed.");
+        }
+        else if (status == HistoricalResearchReadinessStatus.RetrospectiveResearchReady)
+        {
+            reasons.Add("Structural, provenance, and adjustment criteria support retrospective analysis; stricter point-in-time readiness was not established.");
+        }
+        else if (status == HistoricalResearchReadinessStatus.ImportedWithWarnings)
+        {
+            reasons.Add("Imported observations remain, but quality findings prevent an unqualified readiness status.");
+        }
+
+        return Serialize(new LegacyReadinessArtifact(
+            LegacyReadinessSchemaIdentifier,
+            1,
+            new LegacyReadinessAssessment(
+                status,
+                assessment.StructuralValidity,
+                assessment.CalendarCoverageComplete,
+                assessment.AdjustmentSemanticsKnown,
+                assessment.AllRowsHaveUsableAdjustedClose,
+                assessment.AvailabilityMetadataComplete,
+                assessment.ProviderRevisionRows,
+                assessment.RevisionMetadataComplete,
+                assessment.TotalRows,
+                assessment.ForecastingCompatible,
+                assessment.RetrospectiveResearchCompatible,
+                reasons)));
+    }
+
+    private static bool IsKnownValue(string? value) => value is not null
+        && !string.Equals(value, "unknown", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(value, "unspecified", StringComparison.OrdinalIgnoreCase);
+
+    private static void EnsureArtifactMatches(byte[] stored, byte[] expected, string name)
+    {
+        if (!stored.AsSpan().SequenceEqual(expected))
+        {
+            throw new CorruptHistoricalDatasetArtifactException($"Stored artifact '{name}' does not match deterministic replay.");
         }
     }
 
@@ -292,4 +455,23 @@ internal static class HistoricalDatasetImportArtifactSerializer
         string SchemaId,
         int SchemaVersion,
         HistoricalResearchReadinessAssessment Assessment);
+
+    private sealed record LegacyReadinessArtifact(
+        string SchemaId,
+        int SchemaVersion,
+        LegacyReadinessAssessment Assessment);
+
+    private sealed record LegacyReadinessAssessment(
+        HistoricalResearchReadinessStatus Status,
+        bool StructuralValidity,
+        bool CalendarCoverageComplete,
+        bool AdjustmentSemanticsKnown,
+        bool AllRowsHaveUsableAdjustedClose,
+        bool HistoricalAvailabilityVerified,
+        int ProviderRevisionRows,
+        bool ProviderRevisionCoverageComplete,
+        int TotalRows,
+        bool ForecastingCompatible,
+        bool RetrospectiveResearchCompatible,
+        IReadOnlyList<string> Reasons);
 }

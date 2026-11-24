@@ -204,11 +204,10 @@ public sealed class HistoricalDatasetArtifactStore
 
             HistoricalDatasetImportArtifactSerializer.ValidateNormalized(files["normalized.json"]);
             HistoricalDatasetImportArtifactSerializer.ValidateQuality(files["quality-report.json"]);
-            HistoricalDatasetImportArtifactSerializer.ValidateReadiness(files["readiness.json"]);
+            HistoricalDatasetImportArtifactSerializer.ValidateAndMatchReadiness(files["readiness.json"], recomputed);
             EnsureArtifactMatches(files["specification.json"], HistoricalDatasetImportArtifactSerializer.SerializeSpecification(recomputed.Specification), "specification.json");
             EnsureArtifactMatches(files["normalized.json"], HistoricalDatasetImportArtifactSerializer.SerializeNormalized(recomputed), "normalized.json");
             EnsureArtifactMatches(files["quality-report.json"], HistoricalDatasetImportArtifactSerializer.SerializeQuality(recomputed), "quality-report.json");
-            EnsureArtifactMatches(files["readiness.json"], HistoricalDatasetImportArtifactSerializer.SerializeReadiness(recomputed), "readiness.json");
             if (!string.Equals(manifest.SourceSha256, recomputed.SourceSha256, StringComparison.Ordinal)
                 || !string.Equals(manifest.ResearchFingerprint, recomputed.ResearchFingerprint.Value, StringComparison.Ordinal))
             {

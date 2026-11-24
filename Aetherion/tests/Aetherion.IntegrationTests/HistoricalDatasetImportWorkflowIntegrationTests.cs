@@ -1,5 +1,7 @@
 using System.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
 using Aetherion.Application.HistoricalData;
 using Aetherion.MarketData.Historical;
@@ -39,12 +41,15 @@ public sealed class HistoricalDatasetImportWorkflowIntegrationTests
             string packagePath = Path.Combine(storePath, "historical-data", "imports", importId);
             using JsonDocument manifest = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(packagePath, "manifest.json")));
             using JsonDocument normalized = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(packagePath, "normalized.json")));
+            using JsonDocument readiness = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(packagePath, "readiness.json")));
             Assert.Equal(
                 CsvHistoricalMarketDataImporter.NormalizationAlgorithmIdentifier,
                 manifest.RootElement.GetProperty("normalizationAlgorithmId").GetString());
             Assert.Equal(
                 CsvHistoricalMarketDataImporter.NormalizationAlgorithmIdentifier,
                 normalized.RootElement.GetProperty("normalizationAlgorithmId").GetString());
+            Assert.Equal("aetherion.a1.historical-readiness.v2", readiness.RootElement.GetProperty("schemaId").GetString());
+            Assert.Equal(2, readiness.RootElement.GetProperty("schemaVersion").GetInt32());
             Assert.Equal(HistoricalResearchReadinessStatus.RetrospectiveResearchReady, stored.Result.ReadinessAssessment.Status);
             Assert.Equal(HistoricalDatasetImportSpecification.SchemaIdentifier, stored.Result.ResearchFingerprint.Value[..^65]);
             Assert.Equal(5, stored.ArtifactChecksums.Length);
@@ -59,7 +64,8 @@ public sealed class HistoricalDatasetImportWorkflowIntegrationTests
             Assert.Equal(0, inspectExitCode);
             Assert.Contains("Source SHA-256:", output.ToString(), StringComparison.Ordinal);
             Assert.Contains("Artifact SHA-256 (source.csv):", output.ToString(), StringComparison.Ordinal);
-            Assert.Contains("Readiness: RetrospectiveResearchReady", output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Data quality and readiness: RetrospectiveResearchReady", output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("historicalEvidenceIndependentlyVerified=False", output.ToString(), StringComparison.Ordinal);
 
             string exportPath = Path.Combine(directory, "normalized-export.json");
             int exportExitCode = await AetherionCliHost.RunAsync(
@@ -79,6 +85,65 @@ public sealed class HistoricalDatasetImportWorkflowIntegrationTests
             Assert.Equal(0, helpExitCode);
             Assert.Contains("aetherion a1 data import", output.ToString(), StringComparison.Ordinal);
         }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ArtifactStore_ReplaysLegacyReadinessWithoutRepeatingItsUnverifiedStatus()
+    {
+        string directory = NewDirectory();
+        try
+        {
+            string csv = "Date,Open,High,Low,Close,Volume,AdjustedClose,DataAvailableAtUtc,ProviderRevisionId\n"
+                + "2024-01-08,100,102,99,101,1000,101,2024-01-08T22:15:00Z,rev-1\n"
+                + "2024-01-09,101,103,100,102,1100,102,2024-01-09T22:15:00Z,rev-2\n";
+            string configurationPath = await WriteConfigurationAsync(directory, csv, includeExplicitMetadata: true);
+            HistoricalDatasetImportOutcome outcome = await new HistoricalDatasetImportWorkflow()
+                .ImportAsync(configurationPath, CancellationToken.None);
+            string storePath = Path.Combine(directory, "store");
+            string packagePath = Path.Combine(storePath, "historical-data", "imports", outcome.StoredImport.ImportId);
+            byte[] legacyReadiness = CreateLegacyPointInTimeReadinessArtifact();
+            string readinessPath = Path.Combine(packagePath, "readiness.json");
+            await File.WriteAllBytesAsync(readinessPath, legacyReadiness);
+
+            string manifestPath = Path.Combine(packagePath, "manifest.json");
+            JsonNode manifest = JsonNode.Parse(await File.ReadAllTextAsync(manifestPath))!;
+            JsonArray checksums = manifest["artifactChecksums"]!.AsArray();
+            JsonObject readinessChecksum = Assert.IsType<JsonObject>(Assert.Single(
+                checksums,
+                item => item!["name"]!.GetValue<string>() == "readiness.json"));
+            readinessChecksum["sha256"] = Hash(legacyReadiness);
+            await File.WriteAllTextAsync(manifestPath, manifest.ToJsonString());
+
+            HistoricalDatasetStoredImport restored = await new HistoricalDatasetArtifactStore(storePath)
+                .GetAsync(outcome.StoredImport.ImportId, CancellationToken.None);
+
+            Assert.Equal(HistoricalResearchReadinessStatus.PointInTimeEvidenceUnverified, restored.Result.ReadinessAssessment.Status);
+            Assert.True(restored.Result.ReadinessAssessment.AvailabilityMetadataComplete);
+            Assert.True(restored.Result.ReadinessAssessment.RevisionMetadataComplete);
+            Assert.False(restored.Result.ReadinessAssessment.HistoricalEvidenceIndependentlyVerified);
+
+            JsonObject legacyAssessment = JsonNode.Parse(legacyReadiness)!["assessment"]!.AsObject();
+            legacyAssessment["historicalAvailabilityVerified"] = false;
+            byte[] tamperedReadiness = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                schemaId = "aetherion.a1.historical-readiness.v1",
+                schemaVersion = 1,
+                assessment = legacyAssessment
+            }, ArtifactJsonOptions);
+            await File.WriteAllBytesAsync(readinessPath, tamperedReadiness);
+            readinessChecksum["sha256"] = Hash(tamperedReadiness);
+            await File.WriteAllTextAsync(manifestPath, manifest.ToJsonString());
+
+            await Assert.ThrowsAsync<CorruptHistoricalDatasetArtifactException>(
+                () => new HistoricalDatasetArtifactStore(storePath).GetAsync(outcome.StoredImport.ImportId, CancellationToken.None));
+    }
         finally
         {
             if (Directory.Exists(directory))
@@ -184,7 +249,7 @@ public sealed class HistoricalDatasetImportWorkflowIntegrationTests
         }
     }
 
-    private static async Task<string> WriteConfigurationAsync(string directory, string csv)
+    private static async Task<string> WriteConfigurationAsync(string directory, string csv, bool includeExplicitMetadata = false)
     {
         string sourcePath = Path.Combine(directory, "source.csv");
         await File.WriteAllTextAsync(sourcePath, csv, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -211,21 +276,21 @@ public sealed class HistoricalDatasetImportWorkflowIntegrationTests
                 sourceFilename = "source.csv",
                 declaredMarket = "NYSE",
                 declaredTimeZoneId = "America/New_York",
-                priceAdjustmentPolicy = "Raw",
+                priceAdjustmentPolicy = includeExplicitMetadata ? "SplitAdjusted" : "Raw",
                 volumeAdjustmentPolicy = "Raw",
                 providerRevisionIdentifier = (string?)null,
                 providerAdjustmentMethodology = (string?)null,
                 providerVolumeAdjustmentMethodology = (string?)null,
                 sourceRetrievedAtUtc = "2024-01-11T12:00:00Z",
-                availabilityPolicy = "UnknownHistoricalAvailability",
+                availabilityPolicy = includeExplicitMetadata ? "ExplicitPerObservation" : "UnknownHistoricalAvailability",
                 calendarIdentifier = HistoricalImportCalendarResolver.UsEquityCalendarIdentifier,
                 calendarVersion = HistoricalImportCalendarResolver.UsEquityCalendarVersion,
                 missingSessionPolicy = "Warn",
                 duplicateSessionPolicy = "RejectImport",
                 invalidRowPolicy = "RejectImport",
-                importAdjustedCloseColumn = false,
-                importAvailabilityColumn = false,
-                importProviderRevisionColumn = false,
+                importAdjustedCloseColumn = includeExplicitMetadata,
+                importAvailabilityColumn = includeExplicitMetadata,
+                importProviderRevisionColumn = includeExplicitMetadata,
                 closeEqualsAdjustedCloseDeclared = false,
                 exceptionalCalendarClosures = Array.Empty<string>(),
                 importSchemaVersion = 1
@@ -242,4 +307,44 @@ public sealed class HistoricalDatasetImportWorkflowIntegrationTests
         Directory.CreateDirectory(directory);
         return directory;
     }
+
+    private static byte[] CreateLegacyPointInTimeReadinessArtifact() => JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        schemaId = "aetherion.a1.historical-readiness.v1",
+        schemaVersion = 1,
+        assessment = new
+        {
+            status = HistoricalResearchReadinessStatus.PointInTimeResearchReady,
+            structuralValidity = true,
+            calendarCoverageComplete = true,
+            adjustmentSemanticsKnown = true,
+            allRowsHaveUsableAdjustedClose = true,
+            historicalAvailabilityVerified = true,
+            providerRevisionRows = 2,
+            providerRevisionCoverageComplete = true,
+            totalRows = 2,
+            forecastingCompatible = true,
+            retrospectiveResearchCompatible = true,
+            reasons = new[]
+            {
+                "Structural, provenance, adjusted-price, explicit-availability, revision, calendar, and quality criteria for point-in-time readiness passed."
+            }
+        }
+    }, ArtifactJsonOptions);
+
+    private static readonly JsonSerializerOptions ArtifactJsonOptions = CreateArtifactJsonOptions();
+
+    private static JsonSerializerOptions CreateArtifactJsonOptions()
+    {
+        JsonSerializerOptions options = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            WriteIndented = true,
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        };
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
+        return options;
+    }
+
+    private static string Hash(ReadOnlySpan<byte> content) => Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
 }

@@ -28,8 +28,9 @@ public static class A1HistoricalDataCliHost
                     HistoricalDatasetStoredImport stored = outcome.StoredImport;
                     HistoricalDataQualityReport quality = stored.Result.QualityReport;
                     await output.WriteLineAsync($"Historical data import: {stored.ImportId}").ConfigureAwait(false);
+                    await output.WriteLineAsync($"Import result: {(stored.Result.Succeeded ? "succeeded" : "rejected")}").ConfigureAwait(false);
                     await output.WriteLineAsync($"Dataset: {stored.Result.Specification.DatasetIdentifier}").ConfigureAwait(false);
-                    await output.WriteLineAsync($"Readiness: {stored.Result.ReadinessAssessment.Status}").ConfigureAwait(false);
+                    await WriteReadinessSummaryAsync(output, stored.Result.ReadinessAssessment).ConfigureAwait(false);
                     await output.WriteLineAsync($"Source SHA-256: {stored.Result.SourceSha256}").ConfigureAwait(false);
                     await output.WriteLineAsync($"Research fingerprint: {stored.Result.ResearchFingerprint.Value}").ConfigureAwait(false);
                     await output.WriteLineAsync($"Rows: accepted={quality.AcceptedRows} rejected={quality.RejectedRows} total={quality.TotalInputRows}").ConfigureAwait(false);
@@ -148,7 +149,7 @@ public static class A1HistoricalDataCliHost
         await output.WriteLineAsync($"Sessions: missing={quality.MissingTradingSessions}, nontrading={quality.NonTradingDates}, range={quality.EarliestSession:yyyy-MM-dd}..{quality.LatestSession:yyyy-MM-dd}").ConfigureAwait(false);
         await output.WriteLineAsync($"Prices/provenance: invalidPrices={quality.InvalidPrices}, invalidOHLC={quality.InvalidOhlcRelationships}, invalidVolume={quality.InvalidVolumes}, missingAdjustedClose={quality.MissingAdjustedCloseValues}, unknownAvailability={quality.UnknownAvailabilityRows}, providerRevisions={quality.ProviderRevisionRows}/{quality.AcceptedRows}").ConfigureAwait(false);
         await output.WriteLineAsync($"Quality: warnings={quality.WarningCount}, errors={quality.ErrorCount}").ConfigureAwait(false);
-        await output.WriteLineAsync($"Readiness: {readiness.Status}; retrospective={readiness.RetrospectiveResearchCompatible}; forecasting={readiness.ForecastingCompatible}; pointInTimeAvailability={readiness.HistoricalAvailabilityVerified}; revisionCoverage={readiness.ProviderRevisionCoverageComplete}").ConfigureAwait(false);
+        await WriteReadinessSummaryAsync(output, readiness).ConfigureAwait(false);
         foreach (string reason in readiness.Reasons)
         {
             await output.WriteLineAsync($"Readiness reason: {reason}").ConfigureAwait(false);
@@ -164,6 +165,13 @@ public static class A1HistoricalDataCliHost
 
             await output.WriteLineAsync($"{diagnostic.Severity} {diagnostic.Code} ({location}): {diagnostic.Message}").ConfigureAwait(false);
         }
+    }
+
+    private static async Task WriteReadinessSummaryAsync(TextWriter output, HistoricalResearchReadinessAssessment readiness)
+    {
+        await output.WriteLineAsync($"Data quality and readiness: {readiness.Status}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Research compatibility: retrospective={readiness.RetrospectiveResearchCompatible}; forecastInput={readiness.ForecastingCompatible}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Evidence: availabilityMetadataComplete={readiness.AvailabilityMetadataComplete}; revisionMetadataComplete={readiness.RevisionMetadataComplete}; historicalEvidenceIndependentlyVerified={readiness.HistoricalEvidenceIndependentlyVerified}").ConfigureAwait(false);
     }
 
     private static Dictionary<string, string?> ParseOptions(string[] args)

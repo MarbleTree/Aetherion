@@ -514,7 +514,7 @@ public sealed class CsvHistoricalMarketDataImporter : IHistoricalMarketDataImpor
         bool calendarCoverageComplete = quality.MissingTradingSessions == 0 && quality.NonTradingDates == 0;
         bool adjustmentKnown = specification.PriceAdjustmentPolicy != PriceAdjustmentPolicy.Unknown;
         bool allAdjusted = observations.Count > 0 && observations.All(item => item.NormalizedAdjustedClose.HasValue);
-        bool availabilityVerified = specification.AvailabilityPolicy == HistoricalAvailabilityPolicy.ExplicitPerObservation
+        bool availabilityMetadataComplete = specification.AvailabilityPolicy == HistoricalAvailabilityPolicy.ExplicitPerObservation
             && observations.Count > 0
             && observations.All(item => item.DataAvailableAtUtc.HasValue);
         bool provenanceComplete = IsKnownValue(specification.SourceIdentifier)
@@ -528,7 +528,7 @@ public sealed class CsvHistoricalMarketDataImporter : IHistoricalMarketDataImpor
         bool warningsRequireReview = quality.RejectedRows > 0 || quality.Diagnostics.Any(item =>
             item.Severity == MarketDataDiagnosticSeverity.Warning
             && item.Code is not "data.adjusted_close_missing" and not "data.availability_unknown");
-        bool forecastingCompatible = structuralValidity && provenanceComplete && adjustmentKnown && allAdjusted && availabilityVerified;
+        bool forecastingCompatible = structuralValidity && provenanceComplete && adjustmentKnown && allAdjusted && availabilityMetadataComplete;
         bool retrospectiveCompatible = structuralValidity && provenanceComplete && adjustmentKnown;
         List<string> reasons = [];
         if (quality.ErrorCount > 0 || observations.Count == 0)
@@ -551,9 +551,9 @@ public sealed class CsvHistoricalMarketDataImporter : IHistoricalMarketDataImpor
             reasons.Add("At least one accepted observation has no semantically usable adjusted-close value.");
         }
 
-        if (!availabilityVerified)
+        if (!availabilityMetadataComplete)
         {
-            reasons.Add("Historical observation availability is not verified for every accepted row; retrieval time is not substituted.");
+            reasons.Add("Availability metadata is incomplete for accepted observations; retrieval time is not substituted.");
         }
 
         if (!revisionsComplete)
@@ -580,9 +580,9 @@ public sealed class CsvHistoricalMarketDataImporter : IHistoricalMarketDataImpor
         {
             status = HistoricalResearchReadinessStatus.InsufficientProvenance;
         }
-        else if (forecastingCompatible && availabilityVerified && revisionsComplete && calendarCoverageComplete && !warningsRequireReview)
+        else if (forecastingCompatible && availabilityMetadataComplete && revisionsComplete && calendarCoverageComplete && !warningsRequireReview)
         {
-            status = HistoricalResearchReadinessStatus.PointInTimeResearchReady;
+            status = HistoricalResearchReadinessStatus.PointInTimeEvidenceUnverified;
         }
         else if (retrospectiveCompatible && !warningsRequireReview)
         {
@@ -593,9 +593,14 @@ public sealed class CsvHistoricalMarketDataImporter : IHistoricalMarketDataImpor
             status = HistoricalResearchReadinessStatus.ImportedWithWarnings;
         }
 
-        if (status == HistoricalResearchReadinessStatus.PointInTimeResearchReady)
+        if (!revisionsComplete)
         {
-            reasons.Add("Structural, provenance, adjusted-price, explicit-availability, revision, calendar, and quality criteria for point-in-time readiness passed.");
+            reasons.Add("Provider revision metadata is incomplete; a dataset-level revision identifier does not authenticate per-observation history.");
+        }
+
+        if (status == HistoricalResearchReadinessStatus.PointInTimeEvidenceUnverified)
+        {
+            reasons.Add("Availability and revision metadata are complete, but their historical authenticity and adjustment vintages are not independently verified.");
         }
         else if (status == HistoricalResearchReadinessStatus.RetrospectiveResearchReady)
         {
@@ -606,13 +611,16 @@ public sealed class CsvHistoricalMarketDataImporter : IHistoricalMarketDataImpor
             reasons.Add("Imported observations remain, but quality findings prevent an unqualified readiness status.");
         }
 
+        reasons.Add("The offline CSV importer does not independently authenticate provider publication times, adjustment vintages, or historical revisions.");
+
         return new HistoricalResearchReadinessAssessment(
             status,
             structuralValidity,
             calendarCoverageComplete,
             adjustmentKnown,
             allAdjusted,
-            availabilityVerified,
+            availabilityMetadataComplete,
+            false,
             quality.ProviderRevisionRows,
             revisionsComplete,
             observations.Count,

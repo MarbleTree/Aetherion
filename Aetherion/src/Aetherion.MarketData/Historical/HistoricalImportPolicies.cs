@@ -39,5 +39,6 @@ public enum HistoricalResearchReadinessStatus
     ImportedWithWarnings,
     RetrospectiveResearchReady,
     PointInTimeResearchReady,
-    InsufficientProvenance
+    InsufficientProvenance,
+    PointInTimeEvidenceUnverified = 5
 }
