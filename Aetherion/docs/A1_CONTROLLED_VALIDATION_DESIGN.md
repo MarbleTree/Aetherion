@@ -10,7 +10,17 @@ The validation runner owns scenario generation, repeatability/leakage checks, a 
 
 Each scenario declares a version, purpose, generating parameters, optional deterministic seed, market snapshot, outcome snapshot, and forecast request. The fixed suite uses the NYSE calendar identity/version `NYSE/1.0`, session policy `1.0`, evaluation-as-of `2025-01-01T00:00:00Z`, horizons 1/5/10, and the same three model identities/configurations. The calendar generates all input sessions and forecast targets.
 
-For each origin, A1.2 establishes the origin session and information cutoff, constructs only the eligible training window, and invokes models with that training data and declared future target sessions. A1.4 subsequently evaluates the resulting ledger against outcomes eligible at the explicit evaluation-as-of. Future prices and outcome values are not passed into model fitting. The suite also mutates all prices after a selected origin and compares every model/horizon prediction at that origin.
+For each origin, A1.2 establishes the origin session and information cutoff, constructs only the eligible training window, and invokes models with that training data and declared future target sessions. A1.4 subsequently evaluates the resulting ledger against outcomes eligible at the explicit evaluation-as-of. Future prices and outcome values are not passed into model fitting.
+
+## Point-in-time mutation strategy (A1.6 R1)
+
+For every origin with a known information cutoff and origin adjusted close, the validator creates a fresh snapshot in which every adjusted-close price strictly after that origin is doubled (with row OHLC values kept internally consistent). It verifies that the mutation changed snapshot content, preserves each row's bar-level provenance/availability and all snapshot metadata, constructs a request with the exact same calendar/specification/model instances/configurations/seed, and reruns the walk-forward coordinator. It compares only the selected origin, not later origins whose training inputs legitimately include the changed prices. Comparison covers origin status/session/cutoff/close/diagnostic codes, model identity/configuration/execution status/diagnostic codes, and each horizon's status/target/prediction/diagnostic codes.
+
+For scenarios declaring a delayed training observation or unknown-availability observation, the validator also processes every applicable origin. It finds all adjusted-close bars strictly before that origin and inside the declared expanding/rolling training-window date range whose explicit per-bar-or-snapshot availability is respectively later than the cutoff or unknown. Each selected set is price-mutated in a separate snapshot without changing availability, then the same request is rerun and only that origin is compared. The unavailable values are not passed as training inputs by A1.2. The outcome snapshot is never modified, and mutation runs use only the in-memory walk-forward coordinator; they do not publish or alter A1 research artifacts.
+
+Coverage counts and stable origin-session lists are written in the existing `pointInTimeIsolation` check detail. `originsSkipped` counts distinct planned origins for which there was no usable cutoff or at least one required category had no candidate; `skipReasons` provides category/origin counts and can exceed the distinct-origin count. Scenario-undeclared delayed/unknown categories are explicitly `NotApplicable`. Every eligible origin must have at least one future price actually changed. A required category with no tested candidate, any eligible origin with no future price to mutate, or no usable origin yields `Inconclusive`; changed forecasts yield `Failed`; all required coverage with zero mismatches yields `Passed`. A no-op mutation never counts as tested.
+
+Tests include a test-only future-reading model whose forecast changes under future-price mutation, a training-sensitive test model that proves delayed/unknown price changes stay excluded, and a no-future-data case. These test doubles are confined to integration tests and are not production models.
 
 ## Three-model common-cohort view
 
@@ -22,7 +32,7 @@ An empty intersection is unavailable, has a reason/status, and has no metrics or
 
 Every report records explicit `Passed`, `Failed`, `NotApplicable`, or `Inconclusive` statuses for:
 
-- `pointInTimeIsolation`: mutate post-origin prices and compare all models/horizons at the selected origin.
+- `pointInTimeIsolation`: perform future-price mutation at every eligible origin, plus all applicable delayed/unknown historical-price mutations; compare every configured model/horizon at only the selected origin and report coverage/mismatches.
 - `forecastDeterminism`: repeat the same walk-forward request and compare ordered target sessions, predictions, statuses, and diagnostic codes.
 - `calendarCorrectness`: verify origin/target schedules against the configured trading calendar.
 - `outcomeEligibility`: check outcome eligibility against the fixed as-of and retain unavailable states.
@@ -40,6 +50,6 @@ The full JSON report contains generated time, A1 execution IDs, and persisted ar
 
 ## Limits and exclusions
 
-These tests establish behavior for supplied synthetic snapshots and supplied availability/revision metadata; they do not prove that a third-party historical source is genuinely point-in-time accurate, reconstruct superseded provider revisions, or establish out-of-sample financial profitability. Synthetic performance is not evidence of real-market performance. The fixed calendar implementation is bounded by its configured range and known closures.
+These tests establish behavior for supplied synthetic snapshots and supplied availability/revision metadata; they do not prove that a third-party historical source is genuinely point-in-time accurate, reconstruct superseded provider revisions, or establish out-of-sample financial profitability. Mutation tests validate the Aetherion request/coordinator boundaries and specified model behavior; they cannot establish that external historical source vintages were authentic. Synthetic performance is not evidence of real-market performance. The fixed calendar implementation is bounded by its configured range and known closures.
 
 A1.6 adds no new forecast algorithm, frequency optimization, hyperparameter search, significance testing, confidence intervals, trading/portfolio/backtest logic, live provider, database, UI, API, or TensorSpace change. It does not modify A0 or A1 fingerprint schema v1 or existing A1.4 metric semantics.

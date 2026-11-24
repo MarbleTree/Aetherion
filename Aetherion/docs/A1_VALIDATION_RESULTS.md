@@ -6,6 +6,16 @@ These are measured results from the complete default synthetic suite run through
 
 All seven recorded checks were Passed for every scenario except `expectedAnalyticalBaselineBehavior`, which was correctly NotApplicable in scenarios without a closed-form baseline assertion. Overall `succeeded` was true. The full report records RMSE, directional accuracy, original A1.4 relative MAE, outcome coverage, diagnostics, fingerprints, and artifact checksums.
 
+## Point-in-time mutation coverage (A1.6 R1)
+
+For the five complete-data scenarios, all 11 origins had a known cutoff and origin adjusted close and were tested with genuinely changed future prices. Each scenario compared 99 model/horizon rows (11 origins × 3 models × 3 horizons), with zero mismatches. First, middle, and final origin sessions were all included. Delayed and unknown availability categories were explicitly NotApplicable for these fixtures.
+
+The missing-availability scenario planned 22 origins; 20 had a known cutoff and origin close (the absent session at index 35 and unknown-availability origin at index 100 were excluded). Future prices were changed and the selected origin compared at all 20 eligible origins. The delayed historical price at index 85 was mutated at the applicable origin index 90 (`2024-05-10`); the unknown-availability price at index 100 was mutated at origin indices 105, 110, 115, and 120 (`2024-06-03`, `2024-06-10`, `2024-06-17`, `2024-06-25`). Coverage was 20 future-mutation origins, 1 delayed-availability origin, 4 unknown-availability origins, 225 model/horizon comparisons, and zero mismatches.
+
+The point-in-time detail reported 22 distinct skipped planned origins in that scenario: two origins had no usable cutoff/close; 19 eligible-origin delayed-category opportunities and 16 unknown-category opportunities had no qualifying historical bar at that cutoff. These category skip counts overlap by origin. Required delay/unknown mutations were nevertheless exercised at least once each, and every eligible origin had a real future-price mutation; therefore the overall check Passed. No missing mutation was counted as a successful test. A focused no-future-observation case returned Inconclusive, as required.
+
+Two test-only regression probes passed: (1) a future-reading model caused the check to fail with 33 mismatches across 11 origins and three horizons, and (2) a training-sensitive model retained all 75 expected comparisons across the missing-data scenario while proving delayed/unknown observations were absent at their affected cutoffs. A separate selected-origin test confirmed that an earlier-origin comparison remains equal when later-origin forecasts legitimately change.
+
 ## Measured common-cohort MAE
 
 | Scenario | Model | Horizon 1 | Horizon 5 | Horizon 10 | Common rows / horizon |
@@ -35,7 +45,7 @@ At horizon 1, each model's 22 evaluation rows contained 21 available outcomes an
 ## Interpretation
 
 - **Mathematical correctness:** analytical naive errors matched 0/0/0 for the constant path and 0.1/0.5/1 at horizons 1/5/10 for the linear path. Drift's independently asserted deterministic behavior passed. Constant-series harmonic errors were measured near zero, not assumed exactly zero.
-- **Methodological correctness:** point-in-time mutation, deterministic rerun, trading-calendar target mapping, outcome eligibility, stored-artifact integrity, and common-cohort accounting passed across all scenarios. The synthetic dataset's declared availability metadata is the boundary of this guarantee.
+- **Methodological correctness:** exhaustive per-origin future-price mutation, applicable delayed/unknown historical-price mutation, deterministic rerun, trading-calendar target mapping, outcome eligibility, stored-artifact integrity, and common-cohort accounting passed across all scenarios. A scenario with no future prices to mutate is Inconclusive, not Passed. The synthetic dataset's declared availability metadata is the boundary of this guarantee.
 - **Observed synthetic performance:** the fixed harmonic model fit the constructed harmonic signal closely, had higher MAE than naive in the regime-change and noise cases at some or all horizons, and was not universally superior. These synthetic values are not real historical market performance, evidence of profitability, or statistical significance.
 
 The repeatability integration test executes the suite twice and verifies identical A1 experiment/snapshot fingerprints and byte-identical canonical validation report content while allowing operational execution IDs to differ. The CLI's full JSON report contains measured run timestamps and execution-specific artifact checksums.

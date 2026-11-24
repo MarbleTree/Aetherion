@@ -142,7 +142,11 @@ public sealed class ControlledValidationRunner
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidationCheckResult pointInTime = await CheckFutureMutationIsolationAsync(scenario, outcome, cancellationToken).ConfigureAwait(false);
+        ValidationCheckResult pointInTime = await PointInTimeIsolationValidator.ValidateAsync(
+            scenario,
+            outcome.Forecasts,
+            walkForwardCoordinator,
+            cancellationToken).ConfigureAwait(false);
         WalkForwardResult repeated = await walkForwardCoordinator.ExecuteAsync(scenario.ForecastRequest, cancellationToken).ConfigureAwait(false);
         ValidationCheckResult determinism = new(
             "forecastDeterminism",
@@ -181,97 +185,6 @@ public sealed class ControlledValidationRunner
         ];
     }
 
-    private async Task<ValidationCheckResult> CheckFutureMutationIsolationAsync(
-        ValidationScenario scenario,
-        A1ResearchRunOutcome original,
-        CancellationToken cancellationToken)
-    {
-        WalkForwardOriginResult? origin = original.Forecasts.Origins.LastOrDefault(candidate => candidate.InformationCutoffUtc.HasValue);
-        if (origin is null)
-        {
-            return new ValidationCheckResult("pointInTimeIsolation", ValidationCheckStatus.Inconclusive, "No origin with known availability was available for future-price mutation.");
-        }
-
-        MarketDataSnapshot snapshot = scenario.ForecastRequest.Snapshot;
-        MarketBar[] mutatedBars = snapshot.Bars.Select(bar => bar.SessionDate > origin.OriginSession
-            ? Mutate(bar)
-            : bar).ToArray();
-        MarketDataSnapshot mutatedSnapshot = new(
-            snapshot.SnapshotId,
-            snapshot.Instrument,
-            mutatedBars,
-            snapshot.Provenance,
-            snapshot.CreatedAtUtc,
-            snapshot.DatasetVersion);
-        WalkForwardRequest mutatedRequest = new(
-            mutatedSnapshot,
-            scenario.ForecastRequest.Specification,
-            scenario.ForecastRequest.Models,
-            scenario.ForecastRequest.TradingCalendar,
-            scenario.ForecastRequest.CalendarIdentifier,
-            scenario.ForecastRequest.CalendarVersion,
-            scenario.ForecastRequest.RandomSeed);
-        WalkForwardResult mutated = await walkForwardCoordinator.ExecuteAsync(mutatedRequest, cancellationToken).ConfigureAwait(false);
-        WalkForwardOriginResult? changedOrigin = mutated.Origins.SingleOrDefault(candidate => candidate.OriginSession == origin.OriginSession);
-        bool unchanged = changedOrigin is not null && OriginForecastsEqual(origin, changedOrigin);
-        return new ValidationCheckResult(
-            "pointInTimeIsolation",
-            unchanged ? ValidationCheckStatus.Passed : ValidationCheckStatus.Failed,
-            $"Changed all market prices strictly after origin {origin.OriginSession:yyyy-MM-dd} and compared every model and horizon at that origin.");
-    }
-
-    private static MarketBar Mutate(MarketBar bar)
-    {
-        decimal price = checked(bar.AdjustedClose!.Value * 2m);
-        return new MarketBar(
-            bar.Instrument,
-            bar.SessionDate,
-            price,
-            price,
-            price,
-            price,
-            price,
-            bar.Volume,
-            bar.AdjustmentPolicy,
-            bar.Provenance);
-    }
-
-    private static bool OriginForecastsEqual(WalkForwardOriginResult left, WalkForwardOriginResult right)
-    {
-        if (left.Status != right.Status || left.OriginAdjustedClose != right.OriginAdjustedClose || left.ModelResults.Length != right.ModelResults.Length)
-        {
-            return false;
-        }
-
-        for (int modelIndex = 0; modelIndex < left.ModelResults.Length; modelIndex++)
-        {
-            WalkForwardModelResult leftModel = left.ModelResults[modelIndex];
-            WalkForwardModelResult rightModel = right.ModelResults[modelIndex];
-            if (!leftModel.ModelIdentity.Equals(rightModel.ModelIdentity)
-                || leftModel.ExecutionStatus != rightModel.ExecutionStatus
-                || leftModel.Forecasts.Length != rightModel.Forecasts.Length)
-            {
-                return false;
-            }
-
-            for (int forecastIndex = 0; forecastIndex < leftModel.Forecasts.Length; forecastIndex++)
-            {
-                ForecastHorizonResult leftForecast = leftModel.Forecasts[forecastIndex];
-                ForecastHorizonResult rightForecast = rightModel.Forecasts[forecastIndex];
-                if (leftForecast.Horizon != rightForecast.Horizon
-                    || leftForecast.TargetSession != rightForecast.TargetSession
-                    || leftForecast.Status != rightForecast.Status
-                    || leftForecast.PredictedAdjustedClose != rightForecast.PredictedAdjustedClose
-                    || !leftForecast.Diagnostics.Select(diagnostic => diagnostic.Code).SequenceEqual(rightForecast.Diagnostics.Select(diagnostic => diagnostic.Code), StringComparer.Ordinal))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
     private static bool ForecastsEqual(WalkForwardResult left, WalkForwardResult right)
     {
         if (left.Origins.Length != right.Origins.Length)
@@ -285,7 +198,7 @@ public sealed class ControlledValidationRunner
             WalkForwardOriginResult rightOrigin = right.Origins[index];
             if (leftOrigin.OriginSession != rightOrigin.OriginSession
                 || leftOrigin.InformationCutoffUtc != rightOrigin.InformationCutoffUtc
-                || !OriginForecastsEqual(leftOrigin, rightOrigin))
+                || !PointInTimeIsolationValidator.OriginForecastsEqual(left, right, leftOrigin, rightOrigin, out _, out _))
             {
                 return false;
             }

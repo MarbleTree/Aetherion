@@ -88,6 +88,21 @@ public sealed class ControlledValidationWorkflowIntegrationTests
                 Assert.Equal(4, scenario.ArtifactChecksums.Length);
                 Assert.All(scenario.ArtifactChecksums, checksum => Assert.Equal(64, checksum.Sha256.Length));
                 Assert.Equal(3, scenario.ModelResults.Select(result => result.ModelIdentifier).Distinct(StringComparer.Ordinal).Count());
+
+                ValidationCheckResult isolation = scenario.Checks.Single(check => check.CheckId == "pointInTimeIsolation");
+                int expectedEligibleOrigins = scenario.ScenarioIdentifier == "missing-availability" ? 20 : 11;
+                Assert.Contains($"eligibleOrigins={expectedEligibleOrigins}", isolation.Detail, StringComparison.Ordinal);
+                Assert.Contains($"futurePriceMutationOrigins={expectedEligibleOrigins}", isolation.Detail, StringComparison.Ordinal);
+                int expectedComparisons = scenario.ScenarioIdentifier == "missing-availability" ? 225 : 99;
+                Assert.Contains($"modelHorizonForecastComparisons={expectedComparisons}", isolation.Detail, StringComparison.Ordinal);
+                Assert.Contains("mismatches=0", isolation.Detail, StringComparison.Ordinal);
+                string futureOrigins = isolation.Detail.Split("futurePriceMutationOriginSessions=", 2)[1].Split(';')[0];
+                ValidationScenario fixture = ControlledValidationScenarioFactory.Create(scenario.ScenarioIdentifier);
+                int firstIndex = scenario.ScenarioIdentifier == "missing-availability" ? 15 : 70;
+                int middleIndex = scenario.ScenarioIdentifier == "missing-availability" ? 65 : 95;
+                Assert.Contains(CreateSession(fixture, firstIndex).ToString("yyyy-MM-dd"), futureOrigins, StringComparison.Ordinal);
+                Assert.Contains(CreateSession(fixture, middleIndex).ToString("yyyy-MM-dd"), futureOrigins, StringComparison.Ordinal);
+                Assert.Contains(CreateSession(fixture, 120).ToString("yyyy-MM-dd"), futureOrigins, StringComparison.Ordinal);
             });
 
             ValidationScenarioResult constant = report.Scenarios.Single(scenario => scenario.ScenarioIdentifier == "constant-price");
@@ -117,6 +132,17 @@ public sealed class ControlledValidationWorkflowIntegrationTests
             Assert.Contains(missing.ModelResults, result => result.AvailabilityUnknownOutcomes > 0);
             Assert.Equal("Rolling", missing.TrainingWindowMode);
             Assert.Equal(80, missing.MaximumLookbackTradingSessions);
+            ValidationCheckResult missingIsolation = missing.Checks.Single(check => check.CheckId == "pointInTimeIsolation");
+            Assert.Contains("futurePriceMutationOrigins=20", missingIsolation.Detail, StringComparison.Ordinal);
+            Assert.Contains("delayedAvailabilityMutationOrigins=1", missingIsolation.Detail, StringComparison.Ordinal);
+            Assert.Contains("unknownAvailabilityMutationOrigins=4", missingIsolation.Detail, StringComparison.Ordinal);
+            Assert.Contains("modelHorizonForecastComparisons=225", missingIsolation.Detail, StringComparison.Ordinal);
+            Assert.Contains($"delayedAvailabilityMutationOriginSessions={CreateSession(ControlledValidationScenarioFactory.Create("missing-availability"), 90):yyyy-MM-dd}", missingIsolation.Detail, StringComparison.Ordinal);
+            string unknownOrigins = missingIsolation.Detail.Split("unknownAvailabilityMutationOriginSessions=", 2)[1].Split(';')[0];
+            foreach (int originIndex in new[] { 105, 110, 115, 120 })
+            {
+                Assert.Contains(CreateSession(ControlledValidationScenarioFactory.Create("missing-availability"), originIndex).ToString("yyyy-MM-dd"), unknownOrigins, StringComparison.Ordinal);
+            }
 
             byte[] fullReport = await File.ReadAllBytesAsync(Path.Combine(outputDirectory, "validation-report.json"));
             using var parsed = ValidationReportSerializer.Parse(fullReport);
@@ -128,6 +154,190 @@ public sealed class ControlledValidationWorkflowIntegrationTests
         {
             DeleteTemporaryDirectory(outputDirectory);
         }
+    }
+
+    [Fact]
+    public async Task PointInTimeIsolation_IsInconclusiveWhenNoFutureObservationsCanBeMutated()
+    {
+        ValidationScenario baseline = ControlledValidationScenarioFactory.Create("constant-price");
+        DateOnly finalSession = baseline.ForecastRequest.Snapshot.Bars[^1].SessionDate;
+        WalkForwardSpecification originalSpecification = baseline.ForecastRequest.Specification;
+        WalkForwardSpecification finalOriginSpecification = new(
+            finalSession,
+            finalSession,
+            1,
+            originalSpecification.ForecastHorizons,
+            originalSpecification.CutoffPolicy,
+            originalSpecification.TrainingWindow,
+            originalSpecification.Evaluation);
+        WalkForwardRequest request = new(
+            baseline.ForecastRequest.Snapshot,
+            finalOriginSpecification,
+            baseline.ForecastRequest.Models,
+            baseline.ForecastRequest.TradingCalendar,
+            baseline.ForecastRequest.CalendarIdentifier,
+            baseline.ForecastRequest.CalendarVersion,
+            baseline.ForecastRequest.RandomSeed);
+        ValidationScenario scenario = baseline with { ForecastRequest = request };
+        WalkForwardCoordinator coordinator = new();
+        WalkForwardResult original = await coordinator.ExecuteAsync(request, CancellationToken.None);
+
+        ValidationCheckResult check = await PointInTimeIsolationValidator.ValidateAsync(
+            scenario,
+            original,
+            coordinator,
+            CancellationToken.None);
+
+        Assert.Equal(ValidationCheckStatus.Inconclusive, check.Status);
+        Assert.Contains("eligibleOrigins=1", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("futurePriceMutationOrigins=0", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("futurePrice:no adjusted-close bar exists after origin x1", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("modelHorizonForecastComparisons=0", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PointInTimeIsolation_FailsWhenTestOnlyModelUsesMutatedFuturePrice()
+    {
+        ValidationScenario baseline = ControlledValidationScenarioFactory.Create("constant-price");
+        TestOnlyFutureReadingModel leakingModel = new();
+        WalkForwardRequest request = new(
+            baseline.ForecastRequest.Snapshot,
+            baseline.ForecastRequest.Specification,
+            [new WalkForwardModelDefinition(leakingModel, CanonicalJsonConfiguration.Empty)],
+            baseline.ForecastRequest.TradingCalendar,
+            baseline.ForecastRequest.CalendarIdentifier,
+            baseline.ForecastRequest.CalendarVersion,
+            baseline.ForecastRequest.RandomSeed);
+        ValidationScenario scenario = baseline with { ForecastRequest = request };
+        string originalSnapshotFingerprint = MarketDataSnapshotFingerprinter.Compute(request.Snapshot).Value;
+        string outcomeSnapshotFingerprint = MarketDataSnapshotFingerprinter.Compute(scenario.OutcomeSnapshot).Value;
+        decimal originalFuturePrice = request.Snapshot.Bars[^1].AdjustedClose!.Value;
+        leakingModel.FuturePriceReadOutsideTraining = originalFuturePrice;
+        WalkForwardCoordinator coordinator = new();
+        WalkForwardResult original = await coordinator.ExecuteAsync(request, CancellationToken.None);
+        leakingModel.FuturePriceReadOutsideTraining = checked(originalFuturePrice * 2m);
+
+        ValidationCheckResult check = await PointInTimeIsolationValidator.ValidateAsync(
+            scenario,
+            original,
+            coordinator,
+            CancellationToken.None);
+
+        Assert.Equal(ValidationCheckStatus.Failed, check.Status);
+        Assert.Contains("futurePriceMutationOrigins=11", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("mismatches=33", check.Detail, StringComparison.Ordinal);
+        Assert.Equal(originalSnapshotFingerprint, MarketDataSnapshotFingerprinter.Compute(request.Snapshot).Value);
+        Assert.Equal(outcomeSnapshotFingerprint, MarketDataSnapshotFingerprinter.Compute(scenario.OutcomeSnapshot).Value);
+        Assert.Equal(originalFuturePrice, request.Snapshot.Bars[^1].AdjustedClose);
+    }
+
+    [Fact]
+    public async Task PointInTimeIsolation_DelayedAndUnknownPriceMutationsRemainExcludedFromTraining()
+    {
+        ValidationScenario baseline = ControlledValidationScenarioFactory.Create("missing-availability");
+        TrainingSensitiveModel model = new();
+        WalkForwardRequest request = new(
+            baseline.ForecastRequest.Snapshot,
+            baseline.ForecastRequest.Specification,
+            [new WalkForwardModelDefinition(model, CanonicalJsonConfiguration.Empty)],
+            baseline.ForecastRequest.TradingCalendar,
+            baseline.ForecastRequest.CalendarIdentifier,
+            baseline.ForecastRequest.CalendarVersion,
+            baseline.ForecastRequest.RandomSeed);
+        ValidationScenario scenario = baseline with { ForecastRequest = request };
+        WalkForwardCoordinator coordinator = new();
+        WalkForwardResult original = await coordinator.ExecuteAsync(request, CancellationToken.None);
+        string snapshotFingerprint = MarketDataSnapshotFingerprinter.Compute(request.Snapshot).Value;
+        string outcomeFingerprint = MarketDataSnapshotFingerprinter.Compute(scenario.OutcomeSnapshot).Value;
+
+        ValidationCheckResult check = await PointInTimeIsolationValidator.ValidateAsync(
+            scenario,
+            original,
+            coordinator,
+            CancellationToken.None);
+
+        Assert.Equal(ValidationCheckStatus.Passed, check.Status);
+        Assert.Contains("eligibleOrigins=20", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("futurePriceMutationOrigins=20", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("delayedAvailabilityMutationOrigins=1", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("unknownAvailabilityMutationOrigins=4", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("modelHorizonForecastComparisons=75", check.Detail, StringComparison.Ordinal);
+        DateOnly delayedSession = CreateSession(scenario, 85);
+        DateOnly delayedTestOrigin = CreateSession(scenario, 90);
+        Assert.All(model.ObservedTrainingSessions.Where(item => item.Origin == delayedTestOrigin), item =>
+            Assert.DoesNotContain(delayedSession, item.Sessions));
+        DateOnly unknownSession = CreateSession(scenario, 100);
+        foreach (int originIndex in new[] { 105, 110, 115, 120 })
+        {
+            DateOnly origin = CreateSession(scenario, originIndex);
+            Assert.All(model.ObservedTrainingSessions.Where(item => item.Origin == origin), item =>
+                Assert.DoesNotContain(unknownSession, item.Sessions));
+        }
+
+        Assert.Equal(snapshotFingerprint, MarketDataSnapshotFingerprinter.Compute(request.Snapshot).Value);
+        Assert.Equal(outcomeFingerprint, MarketDataSnapshotFingerprinter.Compute(scenario.OutcomeSnapshot).Value);
+    }
+
+    [Fact]
+    public async Task PointInTimeIsolation_OnlyComparesSelectedOriginWhenLaterOriginsMayChange()
+    {
+        ValidationScenario scenario = ControlledValidationScenarioFactory.Create("linear-trend");
+        TrainingSensitiveModel model = new();
+        WalkForwardRequest request = new(
+            scenario.ForecastRequest.Snapshot,
+            scenario.ForecastRequest.Specification,
+            [new WalkForwardModelDefinition(model, CanonicalJsonConfiguration.Empty)],
+            scenario.ForecastRequest.TradingCalendar,
+            scenario.ForecastRequest.CalendarIdentifier,
+            scenario.ForecastRequest.CalendarVersion,
+            scenario.ForecastRequest.RandomSeed);
+        WalkForwardCoordinator coordinator = new();
+        WalkForwardResult original = await coordinator.ExecuteAsync(request, CancellationToken.None);
+        DateOnly firstOrigin = original.Origins[0].OriginSession;
+        DateOnly laterOrigin = original.Origins[^1].OriginSession;
+        MarketBar[] changedBars = request.Snapshot.Bars.Select(bar =>
+        {
+            if (bar.SessionDate <= firstOrigin) return bar;
+            decimal changedPrice = checked(bar.AdjustedClose!.Value * 2m);
+            return new MarketBar(bar.Instrument, bar.SessionDate, changedPrice, changedPrice, changedPrice, changedPrice,
+                changedPrice, bar.Volume, bar.AdjustmentPolicy, bar.Provenance);
+        }).ToArray();
+        MarketDataSnapshot changedSnapshot = new(
+            request.Snapshot.SnapshotId,
+            request.Snapshot.Instrument,
+            changedBars,
+            request.Snapshot.Provenance,
+            request.Snapshot.CreatedAtUtc,
+            request.Snapshot.DatasetVersion);
+        WalkForwardRequest changedRequest = new(
+            changedSnapshot,
+            request.Specification,
+            request.Models,
+            request.TradingCalendar,
+            request.CalendarIdentifier,
+            request.CalendarVersion,
+            request.RandomSeed);
+        WalkForwardResult changed = await coordinator.ExecuteAsync(changedRequest, CancellationToken.None);
+
+        bool firstOriginUnchanged = PointInTimeIsolationValidator.OriginForecastsEqual(
+            original,
+            changed,
+            original.Origins[0],
+            changed.Origins[0],
+            out int comparisons,
+            out int mismatches);
+        Assert.True(firstOriginUnchanged);
+        Assert.Equal(3, comparisons);
+        Assert.Equal(0, mismatches);
+        Assert.False(PointInTimeIsolationValidator.OriginForecastsEqual(
+            original,
+            changed,
+            original.Origins[^1],
+            changed.Origins[^1],
+            out _,
+            out int laterMismatches));
+        Assert.True(laterMismatches > 0);
+        Assert.NotEqual(firstOrigin, laterOrigin);
     }
 
     [Fact]
@@ -420,6 +630,57 @@ public sealed class ControlledValidationWorkflowIntegrationTests
                     target.TargetSession,
                     ForecastStatus.Success,
                     latestPrice)));
+            result.ValidateFor(request, Identity);
+            return Task.FromResult(result);
+        }
+    }
+
+    private sealed class TestOnlyFutureReadingModel : IForecastModel
+    {
+        public ForecastModelIdentity Identity { get; } = new("test-only.future-price-reader", "1.0");
+
+        public decimal FuturePriceReadOutsideTraining { get; set; }
+
+        public Task<ForecastModelResult> ForecastAsync(ForecastModelRequest request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ForecastModelResult result = new(
+                Identity,
+                request.Instrument,
+                request.OriginSession,
+                request.OriginInformationCutoffUtc,
+                request.Targets.Select(target => new ForecastHorizonResult(
+                    target.Horizon,
+                    target.TargetSession,
+                    ForecastStatus.Success,
+                    FuturePriceReadOutsideTraining)));
+            result.ValidateFor(request, Identity);
+            return Task.FromResult(result);
+        }
+    }
+
+    private sealed class TrainingSensitiveModel : IForecastModel
+    {
+        public ForecastModelIdentity Identity { get; } = new("test-only.training-price-sum", "1.0");
+
+        public List<(DateOnly Origin, ImmutableArray<DateOnly> Sessions)> ObservedTrainingSessions { get; } = [];
+
+        public Task<ForecastModelResult> ForecastAsync(ForecastModelRequest request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ObservedTrainingSessions.Add((request.OriginSession,
+                request.TrainingObservations.Select(observation => observation.Bar.SessionDate).ToImmutableArray()));
+            decimal trainingPriceSum = request.TrainingObservations.Sum(observation => observation.Bar.AdjustedClose!.Value);
+            ForecastModelResult result = new(
+                Identity,
+                request.Instrument,
+                request.OriginSession,
+                request.OriginInformationCutoffUtc,
+                request.Targets.Select(target => new ForecastHorizonResult(
+                    target.Horizon,
+                    target.TargetSession,
+                    ForecastStatus.Success,
+                    trainingPriceSum)));
             result.ValidateFor(request, Identity);
             return Task.FromResult(result);
         }
