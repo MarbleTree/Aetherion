@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aetherion.Application.Research;
 using Aetherion.Domain.Entities;
 using Aetherion.Domain.MarketData;
@@ -47,6 +49,17 @@ public sealed class A1ResearchWorkflowIntegrationTests
             Assert.Contains(forecastRows.EnumerateArray(), row => row.GetProperty("modelIdentity").GetProperty("modelIdentifier").GetString() == "baseline.naive");
             Assert.Contains(forecastRows.EnumerateArray(), row => row.GetProperty("modelIdentity").GetProperty("modelIdentifier").GetString() == "baseline.drift");
             Assert.Contains(forecastRows.EnumerateArray(), row => row.GetProperty("modelIdentity").GetProperty("modelIdentifier").GetString() == "tensorspace.harmonic");
+            Assert.All(forecastRows.EnumerateArray(), row =>
+            {
+                Assert.NotEqual(JsonValueKind.Null, row.GetProperty("originCutoffUtc").ValueKind);
+                Assert.NotEqual(JsonValueKind.Null, row.GetProperty("originAdjustedClose").ValueKind);
+            });
+            using JsonDocument firstEvaluation = JsonDocument.Parse(firstArtifacts.Artifacts["evaluation.json"]);
+            JsonElement firstEvaluationRows = firstEvaluation.RootElement.GetProperty("rows");
+            Assert.Contains(firstEvaluationRows.EnumerateArray(), row =>
+                row.GetProperty("outcomeStatus").GetString() == "Available"
+                && row.GetProperty("outcomeAvailableAtUtc").GetString() ==
+                    $"{row.GetProperty("targetSession").GetString()}T22:00:00.0000000Z");
 
             (int listExit, string listOutput) = await RunCliAsync("a1", "list", "--store", storagePath);
             Assert.Equal(0, listExit);
@@ -70,10 +83,19 @@ public sealed class A1ResearchWorkflowIntegrationTests
             Assert.Contains("outcomeStatus", await File.ReadAllTextAsync(evaluationCsv), StringComparison.Ordinal);
             Assert.Contains("matchedNaiveComparisonRows", await File.ReadAllTextAsync(metricsCsv), StringComparison.Ordinal);
 
+            await Task.Delay(2);
             (int secondExit, string secondOutput) = await RunCliAsync("a1", "run", "--config", configPath);
             Assert.Equal(0, secondExit);
             string secondId = ParseLine(secondOutput, "Execution ID: ");
             Assert.NotEqual(firstId, secondId);
+            Assert.Equal(firstFingerprint, ParseLine(secondOutput, "Experiment fingerprint: "));
+            A1ResearchExecutionRecord second = await store.GetAsync(secondId, CancellationToken.None);
+            A1StoredResearchArtifacts secondArtifacts = await store.GetArtifactsAsync(second, CancellationToken.None);
+            using JsonDocument firstManifest = JsonDocument.Parse(firstArtifacts.Manifest);
+            using JsonDocument secondManifest = JsonDocument.Parse(secondArtifacts.Manifest);
+            Assert.NotEqual(
+                firstManifest.RootElement.GetProperty("forecastSnapshotRetrievedAtUtc").GetString(),
+                secondManifest.RootElement.GetProperty("forecastSnapshotRetrievedAtUtc").GetString());
             Assert.Equal(firstFingerprint, ParseLine(secondOutput, "Experiment fingerprint: "));
             string secondJson = Path.Combine(root, "second.json");
             Assert.Equal(0, (await RunCliAsync("a1", "export", "--execution", secondId, "--store", storagePath, "--format", "json", "--output", secondJson)).Exit);
@@ -88,6 +110,13 @@ public sealed class A1ResearchWorkflowIntegrationTests
             string artifactDirectory = Path.Combine(storagePath, "a1", "artifacts", firstId);
             string manifestPath = Path.Combine(artifactDirectory, "manifest.json");
             byte[] manifest = await File.ReadAllBytesAsync(manifestPath);
+            JsonObject legacyManifest = JsonNode.Parse(manifest)!.AsObject();
+            legacyManifest.Remove("forecastSnapshotRetrievedAtUtc");
+            legacyManifest.Remove("outcomeSnapshotRetrievedAtUtc");
+            await File.WriteAllTextAsync(manifestPath, legacyManifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+            _ = await store.GetArtifactsAsync(first, CancellationToken.None);
+            await File.WriteAllBytesAsync(manifestPath, manifest);
+
             string manifestText = Encoding.UTF8.GetString(manifest);
             await File.WriteAllTextAsync(manifestPath, manifestText.Replace("\"schemaVersion\": 1", "\"schemaVersion\": 99", StringComparison.Ordinal), new UTF8Encoding(false));
             await Assert.ThrowsAsync<UnsupportedA1ResearchSchemaException>(() => store.GetArtifactsAsync(first, CancellationToken.None));
@@ -112,6 +141,100 @@ public sealed class A1ResearchWorkflowIntegrationTests
             Assert.Equal(0, incompatibleCompareExit);
             Assert.Contains("WARNING: incompatible", incompatibleCompareOutput, StringComparison.Ordinal);
         }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Store_RejectsSemanticArtifactTamperingAfterChecksumsAreRecomputed()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"aetherion-a1-semantic-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            DateOnly[] sessions = CreateSessions(80);
+            string csvPath = Path.Combine(root, "prices.csv");
+            string configPath = Path.Combine(root, "research.json");
+            string storagePath = Path.Combine(root, "store");
+            await File.WriteAllTextAsync(csvPath, CreateCsv(sessions), new UTF8Encoding(false));
+            await File.WriteAllTextAsync(configPath, CreateConfiguration(csvPath, storagePath, sessions), new UTF8Encoding(false));
+            (int exit, string output) = await RunCliAsync("a1", "run", "--config", configPath);
+            Assert.Equal(0, exit);
+
+            A1ResearchExecutionStore store = new(storagePath);
+            A1ResearchExecutionRecord execution = await store.GetAsync(ParseLine(output, "Execution ID: "), CancellationToken.None);
+            string artifactDirectory = Path.Combine(storagePath, "a1", "artifacts", execution.ExecutionId);
+            string[] artifactNames = ["specification.json", "forecasts.json", "evaluation.json", "metrics.json"];
+            Dictionary<string, byte[]> originals = artifactNames.ToDictionary(
+                name => name,
+                name => File.ReadAllBytes(Path.Combine(artifactDirectory, name)),
+                StringComparer.Ordinal);
+            byte[] originalManifest = File.ReadAllBytes(Path.Combine(artifactDirectory, "manifest.json"));
+
+            (string File, string Description, Action<JsonNode> Mutate)[] cases =
+            [
+                ("forecasts.json", "forecast model configuration differs", document =>
+                    document["rows"]![0]!["modelConfiguration"]!["tampered"] = JsonValue.Create(true)),
+                ("forecasts.json", "undeclared forecast horizon", document =>
+                    document["rows"]![0]!["horizonTradingSessions"] = JsonValue.Create(99)),
+                ("forecasts.json", "duplicate forecast identity", document =>
+                    ((JsonArray)document["rows"]!).Add(document["rows"]![0]!.DeepClone())),
+                ("evaluation.json", "evaluation-as-of mismatch", document =>
+                    document["evaluationAsOfUtc"] = JsonValue.Create("2025-01-02T00:00:00.0000000Z")),
+                ("evaluation.json", "outcome snapshot fingerprint mismatch", document =>
+                    document["outcomeSnapshotContentFingerprint"] = JsonValue.Create(
+                        $"{SnapshotContentFingerprint.SchemaIdentifier}:{new string('0', 64)}")),
+                ("evaluation.json", "unknown forecast identity", document =>
+                    document["rows"]![0]!["originSession"] = JsonValue.Create("2020-01-02")),
+                ("metrics.json", "undeclared metric model", document =>
+                    document["groups"]![0]!["modelIdentity"]!["modelIdentifier"] = JsonValue.Create("unknown.model")),
+                ("metrics.json", "invalid metric coverage", document =>
+                    document["groups"]![0]!["coverage"]!["scoreableRows"] = JsonValue.Create(10000)),
+                ("manifest.json", "manifest model identity mismatch", document =>
+                    document["models"]![0]!["modelIdentifier"] = JsonValue.Create("unknown.model")),
+                ("specification.json", "specification content does not match embedded fingerprint", document =>
+                    document["specification"]!["models"]![0]!["configuration"]!["tampered"] = JsonValue.Create(true))
+            ];
+
+            foreach ((string artifactName, string description, Action<JsonNode> mutate) in cases)
+            {
+                foreach ((string name, byte[] bytes) in originals)
+                {
+                    await File.WriteAllBytesAsync(Path.Combine(artifactDirectory, name), bytes);
+                }
+
+                await File.WriteAllBytesAsync(Path.Combine(artifactDirectory, "manifest.json"), originalManifest);
+                string path = Path.Combine(artifactDirectory, artifactName);
+                JsonNode document = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+                mutate(document);
+                byte[] changed = Encoding.UTF8.GetBytes(document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                await File.WriteAllBytesAsync(path, changed);
+
+                if (artifactName != "manifest.json")
+                {
+                    JsonNode manifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(artifactDirectory, "manifest.json")))!;
+                    JsonArray inventory = (JsonArray)manifest["artifactInventory"]!;
+                    JsonObject entry = inventory.Select(item => (JsonObject)item!).Single(item =>
+                        string.Equals(item["name"]!.GetValue<string>(), artifactName, StringComparison.Ordinal));
+                    entry["sha256"] = JsonValue.Create(Convert.ToHexString(SHA256.HashData(changed)).ToLowerInvariant());
+                    await File.WriteAllTextAsync(
+                        Path.Combine(artifactDirectory, "manifest.json"),
+                        manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
+                        new UTF8Encoding(false));
+                }
+
+                try
+                {
+                    await store.GetArtifactsAsync(execution, CancellationToken.None);
+                    Assert.Fail($"Semantic validation accepted {description}.");
+                }
+                catch (CorruptA1ResearchArtifactException)
+                {
+                }
+            }
+    }
         finally
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
@@ -249,7 +372,11 @@ public sealed class A1ResearchWorkflowIntegrationTests
             using JsonDocument evaluation = JsonDocument.Parse(artifacts.Artifacts["evaluation.json"]);
             JsonElement[] rows = evaluation.RootElement.GetProperty("rows").EnumerateArray().ToArray();
             Assert.NotEmpty(rows);
-            Assert.All(rows, row => Assert.Equal("AvailabilityUnknown", row.GetProperty("outcomeStatus").GetString()));
+            Assert.All(rows, row =>
+            {
+                Assert.Equal("AvailabilityUnknown", row.GetProperty("outcomeStatus").GetString());
+                Assert.Equal(JsonValueKind.Null, row.GetProperty("outcomeAvailableAtUtc").ValueKind);
+            });
         }
         finally
         {

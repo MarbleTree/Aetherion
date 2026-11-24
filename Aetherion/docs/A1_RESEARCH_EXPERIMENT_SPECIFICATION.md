@@ -45,6 +45,6 @@ The CLI loader reuses the strict offline CSV fixture importer and calendar. Unkn
 
 ## Operational metadata excluded from identity
 
-Execution ID, execution timestamps, runtime/OS, output directory, and logging do not affect the A1 fingerprint. Runtime and platform are captured in the execution manifest. An implementation or policy version that changes numerical semantics belongs in the appropriate specification identity and must be versioned when changed.
+Execution ID, execution timestamps, snapshot retrieval timestamps, runtime/OS, output directory, and logging do not affect the A1 fingerprint. Runtime and platform are captured in the execution manifest. New manifests may record local forecast/outcome snapshot retrieval times separately from execution lifecycle times; older artifacts without them do not receive invented retrieval times. Bar-level availability and supplied provider revision metadata remain research-relevant snapshot provenance; retrieval time is never used as a substitute for missing availability. An implementation or policy version that changes numerical semantics belongs in the appropriate specification identity and must be versioned when changed.
 
 See [`A1_ARTIFACT_SCHEMA_V1.md`](A1_ARTIFACT_SCHEMA_V1.md) for persisted artifacts and publication constraints.

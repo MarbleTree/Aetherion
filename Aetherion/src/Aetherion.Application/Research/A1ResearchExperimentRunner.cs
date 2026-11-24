@@ -90,6 +90,8 @@ public sealed class A1ResearchExperimentRunner
                 completedAtUtc,
                 runtimeDescription,
                 typeof(A1ResearchExperimentRunner).Assembly.GetName().Version?.ToString() ?? "unknown",
+                walkForwardRequest.Snapshot.Provenance.RetrievedAtUtc,
+                outcomeSnapshot.Provenance.RetrievedAtUtc,
                 cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
 

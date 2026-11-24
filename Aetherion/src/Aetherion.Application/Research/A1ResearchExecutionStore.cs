@@ -27,6 +27,8 @@ public sealed class A1ResearchExecutionStore
         "outcomeDatasetVersion", "outcomeAdjustmentMetadata", "calendarIdentifier", "calendarVersion",
         "calendarConfiguration", "sessionPolicyVersion", "walkForward", "evaluationPolicy", "evaluationAsOfUtc",
         "runtime", "models", "artifactInventory", "knownLimitations"];
+    private static readonly string[] OptionalManifestProperties = [
+        "providerAdjustmentDescription", "algorithmIdentities", "forecastSnapshotRetrievedAtUtc", "outcomeSnapshotRetrievedAtUtc"];
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal);
@@ -147,6 +149,8 @@ public sealed class A1ResearchExecutionStore
         DateTimeOffset completedAtUtc,
         string runtimeDescription,
         string aetherionVersion,
+        DateTimeOffset forecastSnapshotRetrievedAtUtc,
+        DateTimeOffset outcomeSnapshotRetrievedAtUtc,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(runningRecord);
@@ -155,7 +159,13 @@ public sealed class A1ResearchExecutionStore
         ArgumentNullException.ThrowIfNull(evaluation);
         if (runningRecord.Status != A1ResearchExecutionStatus.Running
             || runningRecord.ExperimentFingerprint != specification.Fingerprint
-            || completedAtUtc < runningRecord.StartedAtUtc)
+            || completedAtUtc < runningRecord.StartedAtUtc
+            || forecastSnapshotRetrievedAtUtc == default
+            || forecastSnapshotRetrievedAtUtc.Offset != TimeSpan.Zero
+            || outcomeSnapshotRetrievedAtUtc == default
+            || outcomeSnapshotRetrievedAtUtc.Offset != TimeSpan.Zero
+            || forecastSnapshotRetrievedAtUtc > completedAtUtc
+            || outcomeSnapshotRetrievedAtUtc > completedAtUtc)
         {
             throw new ArgumentException("Artifacts must correspond to the running A1 execution and its specification.", nameof(runningRecord));
         }
@@ -209,7 +219,15 @@ public sealed class A1ResearchExecutionStore
             ValidateArtifact(bytes, name, runningRecord.ExecutionId, specification.Fingerprint);
         }
 
-        byte[] manifest = SerializeManifest(runningRecord, specification, files, completedAtUtc, runtimeDescription, aetherionVersion);
+        byte[] manifest = SerializeManifest(
+            runningRecord,
+            specification,
+            files,
+            completedAtUtc,
+            runtimeDescription,
+            aetherionVersion,
+            forecastSnapshotRetrievedAtUtc,
+            outcomeSnapshotRetrievedAtUtc);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         string? stagingDirectory = null;
         try
@@ -291,6 +309,7 @@ public sealed class A1ResearchExecutionStore
                 artifacts.Add(name, content);
             }
 
+            A1ResearchArtifactConsistencyValidator.Validate(record, manifest, artifacts);
             return new A1StoredResearchArtifacts(record, artifacts.ToImmutableDictionary(StringComparer.Ordinal), manifest);
         }
         catch (FileNotFoundException exception)
@@ -399,7 +418,9 @@ public sealed class A1ResearchExecutionStore
         IReadOnlyDictionary<string, byte[]> artifacts,
         DateTimeOffset completedAtUtc,
         string runtimeDescription,
-        string aetherionVersion) => A1ResearchArtifactSerializer.Write(writer =>
+        string aetherionVersion,
+        DateTimeOffset forecastSnapshotRetrievedAtUtc,
+        DateTimeOffset outcomeSnapshotRetrievedAtUtc) => A1ResearchArtifactSerializer.Write(writer =>
     {
         A1ResearchArtifactSerializer.Header(writer, ManifestSchema, 1);
         writer.WriteString("executionId", execution.ExecutionId);
@@ -408,10 +429,13 @@ public sealed class A1ResearchExecutionStore
         writer.WriteString("createdAtUtc", A1ResearchArtifactSerializer.Timestamp(execution.CreatedAtUtc));
         writer.WriteString("startedAtUtc", A1ResearchArtifactSerializer.Timestamp(execution.StartedAtUtc!.Value));
         writer.WriteString("completedAtUtc", A1ResearchArtifactSerializer.Timestamp(completedAtUtc));
+        writer.WriteString("forecastSnapshotRetrievedAtUtc", A1ResearchArtifactSerializer.Timestamp(forecastSnapshotRetrievedAtUtc));
+        writer.WriteString("outcomeSnapshotRetrievedAtUtc", A1ResearchArtifactSerializer.Timestamp(outcomeSnapshotRetrievedAtUtc));
         writer.WriteString("marketDataFingerprint", specification.MarketDataFingerprint.Value);
         writer.WriteString("outcomeSnapshotFingerprint", specification.OutcomeSnapshotFingerprint.Value);
         writer.WriteString("instrumentId", specification.InstrumentId);
         writer.WriteString("adjustmentPolicy", specification.AdjustmentPolicy.ToString());
+        WriteNullableString(writer, "providerAdjustmentDescription", specification.ProviderAdjustmentDescription);
         writer.WriteString("sourceId", specification.SourceId);
         WriteNullableString(writer, "datasetId", specification.DatasetId);
         writer.WriteString("datasetVersion", specification.DatasetVersion);
@@ -423,6 +447,12 @@ public sealed class A1ResearchExecutionStore
         writer.WriteString("calendarVersion", specification.CalendarVersion);
         A1ResearchArtifactSerializer.WriteConfiguration(writer, "calendarConfiguration", specification.CalendarConfiguration);
         writer.WriteString("sessionPolicyVersion", specification.SessionPolicyVersion);
+        writer.WritePropertyName("algorithmIdentities");
+        using (JsonDocument canonicalSpecification = JsonDocument.Parse(specification.CanonicalJson))
+        {
+            canonicalSpecification.RootElement.GetProperty("algorithmIdentities").WriteTo(writer);
+        }
+
         writer.WritePropertyName("walkForward");
         using (JsonDocument walkForward = JsonDocument.Parse(specification.CanonicalJson))
         {
@@ -485,7 +515,7 @@ public sealed class A1ResearchExecutionStore
         {
             using JsonDocument document = JsonDocument.Parse(bytes);
             JsonElement root = document.RootElement;
-            ValidateProperties(root, ManifestProperties, "A1 artifact manifest");
+            ValidateProperties(root, ManifestProperties, "A1 artifact manifest", OptionalManifestProperties);
             if (GetString(root, "artifactSchema") != ManifestSchema || GetInt(root, "schemaVersion") != 1)
             {
                 throw new UnsupportedA1ResearchSchemaException("A1 artifact manifest", GetInt(root, "schemaVersion"));
@@ -636,7 +666,7 @@ public sealed class A1ResearchExecutionStore
 
     private static string Checksum(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
-    private static void ValidateProperties(JsonElement element, string[] expected, string description)
+    private static void ValidateProperties(JsonElement element, string[] expected, string description, string[]? optional = null)
     {
         if (element.ValueKind != JsonValueKind.Object)
         {
@@ -644,16 +674,22 @@ public sealed class A1ResearchExecutionStore
         }
 
         HashSet<string> expectedSet = new(expected, StringComparer.Ordinal);
+        HashSet<string> allowedSet = new(expected, StringComparer.Ordinal);
+        if (optional is not null)
+        {
+            allowedSet.UnionWith(optional);
+        }
+
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (JsonProperty property in element.EnumerateObject())
         {
-            if (!seen.Add(property.Name) || !expectedSet.Contains(property.Name))
+            if (!seen.Add(property.Name) || !allowedSet.Contains(property.Name))
             {
                 throw new CorruptA1ResearchExecutionException($"{description} contains duplicate or unknown property '{property.Name}'.");
             }
         }
 
-        if (!seen.SetEquals(expectedSet))
+        if (!expectedSet.IsSubsetOf(seen))
         {
             throw new CorruptA1ResearchExecutionException($"{description} is missing required properties.");
         }
