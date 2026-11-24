@@ -132,6 +132,12 @@
 - [ ] A2.0 is not accepted until reviewed. No A2 algorithm, forecast, real-market experiment, schema, or TensorSpace change has been implemented; do not begin A2.1 without approval.
 - [ ] The inspected A1.8 SPY holdout is exposed evidence, not an untouched A2 selection/confirmation set. A2 retains A1.8's reported metrics and unknown provenance limitations without reinterpretation.
 
+## A2-V.0 — Historical forecast replay and visualization (pending architecture review)
+
+- [ ] Prepared five design-only documents: [roadmap](A2_V_ROADMAP.md), [architecture](A2_V0_ARCHITECTURE.md), [replay specification](A2_V_REPLAY_SPECIFICATION.md), [chart specification](A2_V_CHART_SPECIFICATION.md), and [test plan](A2_V_TEST_PLAN.md).
+- [ ] A2-V.0 is not accepted. No desktop host, chart package, production contract, forecast algorithm, new real-market run, or source/test change has been introduced. Do not begin A2-V.1 before architecture review.
+- [ ] A2-V is separate from A2.0–A2.6 and does not alter A1.8 results, exposed-holdout status, provenance disclosures, artifacts, or fingerprints. SPY redistribution rights remain unconfirmed; no market data is included in the proposed design.
+
 ## Remaining readiness for later milestones
 
 1. **Source point-in-time truth:** verify source-specific availability timestamps and revision history. A1.2 excludes later/unknown observations, but a timestamp or fingerprint alone does not prove that the source reconstructed historical knowledge correctly or preserved prior provider revisions.

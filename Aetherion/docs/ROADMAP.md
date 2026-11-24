@@ -9,8 +9,11 @@ TensorSpace W1 adapter, random-walk/drift baselines, rolling training windows, 1
 ## A2 Research program (A2.0–A2.6; conditional)
 Research architecture and experimental design, followed by short-term window sensitivity, local signal characterization, annual-seasonality analysis, irregular-dynamics research, new out-of-sample validation, and an evidence-based decision gate. See [`A2_ROADMAP.md`](A2_ROADMAP.md). **Gate:** each hypothesis and holdout is predeclared, results are reproducible and cohort-matched, and limitations/negative findings are preserved. A2.0 is documentation only and remains pending review.
 
+## A2-V Historical forecast replay and visualization (proposed; pending review)
+The A2-V.0 design proposes a single-origin, five-session historical replay and a desktop chart using existing A1 forecasting, evaluation, import, and provenance contracts. See [`A2_V_ROADMAP.md`](A2_V_ROADMAP.md), [architecture](A2_V0_ARCHITECTURE.md), [replay specification](A2_V_REPLAY_SPECIFICATION.md), [chart specification](A2_V_CHART_SPECIFICATION.md), and [test plan](A2_V_TEST_PLAN.md). **Gate:** architecture review must accept the design and resolve the host/chart and fixed-three-model execution questions before A2-V.1. No UI, package, model, research result, or A2 experiment has changed.
+
 ## A3 Desktop research host (deferred; conditional)
-WPF/MVVM host, chart and spectrum visualization, experiment history and export. **Gate:** an end-to-end local research workflow preserves the reviewed CLI contracts; storage and UI scope require a separate design.
+Broader desktop research surfaces, including spectrum visualization, experiment history, and export, remain deferred. The proposed A2-V replay workstream is a separate narrow design and does not approve the broader A3 host. **Gate:** preserve reviewed CLI/application contracts; storage and UI scope require separate review.
 
 ## A4 Advanced research (conditional)
 Additional numerical or predictive methods only after A2 evidence, with separate model, benchmark, and untouched-evaluation design. No method is preselected by this roadmap.

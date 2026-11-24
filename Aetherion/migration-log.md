@@ -319,5 +319,12 @@
 - Preserved A0/A1 project boundaries, strict versus retrospective provenance, artifact schemas/fingerprints/test vectors, A1.8 SPY metrics, holdout exposure, and the disclosed preflight-order deviation. Proposed but did not implement an additive A2.1 window-sensitivity summary schema. TensorSpace is unchanged; inspected public signal-processing APIs are proposed only for descriptive candidate work.
 - No production/executable configuration changed and no forecast or market experiment was run. Build/tests were not rerun because this milestone changes documentation only. A2.1 is not started; open decisions and review questions are listed in `docs/A2_DECISION_LOG.md`.
 
+## 2026-11-24 — A2-V.0 historical forecast replay and visualization design (pending review)
+- Baseline verified at `fc33df737a396d641eb7414b7ee476ea2ac5b869` on `main`; working tree was clean before this documentation change. The solution contains no desktop host, chart package, or SMA implementation.
+- Added five proposed design documents: `docs/A2_V_ROADMAP.md`, `docs/A2_V0_ARCHITECTURE.md`, `docs/A2_V_REPLAY_SPECIFICATION.md`, `docs/A2_V_CHART_SPECIFICATION.md`, and `docs/A2_V_TEST_PLAN.md`. Updated the repository roadmap, A2 roadmap, and A1 readiness status to keep this workstream separate and unaccepted pending architecture review.
+- Identified existing A1.7.2 import admission, forecast execution, evaluation, provenance, report, and artifact-verification components for reuse. Recorded the exact 500-session default (origin observation 495; history 1–495; outcomes 496–500), forecast isolation, post-forecast actual join, trailing SMA rules, missing-session behavior, and 14 required regression cases.
+- The A1.7.2 v1 config/artifact currently requires the fixed naive, drift, and harmonic trio; the proposed replay selects a model for display but does not weaken the existing contract. This and SMA ownership remain review decisions. Desktop/chart options were compared using official .NET/Avalonia docs, package listings, and project license pages; no final UI framework or chart library was selected and no dependency was installed.
+- Preserved strict versus retrospective provenance, normalized adjusted-close basis, A1/A2 artifacts/results/fingerprints, and the unconfirmed SPY data-rights limitation. No forecasting run or market-data use occurred. Build/tests were not rerun because all changes are documentation-only. A2-V.1 is not started.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

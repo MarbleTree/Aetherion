@@ -24,3 +24,7 @@
 ## Current readiness
 
 A2.0 documents are prepared for review only. They are not accepted, no A2.1 implementation has begun, no forecast has been run, and the A1.8 SPY holdout remains exposed historical evidence.
+
+## Separate proposed workstream: A2-V
+
+A2-V.0 separately proposes a historical forecast replay and visualization design; it does not extend, implement, or change any A2.0–A2.6 research milestone. The design is recorded in the [A2-V roadmap](A2_V_ROADMAP.md) and [repository roadmap](ROADMAP.md), and is pending architecture review. No A2-V implementation or new forecast run has begun.
