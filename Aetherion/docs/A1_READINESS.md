@@ -1,6 +1,6 @@
 # A1 Readiness Checklist
 
-**Status:** A1.0 contracts, A1.1 baseline models, A1.2 walk-forward execution, A1.3 fixed-frequency harmonic forecasting, and A1.4 in-memory forecast evaluation are implemented. Persistence and A1 fingerprinting remain deferred. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
+**Status:** A1.0-A1.4 and A1.5 reproducible offline research execution are implemented. A1.5 remains stopped for review/acceptance; see the A1.5 docs below. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
 
 ## A1.0 completed contracts and decisions
 
@@ -56,11 +56,22 @@
 - [x] Added Research metric tests and synthetic integration tests for three-model evaluation, as-of boundaries, unavailable/missing outcomes, origin-price revision, changed outcome-snapshot diagnostics, evaluation-window exclusion, cancellation, reproducibility, failed harmonic forecasts, and matched-cohort coverage.
 - [x] Added [`A1_FORECAST_EVALUATION.md`](A1_FORECAST_EVALUATION.md) and updated architecture, walk-forward, reproducibility, readiness, and migration documentation. No CLI, provider, persistence, UI, database, new forecasting algorithm, TensorSpace change, or A1 fingerprint was added.
 
+## A1.5 reproducible research CLI, artifacts, and experiment identity
+
+- [x] Added immutable `A1ResearchExperimentSpecification` and independent `aetherion.a1.research-spec.v1` SHA-256 identity. A0 snapshot fingerprints remain content identities and A0 vectors/schemas were not changed.
+- [x] Defined canonical UTF-8 property/array/null/numeric/date/time rules, duplicate/unknown-property rejection, fixed canonical JSON and digest vector, and tests for culture/property/model order and representative identity changes.
+- [x] Added Application-level `A1ResearchExperimentRunner` and strict version-1 offline configuration loader. It validates forecast/outcome snapshot and model identities before execution and reuses the A1.2 walk-forward and A1.4 evaluation coordinators.
+- [x] Added a separate local A1 execution store with Created/Running/Completed/Failed/Canceled lifecycle, staged versioned specification/forecast/evaluation/metrics artifacts, checksums, manifest, and unsupported/corrupt artifact rejection. Same-process concurrency and non-transactional publication limitations are explicit.
+- [x] Added `a1 run`, `list`, `inspect`, `export` (research JSON and three CSV formats), and `compare`; compare reports coverage/matched cohorts and warns rather than presenting incompatible cohorts as fair performance comparisons. Existing A0 CLI paths remain unchanged.
+- [x] Added an end-to-end synthetic local-CSV integration test covering all three existing models, repeated execution identity, deterministic content export, list/inspect/export/compare, checksum tampering, unsupported schema rejection, and invalid input.
+- [x] Added [`A1_RESEARCH_EXPERIMENT_SPECIFICATION.md`](A1_RESEARCH_EXPERIMENT_SPECIFICATION.md), [`A1_FINGERPRINT_SCHEMA_V1.md`](A1_FINGERPRINT_SCHEMA_V1.md), [`A1_ARTIFACT_SCHEMA_V1.md`](A1_ARTIFACT_SCHEMA_V1.md), and [`A1_RESEARCH_CLI.md`](A1_RESEARCH_CLI.md); updated architecture, reproducibility, README, and migration log.
+- [x] No model/algorithm, strategy, provider, online service, database, UI, TensorSpace contract, or A0 schema was added/changed.
+
 ## Remaining readiness for later milestones
 
 1. **Source point-in-time truth:** verify source-specific availability timestamps and revision history. A1.2 excludes later/unknown observations, but a timestamp alone does not prove that the source reconstructed historical knowledge correctly.
 2. **Revision/corporate-action history:** A0 snapshots hold one bar per session, not a complete vintage history. A1.2 cannot reconstruct superseded prices or complete corporate-action adjustment history.
-3. **Persistent research artifacts:** define a separate versioned A1 result schema and fingerprint before persistence. Keep actual outcomes and their availability separate from model results; never present the A0 content fingerprint as an A1 experiment identity.
+3. **Artifact durability:** A1.5 provides staged local JSON artifacts and checksums, not a multi-file transaction or cross-process locking. If stronger durability/concurrency is needed, design it as a separate storage implementation without changing A0 semantics.
 4. **TensorSpace research extensions:** A1.3 supplies a fixed-frequency model only. Any future data-driven frequency selection, preprocessing, or additional numerical method requires a separate research design and must use TensorSpace public APIs without copying or substituting its algorithms.
 5. **Future selection risks:** any future tuning/model selection must use only pre-origin training/validation history. Multi-instrument research will also require explicit survivorship/universe-membership treatment.
 6. **Calendar limits:** use the configured calendar identity/version and document its supported range and exceptional closures. Historical exceptions absent from configured data remain unknown; do not claim complete historical calendar knowledge.

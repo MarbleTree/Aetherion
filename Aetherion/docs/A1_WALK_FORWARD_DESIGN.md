@@ -1,6 +1,6 @@
 # A1 Walk-Forward Execution Design
 
-**Status:** A1.2 implements deterministic in-memory walk-forward execution and point-in-time training-window construction; A1.3 integrates fixed-frequency harmonic forecasting; A1.4 adds separate in-memory outcome evaluation. Persistence and A1 fingerprinting remain unimplemented.
+**Status:** A1.2 implements deterministic in-memory walk-forward execution and point-in-time training-window construction; A1.3 integrates fixed-frequency harmonic forecasting; A1.4 adds separate in-memory outcome evaluation. A1.5 persists the resulting ledgers under a separate versioned schema and fingerprint, without changing these coordinators.
 
 ## Execution sequence
 

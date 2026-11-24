@@ -70,11 +70,14 @@ Aetherion may reference TensorSpace; TensorSpace must never reference Aetherion.
 - Insufficient history, missing continuity, numeric overflow, and nonpositive forecasts are explicit per-horizon statuses with stable diagnostics. Per-horizon compounding failure does not discard other successful horizons.
 - A1.1 adds no walk-forward runner, evaluation metric, TensorSpace forecast, persistence schema, or CLI command. A0 fingerprints, artifacts, exports, and scaffold behavior remain unchanged.
 
-## Future research flow
-Validated point-in-time inputs -> Application constructs the versioned training window and calendar target mappings -> Research baseline or future model contract receives only eligible training observations -> Analysis invokes TensorSpace public contracts where selected -> after prediction, evaluation receives observed outcomes. A0.4 persists only the existing non-predictive constant-price scaffold output. A1.1 implements deterministic baselines but not walk-forward execution, metrics, or backtesting. Persist raw and adjusted data separately where possible.
+## Current A1 research flow
+Validated point-in-time local snapshot -> Application constructs the versioned training window and calendar target mappings -> Research baseline or fixed-frequency harmonic model receives only eligible observations -> Analysis invokes TensorSpace public contracts where selected -> after prediction, the A1.4 evaluator receives the separate outcome snapshot -> the A1.5 runner fingerprints the complete specification and stages versioned forecast/evaluation/metric artifacts. This workflow is offline and does not provide predictive-performance or strategy claims. Persist raw and adjusted data separately where possible.
 
 ## Model identity and future models
-`IForecastModel` has a stable identifier/version and optional canonical implementation metadata. A model's request excludes future outcomes; its result preserves per-horizon failure/no-signal status. Naive and historical drift baselines are implemented in A1.1; TensorSpace-backed forecasting and other models remain future work. No model registry or plugin framework is introduced.
+`IForecastModel` has a stable identifier/version and optional canonical implementation metadata. A model's request excludes future outcomes; its result preserves per-horizon failure/no-signal status. Naive and historical drift baselines are implemented in A1.1; the fixed-frequency TensorSpace harmonic model is implemented in A1.3. A1.5 supports these existing models without a model registry or plugin framework.
+
+## A1.5 experiment identity and artifacts
+Research owns the versioned `A1ResearchExperimentSpecification` and independent A1 fingerprint schema. Application coordinates the existing walk-forward/evaluation coordinators and stores A1-specific schema-v1 specification, forecasts, evaluation, metrics, and manifest artifacts; it does not modify the A0 execution/artifact schemas. CLI owns `a1 run|list|inspect|export|compare`. The local JSON store stages artifact bundles and checksums, but does not provide a multi-file transaction or cross-process locking. See the dedicated A1.5 specification/fingerprint/artifact/CLI documents for canonicalization, lifecycle, reproducibility, and limitations.
 
 ## Security and scalability
 Local desktop uses trusted built-in model assemblies and SQLite; remote API later uses auth, quotas, tenant isolation, asynchronous jobs and request validation. Never execute user-supplied arbitrary C# or Python from an API request.

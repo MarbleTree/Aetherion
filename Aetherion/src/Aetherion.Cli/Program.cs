@@ -37,6 +37,11 @@ public static class AetherionCliHost
             return 0;
         }
 
+        if (args.Length > 0 && string.Equals(args[0], "a1", StringComparison.OrdinalIgnoreCase))
+        {
+            return await A1ResearchCliHost.RunAsync(args[1..], output, cancellationToken).ConfigureAwait(false);
+        }
+
         if (args.Length > 0 && string.Equals(args[0], "research", StringComparison.OrdinalIgnoreCase))
         {
             return await RunResearchCommandAsync(args[1..], output, cancellationToken).ConfigureAwait(false);
