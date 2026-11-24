@@ -20,7 +20,12 @@ The manifest records version, run ID, experiment fingerprint, actual historical 
 
 ## Read verification
 
-A read enforces bounded file sizes, manifest and artifact schema versions, duplicate-property rejection, checksum validity, manifest/specification/import identity agreement, and the exact model/configuration/horizon/session identity of each ledger row. It rechecks that forecast and evaluation ledgers map one-to-one and agree on target, model status, prediction, and origin price. It recalculates A1.4 evaluation from stored inputs and verifies report model summaries and matched cohorts against both ledgers. Corrupt or inconsistent artifacts are rejected; stored results are never silently recalculated or replaced.
+Every read has two verification layers:
+
+1. **Artifact integrity:** bounded file sizes, manifest and artifact schema versions, duplicate-property rejection, checksum validity, manifest/specification/run identity agreement, and exact model/configuration/horizon/session identities for ledger rows.
+2. **Research semantic integrity:** the reader loads the referenced import from the configured historical-data store through `HistoricalDatasetArtifactStore.GetAsync`, which verifies import checksums and replays normalization. It checks import ID, research fingerprint, source hash, normalization algorithm, instrument/source/calendar/adjustment/availability/readiness identity against the experiment specification; recalculates A1.4 results from the evaluation ledger; checks forecast/evaluation correspondence and same-origin/same-target matched cohorts; then rebuilds the complete deterministic report from the verified import, specification, and ledgers and compares its serialized research content with the stored report. This covers observation/date summaries, quality counts/findings, provenance, research mode/evidence distinctions, limitations, and interpretation guidance.
+
+`inspect`, `list`, and `export` therefore require the existing historical-data store location (CLI option `--historical-data-store`). If any referenced import is absent, corrupt, unsupported, or does not match the stored specification, the run is rejected with a verification error; semantic checks are never skipped. This path does not recompute forecasts, alter artifact contents, or change schemas or fingerprints. Valid A1.7.2 v1 packages remain readable when their original imports are available and valid.
 
 Checksums protect against accidental corruption, not malicious rewriting by an actor able to rewrite both files and manifest. Packages are local, unsigned filesystem artifacts; cross-process locking and transactional database durability are not claimed.
 

@@ -100,6 +100,13 @@
 - [x] Updated CLI import/inspect summaries to separately show import outcome, readiness/quality, retrospective and forecast-input compatibility, metadata completeness, and independent verification.
 - [x] Independent verification requires a future trusted evidence mechanism (such as provider-certified availability metadata or archived point-in-time vintages); none is implemented in R1.
 
+## A1.7.2 R1 — Historical research artifact semantic integrity
+
+- [x] Historical research reads now enforce artifact integrity and research semantic integrity as separate layers. The second layer requires the referenced import from the configured historical-data store and invokes the existing checksum and normalization-replay reader; missing or invalid imports fail closed.
+- [x] The reader binds the verified import identity, provenance, calendar, adjustment/availability policies, and readiness to the experiment specification; recalculates A1.4 metrics and matched cohorts from ledgers; rebuilds the complete deterministic report; and rejects rechecksummed tampering of dataset summaries, quality findings, limitations, interpretation guidance, or results.
+- [x] `inspect`, `list`, and `export` accept the operational `--historical-data-store` location. No path is persisted in immutable research content; A1.7.2 artifact schemas, experiment fingerprints, A0/A1 fingerprints, and forecast metrics remain unchanged. Previously valid v1 artifacts remain readable when their imports are available and verify successfully.
+- [x] Deterministic integration coverage exercises report-summary/date/quality/disclosure/interpretation/model-metric/matched-cohort tampering with recomputed report checksums, valid v1 reads, import substitution, and missing-import rejection.
+
 ## Remaining readiness for later milestones
 
 1. **Source point-in-time truth:** verify source-specific availability timestamps and revision history. A1.2 excludes later/unknown observations, but a timestamp or fingerprint alone does not prove that the source reconstructed historical knowledge correctly or preserved prior provider revisions.

@@ -11,7 +11,7 @@ public sealed class HistoricalResearchRunWorkflow
         HistoricalResearchExecution execution = await new HistoricalResearchExecutor()
             .ExecuteAsync(configuration, dataset, cancellationToken)
             .ConfigureAwait(false);
-        string runId = await new HistoricalResearchArtifactStore(configuration.ResearchStore)
+        string runId = await new HistoricalResearchArtifactStore(configuration.ResearchStore, configuration.HistoricalDataStore)
             .SaveAsync(execution, cancellationToken)
             .ConfigureAwait(false);
         return new HistoricalResearchRunOutcome(runId, execution);

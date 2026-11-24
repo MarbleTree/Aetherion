@@ -13,6 +13,7 @@ A1.7.1 import ID
 	 retrospective: isolated HistoricalResearchExecutor path + existing forecast models/A1.4 calculator
   -> forecast ledger + evaluation ledger + research report
   -> immutable checksummed historical-research run package
+	-> reads: artifact integrity + verified-import semantic integrity
   -> a1 historical run | inspect | list | export
 ```
 
@@ -46,7 +47,7 @@ No provider, network access, intraday data, strategy, transaction cost, chart, r
 - `HistoricalResearchExperimentSpecification`: schema v1 and deterministic research fingerprint.
 - `HistoricalResearchExecutor`: strict delegation and isolated retrospective execution.
 - `HistoricalResearchReportBuilder`: model-specific and common-cohort summaries using A1.4 results.
-- `HistoricalResearchArtifactStore`: versioned immutable files, SHA-256 checksums, identity and ledger/report consistency verification.
+- `HistoricalResearchArtifactStore`: versioned immutable files, SHA-256 checksums, and two-layer read verification; reloads the referenced A1.7.1 import from the configured historical-data store and rebuilds the report from authoritative import/specification/ledger evidence.
 - `A1HistoricalResearchCliHost`: offline run/inspect/list/export commands.
 
 See the [versioned specification](A1_HISTORICAL_RESEARCH_SPECIFICATION_V1.md), [evaluation contract](A1_HISTORICAL_RESEARCH_EVALUATION.md), [reproducibility rules](A1_HISTORICAL_RESEARCH_REPRODUCIBILITY.md), and [CLI guide](A1_HISTORICAL_RESEARCH_CLI.md).

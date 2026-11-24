@@ -217,16 +217,18 @@ public sealed record HistoricalResearchReport(
 
 internal static class HistoricalResearchReportBuilder
 {
+    private static readonly JsonSerializerOptions ReportSerializationOptions = CreateReportSerializationOptions();
+
     public static HistoricalResearchReport Build(
         HistoricalResearchExperimentSpecification specification,
-        HistoricalResearchDataset dataset,
+        HistoricalDatasetStoredImport importedDataset,
         ImmutableArray<HistoricalResearchForecastLedgerRow> forecastRows,
         ImmutableArray<HistoricalResearchEvaluationLedgerRow> evaluationRows,
         ForecastEvaluationCalculationResult calculation,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(specification);
-        ArgumentNullException.ThrowIfNull(dataset);
+        ArgumentNullException.ThrowIfNull(importedDataset);
         ArgumentNullException.ThrowIfNull(calculation);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -238,15 +240,15 @@ internal static class HistoricalResearchReportBuilder
             specification,
             evaluationRows,
             cancellationToken);
-        HistoricalDatasetImportResult imported = dataset.Imported.Result;
+        HistoricalDatasetImportResult imported = importedDataset.Result;
         HistoricalDatasetImportSpecification source = imported.Specification;
         HistoricalDataQualityReport quality = imported.QualityReport;
         HistoricalResearchReadinessAssessment readiness = imported.ReadinessAssessment;
         HistoricalResearchDatasetSummary datasetSummary = new(
-            dataset.Imported.ImportId,
+            importedDataset.ImportId,
             imported.ResearchFingerprint.Value,
             imported.SourceSha256,
-            dataset.Imported.NormalizationAlgorithmId,
+            importedDataset.NormalizationAlgorithmId,
             source.Instrument.InstrumentId,
             source.Instrument.Symbol,
             source.Instrument.Exchange,
@@ -310,72 +312,31 @@ internal static class HistoricalResearchReportBuilder
     public static void ValidateStoredConsistency(
         HistoricalResearchReport report,
         HistoricalResearchExperimentSpecification specification,
+        HistoricalDatasetStoredImport importedDataset,
         ImmutableArray<HistoricalResearchForecastLedgerRow> forecastRows,
         ImmutableArray<HistoricalResearchEvaluationLedgerRow> evaluationRows,
         ForecastEvaluationCalculationResult calculation,
         CancellationToken cancellationToken)
     {
-        if (report.Dataset is null
-            || report.Experiment is null
-            || !string.Equals(report.ResearchFingerprint, specification.ResearchFingerprint, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.HistoricalImportId, specification.Data.HistoricalImportId, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.HistoricalImportFingerprint, specification.Data.HistoricalImportFingerprint, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.SourceSha256, specification.Data.SourceSha256, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.NormalizationAlgorithmIdentifier, specification.Data.NormalizationAlgorithmIdentifier, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.InstrumentIdentifier, specification.Data.InstrumentIdentifier, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.Symbol, specification.Data.Symbol, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.Exchange, specification.Data.Exchange, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.Currency, specification.Data.Currency, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.SourceIdentifier, specification.Data.SourceIdentifier, StringComparison.Ordinal)
-            || report.Dataset.SourceRetrievedAtUtc != specification.Data.SourceRetrievedAtUtc
-            || !string.Equals(report.Dataset.PriceAdjustmentPolicy, specification.Data.PriceAdjustmentPolicy, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.ProviderAdjustmentMethodology, specification.Data.ProviderAdjustmentMethodology, StringComparison.Ordinal)
-            || !string.Equals(report.Dataset.AvailabilityPolicy, specification.Data.AvailabilityPolicy, StringComparison.Ordinal)
-            || report.Dataset.AvailabilityMetadataComplete != specification.Data.AvailabilityMetadataComplete
-            || report.Dataset.HistoricalEvidenceIndependentlyVerified != specification.Data.HistoricalEvidenceIndependentlyVerified
-            || !string.Equals(report.Dataset.ReadinessStatus, specification.Data.ReadinessStatus, StringComparison.Ordinal)
-            || report.Experiment.ResearchMode != specification.Data.ResearchMode
-            || report.Experiment.CutoffEnforcementPerformed != (specification.Data.ResearchMode == HistoricalResearchMode.StrictPointInTime)
-            || report.Experiment.AvailabilityMetadataSupplied != specification.Data.AvailabilityMetadataComplete
-            || report.Experiment.IndependentHistoricalEvidenceVerified != specification.Data.HistoricalEvidenceIndependentlyVerified
-            || !string.Equals(report.Experiment.CalendarIdentifier, specification.Data.CalendarIdentifier, StringComparison.Ordinal)
-            || !string.Equals(report.Experiment.CalendarVersion, specification.Data.CalendarVersion, StringComparison.Ordinal)
-            || report.Experiment.OriginStartSession != specification.Data.OriginStartSession
-            || report.Experiment.OriginEndSession != specification.Data.OriginEndSession
-            || report.Experiment.EvaluationStartSession != specification.Data.EvaluationStartSession
-            || report.Experiment.EvaluationEndSession != specification.Data.EvaluationEndSession
-            || !report.Experiment.Horizons.SequenceEqual(specification.Data.Horizons)
-            || report.Experiment.EvaluationAsOfUtc != specification.Data.EvaluationAsOfUtc
-            || !string.Equals(report.Experiment.EvaluationAsOfPolicy, specification.Data.EvaluationAsOfPolicy, StringComparison.Ordinal)
-            || !string.Equals(report.Experiment.OriginCutoffPolicy, specification.Data.OriginCutoffPolicy, StringComparison.Ordinal)
-            || !string.Equals(report.Experiment.TrainingWindowMode, specification.Data.TrainingWindowMode, StringComparison.Ordinal)
-            || report.Experiment.MinimumObservationCount != specification.Data.MinimumObservationCount
-            || report.Experiment.MaximumLookbackTradingSessions != specification.Data.MaximumLookbackTradingSessions
-            || !string.Equals(report.Experiment.MissingSessionBehavior, specification.Data.MissingSessionBehavior, StringComparison.Ordinal)
-            || !string.Equals(report.Experiment.ComparisonCohortPolicy, specification.Data.ComparisonCohortPolicy, StringComparison.Ordinal)
-            || report.Experiment.Models.Length != specification.Data.Models.Length
-            || report.Experiment.Models.Where((model, index) => model != specification.Data.Models[index]).Any()
-            || report.Dataset.ObservationCount <= 0
-            || report.Dataset.FirstSession == default
-            || report.Dataset.LastSession < report.Dataset.FirstSession
-            || report.Dataset.QualityWarningCount < 0
-            || report.Dataset.QualityErrorCount < 0
-            || report.Dataset.MissingTradingSessionCount < 0
-            || report.Dataset.RejectedRowCount < 0)
-        {
-            throw new CorruptHistoricalResearchArtifactException("Stored report dataset or experiment identity does not match the stored specification.");
-        }
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(specification);
+        ArgumentNullException.ThrowIfNull(importedDataset);
+        ArgumentNullException.ThrowIfNull(calculation);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        ImmutableArray<HistoricalResearchModelHorizonResult> expectedModelResults = BuildModelResults(forecastRows, calculation, cancellationToken);
-        ImmutableArray<HistoricalResearchMatchedCohortResult> expectedMatched = BuildMatchedCohorts(specification, evaluationRows, cancellationToken);
-        JsonSerializerOptions options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
-        if (!JsonSerializer.SerializeToUtf8Bytes(expectedModelResults, options).AsSpan()
-                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(report.ModelResults, options))
-            || !JsonSerializer.SerializeToUtf8Bytes(expectedMatched, options).AsSpan()
-                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(report.MatchedCohorts, options)))
+        ValidateImportIdentity(specification, importedDataset);
+        HistoricalResearchReport expected = Build(
+            specification,
+            importedDataset,
+            forecastRows,
+            evaluationRows,
+            calculation,
+            cancellationToken);
+        if (!JsonSerializer.SerializeToUtf8Bytes(expected, ReportSerializationOptions).AsSpan()
+                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(report, ReportSerializationOptions)))
         {
-            throw new CorruptHistoricalResearchArtifactException("Stored report model results or matched cohorts do not match the stored ledgers.");
+            throw new CorruptHistoricalResearchArtifactException(
+                "Stored report research content does not match the verified historical import, specification, and ledgers.");
         }
 
         Dictionary<(string Model, DateOnly Origin, int Horizon), HistoricalResearchForecastLedgerRow> forecasts = forecastRows
@@ -397,6 +358,52 @@ internal static class HistoricalResearchReportBuilder
                 throw new CorruptHistoricalResearchArtifactException("Stored evaluation row is inconsistent with its forecast ledger row.");
             }
         }
+    }
+
+    private static void ValidateImportIdentity(
+        HistoricalResearchExperimentSpecification specification,
+        HistoricalDatasetStoredImport importedDataset)
+    {
+        HistoricalResearchExperimentSpecificationData data = specification.Data;
+        HistoricalDatasetImportResult imported = importedDataset.Result;
+        HistoricalDatasetImportSpecification source = imported.Specification;
+        HistoricalResearchReadinessAssessment readiness = imported.ReadinessAssessment;
+        if (!imported.Succeeded
+            || imported.Observations.IsDefaultOrEmpty
+            || !string.Equals(importedDataset.ImportId, data.HistoricalImportId, StringComparison.Ordinal)
+            || !string.Equals(imported.ResearchFingerprint.Value, data.HistoricalImportFingerprint, StringComparison.Ordinal)
+            || !string.Equals(imported.SourceSha256, data.SourceSha256, StringComparison.Ordinal)
+            || !string.Equals(importedDataset.NormalizationAlgorithmId, data.NormalizationAlgorithmIdentifier, StringComparison.Ordinal)
+            || !string.Equals(source.Instrument.InstrumentId, data.InstrumentIdentifier, StringComparison.Ordinal)
+            || !string.Equals(source.Instrument.Symbol, data.Symbol, StringComparison.Ordinal)
+            || !string.Equals(source.Instrument.Exchange, data.Exchange, StringComparison.Ordinal)
+            || !string.Equals(source.Instrument.Currency, data.Currency, StringComparison.Ordinal)
+            || !string.Equals(source.Instrument.AssetType.ToString(), data.AssetType, StringComparison.Ordinal)
+            || !string.Equals(source.SourceIdentifier, data.SourceIdentifier, StringComparison.Ordinal)
+            || source.SourceRetrievedAtUtc != data.SourceRetrievedAtUtc
+            || !string.Equals(source.SourceFormat, data.SourceFormat, StringComparison.Ordinal)
+            || !string.Equals(source.SourceFormatVersion, data.SourceFormatVersion, StringComparison.Ordinal)
+            || !string.Equals(source.PriceAdjustmentPolicy.ToString(), data.PriceAdjustmentPolicy, StringComparison.Ordinal)
+            || !string.Equals(source.ProviderAdjustmentMethodology, data.ProviderAdjustmentMethodology, StringComparison.Ordinal)
+            || !string.Equals(source.VolumeAdjustmentPolicy.ToString(), data.VolumeAdjustmentPolicy, StringComparison.Ordinal)
+            || !string.Equals(source.AvailabilityPolicy.ToString(), data.AvailabilityPolicy, StringComparison.Ordinal)
+            || !string.Equals(source.CalendarIdentifier, data.CalendarIdentifier, StringComparison.Ordinal)
+            || !string.Equals(source.CalendarVersion, data.CalendarVersion, StringComparison.Ordinal)
+            || !source.ExceptionalCalendarClosures.SequenceEqual(data.ExceptionalCalendarClosures)
+            || readiness.AvailabilityMetadataComplete != data.AvailabilityMetadataComplete
+            || readiness.HistoricalEvidenceIndependentlyVerified != data.HistoricalEvidenceIndependentlyVerified
+            || !string.Equals(readiness.Status.ToString(), data.ReadinessStatus, StringComparison.Ordinal))
+        {
+            throw new CorruptHistoricalResearchArtifactException(
+                "Stored historical research specification does not match its verified historical import.");
+        }
+    }
+
+    private static JsonSerializerOptions CreateReportSerializationOptions()
+    {
+        JsonSerializerOptions options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
+        return options;
     }
 
     private static ImmutableArray<HistoricalResearchModelHorizonResult> BuildModelResults(

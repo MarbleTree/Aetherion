@@ -60,7 +60,7 @@ public sealed class HistoricalResearchExecutor
             cancellationToken);
         HistoricalResearchReport report = HistoricalResearchReportBuilder.Build(
             specification,
-            dataset,
+            dataset.Imported,
             forecasts,
             evaluations,
             calculation,

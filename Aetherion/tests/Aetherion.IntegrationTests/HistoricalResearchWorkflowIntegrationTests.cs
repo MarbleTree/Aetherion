@@ -28,7 +28,9 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             string runId = Assert.Single(runOutput.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries),
                 line => line.StartsWith("Historical research run completed:", StringComparison.Ordinal)).Split(' ')[4];
 
-            HistoricalResearchArtifactStore store = new(Path.Combine(root, "research-store"));
+            HistoricalResearchArtifactStore store = new(
+                Path.Combine(root, "research-store"),
+                Path.Combine(root, "historical-store"));
             HistoricalResearchStoredRun stored = await store.GetAsync(runId, CancellationToken.None);
             Assert.Equal(HistoricalResearchMode.Retrospective, stored.Report.Experiment.ResearchMode);
             Assert.False(stored.Report.Experiment.CutoffEnforcementPerformed);
@@ -49,18 +51,27 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.Contains(stored.Report.MatchedCohorts, cohort => cohort.CommonScoreableOriginTargetCount > 0);
 
             using StringWriter output = new();
-            int inspect = await AetherionCliHost.RunAsync(["a1", "historical", "inspect", "--run", runId, "--store", Path.Combine(root, "research-store")], output, CancellationToken.None);
+            int inspect = await AetherionCliHost.RunAsync(
+                ["a1", "historical", "inspect", "--run", runId, "--store", Path.Combine(root, "research-store"), "--historical-data-store", Path.Combine(root, "historical-store")],
+                output,
+                CancellationToken.None);
             Assert.Equal(0, inspect);
             Assert.Contains("RESEARCH MODE: RETROSPECTIVE", output.ToString(), StringComparison.Ordinal);
             Assert.Contains("Matched three-model cohort", output.ToString(), StringComparison.Ordinal);
 
             output.GetStringBuilder().Clear();
-            int list = await AetherionCliHost.RunAsync(["a1", "historical", "list", "--store", Path.Combine(root, "research-store")], output, CancellationToken.None);
+            int list = await AetherionCliHost.RunAsync(
+                ["a1", "historical", "list", "--store", Path.Combine(root, "research-store"), "--historical-data-store", Path.Combine(root, "historical-store")],
+                output,
+                CancellationToken.None);
             Assert.Equal(0, list);
             Assert.Contains(runId, output.ToString(), StringComparison.Ordinal);
 
             string exportPath = Path.Combine(root, "historical-export.json");
-            int export = await AetherionCliHost.RunAsync(["a1", "historical", "export", "--run", runId, "--store", Path.Combine(root, "research-store"), "--output", exportPath], output, CancellationToken.None);
+            int export = await AetherionCliHost.RunAsync(
+                ["a1", "historical", "export", "--run", runId, "--store", Path.Combine(root, "research-store"), "--historical-data-store", Path.Combine(root, "historical-store"), "--output", exportPath],
+                output,
+                CancellationToken.None);
             Assert.Equal(0, export);
             using JsonDocument exportDocument = JsonDocument.Parse(await File.ReadAllBytesAsync(exportPath));
             Assert.Equal("aetherion.a1.historical-research-export.v1", exportDocument.RootElement.GetProperty("schemaId").GetString());
@@ -86,6 +97,96 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             await File.WriteAllTextAsync(manifestPath, manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             await Assert.ThrowsAsync<CorruptHistoricalResearchArtifactException>(
                 () => store.GetAsync(runId, CancellationToken.None));
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task GetAsync_RejectsRechecksummedReportDescriptionAndInterpretationTampering()
+    {
+        string root = CreateDirectory();
+        try
+        {
+            string importId = await ImportFixtureAsync(root, includeAvailability: false, omitSessionIndex: 75);
+            string configuration = await WriteResearchConfigurationAsync(root, importId, HistoricalResearchMode.Retrospective);
+            HistoricalResearchRunOutcome outcome = await new HistoricalResearchRunWorkflow().RunAsync(configuration, CancellationToken.None);
+            string artifactDirectory = Path.Combine(root, "research-store", "historical-research", "runs", outcome.RunId);
+            HistoricalResearchArtifactStore store = new(Path.Combine(root, "research-store"), Path.Combine(root, "historical-store"));
+            byte[] originalReport = await File.ReadAllBytesAsync(Path.Combine(artifactDirectory, "report.json"));
+            byte[] originalManifest = await File.ReadAllBytesAsync(Path.Combine(artifactDirectory, "manifest.json"));
+            Action<JsonNode>[] mutations =
+            [
+                report => report["dataset"]!["observationCount"] = report["dataset"]!["observationCount"]!.GetValue<int>() + 1,
+                report => report["dataset"]!["firstSession"] = "2022-01-03",
+                report => report["dataset"]!["lastSession"] = "2026-01-03",
+                report => report["dataset"]!["qualityWarningCount"] = report["dataset"]!["qualityWarningCount"]!.GetValue<int>() + 1,
+                report => report["dataset"]!["missingTradingSessionCount"] = report["dataset"]!["missingTradingSessionCount"]!.GetValue<int>() + 1,
+                report => report["dataset"]!["rejectedRowCount"] = report["dataset"]!["rejectedRowCount"]!.GetValue<int>() + 1,
+                report => report["dataset"]!["qualityFindings"]!.AsArray().Add(new JsonObject { ["code"] = "tampered", ["message"] = "forged diagnostic" }),
+                report => report["methodologicalLimitations"]!.AsArray().RemoveAt(0),
+                report => report["interpretationGuidance"]![0] = "TensorSpace harmonic forecasting guarantees profitable trades.",
+                report => SetMetricValue(report, "meanAbsoluteError", 987.0),
+                report => SetMetricValue(report, "rootMeanSquaredError", 987.0),
+                report => SetMetricValue(report, "directionalAccuracy", 987.0),
+                report => report["matchedCohorts"]![0]!["models"]![0]!["meanAbsoluteError"]!["value"] = 987.0
+            ];
+
+            foreach (Action<JsonNode> mutate in mutations)
+            {
+                await RewriteReportAndChecksumAsync(artifactDirectory, mutate);
+                try
+                {
+                    await Assert.ThrowsAsync<CorruptHistoricalResearchArtifactException>(
+                        () => store.GetAsync(outcome.RunId, CancellationToken.None));
+                }
+                finally
+                {
+                    await File.WriteAllBytesAsync(Path.Combine(artifactDirectory, "report.json"), originalReport);
+                    await File.WriteAllBytesAsync(Path.Combine(artifactDirectory, "manifest.json"), originalManifest);
+                }
+            }
+
+            HistoricalResearchStoredRun validRun = await store.GetAsync(outcome.RunId, CancellationToken.None);
+            Assert.Equal(importId, validRun.Report.Dataset.HistoricalImportId);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task GetAsync_RejectsSubstitutedAndMissingReferencedHistoricalImports()
+    {
+        string root = CreateDirectory();
+        try
+        {
+            string importId = await ImportFixtureAsync(root, includeAvailability: false);
+            string replacementImportId = await ImportFixtureAsync(root, includeAvailability: false, alterPricesFromIndex: 85);
+            string configuration = await WriteResearchConfigurationAsync(root, importId, HistoricalResearchMode.Retrospective);
+            HistoricalResearchRunOutcome outcome = await new HistoricalResearchRunWorkflow().RunAsync(configuration, CancellationToken.None);
+            HistoricalResearchArtifactStore store = new(Path.Combine(root, "research-store"), Path.Combine(root, "historical-store"));
+            HistoricalResearchStoredRun validRun = await store.GetAsync(outcome.RunId, CancellationToken.None);
+            Assert.Equal(importId, validRun.Report.Dataset.HistoricalImportId);
+
+            string importsDirectory = Path.Combine(root, "historical-store", "historical-data", "imports");
+            string referencedImportDirectory = Path.Combine(importsDirectory, importId);
+            string replacementImportDirectory = Path.Combine(importsDirectory, replacementImportId);
+            Directory.Delete(referencedImportDirectory, recursive: true);
+            Directory.Move(replacementImportDirectory, referencedImportDirectory);
+            HistoricalResearchArtifactStoreException substituted = await Assert.ThrowsAsync<HistoricalResearchArtifactStoreException>(
+                () => store.GetAsync(outcome.RunId, CancellationToken.None));
+            Assert.Contains(importId, substituted.Message, StringComparison.Ordinal);
+            Assert.Contains("could not be located or verified", substituted.Message, StringComparison.Ordinal);
+
+            Directory.Delete(referencedImportDirectory, recursive: true);
+            HistoricalResearchArtifactStoreException missing = await Assert.ThrowsAsync<HistoricalResearchArtifactStoreException>(
+                () => store.GetAsync(outcome.RunId, CancellationToken.None));
+            Assert.Contains(importId, missing.Message, StringComparison.Ordinal);
+            Assert.Contains("could not be located or verified", missing.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -322,6 +423,30 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         await HistoricalResearchRunConfiguration.LoadAsync(
             await WriteResearchConfigurationAsync(root, importId, HistoricalResearchMode.Retrospective),
             CancellationToken.None);
+
+    private static void SetMetricValue(JsonNode report, string metricName, double value)
+    {
+        JsonNode metric = report["modelResults"]!.AsArray()
+            .SelectMany(result => result!["metrics"]!.AsArray())
+            .First(item => string.Equals(item!["metric"]!.GetValue<string>(), metricName, StringComparison.Ordinal))!;
+        metric["value"] = value;
+    }
+
+    private static async Task RewriteReportAndChecksumAsync(string artifactDirectory, Action<JsonNode> mutate)
+    {
+        string reportPath = Path.Combine(artifactDirectory, "report.json");
+        string manifestPath = Path.Combine(artifactDirectory, "manifest.json");
+        JsonNode report = JsonNode.Parse(await File.ReadAllBytesAsync(reportPath))!;
+        mutate(report);
+        byte[] reportBytes = JsonSerializer.SerializeToUtf8Bytes(report, new JsonSerializerOptions { WriteIndented = true });
+        await File.WriteAllBytesAsync(reportPath, reportBytes);
+        JsonNode manifest = JsonNode.Parse(await File.ReadAllBytesAsync(manifestPath))!;
+        JsonObject reportChecksum = Assert.IsType<JsonObject>(Assert.Single(
+            manifest["checksums"]!.AsArray(),
+            item => item!["name"]!.GetValue<string>() == "report.json"));
+        reportChecksum["sha256"] = Convert.ToHexString(SHA256.HashData(reportBytes)).ToLowerInvariant();
+        await File.WriteAllTextAsync(manifestPath, manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
 
     private static HistoricalResearchRunConfigurationMetadata GetFixtureRange()
     {

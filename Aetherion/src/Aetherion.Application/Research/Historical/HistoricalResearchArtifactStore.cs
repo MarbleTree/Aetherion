@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Aetherion.Application.HistoricalData;
 using Aetherion.MarketData.Calendars;
 using Aetherion.Research.Contracts;
 
@@ -50,17 +51,20 @@ public sealed class HistoricalResearchArtifactStore
         : StringComparer.Ordinal);
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     private readonly string storeDirectory;
+    private readonly HistoricalDatasetArtifactStore historicalDatasetArtifactStore;
     private readonly string runsDirectory;
     private readonly SemaphoreSlim gate;
 
-    public HistoricalResearchArtifactStore(string storeDirectory)
+    public HistoricalResearchArtifactStore(string storeDirectory, string historicalDataStoreDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(storeDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(historicalDataStoreDirectory);
         if (!Path.IsPathFullyQualified(storeDirectory))
         {
             throw new ArgumentException("Historical research store path must be absolute.", nameof(storeDirectory));
         }
 
+        historicalDatasetArtifactStore = new HistoricalDatasetArtifactStore(historicalDataStoreDirectory);
         this.storeDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(storeDirectory));
         runsDirectory = Path.Combine(this.storeDirectory, "historical-research", "runs");
         gate = Gates.GetOrAdd(runsDirectory, static _ => new SemaphoreSlim(1, 1));
@@ -183,6 +187,20 @@ public sealed class HistoricalResearchArtifactStore
                 throw new CorruptHistoricalResearchArtifactException("Manifest import or research identity does not match the stored specification.");
             }
 
+            HistoricalDatasetStoredImport importedDataset;
+            try
+            {
+                importedDataset = await historicalDatasetArtifactStore
+                    .GetAsync(specification.Data.HistoricalImportId, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (HistoricalDatasetArtifactStoreException exception)
+            {
+                throw new HistoricalResearchArtifactStoreException(
+                    $"Historical research run '{runId}' references historical import '{specification.Data.HistoricalImportId}', which could not be located or verified.",
+                    exception);
+            }
+
             LedgerArtifact<HistoricalResearchForecastLedgerRow> forecastArtifact = Deserialize<LedgerArtifact<HistoricalResearchForecastLedgerRow>>(files["forecast-ledger.json"], "forecast ledger");
             LedgerArtifact<HistoricalResearchEvaluationLedgerRow> evaluationArtifact = Deserialize<LedgerArtifact<HistoricalResearchEvaluationLedgerRow>>(files["evaluation-ledger.json"], "evaluation ledger");
             ValidateLedgerHeader(forecastArtifact.SchemaId, forecastArtifact.SchemaVersion, ForecastLedgerSchemaId, "forecast ledger");
@@ -197,7 +215,14 @@ public sealed class HistoricalResearchArtifactStore
             ImmutableArray<HistoricalResearchEvaluationLedgerRow> evaluations = evaluationArtifact.Rows;
             ValidateLedgerIdentity(specification, forecasts, evaluations, cancellationToken);
             ForecastEvaluationCalculationResult calculation = HistoricalResearchReportBuilder.CalculateEvaluation(specification, evaluations, cancellationToken);
-            HistoricalResearchReportBuilder.ValidateStoredConsistency(report, specification, forecasts, evaluations, calculation, cancellationToken);
+            HistoricalResearchReportBuilder.ValidateStoredConsistency(
+                report,
+                specification,
+                importedDataset,
+                forecasts,
+                evaluations,
+                calculation,
+                cancellationToken);
             return new HistoricalResearchStoredRun(manifest, specification, forecasts, evaluations, report);
         }
         catch (Exception exception) when (exception is HistoricalResearchArtifactSchemaException or CorruptHistoricalResearchArtifactException)

@@ -11,12 +11,12 @@ All commands are offline and read only previously imported A1.7.1 packages. They
 
 ```powershell
 dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical run --config .\historical-research.json
-dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical inspect --run <run-id> --store .\research-store
-dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical list --store .\research-store
-dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical export --run <run-id> --store .\research-store --output .\historical-research-export.json
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical inspect --run <run-id> --store .\research-store --historical-data-store .\historical-store
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical list --store .\research-store --historical-data-store .\historical-store
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical export --run <run-id> --store .\research-store --historical-data-store .\historical-store --output .\historical-research-export.json
 ```
 
-The run summary prominently labels the mode, data readiness, availability completeness, and whether independent verification exists. It lists all model/horizon coverage, metric statuses, common three-model cohort, and methodological limitations. Undefined metrics are explained, not converted to zero. No model ranking or trading recommendation is produced.
+`inspect`, `list`, and `export` require `--historical-data-store` so each read can verify the exact referenced import and regenerate report descriptions. If the import is missing or fails checksum/normalization replay, the command rejects the research run with a verification error. The run summary prominently labels the mode, data readiness, availability completeness, and whether independent verification exists. It lists all model/horizon coverage, metric statuses, common three-model cohort, and methodological limitations. Undefined metrics are explained, not converted to zero. No model ranking or trading recommendation is produced.
 
 ## Configuration example
 

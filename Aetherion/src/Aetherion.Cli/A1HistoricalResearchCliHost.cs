@@ -31,8 +31,10 @@ public static class A1HistoricalResearchCliHost
                 }
                 case "inspect":
                 {
-                    EnsureOptions(options, ["--run", "--store"]);
-                    HistoricalResearchStoredRun run = await new HistoricalResearchArtifactStore(FullPath(Require(options, "--store")))
+                    EnsureOptions(options, ["--run", "--store", "--historical-data-store"]);
+                    HistoricalResearchStoredRun run = await new HistoricalResearchArtifactStore(
+                        FullPath(Require(options, "--store")),
+                        FullPath(Require(options, "--historical-data-store")))
                         .GetAsync(Require(options, "--run"), cancellationToken)
                         .ConfigureAwait(false);
                     await output.WriteLineAsync($"Historical research run: {run.Manifest.RunId}").ConfigureAwait(false);
@@ -43,8 +45,10 @@ public static class A1HistoricalResearchCliHost
                 }
                 case "list":
                 {
-                    EnsureOptions(options, ["--store"]);
-                    ImmutableArray<HistoricalResearchRunSummary> runs = await new HistoricalResearchArtifactStore(FullPath(Require(options, "--store")))
+                    EnsureOptions(options, ["--store", "--historical-data-store"]);
+                    ImmutableArray<HistoricalResearchRunSummary> runs = await new HistoricalResearchArtifactStore(
+                        FullPath(Require(options, "--store")),
+                        FullPath(Require(options, "--historical-data-store")))
                         .ListAsync(cancellationToken)
                         .ConfigureAwait(false);
                     await output.WriteLineAsync($"Historical research runs: {runs.Length}").ConfigureAwait(false);
@@ -59,8 +63,10 @@ public static class A1HistoricalResearchCliHost
                 }
                 case "export":
                 {
-                    EnsureOptions(options, ["--run", "--store", "--output"], "--overwrite");
-                    HistoricalResearchArtifactStore store = new(FullPath(Require(options, "--store")));
+                    EnsureOptions(options, ["--run", "--store", "--historical-data-store", "--output"], "--overwrite");
+                    HistoricalResearchArtifactStore store = new(
+                        FullPath(Require(options, "--store")),
+                        FullPath(Require(options, "--historical-data-store")));
                     HistoricalResearchStoredRun run = await store.GetAsync(Require(options, "--run"), cancellationToken).ConfigureAwait(false);
                     string path = FullPath(Require(options, "--output"));
                     await PublishExportAsync(path, HistoricalResearchArtifactStore.Export(run), options.ContainsKey("--overwrite"), cancellationToken).ConfigureAwait(false);
@@ -243,9 +249,9 @@ public static class A1HistoricalResearchCliHost
 
         Usage:
           aetherion a1 historical run --config <file>
-          aetherion a1 historical inspect --run <id> --store <directory>
-          aetherion a1 historical list --store <directory>
-          aetherion a1 historical export --run <id> --store <directory> --output <path> [--overwrite]
+          aetherion a1 historical inspect --run <id> --store <directory> --historical-data-store <directory>
+          aetherion a1 historical list --store <directory> --historical-data-store <directory>
+          aetherion a1 historical export --run <id> --store <directory> --historical-data-store <directory> --output <path> [--overwrite]
 
         Historical research uses verified local imports; strict point-in-time and retrospective modes are distinct.
         """);
