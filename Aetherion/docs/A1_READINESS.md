@@ -1,6 +1,6 @@
 # A1 Readiness Checklist
 
-**Status:** A1.0 contracts, A1.1 baseline models, and A1.2 walk-forward execution are implemented. A1.2 stops before outcome evaluation, persistence, or A1.3 pending review. A0.5 is the verified baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
+**Status:** A1.0 contracts, A1.1 baseline models, A1.2 walk-forward execution, and A1.3 fixed-frequency harmonic forecasting are implemented. Outcome evaluation, persistence, and A1 fingerprinting remain deferred. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
 
 ## A1.0 completed contracts and decisions
 
@@ -26,6 +26,16 @@
 - [x] Execute models sequentially with stable ordering and equivalent data, validate result identity/shape, retain model exceptions as per-horizon failures, and propagate cancellation without returning a completed ledger.
 - [x] Added synthetic leakage, calendar/window, failure, cancellation, determinism, and culture tests. Results remain in-memory and non-persisted; no evaluation metrics, A1 fingerprint, CLI command, or persistence schema was added.
 
+## A1.3 completed TensorSpace harmonic forecast model
+
+- [x] Added `TensorSpaceHarmonicForecastModel` (`tensorspace.harmonic`, `1.0`) in Research and a narrow TensorSpace fitting/evaluation adapter in Analysis; TensorSpace remains referenced only by Analysis and was not modified.
+- [x] Uses the complete configured schema with fixed frequency default `0.05`, trend enabled, 60 minimum observations, maximum condition number `10,000,000`, relative tolerance `1e-8`, and absolute tolerance `1e-10`. Baseline configurations remain `{}` only; unknown/duplicate/invalid harmonic values are rejected.
+- [x] Requires exact calendar-derived training-session continuity, uses contiguous sample indices in the `sample` unit, makes no imputation or calendar-day spacing assumptions, and maps horizon `h` to sample index `(N - 1) + h`.
+- [x] Calls TensorSpace `HarmonicRegressor.Fit`, `HarmonicFitResult.ToModelSnapshot`, and `HarmonicModelEvaluator` with explicit extrapolation; retains numerical diagnostics and independent per-horizon evaluation failures.
+- [x] Validates decimal/double conversions and financial predictions; propagates cancellation and records model, package, algorithm, configuration, numerical, and fixed-resource details through identity/diagnostics.
+- [x] Added synthetic harmonic/trend recovery, constant-series, invalid-frequency, conditioning failure, extrapolation, session continuity, insufficient-history, conversion, cancellation, deterministic rerun, and coordinator leakage/failure-isolation tests. No live market-data service is used.
+- [x] Updated TensorSpace integration, forecasting architecture, readiness, migration log, and added [`A1_HARMONIC_FORECAST_MODEL.md`](A1_HARMONIC_FORECAST_MODEL.md). A successful fit is explicitly not evidence of financial predictive value.
+
 ## Reusable A0 components
 
 - [x] Stable `Instrument`, OHLCV/adjustment, provenance, availability, and immutable `MarketDataSnapshot` contracts.
@@ -42,7 +52,7 @@
 1. **Source point-in-time truth:** verify source-specific availability timestamps and revision history. A1.2 excludes later/unknown observations, but a timestamp alone does not prove that the source reconstructed historical knowledge correctly.
 2. **Revision/corporate-action history:** A0 snapshots hold one bar per session, not a complete vintage history. A1.2 cannot reconstruct superseded prices or complete corporate-action adjustment history.
 3. **Outcome/evaluation artifacts:** define a separate versioned A1 result schema and fingerprint before persistence. Keep actual outcomes and their availability separate from model results; implement metrics only after their direction, denominator, missing-outcome, grouping, and overlap policies are explicit.
-4. **TensorSpace forecast pipeline:** add a Research-compatible Analysis adapter only when needed. Implement training-only preprocessing/frequency choice, fixed-frequency fitting, explicit extrapolation, decimal/double conversion policy, and error mapping using TensorSpace public APIs. Do not copy or substitute TensorSpace algorithms.
+4. **TensorSpace research extensions:** A1.3 supplies a fixed-frequency model only. Any future data-driven frequency selection, preprocessing, or additional numerical method requires a separate research design and must use TensorSpace public APIs without copying or substituting its algorithms.
 5. **Future selection risks:** any future tuning/model selection must use only pre-origin training/validation history. Multi-instrument research will also require explicit survivorship/universe-membership treatment.
 6. **Calendar limits:** use the configured calendar identity/version and document its supported range and exceptional closures. Historical exceptions absent from configured data remain unknown; do not claim complete historical calendar knowledge.
 7. **A0 compatibility and operations:** preserve A0 readers, fixed fingerprint vectors, deterministic exports, and CLI behavior. Keep the local JSON store's same-process-only concurrency and non-transactional artifact/record publication explicit until a demonstrated need justifies different persistence.

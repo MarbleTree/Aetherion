@@ -1,12 +1,12 @@
 # A1 Forecasting Architecture
 
-**Status:** A1.0 contracts, A1.1 baselines, and A1.2 in-memory walk-forward execution are implemented. Outcome evaluation, persistence, and A1 fingerprinting are not implemented.
+**Status:** A1.0 contracts, A1.1 baselines, A1.2 in-memory walk-forward execution, and A1.3 fixed-frequency harmonic forecasting are implemented. Outcome evaluation, persistence, and A1 fingerprinting are not implemented.
 
 ## Responsibilities and dependencies
 
 - **Domain** owns immutable financial data, instrument identity, market-data provenance, and `ForecastHorizon`. It has no dependency on providers, storage, hosts, or TensorSpace.
-- **Analysis** owns numerical adapters. Its current TensorSpace adapter evaluates an existing harmonic snapshot; it is not a forecast model. TensorSpace remains confined to Analysis.
-- **Research** owns `IForecastModel`, the immutable naive and historical-drift implementations, model requests/results, status/diagnostic contracts, training-window and walk-forward specifications, and evaluation policy. It does not depend on CLI, persistence, or MarketData implementations.
+- **Analysis** owns numerical adapters. Its TensorSpace adapters evaluate existing harmonic snapshots and fit/evaluate the A1.3 fixed-frequency regression using public TensorSpace APIs. Analysis does not own financial forecasting policy. TensorSpace remains confined to Analysis.
+- **Research** owns `IForecastModel`, the naive, historical-drift, and TensorSpace harmonic financial implementations, model requests/results, status/diagnostic contracts, training-window and walk-forward specifications, and evaluation policy. It does not depend on CLI, persistence, or MarketData implementations.
 - **Application** constructs point-in-time training inputs, maps origins and horizons through `ITradingCalendar`, coordinates sequential model execution, validates results, and retains an in-memory outcome ledger. It does not collect outcomes, evaluate metrics, or persist A1 results.
 - **MarketData** owns trading-calendar and source contracts. Research does not take a dependency on its calendar implementation.
 - **CLI** remains an executable host; A1.0 adds no command or forecasting logic to CLI.
@@ -52,10 +52,20 @@ The future persisted forecast artifact must keep predictions/statuses separate f
 5. Validate every model result and retain all origin/model/horizon outcomes, including unavailable origins, rejected/insufficient windows, returned failures, and model exceptions.
 6. Propagate cancellation and return only a complete in-memory, non-persisted ledger.
 
-The coordinator does not fit preprocessing, tune/select models, retrieve target outcomes, evaluate metrics, persist results, or compute an A1 fingerprint. The A1.2 request currently accepts only empty model configurations because the supported baseline implementations have no parameters.
+The coordinator does not fit preprocessing, tune/select models, retrieve target outcomes, evaluate metrics, persist results, or compute an A1 fingerprint. Baselines continue to require `{}` configuration; the A1.3 harmonic configuration is explicitly parsed and validated without adding a general model registry.
+
+## A1.3 fixed-frequency harmonic model
+
+`TensorSpaceHarmonicForecastModel` (`tensorspace.harmonic`, `1.0`) consumes only request training observations, explicit target mappings, and a complete `TrainingSessionSequence`. It rejects missing or mismatched sessions, requires 60 observations by default, converts validated adjusted closes from `decimal` to finite `double`, and uses dimensionless sample coordinates with unit interval one. A fixed frequency of `0.05` cycles per trading session and linear trend are the default configuration; the complete version-1 JSON schema, conditioning limits, and tolerances are documented in [`A1_HARMONIC_FORECAST_MODEL.md`](A1_HARMONIC_FORECAST_MODEL.md).
+
+The Analysis adapter calls TensorSpace `HarmonicRegressor.Fit`, inspects rank/conditioning diagnostics, creates a model snapshot, and evaluates future coordinates with extrapolation explicitly enabled. For `N` observations and horizon `h`, the coordinate is `(N - 1) + h`; the target date is still supplied by the coordinator. TensorSpace numerical errors, per-horizon evaluation failures, and invalid financial conversions remain explicit results. Cancellation propagates. The model requires no provider, persistence, network service, CLI command, or evaluation metric.
+
+The walk-forward shared training minimum is independent of the model's own minimum of 60; an early harmonic `InsufficientHistory` outcome does not block the baselines. Naive and drift remain unchanged and continue to reject all nonempty configuration. The coordinator supplies equivalent point-in-time observations, origin/cutoff, expected-session evidence, and calendar-derived targets to all models. Future-price mutation, delayed-observation exclusion, holiday mapping, gap rejection, failure isolation, and deterministic execution are covered with synthetic integration tests.
+
+A numerically successful fit does not establish financial predictive value. One fixed frequency may not capture market behavior, prices are nonstationary, fitted components may be unstable across windows, and extrapolation error may grow with horizon. No frequency selection, hyperparameter tuning, metrics, persistence, or A1 fingerprinting is implemented.
 
 Multi-session forecasts overlap across adjacent origins. Their errors are therefore dependent; future inference must account for that dependence. Hyperparameter selection must not use the final holdout outcomes.
 
 ## Out of scope
 
-A1.2 adds no metric calculations, TensorSpace forecasting/fitting pipeline, model registry/plugin framework, CLI commands, providers, persistence format, or database. No TensorSpace algorithm is copied or reimplemented.
+A1.3 adds no metric calculations, model registry/plugin framework, CLI commands, providers, persistence format, or database. No TensorSpace algorithm is copied or reimplemented, and no TensorSpace public contract is changed.

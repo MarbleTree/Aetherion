@@ -3,6 +3,7 @@ using Aetherion.Domain.MarketData;
 using Aetherion.MarketData.Contracts;
 using Aetherion.Research.Configuration;
 using Aetherion.Research.Contracts;
+using Aetherion.Research.Models;
 
 namespace Aetherion.Application.Research;
 
@@ -62,15 +63,7 @@ public sealed record WalkForwardRequest
                 throw new ArgumentException("Forecast model identities must be unique.", nameof(models));
             }
 
-            if (!string.Equals(
-                model.Configuration.CanonicalJson,
-                CanonicalJsonConfiguration.Empty.CanonicalJson,
-                StringComparison.Ordinal))
-            {
-                throw new ArgumentException(
-                    $"A1.2 supports only empty canonical configurations; model '{model.Identity.ModelIdentifier}' does not accept parameters.",
-                    nameof(models));
-            }
+            ValidateModelConfiguration(model);
         }
 
         Snapshot = snapshot;
@@ -99,6 +92,43 @@ public sealed record WalkForwardRequest
     public string CalendarVersion { get; }
 
     public long? RandomSeed { get; }
+
+    private static void ValidateModelConfiguration(WalkForwardModelDefinition model)
+    {
+        string modelIdentifier = model.Identity.ModelIdentifier;
+        if (string.Equals(modelIdentifier, TensorSpaceHarmonicForecastModel.ModelIdentifier, StringComparison.Ordinal))
+        {
+            if (!string.Equals(model.Identity.ModelVersion, TensorSpaceHarmonicForecastModel.ModelVersion, StringComparison.Ordinal))
+            {
+                throw new NotSupportedException($"Harmonic model version '{model.Identity.ModelVersion}' is not supported.");
+            }
+
+            _ = TensorSpaceHarmonicForecastConfiguration.Parse(model.Configuration);
+            return;
+        }
+
+        bool isBaseline = string.Equals(modelIdentifier, "baseline.naive", StringComparison.Ordinal)
+            || string.Equals(modelIdentifier, "baseline.drift", StringComparison.Ordinal);
+        if (isBaseline && !string.Equals(
+            model.Configuration.CanonicalJson,
+            CanonicalJsonConfiguration.Empty.CanonicalJson,
+            StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"Baseline model '{modelIdentifier}' does not support model configuration parameters.",
+                nameof(model));
+        }
+
+        if (!isBaseline && !string.Equals(
+            model.Configuration.CanonicalJson,
+            CanonicalJsonConfiguration.Empty.CanonicalJson,
+            StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"Model '{modelIdentifier}' does not support model configuration parameters.",
+                nameof(model));
+        }
+    }
 
     private static string NormalizeIdentifier(string value, string parameterName)
     {

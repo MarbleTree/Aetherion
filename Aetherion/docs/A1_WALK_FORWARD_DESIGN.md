@@ -1,6 +1,6 @@
 # A1 Walk-Forward Execution Design
 
-**Status:** A1.2 implements deterministic in-memory walk-forward execution, point-in-time training-window construction, and leakage-prevention tests. Outcome collection, scoring, persistence, and A1 fingerprinting remain unimplemented.
+**Status:** A1.2 implements deterministic in-memory walk-forward execution and point-in-time training-window construction; A1.3 integrates fixed-frequency harmonic forecasting into that same workflow. Outcome collection, scoring, persistence, and A1 fingerprinting remain unimplemented.
 
 ## Execution sequence
 
@@ -12,10 +12,12 @@ For each planned origin:
 2. Select only observations for the snapshot instrument and calendar sessions at or before the origin whose adjusted close and adjustment policy are valid, whose effective availability is known, and whose availability is no later than the cutoff. The snapshot itself is never passed to a model.
 3. Build the expected trading-session sequence with the configured calendar. An expanding window begins at the earliest adjusted-close observation eligible at this origin's cutoff, including history before the first evaluation origin. A rolling window includes exactly the configured number of trading sessions ending at the origin; missing bars do not extend it backward. Minimum history counts eligible observations, not scheduled sessions.
 4. `RejectWindow` records an incomplete window and does not invoke models. `AllowGapsWithoutImputation` retains the missing-session schedule and passes only available observations. The drift model independently compares the supplied observations with the complete expected sequence and reports `InvalidInput` when any session is absent. No values are filled or interpolated.
-5. Invoke each configured model sequentially in stable identity order with identical eligible observations, cutoff, origin, targets, training policy, and seed. A1.2's two baseline models accept only `{}` configuration; nonempty configurations are rejected before execution.
+5. Invoke each configured model sequentially in stable identity order with identical eligible observations, cutoff, origin, targets, training policy, and seed. Naive and drift accept only `{}` configuration; the A1.3 harmonic model accepts only its documented, versioned configuration, which is validated before execution.
 6. Validate every model result with `ForecastModelResult.ValidateFor`. Model exceptions and mismatched results become explicit per-horizon `ModelFailure` outcomes; other models and origins continue. Cancellation propagates as `OperationCanceledException`, and no completed ledger is returned.
 
 The immutable `WalkForwardResult` is an in-memory, non-persisted ledger. It records snapshot ID, instrument, specification, calendar identity/version, stable model identities, every planned origin, each origin status/cutoff/diagnostic, and every model/horizon result including target and prediction when successful. It contains no future actual prices, outcomes, metrics, persistence schema, execution ID, or A1 fingerprint.
+
+The harmonic model's 60-observation default fit minimum is independent of the shared training-window minimum. A model-level insufficient-history or numerical failure is retained for its horizons without preventing baselines or other models from running. Its exact-session requirement rejects permissive gaps explicitly; no training values are imputed.
 
 ## Training-start and calendar semantics
 

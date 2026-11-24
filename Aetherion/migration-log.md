@@ -169,5 +169,15 @@
 - Updated walk-forward and calendar documentation. Public contract change: implementers of `ITradingCalendar` must now provide first/last supported trading-session properties. No A1.3 work was started.
 - Verification: `dotnet restore Aetherion.slnx` succeeded; `dotnet build Aetherion.slnx --no-restore` succeeded with 0 warnings and 0 errors; `dotnet test Aetherion.slnx --no-build` passed 106 Unit, 65 Research, and 64 Integration tests (235 total; 0 failed, 0 skipped).
 
+## A1.3 — TensorSpace fixed-frequency harmonic forecasting
+- Started from the accepted A1.2/R1 baseline `821bc45e884d08f2ed05d8b121bb7109b7a2fd4d`; baseline build and 235 tests passed before implementation.
+- Added Analysis-owned harmonic regression contracts and a narrow `TensorSpaceHarmonicRegressionAdapter` using TensorSpace.SignalProcessing 1.0.0 public APIs. Added Research's versioned `TensorSpaceHarmonicForecastConfiguration` and `TensorSpaceHarmonicForecastModel` (`tensorspace.harmonic`, `1.0`); no TensorSpace source or public contract was changed.
+- Replaced the walk-forward request's universal empty-configuration restriction with explicit validation: naive/drift still require `{}`, while harmonic permits only its strict version-1 schema. Model minimum history remains independent from the shared window minimum.
+- The model requires exact expected-session continuity, fits one fixed frequency on dimensionless sample indices with the TensorSpace evaluator's explicit extrapolation option, retains numerical diagnostics, validates positive decimal/double conversions, and preserves independent per-horizon failures. No future outcomes, provider, clock, imputation, metrics, persistence, CLI, or A1 fingerprint was added.
+- Added 11 Analysis unit tests, 13 Research tests, and 5 walk-forward integration tests. Synthetic harmonic and trend recovery use combined tolerance `1e-7 + 1e-10 * abs(expected)`; integration tests cover all three models, shared cutoff/targets, weekend/holiday mapping, future-price mutation, delayed data/gaps, model-specific insufficient history, configuration validation, and harmonic numerical failure isolation.
+- Updated TensorSpace integration, forecasting architecture, walk-forward design, readiness, and migration documentation; added `docs/A1_HARMONIC_FORECAST_MODEL.md`. Documented that a successful harmonic fit does not establish financial predictive value and listed the fixed-frequency/nonstationarity/extrapolation/provenance/precision limitations.
+- Verification: `dotnet restore Aetherion.slnx` succeeded; `dotnet build Aetherion.slnx --no-restore` succeeded with 0 warnings and 0 errors; `dotnet test Aetherion.slnx --no-build` passed 117 Unit, 78 Research, and 69 Integration tests (264 total; 0 failed, 0 skipped). CLI `--help` output was verified unchanged. TensorSpace package references remain confined to `Aetherion.Analysis`.
+- A1.3 is complete and stopped for review; do not begin A1.4 before review and acceptance.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
