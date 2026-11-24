@@ -129,5 +129,15 @@
 - Security findings and limitations are documented in `docs/A0_ACCEPTANCE_REPORT.md` and the export/CLI documents. No new model, data provider, database, UI, or A1 research capability was added. Recommendation: ACCEPT WITH DOCUMENTED LIMITATIONS; stop for review before A1.
 - Added `docs/A0_ACCEPTANCE_REPORT.md` and `docs/A1_READINESS.md` as the requested A0.5 deliverables.
 
+## A1.0 — Forecasting research architecture and contracts
+- Verified the clean `main` baseline at `1c2b3b96fc984911a4f35a8c5b4ee244120943fc`; reviewed the A0 acceptance/readiness, architecture, reproducibility, market-data, Research, Application, and TensorSpace integration contracts. Baseline restore/build/tests passed with 158 tests.
+- Added immutable, cancellation-aware forecast model identity/request/result contracts, explicit UTC point-in-time availability and origin/target mapping, status/diagnostic invariants, and versioned training-window, walk-forward, and evaluation policy specifications in `Aetherion.Research.Contracts`.
+- Defined the initial cutoff as the origin adjusted-close observation's actual known UTC availability timestamp. No availability is inferred from dates, retrieval times, or snapshot creation. Unknown source availability cannot support a leakage-free claim.
+- Inspected TensorSpace.SignalProcessing 1.0.0 public APIs: sampled uniform series, preprocessing/spectral candidate pipeline, explicit-frequency harmonic fitting, model evaluation/extrapolation, precision, errors, and cancellation limitations. No TensorSpace algorithm or public contract was copied or changed; no Aetherion forecast adapter was added.
+- Added A1 forecasting, walk-forward, baseline, TensorSpace integration, and reproducibility designs plus ADR-A1-001 through ADR-A1-004. A1 identity/artifact schemas are planned as new versions; all A0 fingerprint vectors, artifacts, exports, and CLI remain unchanged.
+- Added 12 Research contract tests for identity validation, cutoff/availability, request/result invariants, immutability, target mapping, schema versions, training/evaluation policies, and cancellation-token shape.
+- Verification: `dotnet restore Aetherion.slnx`, `dotnet build Aetherion.slnx --no-restore`, and `dotnet test Aetherion.slnx --no-build` succeeded. Build: 0 warnings, 0 errors. Tests: 106 Unit, 31 Research, 33 Integration (170 total; 0 failed, 0 skipped). Existing CLI `--help` output was also verified unchanged.
+- No baseline calculations, wave-based forecasts, walk-forward execution, metric calculation, persistence format, A1 fingerprint computation, CLI command, provider, or database were implemented. A1.0 stops for architecture/contract review; do not begin A1.1.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

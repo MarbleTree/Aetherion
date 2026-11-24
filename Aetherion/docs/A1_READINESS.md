@@ -1,6 +1,14 @@
 # A1 Readiness Checklist
 
-**Purpose:** preparation notes for the next milestone, not an A1 implementation specification. A0.5 is complete; review the A0 acceptance report before starting A1. No A1 feature is implemented here.
+**Status:** A1.0 architecture and contract milestone complete; execution remains deferred pending review. A0.5 is the verified baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
+
+## A1.0 completed contracts and decisions
+
+- [x] Added `IForecastModel` and immutable model identity, point-in-time request, target mapping, per-horizon result/status/diagnostic contracts in `Aetherion.Research.Contracts`.
+- [x] Request contracts require explicit UTC origin cutoff, known effective availability for all training observations, origin-session adjusted close at the exact cutoff, consistent known adjusted-price policy, and no future-session observations.
+- [x] Added versioned expanding/rolling training-window, walk-forward, and evaluation-policy specifications. Missing data is never imputed; no runner or metrics are implemented.
+- [x] Documented forecasting architecture, walk-forward procedure, baselines, TensorSpace public API assessment, and A1 reproducibility/schema design; added four A1 ADRs.
+- [x] Preserved A0 fingerprint algorithms/vectors, existing A0 readers/artifacts/exports, TensorSpace public contracts, CLI behavior, and project dependency boundaries.
 
 ## Reusable A0 components
 
@@ -13,16 +21,16 @@
 - [x] Versioned result artifact persistence and deterministic research-content JSON/CSV plus execution-audit JSON exports.
 - [x] TensorSpace.SignalProcessing 1.0.0 package consumption in `Aetherion.Analysis`; `IHarmonicSignalEvaluator` is a narrow existing adapter to the public TensorSpace harmonic-evaluation contract.
 
-## A1 integration points to assess
+## Remaining readiness before forecast execution (future milestone)
 
-1. **Point-in-time training slices:** enforce data availability at every walk-forward origin. Use only inputs, revisions, derived features, fitted transformations, frequency choices, and model parameters that were knowable by that origin. The optional A0.4 `dataAvailableByUtc` cutoff only admits/rejects a complete run input; it does not prevent leakage between evaluation origins.
-2. **Forecast models:** introduce the pre-specified naive/random-walk and drift baselines before W1. Keep the existing scaffold identity/version distinct; do not relabel its outputs as predictions. Add typed model-specific configuration only when model requirements are concrete.
-3. **TensorSpace wave analysis:** build on the existing public-contract adapter and pinned package. Verify that every numerical wave/frequency operation comes from TensorSpace public contracts; do not copy TensorSpace source or implement substitute numerical algorithms. Record exact package/model versions and options in experiment identity/manifests.
-4. **Trading-session horizons:** continue to use `ITradingCalendar` for each origin/target mapping. Test weekends, standard holidays, leap/year boundaries, supported-range edges, and caller-supplied exceptional closures. Do not claim automatic knowledge of every historical closure.
-5. **Walk-forward evaluation and leakage tests:** define chronological origins, train-only preprocessing, nested/rolling tuning rules, holdout separation, failure/no-signal retention, and tests proving future rows cannot affect a past-origin fit or forecast.
-6. **Outcomes and metrics:** specify actual-value alignment and versioned result/evaluation output before adding metrics. Compare models on identical cutoffs/windows; document overlap/dependence and uncertainty. Avoid accuracy claims based on the A0 scaffold.
-7. **Contracts and artifacts:** assess whether `ResearchExperimentResult` needs per-origin target dates, actual outcomes, fit metadata, or failure state. If changes are needed, version the persisted artifact/export schema and preserve A0 readers/identities where practical. Do not change A0 fingerprint canonicalization or schema versions casually.
-8. **Availability and adjustment research:** verify source-specific historical availability, revisions, corporate-action treatment, universe membership, and adjustment policy for each dataset. A passing A0 cutoff is not proof of complete historical point-in-time correctness.
+1. **Point-in-time execution:** build an origin-by-origin selector using actual provider availability and revision history. The A1.0 request enforces explicit cutoff semantics but does not establish that a source's timestamps are historically accurate. The A0.4 `dataAvailableByUtc` cutoff remains only a whole-input admission rule.
+2. **Baseline implementations:** implement naive/random-walk and historical drift as separate models before comparing TensorSpace methods. Keep the existing `constant-price-scaffold` identity distinct and never relabel scaffold output as a validated forecast.
+3. **TensorSpace forecast pipeline:** add a Research-compatible Analysis adapter only when needed. Implement training-only preprocessing/frequency choice, fixed-frequency fitting, explicit extrapolation, decimal/double conversion policy, and error mapping using TensorSpace public APIs. Do not copy or substitute TensorSpace algorithms.
+4. **Calendar mappings:** use `ITradingCalendar` for origin/target mapping and test weekends, holidays, leap/year boundaries, supported-range edges, and exceptional closures. Do not claim complete historical calendar knowledge beyond the implemented rules.
+5. **Walk-forward runner and leakage tests:** implement chronological execution, training-only transforms/tuning, holdout separation, cancellation, symmetric model cohorts, and tests proving future rows/revisions cannot affect past-origin predictions.
+6. **Outcome/evaluation artifacts:** define a separate versioned A1 forecast/result artifact and A1 fingerprint before persistence. Keep actual outcomes and their availability separate from model results. Implement metrics only after their direction, denominator, missing-outcome, grouping, and overlap policies are explicit.
+7. **A0 compatibility:** preserve A0 readers, fixed fingerprint vectors, deterministic exports, and CLI behavior. A1 identity must use a distinct specification/fingerprint schema and must not reinterpret A0 scaffold artifacts.
+8. **Data provenance:** verify source-specific historical availability, revisions, corporate-action treatment, universe membership, and adjustment policy for each dataset. A syntactically valid timestamp is not proof of complete point-in-time correctness.
 9. **Operational limits:** retain cancellation and bounded local input handling. Keep the local JSON store's same-process-only concurrency and non-transactional artifact/record publication explicit until a demonstrated need justifies different persistence.
 
 ## Guardrails before implementation
