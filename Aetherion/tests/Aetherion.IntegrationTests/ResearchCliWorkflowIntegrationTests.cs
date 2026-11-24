@@ -110,6 +110,32 @@ public sealed class ResearchCliWorkflowIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData("unsupported-model", "a0")]
+    [InlineData("constant-price-scaffold", "a1")]
+    public async Task Workflow_RejectsUnsupportedScaffoldModelIdentityAndVersion(string modelIdentifier, string modelVersion)
+    {
+        string directory = CreateConfigurationDirectory();
+        try
+        {
+            string configuration = WriteConfiguration(
+                directory,
+                modelIdentifier: modelIdentifier,
+                modelVersion: modelVersion);
+
+            ResearchConfigurationException exception = await Assert.ThrowsAsync<ResearchConfigurationException>(
+                () => new ResearchRunWorkflow().RunAsync(configuration, CancellationToken.None));
+
+            Assert.Contains(ResearchRunWorkflow.SupportedScaffoldModelIdentifier, exception.Message, StringComparison.Ordinal);
+            Assert.Contains(ResearchRunWorkflow.SupportedScaffoldModelVersion, exception.Message, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(Path.Combine(directory, "store")));
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
     [Fact]
     public async Task RelativePaths_AreResolvedFromConfigurationDirectory_NotCurrentDirectory()
     {
@@ -403,7 +429,9 @@ public sealed class ResearchCliWorkflowIntegrationTests
         string directory,
         int schemaVersion = 1,
         int[]? horizons = null,
-        long randomSeed = 17)
+        long randomSeed = 17,
+        string modelIdentifier = "constant-price-scaffold",
+        string modelVersion = "a0")
     {
         horizons ??= [1, 2, 3, 5];
         string horizonJson = string.Join(", ", horizons.Select(value => value.ToString(CultureInfo.InvariantCulture)));
@@ -425,8 +453,8 @@ public sealed class ResearchCliWorkflowIntegrationTests
           },
           "research": {
             "horizons": [{{horizonJson}}],
-            "modelId": "constant-price-scaffold",
-            "modelVersion": "a0",
+            "modelId": "{{modelIdentifier}}",
+            "modelVersion": "{{modelVersion}}",
             "modelConfiguration": {},
             "evaluationConfiguration": {},
             "randomSeed": {{randomSeed}},

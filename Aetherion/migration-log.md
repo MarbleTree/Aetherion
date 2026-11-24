@@ -111,5 +111,11 @@
   - Sample CLI run/help, legacy CLI run, research inspect/list/export, and repeated deterministic fingerprint/export comparison — verified separately before commit.
 - A0.4 is complete and stopped for review; do not begin A0.5/A1.
 
+## 2026-11-24 — A0.4 supported scaffold identity correction
+- Enforced the implemented scaffold identity `constant-price-scaffold` version `a0` in `ResearchRunWorkflow` immediately after strict configuration parsing and before CSV loading or storage creation. Unsupported model IDs and versions now fail as configuration errors instead of being recorded as if that model had run.
+- Added integration cases for an unsupported model ID and unsupported version; both verify rejection and that no execution store is created.
+- Verification: `dotnet build Aetherion.slnx` succeeded with 0 warnings/errors; full solution tests passed (104 unit, 19 research, 30 integration; 153 total, 0 failed/skipped).
+- This is a narrow A0.4 identity correction; no new model functionality or fingerprint schema change.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

@@ -16,6 +16,9 @@ namespace Aetherion.Application.Research;
 
 public sealed class ResearchRunWorkflow
 {
+    public const string SupportedScaffoldModelIdentifier = "constant-price-scaffold";
+    public const string SupportedScaffoldModelVersion = "a0";
+
     private readonly IResearchExperimentRunner runner;
     private readonly CsvMarketDataFixtureLoader fixtureLoader;
 
@@ -30,6 +33,13 @@ public sealed class ResearchRunWorkflow
     public async Task<ResearchRunOutcome> RunAsync(string configurationPath, CancellationToken cancellationToken)
     {
         ResearchRunConfiguration configuration = await ResearchRunConfiguration.LoadAsync(configurationPath, cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(configuration.ModelIdentifier, SupportedScaffoldModelIdentifier, StringComparison.Ordinal)
+            || !string.Equals(configuration.ModelVersion, SupportedScaffoldModelVersion, StringComparison.Ordinal))
+        {
+            throw new ResearchConfigurationException(
+                $"The A0.4 research scaffold supports only model '{SupportedScaffoldModelIdentifier}' version '{SupportedScaffoldModelVersion}'.");
+        }
+
         DateTimeOffset now = DateTimeOffset.UtcNow;
         Instrument instrument = new(
             configuration.InstrumentId,
