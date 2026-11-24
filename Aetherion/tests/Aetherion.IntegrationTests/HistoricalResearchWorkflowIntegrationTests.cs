@@ -240,6 +240,10 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.All(dataset.Snapshot.Bars, bar => Assert.Null(bar.Provenance?.RetrievedAtUtc));
             Assert.Equal(imported.ImportedAtUtc, dataset.Snapshot.CreatedAtUtc);
 
+            JsonElement snapshotJson = JsonSerializer.SerializeToElement(dataset.Snapshot);
+            Assert.Equal(JsonValueKind.Null, snapshotJson.GetProperty("Provenance").GetProperty("RetrievedAtUtc").ValueKind);
+            Assert.Equal(JsonValueKind.Null, snapshotJson.GetProperty("Bars")[0].GetProperty("Provenance").GetProperty("RetrievedAtUtc").ValueKind);
+
             HistoricalResearchRunOutcome outcome = await new HistoricalResearchRunWorkflow().RunAsync(
                 await WriteResearchConfigurationAsync(root, importId, HistoricalResearchMode.Retrospective),
                 CancellationToken.None);
@@ -270,6 +274,115 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             using JsonDocument exportDocument = JsonDocument.Parse(HistoricalResearchArtifactStore.Export(stored));
             Assert.Equal(JsonValueKind.Null, exportDocument.RootElement.GetProperty("specification").GetProperty("specification").GetProperty("sourceRetrievedAtUtc").ValueKind);
             Assert.Equal(JsonValueKind.Null, exportDocument.RootElement.GetProperty("report").GetProperty("dataset").GetProperty("sourceRetrievedAtUtc").ValueKind);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task RetrospectiveAdmission_RejectsStructurallyInvalidImport()
+    {
+        string root = CreateDirectory();
+        try
+        {
+            string importId = await ImportFixtureAsync(root, includeAvailability: false, includeSourceRetrievedAt: false, invalidOhlc: true);
+            HistoricalResearchRunConfiguration configuration = await LoadRetrospectiveConfigurationAsync(root, importId);
+            HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(Path.Combine(root, "historical-store"))
+                .GetAsync(importId, CancellationToken.None);
+
+            HistoricalResearchAdmissionException exception = Assert.Throws<HistoricalResearchAdmissionException>(
+                () => new HistoricalResearchDatasetAdapter().Adapt(imported, configuration));
+
+            Assert.Contains("structurally invalid", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task RetrospectiveAdmission_RejectsMissingUsableAdjustedClose()
+    {
+        string root = CreateDirectory();
+        try
+        {
+            string importId = await ImportFixtureAsync(
+                root,
+                includeAvailability: false,
+                includeSourceRetrievedAt: false,
+                priceAdjustmentPolicy: "Unknown");
+            HistoricalResearchRunConfiguration configuration = await LoadRetrospectiveConfigurationAsync(root, importId);
+            HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(Path.Combine(root, "historical-store"))
+                .GetAsync(importId, CancellationToken.None);
+
+            HistoricalResearchAdmissionException exception = Assert.Throws<HistoricalResearchAdmissionException>(
+                () => new HistoricalResearchDatasetAdapter().Adapt(imported, configuration));
+
+            Assert.Contains("semantically usable normalized adjusted close", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Theory]
+    [InlineData("instrument")]
+    [InlineData("calendar")]
+    public async Task RetrospectiveAdmission_RejectsConfiguredIdentityMismatch(string mismatch)
+    {
+        string root = CreateDirectory();
+        try
+        {
+            string importId = await ImportFixtureAsync(root, includeAvailability: false, includeSourceRetrievedAt: false);
+            string configurationPath = await WriteResearchConfigurationAsync(
+                root,
+                importId,
+                HistoricalResearchMode.Retrospective,
+                expectedInstrumentId: mismatch == "instrument" ? "US:NASDAQ:OTHER" : null,
+                calendarIdentifier: mismatch == "calendar" ? "other-calendar" : null);
+            HistoricalResearchRunConfiguration configuration = await HistoricalResearchRunConfiguration.LoadAsync(configurationPath, CancellationToken.None);
+            HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(Path.Combine(root, "historical-store"))
+                .GetAsync(importId, CancellationToken.None);
+
+            HistoricalResearchAdmissionException exception = Assert.Throws<HistoricalResearchAdmissionException>(
+                () => new HistoricalResearchDatasetAdapter().Adapt(imported, configuration));
+
+            Assert.Contains(mismatch == "instrument" ? "instrument identity" : "calendar identity", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Theory]
+    [InlineData("source")]
+    [InlineData("market")]
+    [InlineData("time-zone")]
+    public async Task RetrospectiveAdmission_RejectsMissingUnrelatedProvenance(string missingField)
+    {
+        string root = CreateDirectory();
+        try
+        {
+            string importId = await ImportFixtureAsync(
+                root,
+                includeAvailability: false,
+                includeSourceRetrievedAt: false,
+                sourceIdentifier: missingField == "source" ? null : "synthetic-integration-fixture-not-market-data",
+                declaredMarket: missingField == "market" ? null : "NYSE",
+                declaredTimeZoneId: missingField == "time-zone" ? null : "America/New_York");
+            HistoricalResearchRunConfiguration configuration = await LoadRetrospectiveConfigurationAsync(root, importId);
+            HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(Path.Combine(root, "historical-store"))
+                .GetAsync(importId, CancellationToken.None);
+
+            HistoricalResearchAdmissionException exception = Assert.Throws<HistoricalResearchAdmissionException>(
+                () => new HistoricalResearchDatasetAdapter().Adapt(imported, configuration));
+
+            Assert.Contains("compatible dataset", exception.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -386,7 +499,12 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         bool includeAvailability,
         int? alterPricesFromIndex = null,
         int? omitSessionIndex = null,
-        bool includeSourceRetrievedAt = true)
+        bool includeSourceRetrievedAt = true,
+        bool invalidOhlc = false,
+        string priceAdjustmentPolicy = "SplitAdjusted",
+        string? sourceIdentifier = "synthetic-integration-fixture-not-market-data",
+        string? declaredMarket = "NYSE",
+        string? declaredTimeZoneId = "America/New_York")
     {
         string csvPath = Path.Combine(root, "synthetic.csv");
         string importConfigurationPath = Path.Combine(root, $"import-{Guid.NewGuid():N}.json");
@@ -416,8 +534,11 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 price += 500m;
             }
             string value = price.ToString("0.0000", CultureInfo.InvariantCulture);
+            string openValue = invalidOhlc && index == 10
+                ? (price + 2m).ToString("0.0000", CultureInfo.InvariantCulture)
+                : value;
             string date = sessions[index].ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            csv.Append(date).Append(',').Append(value).Append(',').Append(value).Append(',').Append(value).Append(',').Append(value).Append(',').Append(value).Append(",1000");
+            csv.Append(date).Append(',').Append(openValue).Append(',').Append(value).Append(',').Append(value).Append(',').Append(value).Append(',').Append(value).Append(",1000");
             if (includeAvailability)
             {
                 DateTimeOffset availability = new(sessions[index].ToDateTime(new TimeOnly(22, 0), DateTimeKind.Utc));
@@ -438,13 +559,13 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             {
                 datasetIdentifier = "synthetic-historical-integration-fixture",
                 instrument = new { instrumentId = "US:NYSE:DEMO", symbol = "DEMO", exchange = "NYSE", currency = "USD", assetType = "Equity" },
-                sourceIdentifier = "synthetic-integration-fixture-not-market-data",
+                sourceIdentifier,
                 sourceFormat = "csv",
                 sourceFormatVersion = "1",
                 sourceFilename = "synthetic.csv",
-                declaredMarket = "NYSE",
-                declaredTimeZoneId = "America/New_York",
-                priceAdjustmentPolicy = "SplitAdjusted",
+                declaredMarket,
+                declaredTimeZoneId,
+                priceAdjustmentPolicy,
                 volumeAdjustmentPolicy = "Raw",
                 providerRevisionIdentifier = (string?)null,
                 providerAdjustmentMethodology = (string?)null,
@@ -469,7 +590,12 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         return outcome.StoredImport.ImportId;
     }
 
-    private static async Task<string> WriteResearchConfigurationAsync(string root, string importId, HistoricalResearchMode mode)
+    private static async Task<string> WriteResearchConfigurationAsync(
+        string root,
+        string importId,
+        HistoricalResearchMode mode,
+        string? expectedInstrumentId = null,
+        string? calendarIdentifier = null)
     {
         HistoricalResearchRunConfigurationMetadata metadata = GetFixtureRange();
         object configuration = new
@@ -478,8 +604,12 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             historicalDataStore = "historical-store",
             historicalImportId = importId,
             researchStore = "research-store",
-            expectedInstrumentId = "US:NYSE:DEMO",
-            calendar = new { identifier = HistoricalImportCalendarResolver.UsEquityCalendarIdentifier, version = HistoricalImportCalendarResolver.UsEquityCalendarVersion },
+            expectedInstrumentId = expectedInstrumentId ?? "US:NYSE:DEMO",
+            calendar = new
+            {
+                identifier = calendarIdentifier ?? HistoricalImportCalendarResolver.UsEquityCalendarIdentifier,
+                version = HistoricalImportCalendarResolver.UsEquityCalendarVersion
+            },
             researchMode = mode.ToString(),
             originStartSession = metadata.OriginStartSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             originEndSession = metadata.OriginEndSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),

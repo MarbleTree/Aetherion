@@ -109,14 +109,22 @@
 
 ## A1.8 — First real historical market validation
 
-- [x] User supplied `SPY_Aetherion_A1_8.csv` and provenance. The importer accepted 500 observations (2024-11-25..2026-11-23); the CSV checksum matches provenance, but the original JSON is unavailable for replay verification.
+- [x] User supplied `SPY_Aetherion_A1_8.csv` and provenance. The importer accepted 500 observations (2024-11-25..2026-11-23); expected CSV SHA-256 is retained in the dataset record, but the original JSON is unavailable for replay verification. A1.8.2 removes the CSV from the current Git tree and keeps it at a configurable external local path because provider storage/redistribution terms remain unconfirmed.
 - [x] Kept source retrieval time and historical availability unknown. Yahoo's supplied adjusted-close field is `ProviderDefined` only; adjustment methodology/revision lineage remain unverified. Added `2025-01-09` as an exceptional calendar closure using the existing mechanism. Final import quality: 500 warnings for unknown availability, 0 missing sessions, 0 errors.
 - [x] Added a narrowly scoped retrospective-only path for unknown source retrieval provenance. Import readiness remains `InsufficientProvenance`; strict mode still requires source retrieval and complete explicit availability. Unknown values remain null through persisted specifications, reports, inspection, export, and replay.
-- [x] Fixed evaluation holdout 2025-11-21..2026-11-23, origins 2025-11-14..2026-11-16, daily stride, 252 origins, horizons 1–5, and the fixed 0.05 harmonic frequency before the experiment. The date preflight confirmed all targets existed; matched-cohort sizes were 248, 249, 250, 251, and 252.
+- [x] Fixed evaluation holdout 2025-11-21..2026-11-23, origins 2025-11-14..2026-11-16, daily stride, 252 origins, horizons 1–5, and the fixed 0.05 harmonic frequency before the experiment. The separate date preflight was performed after both reported runs, not before the first; it confirmed all targets existed and matched-cohort sizes were 248, 249, 250, 251, and 252. No boundaries or settings changed after results.
 - [x] Executed naive, drift, and TensorSpace harmonic via the existing A1.7.2 workflow. 3,780 forecasts and evaluations completed; all attempts succeeded, with zero missing outcomes or forecast failures. Harmonic matched relative MAE was 3.403, 2.379, 2.101, 1.895, and 1.721 by horizon; no improvement over naive was observed.
 - [x] Repeated the identical experiment. Research fingerprint and deterministic specification, forecast ledger, evaluation ledger, and report hashes matched. Run IDs and operational timestamps differed.
 - [x] Updated the [plan](A1_8_REAL_MARKET_VALIDATION_PLAN.md), [results](A1_8_REAL_MARKET_VALIDATION_RESULTS.md), [reproduction guide](A1_8_REPRODUCTION_GUIDE.md), [reproducibility report](A1_8_REPRODUCIBILITY_REPORT.md), and dataset provenance record.
 - [ ] This is a single-instrument, approximately two-year retrospective study, below the preferred three-year minimum. Historical availability and adjusted-price vintage are unverified; Yahoo data-use terms remain unconfirmed. No cross-instrument/regime inference, trading-strategy claim, or A2 work is included.
+
+## A1.8.2 — Repository cleanup and provenance safeguards
+
+- [x] Preserved the exact local CSV outside the repository and removed its tracked path from the current tree. The narrow ignore rule prevents accidental recommit; SHA-256 remains `ac71a1924d75a63ec97ec8cabd3582b249c480699cfc8a7a31e6c7a6b567efc6`.
+- [x] Updated the reproduction guide, provenance/reproducibility/results documentation, and dataset record to require user-supplied authorized local data, configurable paths, checksum preflight, and a clear missing-file stop. No data download or regeneration is performed.
+- [x] Added regression coverage for retrospective-only null retrieval, strict missing retrieval/availability rejection, structural and adjusted-close rejection, instrument/calendar identity mismatch, missing source/market/time-zone provenance, snapshot serialization, inspection/export, immutable artifact replay, and separation of operational import time.
+- [x] The recorded import/research fingerprints, artifact hashes, cohorts, metrics, and late-preflight disclosure remain unchanged. No model or fingerprint code changed; research remains retrospective and is not point-in-time verified.
+- [ ] Earlier Git commits may still contain the CSV. This cleanup only removes it from the current tree; history was not rewritten. Source terms, original JSON, and full export rights remain unresolved.
 
 ## Remaining readiness for later milestones
 

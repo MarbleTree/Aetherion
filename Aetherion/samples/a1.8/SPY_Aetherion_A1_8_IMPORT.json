@@ -1,7 +1,7 @@
 {
   "schemaId": "aetherion.a1.historical-import-config.v1",
   "schemaVersion": 1,
-  "sourceCsvPath": "SPY_Aetherion_A1_8.csv",
+  "sourceCsvPath": "../../../../Aetherion-A1.8-local-data/SPY/SPY_Aetherion_A1_8.csv",
   "storageDirectory": "../../../../Aetherion-A1.8-local-data/SPY/historical-store",
   "specification": {
     "importSchemaVersion": 1,

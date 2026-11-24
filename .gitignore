@@ -3,6 +3,7 @@
 **/obj/
 TensorSpace/artifacts/packages/
 Aetherion/research-store/
+/Aetherion/samples/a1.8/SPY_Aetherion_A1_8.csv
 
 # Visual Studio
 .vs/

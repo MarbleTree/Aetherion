@@ -28,6 +28,8 @@
 
 The CSV checksum matches the supplied provenance. It reports original JSON SHA-256 `e3b067ba999dbbcedbccdeff240ce7eac6fb324480321888c3c8f131ebcb74b1`, but the original JSON is unavailable for verification. Import package is stored outside Git under `Aetherion-A1.8-local-data\SPY\historical-store`.
 
+For A1.8.2, the CSV itself is kept outside the repository at the configurable local input path described in the [reproduction guide](A1_8_REPRODUCTION_GUIDE.md); its expected SHA-256 remains recorded above and in the dataset record. The original Yahoo JSON and full research export are not committed. Removing the CSV from the current Git tree does not erase it from earlier commits; history has not been rewritten. Results below are the recorded A1.8.1 metrics and are unchanged by this cleanup.
+
 - Import ID: `import-0d7d1382b85a42b7a9c90bb1a82674fe`
 - Historical-import fingerprint: `aetherion.a1.historical-import.v1:fe9d0b864f54a634491b3790ca1cc388685e04790335c84d5b6b2bf8a62f3192`
 - Normalization: `aetherion.a1.csv-importer.v1`

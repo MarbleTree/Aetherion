@@ -1,13 +1,13 @@
 # A1.8 SPY Reproducibility Report
 
-**Status: Import package replay-verified; retrospective SPY experiment completed and repeated.** Source retrieval time and historical availability remain unknown, so results are not point-in-time verified.
+**Status: A1.8.1 import package replay-verified; retrospective SPY experiment completed and repeated.** Source retrieval time and historical availability remain unknown, so results are not point-in-time verified. A1.8.2 removes the CSV from the current Git tree because data-use permissions remain unconfirmed. Reproduction now requires the authorized local CSV at the configured external path; no data is downloaded or regenerated.
 
 ## Source evidence
 
-- Local input: `samples/a1.8/SPY_Aetherion_A1_8.csv` (user supplied).
+- Required local input: `../Aetherion-A1.8-local-data/SPY/SPY_Aetherion_A1_8.csv` relative to the repository root, or another explicitly configured external path. The file is not tracked by Git.
 - User provenance: `samples/a1.8/SPY_Aetherion_A1_8_PROVENANCE.md`.
 - Provider/source described by provenance: Yahoo Finance chart-response JSON, converted by aligning `indicators.quote[0]` fields and `indicators.adjclose[0].adjclose` by array index.
-- CSV SHA-256: `ac71a1924d75a63ec97ec8cabd3582b249c480699cfc8a7a31e6c7a6b567efc6` (matches supplied provenance).
+- Expected CSV SHA-256: `ac71a1924d75a63ec97ec8cabd3582b249c480699cfc8a7a31e6c7a6b567efc6` (matches supplied provenance; exact reproduction requires this input checksum).
 - Original JSON SHA-256 stated in provenance: `e3b067ba999dbbcedbccdeff240ce7eac6fb324480321888c3c8f131ebcb74b1`. The original `SPY.json` is not present; its hash and conversion cannot be independently replayed here.
 - Data interval / range / count: daily, 2024-11-25..2026-11-23, 500 rows (approximately two years; below the preferred three-year minimum).
 - Retrieval time: absent in source provenance. Import time is operational metadata and is not substituted for source retrieval.
@@ -53,7 +53,7 @@ The file contains the exact required header `Date,Open,High,Low,Close,AdjustedCl
 - 500 unknown-availability warnings, 0 errors.
 - Readiness `InsufficientProvenance`; `RetrospectiveResearchCompatible=false`; `ForecastingCompatible=false`; independent historical evidence verification false.
 
-The checked-in relative-path config `samples/a1.8/SPY_Aetherion_A1_8_IMPORT.json` was executed successfully and its immutable import read succeeded, verifying checksums plus normalization replay. The storage root is a sibling directory outside the Git checkout. Its research fingerprint is deterministic for the supplied source/configuration. The Aetherion-import timestamp is operational and is not a substitute source-retrieval claim.
+During A1.8.1, the supplied CSV was imported using the A1.7.1 workflow and its immutable import was successfully read, verifying checksums plus normalization replay. In A1.8.2, `samples/a1.8/SPY_Aetherion_A1_8_IMPORT.json` is configured to read from the external local-data example path; reproduce only after placing the authorized file there (or changing `sourceCsvPath`) and confirming the expected checksum. If it is absent, follow the explicit missing-input preflight in the [reproduction guide](A1_8_REPRODUCTION_GUIDE.md); do not download or reconstruct it. The storage root is a sibling directory outside the Git checkout. Its research fingerprint is deterministic for the supplied source/configuration. The Aetherion-import timestamp is operational and is not a substitute source-retrieval claim.
 
 ## Research reproducibility status
 
@@ -68,3 +68,7 @@ Exact SHA-256 comparisons were identical across runs for `specification.json` (`
 The importer readiness remains honestly `InsufficientProvenance`; it is not relabeled compatible or verified. The narrowly scoped adapter permits null retrieval time only for retrospective mode when that is the sole missing provenance field and structural, adjustment, and source identity checks pass. Provenance remains null in the snapshot, version-1 specification/report, inspection, export, and artifact replay. Snapshot creation uses the actual package import time as a separate operational timestamp. Strict mode still rejects unknown availability and missing retrieval time. No source retrieval or row-availability timestamp was fabricated.
 
 See the [A1.8 results report](A1_8_REAL_MARKET_VALIDATION_RESULTS.md), [plan](A1_8_REAL_MARKET_VALIDATION_PLAN.md), and [reproduction guide](A1_8_REPRODUCTION_GUIDE.md).
+
+## Repository handling and history limitation
+
+The CSV is absent from the current Git tree and its exact path is ignored. The source file is preserved only in local external storage; the original Yahoo JSON and full research export remain uncommitted. Removing a file from the current tree does not erase it from prior Git commits. Repository history was not rewritten, so the CSV may still be retrievable from earlier history. No force-push or history rewrite was performed.
