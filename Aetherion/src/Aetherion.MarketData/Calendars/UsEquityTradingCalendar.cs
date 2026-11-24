@@ -36,9 +36,19 @@ public sealed class UsEquityTradingCalendar : ITradingCalendar, IMarketCalendar
         }
 
         Exchange = normalizedExchange;
+        FirstSupportedTradingSession = FindSupportedSession(
+            new DateOnly(UsEquityHolidayRules.MinimumSupportedYear, 1, 1),
+            1);
+        LastSupportedTradingSession = FindSupportedSession(
+            new DateOnly(UsEquityHolidayRules.MaximumSupportedYear, 12, 31),
+            -1);
     }
 
     public string Exchange { get; }
+
+    public DateOnly FirstSupportedTradingSession { get; }
+
+    public DateOnly LastSupportedTradingSession { get; }
 
     public bool IsTradingSession(DateOnly date)
     {
@@ -118,6 +128,17 @@ public sealed class UsEquityTradingCalendar : ITradingCalendar, IMarketCalendar
             EnsureSupported(candidate);
         }
         while (!IsTradingSession(candidate));
+
+        return candidate;
+    }
+
+    private DateOnly FindSupportedSession(DateOnly date, int direction)
+    {
+        DateOnly candidate = date;
+        while (!IsTradingSession(candidate))
+        {
+            candidate = candidate.AddDays(direction);
+        }
 
         return candidate;
     }

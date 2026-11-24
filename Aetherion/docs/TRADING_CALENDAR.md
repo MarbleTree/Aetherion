@@ -8,6 +8,7 @@
 - `NextTradingSession(date)` and `PreviousTradingSession(date)` return a session strictly after or before the input, whether or not the input itself is a session.
 - `AddTradingSessions(date, n)` counts strictly after the input for positive `n` and strictly before for negative `n`; zero returns the input unchanged.
 - `CountTradingSessions(start, end)` is inclusive at both ends and rejects a reversed range.
+- `FirstSupportedTradingSession` and `LastSupportedTradingSession` expose the inclusive trading-session bounds supported by that calendar instance.
 
 The legacy `IMarketCalendar` contract remains available. `UsEquityTradingCalendar` implements both interfaces with the same arithmetic semantics.
 

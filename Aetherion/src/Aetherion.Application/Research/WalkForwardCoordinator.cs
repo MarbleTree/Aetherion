@@ -170,13 +170,26 @@ public sealed class WalkForwardCoordinator
                 continue;
             }
 
-            DateOnly trainingWindowStartSession = trainingWindowBuilder.ResolveStartSession(
+            if (!trainingWindowBuilder.TryResolveStartSession(
                 request.Snapshot,
                 plan.OriginSession,
                 cutoff,
                 request.Specification.TrainingWindow,
                 request.TradingCalendar,
-                cancellationToken);
+                cancellationToken,
+                out DateOnly trainingWindowStartSession,
+                out ForecastDiagnostic? resolutionDiagnostic))
+            {
+                prepared.Add(new PreparedOrigin(
+                    plan.OriginSession,
+                    WalkForwardOriginStatus.InsufficientHistory,
+                    cutoff,
+                    plan.Targets,
+                    [resolutionDiagnostic!],
+                    null));
+                continue;
+            }
+
             prepared.Add(new PreparedOrigin(
                 plan.OriginSession,
                 WalkForwardOriginStatus.Completed,

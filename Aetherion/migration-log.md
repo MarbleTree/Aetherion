@@ -161,5 +161,13 @@
 - Verification: `dotnet restore Aetherion.slnx`, `dotnet build Aetherion.slnx --no-restore`, and `dotnet test Aetherion.slnx --no-build` succeeded. Build: 0 warnings, 0 errors. Tests: 106 Unit, 65 Research, 58 Integration (229 total; 0 failed, 0 skipped). CLI `--help` remains unchanged; A0 fingerprint tests pass.
 - A1.2 stops here for review and acceptance; do not begin A1.3.
 
+## A1.2 R1 — Rolling-window calendar boundary
+- Starting from accepted A1.2 commit `5a05b1b9e3f27504efa78373ad5d0622a171af2a`, addressed the case where a valid early origin's rolling lookback requested unsupported earlier sessions and escaped from `PreviousTradingSession()`.
+- Added `FirstSupportedTradingSession` and `LastSupportedTradingSession` to `ITradingCalendar`; `UsEquityTradingCalendar` computes these from its supported range and configured exceptional closures. This explicit capability avoids classifying generic calendar exceptions as insufficient history.
+- Rolling-start resolution now returns an explicit unresolved outcome when the full configured lookback crosses the first supported session. The origin remains `InsufficientHistory` with its exact cutoff, planned targets, models, and horizons; diagnostic `walkforward.training_window.calendar_history_insufficient` explains that the full window is unavailable. Model calls are skipped, all horizon outcomes have `ForecastStatus.InsufficientHistory`, and no shortened window or predictions are produced. Calendar endpoints outside support remain rejected during origin planning; unexpected calendar errors still propagate.
+- Added six regression tests for the first supported origin, nearby origins, earliest complete lookback, continuation across multiple origins, no silent shortening, and complete model/horizon retention. Existing unsupported-range coverage now uses rolling policy to verify invalid evaluation range behavior.
+- Updated walk-forward and calendar documentation. Public contract change: implementers of `ITradingCalendar` must now provide first/last supported trading-session properties. No A1.3 work was started.
+- Verification: `dotnet restore Aetherion.slnx` succeeded; `dotnet build Aetherion.slnx --no-restore` succeeded with 0 warnings and 0 errors; `dotnet test Aetherion.slnx --no-build` passed 106 Unit, 65 Research, and 64 Integration tests (235 total; 0 failed, 0 skipped).
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

@@ -22,34 +22,47 @@ internal sealed record PointInTimeTrainingWindow(
 
 internal sealed class PointInTimeTrainingWindowBuilder
 {
-    public DateOnly ResolveStartSession(
+    private const string CalendarHistoryInsufficientCode = "walkforward.training_window.calendar_history_insufficient";
+
+    public bool TryResolveStartSession(
         MarketDataSnapshot snapshot,
         DateOnly originSession,
         DateTimeOffset informationCutoffUtc,
         TrainingWindowSpecification specification,
         ITradingCalendar calendar,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        out DateOnly startSession,
+        out ForecastDiagnostic? diagnostic)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(specification);
         ArgumentNullException.ThrowIfNull(calendar);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return specification.Mode switch
+        if (specification.Mode == TrainingWindowMode.Expanding)
         {
-            TrainingWindowMode.Expanding => FindFirstEligibleSession(
+            startSession = FindFirstEligibleSession(
                 snapshot,
                 originSession,
                 informationCutoffUtc,
                 calendar,
-                cancellationToken),
-            TrainingWindowMode.Rolling => GetRollingStartSession(
+                cancellationToken);
+            diagnostic = null;
+            return true;
+        }
+
+        if (specification.Mode == TrainingWindowMode.Rolling)
+        {
+            return TryGetRollingStartSession(
                 originSession,
                 specification.MaximumLookbackTradingSessions!.Value,
                 calendar,
-                cancellationToken),
-            _ => throw new ArgumentOutOfRangeException(nameof(specification), "Unsupported training-window mode.")
-        };
+                cancellationToken,
+                out startSession,
+                out diagnostic);
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(specification), "Unsupported training-window mode.");
     }
 
     public PointInTimeTrainingWindow Build(
@@ -175,21 +188,53 @@ internal sealed class PointInTimeTrainingWindowBuilder
         throw new InvalidOperationException("The eligible origin observation must establish an expanding-window start.");
     }
 
-    private static DateOnly GetRollingStartSession(
+    private static bool TryGetRollingStartSession(
         DateOnly originSession,
         int maximumLookbackTradingSessions,
         ITradingCalendar calendar,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        out DateOnly startSession,
+        out ForecastDiagnostic? diagnostic)
     {
-        DateOnly startSession = originSession;
+        DateOnly currentSession = originSession;
+        if (calendar.FirstSupportedTradingSession == default
+            || calendar.LastSupportedTradingSession == default
+            || calendar.FirstSupportedTradingSession > calendar.LastSupportedTradingSession
+            || originSession < calendar.FirstSupportedTradingSession
+            || originSession > calendar.LastSupportedTradingSession)
+        {
+            throw new InvalidOperationException("The trading calendar reported an inconsistent supported-session range.");
+        }
+
         for (int step = 1; step < maximumLookbackTradingSessions; step++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            startSession = calendar.PreviousTradingSession(startSession);
+            if (currentSession == calendar.FirstSupportedTradingSession)
+            {
+                startSession = default;
+                diagnostic = new ForecastDiagnostic(
+                    CalendarHistoryInsufficientCode,
+                    $"The configured rolling lookback of {maximumLookbackTradingSessions.ToString(CultureInfo.InvariantCulture)} trading sessions exceeds supported calendar history beginning on "
+                    + $"{calendar.FirstSupportedTradingSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}; the complete window is unavailable.");
+                return false;
+            }
+
+            if (currentSession < calendar.FirstSupportedTradingSession)
+            {
+                throw new InvalidOperationException("The trading calendar advanced before its first supported session.");
+            }
+
+            currentSession = calendar.PreviousTradingSession(currentSession);
             cancellationToken.ThrowIfCancellationRequested();
+            if (currentSession < calendar.FirstSupportedTradingSession)
+            {
+                throw new InvalidOperationException("The trading calendar returned a session before its declared supported range.");
+            }
         }
 
-        return startSession;
+        startSession = currentSession;
+        diagnostic = null;
+        return true;
     }
 
     private static ImmutableArray<DateOnly> GetSessions(

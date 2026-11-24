@@ -159,6 +159,147 @@ public sealed class WalkForwardCoordinatorTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_RollingWindowAtFirstSupportedSessionRetainsInsufficientHistory()
+    {
+        UsEquityTradingCalendar calendar = new("NYSE");
+        DateOnly originSession = calendar.FirstSupportedTradingSession;
+        RecordingForecastModel model = new("test.calendar-boundary");
+        MarketDataSnapshot snapshot = CreateSnapshot("rolling-at-calendar-start", [Bar(originSession, 100m)]);
+        WalkForwardRequest request = CreateRequest(
+            snapshot,
+            CreateSpecification(originSession, originSession, 1, [1], RollingWindow(1, 20)),
+            [Definition(model)],
+            calendar);
+
+        WalkForwardOriginResult origin = Assert.Single((await Coordinator.ExecuteAsync(request, CancellationToken.None)).Origins);
+
+        Assert.Equal(WalkForwardOriginStatus.InsufficientHistory, origin.Status);
+        Assert.Equal(AvailabilityAt(originSession), origin.InformationCutoffUtc);
+        Assert.Equal(calendar.NextTradingSession(originSession), Assert.Single(origin.Targets).TargetSession);
+        Assert.Equal("walkforward.training_window.calendar_history_insufficient", Assert.Single(origin.Diagnostics).Code);
+        Assert.Empty(model.Requests);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RollingWindowShortlyAfterCalendarStartRetainsSameFailure()
+    {
+        UsEquityTradingCalendar calendar = new("NYSE");
+        DateOnly[] sessions = CreateCalendarSessions(calendar, 3);
+        RecordingForecastModel model = new("test.calendar-near-start");
+        MarketDataSnapshot snapshot = CreateSnapshot("rolling-near-calendar-start", sessions.Select((session, index) => Bar(session, 100m + index)));
+        WalkForwardRequest request = CreateRequest(
+            snapshot,
+            CreateSpecification(sessions[2], sessions[2], 1, [1], RollingWindow(1, 5)),
+            [Definition(model)],
+            calendar);
+
+        WalkForwardOriginResult origin = Assert.Single((await Coordinator.ExecuteAsync(request, CancellationToken.None)).Origins);
+
+        Assert.Equal(WalkForwardOriginStatus.InsufficientHistory, origin.Status);
+        Assert.Equal("walkforward.training_window.calendar_history_insufficient", Assert.Single(origin.Diagnostics).Code);
+        Assert.Empty(model.Requests);
+        Assert.Equal(ForecastStatus.InsufficientHistory, Assert.Single(Assert.Single(origin.ModelResults).Forecasts).Status);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_FirstCompleteRollingWindowAtCalendarStartExecutesNormally()
+    {
+        UsEquityTradingCalendar calendar = new("NYSE");
+        DateOnly[] sessions = CreateCalendarSessions(calendar, 2);
+        RecordingForecastModel model = new("test.first-complete-window");
+        MarketDataSnapshot snapshot = CreateSnapshot("first-complete-rolling-window", sessions.Select((session, index) => Bar(session, 100m + index)));
+        WalkForwardRequest request = CreateRequest(
+            snapshot,
+            CreateSpecification(sessions[1], sessions[1], 1, [1], RollingWindow(2, 2)),
+            [Definition(model)],
+            calendar);
+
+        WalkForwardOriginResult origin = Assert.Single((await Coordinator.ExecuteAsync(request, CancellationToken.None)).Origins);
+
+        Assert.Equal(WalkForwardOriginStatus.Completed, origin.Status);
+        Assert.Equal(ForecastStatus.Success, Assert.Single(Assert.Single(origin.ModelResults).Forecasts).Status);
+        Assert.Equal(sessions, Assert.Single(model.Requests).TrainingObservations.Select(observation => observation.Bar.SessionDate));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RetainsEarlyCalendarFailuresAndContinuesAtFirstCompleteOrigin()
+    {
+        UsEquityTradingCalendar calendar = new("NYSE");
+        DateOnly[] sessions = CreateCalendarSessions(calendar, 4);
+        RecordingForecastModel model = new("test.calendar-history-progression");
+        MarketDataSnapshot snapshot = CreateSnapshot("rolling-calendar-progression", sessions.Select((session, index) => Bar(session, 100m + index)));
+        WalkForwardRequest request = CreateRequest(
+            snapshot,
+            CreateSpecification(sessions[0], sessions[3], 1, [1], RollingWindow(4, 4)),
+            [Definition(model)],
+            calendar);
+
+        WalkForwardResult result = await Coordinator.ExecuteAsync(request, CancellationToken.None);
+
+        Assert.Equal(sessions, result.Origins.Select(origin => origin.OriginSession));
+        Assert.Equal(
+            [WalkForwardOriginStatus.InsufficientHistory, WalkForwardOriginStatus.InsufficientHistory, WalkForwardOriginStatus.InsufficientHistory, WalkForwardOriginStatus.Completed],
+            result.Origins.Select(origin => origin.Status));
+        Assert.Equal(sessions, Assert.Single(model.Requests).TrainingObservations.Select(observation => observation.Bar.SessionDate));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DoesNotSilentlyShortenRollingWindowToAvailableCalendarHistory()
+    {
+        UsEquityTradingCalendar calendar = new("NYSE");
+        DateOnly[] sessions = CreateCalendarSessions(calendar, 2);
+        RecordingForecastModel model = new("test.no-short-window");
+        MarketDataSnapshot snapshot = CreateSnapshot("no-short-rolling-window", sessions.Select((session, index) => Bar(session, 100m + index)));
+        WalkForwardRequest request = CreateRequest(
+            snapshot,
+            CreateSpecification(sessions[1], sessions[1], 1, [1], RollingWindow(1, 3)),
+            [Definition(model)],
+            calendar);
+
+        WalkForwardOriginResult origin = Assert.Single((await Coordinator.ExecuteAsync(request, CancellationToken.None)).Origins);
+
+        Assert.Equal(WalkForwardOriginStatus.InsufficientHistory, origin.Status);
+        Assert.Contains("lookback of 3 trading sessions", Assert.Single(origin.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Empty(model.Requests);
+        Assert.Equal(ForecastStatus.InsufficientHistory, Assert.Single(Assert.Single(origin.ModelResults).Forecasts).Status);
+        Assert.Null(Assert.Single(Assert.Single(origin.ModelResults).Forecasts).PredictedAdjustedClose);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_PreservesEveryModelAndHorizonForCalendarInsufficientHistory()
+    {
+        UsEquityTradingCalendar calendar = new("NYSE");
+        DateOnly originSession = calendar.FirstSupportedTradingSession;
+        RecordingForecastModel firstModel = new("test.z-model");
+        RecordingForecastModel secondModel = new("test.a-model");
+        MarketDataSnapshot snapshot = CreateSnapshot("all-calendar-history-outcomes", [Bar(originSession, 100m)]);
+        WalkForwardRequest request = CreateRequest(
+            snapshot,
+            CreateSpecification(originSession, originSession, 1, [1, 2, 3], RollingWindow(1, 10)),
+            [Definition(firstModel), Definition(secondModel)],
+            calendar);
+
+        WalkForwardOriginResult origin = Assert.Single((await Coordinator.ExecuteAsync(request, CancellationToken.None)).Origins);
+
+        Assert.Equal(WalkForwardOriginStatus.InsufficientHistory, origin.Status);
+        Assert.Equal(new[] { "test.a-model", "test.z-model" }, origin.ModelResults.Select(result => result.ModelIdentity.ModelIdentifier));
+        Assert.All(origin.ModelResults, modelResult =>
+        {
+            Assert.Equal(WalkForwardModelExecutionStatus.NotInvoked, modelResult.ExecutionStatus);
+            Assert.Equal(new[] { 1, 2, 3 }, modelResult.Forecasts.Select(forecast => forecast.Horizon.TradingDays));
+            Assert.All(modelResult.Forecasts, forecast =>
+            {
+                Assert.Equal(ForecastStatus.InsufficientHistory, forecast.Status);
+                Assert.Null(forecast.PredictedAdjustedClose);
+                Assert.Contains(forecast.Diagnostics, diagnostic => diagnostic.Code == "walkforward.training_window.calendar_history_insufficient");
+            });
+        });
+
+        Assert.Empty(firstModel.Requests);
+        Assert.Empty(secondModel.Requests);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_PermissiveGapsReachModelsWithoutImputation()
     {
         MarketDataSnapshot snapshot = CreateSnapshot(
@@ -602,7 +743,7 @@ public sealed class WalkForwardCoordinatorTests
 
         WalkForwardRequest unsupportedRequest = CreateRequest(
             snapshot,
-            CreateSpecification(new(2201, 1, 4), new(2201, 1, 4), 1, [1]),
+            CreateSpecification(new(2201, 1, 4), new(2201, 1, 4), 1, [1], RollingWindow(1, 20)),
             [Definition(new NaiveForecastModel())],
             calendar);
         await Assert.ThrowsAsync<NotSupportedException>(() => Coordinator.ExecuteAsync(unsupportedRequest, CancellationToken.None));
@@ -644,6 +785,25 @@ public sealed class WalkForwardCoordinatorTests
             "test.nyse",
             "test-calendar-v1",
             randomSeed);
+
+    private static TrainingWindowSpecification RollingWindow(int minimumObservationCount, int maximumLookbackTradingSessions) =>
+        new(
+            TrainingWindowMode.Rolling,
+            minimumObservationCount,
+            maximumLookbackTradingSessions,
+            MissingSessionBehavior.AllowGapsWithoutImputation);
+
+    private static DateOnly[] CreateCalendarSessions(UsEquityTradingCalendar calendar, int count)
+    {
+        DateOnly[] sessions = new DateOnly[count];
+        sessions[0] = calendar.FirstSupportedTradingSession;
+        for (int index = 1; index < sessions.Length; index++)
+        {
+            sessions[index] = calendar.NextTradingSession(sessions[index - 1]);
+        }
+
+        return sessions;
+    }
 
     private static WalkForwardSpecification CreateSpecification(
         DateOnly originStart,
