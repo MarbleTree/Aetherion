@@ -45,6 +45,8 @@ public sealed class ExperimentExecutionRecordTests
         Assert.Throws<ArgumentException>(() => new ExperimentExecutionRecord(
             id, fingerprint, manifest, ExperimentExecutionStatus.Created, StartedAtUtc, null));
         Assert.Throws<ArgumentException>(() => new ExperimentExecutionRecord(
+            id, fingerprint, manifest, ExperimentExecutionStatus.Running, null, null));
+        Assert.Throws<ArgumentException>(() => new ExperimentExecutionRecord(
             id, fingerprint, manifest, ExperimentExecutionStatus.Running, StartedAtUtc, CompletedAtUtc));
         Assert.Throws<ArgumentException>(() => new ExperimentExecutionRecord(
             id, fingerprint, manifest, ExperimentExecutionStatus.Failed, StartedAtUtc, CompletedAtUtc));
@@ -66,16 +68,168 @@ public sealed class ExperimentExecutionRecordTests
         Assert.Throws<InvalidOperationException>(() => record.Complete(CompletedAtUtc));
     }
 
-    private static ExperimentReproducibilityManifest CreateManifest() => new(
-        new ExperimentSpecificationFingerprint($"{ExperimentSpecificationFingerprint.SchemaIdentifier}:{new string('a', 64)}"),
+    [Fact]
+    public void IsValidTransitionFrom_ValidatesDirectlyConstructedLifecycleTimestamps()
+    {
+        ExperimentReproducibilityManifest manifest = CreateManifest();
+        ExperimentExecutionId id = ExperimentExecutionId.New();
+        ExperimentExecutionRecord created = CreateDirectRecord(
+            id, manifest, ExperimentExecutionStatus.Created, null, null);
+        ExperimentExecutionRecord running = CreateDirectRecord(
+            id, manifest, ExperimentExecutionStatus.Running, StartedAtUtc, null, revision: 1);
+        ExperimentExecutionRecord canceledBeforeStart = CreateDirectRecord(
+            id, manifest, ExperimentExecutionStatus.Canceled, null, StartedAtUtc, revision: 1);
+        ExperimentExecutionRecord canceledWithUnexpectedStart = CreateDirectRecord(
+            id, manifest, ExperimentExecutionStatus.Canceled, StartedAtUtc, CompletedAtUtc, revision: 1);
+
+        Assert.True(running.IsValidTransitionFrom(created));
+        Assert.True(canceledBeforeStart.IsValidTransitionFrom(created));
+        Assert.False(canceledWithUnexpectedStart.IsValidTransitionFrom(created));
+
+        ExperimentExecutionRecord completed = CreateDirectRecord(
+            id, manifest, ExperimentExecutionStatus.Completed, StartedAtUtc, CompletedAtUtc, revision: 2);
+        ExperimentExecutionRecord failed = CreateDirectRecord(
+            id,
+            manifest,
+            ExperimentExecutionStatus.Failed,
+            StartedAtUtc,
+            CompletedAtUtc,
+            new ExperimentFailureInformation("model.failed", "Calculation failed."),
+            revision: 2);
+        ExperimentExecutionRecord canceledWhileRunning = CreateDirectRecord(
+            id, manifest, ExperimentExecutionStatus.Canceled, StartedAtUtc, CompletedAtUtc, revision: 2);
+        ExperimentExecutionRecord runningForTerminalTransitions = CreateDirectRecord(
+            id, manifest, ExperimentExecutionStatus.Running, StartedAtUtc, null, revision: 1);
+        ExperimentExecutionRecord completedWithChangedStart = CreateDirectRecord(
+            id,
+            manifest,
+            ExperimentExecutionStatus.Completed,
+            StartedAtUtc.AddSeconds(1),
+            CompletedAtUtc,
+            revision: 2);
+        ExperimentExecutionRecord failedWithChangedStart = CreateDirectRecord(
+            id,
+            manifest,
+            ExperimentExecutionStatus.Failed,
+            StartedAtUtc.AddSeconds(1),
+            CompletedAtUtc.AddSeconds(1),
+            new ExperimentFailureInformation("model.failed", "Calculation failed."),
+            revision: 2);
+        ExperimentExecutionRecord canceledWithChangedStart = CreateDirectRecord(
+            id,
+            manifest,
+            ExperimentExecutionStatus.Canceled,
+            StartedAtUtc.AddSeconds(1),
+            CompletedAtUtc.AddSeconds(1),
+            revision: 2);
+
+        Assert.True(completed.IsValidTransitionFrom(runningForTerminalTransitions));
+        Assert.True(failed.IsValidTransitionFrom(runningForTerminalTransitions));
+        Assert.True(canceledWhileRunning.IsValidTransitionFrom(runningForTerminalTransitions));
+        Assert.False(completedWithChangedStart.IsValidTransitionFrom(runningForTerminalTransitions));
+        Assert.False(failedWithChangedStart.IsValidTransitionFrom(runningForTerminalTransitions));
+        Assert.False(canceledWithChangedStart.IsValidTransitionFrom(runningForTerminalTransitions));
+    }
+
+    [Fact]
+    public void IsValidTransitionFrom_PreservesIdentityRevisionAndAppendOnlyMetadata()
+    {
+        ExperimentReproducibilityManifest manifest = CreateManifest();
+        ExperimentExecutionId id = ExperimentExecutionId.New();
+        ExperimentExecutionRecord previous = CreateDirectRecord(
+            id,
+            manifest,
+            ExperimentExecutionStatus.Created,
+            null,
+            null,
+            warnings: ["existing warning"],
+            artifactReferences: ["artifact-1"]);
+        ExperimentExecutionRecord validNext = CreateDirectRecord(
+            id,
+            manifest,
+            ExperimentExecutionStatus.Running,
+            StartedAtUtc,
+            null,
+            warnings: ["existing warning", "new warning"],
+            artifactReferences: ["artifact-1", "artifact-2"],
+            revision: 1);
+
+        Assert.True(validNext.IsValidTransitionFrom(previous));
+        Assert.False(CreateDirectRecord(
+            ExperimentExecutionId.New(), manifest, ExperimentExecutionStatus.Running, StartedAtUtc, null, revision: 1)
+            .IsValidTransitionFrom(previous));
+        Assert.False(CreateDirectRecord(
+            id, CreateManifest(aetherionVersion: "other-version"), ExperimentExecutionStatus.Running, StartedAtUtc, null, revision: 1)
+            .IsValidTransitionFrom(previous));
+        Assert.False(CreateDirectRecord(
+            id,
+            CreateManifest(specificationFingerprint: CreateFingerprint('c')),
+            ExperimentExecutionStatus.Running,
+            StartedAtUtc,
+            null,
+            revision: 1)
+            .IsValidTransitionFrom(previous));
+        Assert.False(CreateDirectRecord(
+            id, manifest, ExperimentExecutionStatus.Running, StartedAtUtc, null, revision: 2)
+            .IsValidTransitionFrom(previous));
+        Assert.False(CreateDirectRecord(
+            id,
+            manifest,
+            ExperimentExecutionStatus.Running,
+            StartedAtUtc,
+            null,
+            warnings: ["new warning", "existing warning"],
+            artifactReferences: ["artifact-1", "artifact-2"],
+            revision: 1)
+            .IsValidTransitionFrom(previous));
+        Assert.False(CreateDirectRecord(
+            id,
+            manifest,
+            ExperimentExecutionStatus.Running,
+            StartedAtUtc,
+            null,
+            warnings: ["existing warning", "new warning"],
+            artifactReferences: ["artifact-2"],
+            revision: 1)
+            .IsValidTransitionFrom(previous));
+    }
+
+    private static ExperimentExecutionRecord CreateDirectRecord(
+        ExperimentExecutionId id,
+        ExperimentReproducibilityManifest manifest,
+        ExperimentExecutionStatus status,
+        DateTimeOffset? startedAtUtc,
+        DateTimeOffset? completedAtUtc,
+        ExperimentFailureInformation? failureInformation = null,
+        IEnumerable<string>? warnings = null,
+        IEnumerable<string>? artifactReferences = null,
+        int revision = 0) => new(
+            id,
+            manifest.SpecificationFingerprint,
+            manifest,
+            status,
+            startedAtUtc,
+            completedAtUtc,
+            failureInformation,
+            warnings,
+            artifactReferences,
+            revision);
+
+    private static ExperimentReproducibilityManifest CreateManifest(
+        ExperimentSpecificationFingerprint? specificationFingerprint = null,
+        string aetherionVersion = ExperimentReproducibilityManifest.UnknownVersion) => new(
+        specificationFingerprint ?? CreateFingerprint('a'),
         new SnapshotContentFingerprint($"{SnapshotContentFingerprint.SchemaIdentifier}:{new string('b', 64)}"),
         "baseline",
         "1.0",
         specificationSchemaVersion: 1,
         configurationSchemaVersion: 1,
         randomSeed: 17,
-        aetherionVersion: ExperimentReproducibilityManifest.UnknownVersion,
+        aetherionVersion,
         tensorSpacePackageName: ExperimentReproducibilityManifest.UnknownVersion,
         tensorSpacePackageVersion: ExperimentReproducibilityManifest.UnknownVersion,
         CreatedAtUtc);
+
+    private static ExperimentSpecificationFingerprint CreateFingerprint(char lastHex) =>
+        new($"{ExperimentSpecificationFingerprint.SchemaIdentifier}:{new string(lastHex, 64)}");
 }

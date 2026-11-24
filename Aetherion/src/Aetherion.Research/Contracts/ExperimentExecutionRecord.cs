@@ -152,6 +152,7 @@ public sealed class ExperimentExecutionRecord
         if (ExecutionId != previous.ExecutionId
             || SpecificationFingerprint != previous.SpecificationFingerprint
             || Manifest != previous.Manifest
+            || previous.Revision == int.MaxValue
             || Revision != previous.Revision + 1
             || !HasAllowedTransition(previous.Status, Status)
             || !HasPrefix(previous.Warnings, Warnings)
@@ -160,7 +161,21 @@ public sealed class ExperimentExecutionRecord
             return false;
         }
 
-        return previous.Status != ExperimentExecutionStatus.Running || StartedAtUtc == previous.StartedAtUtc;
+        return previous.Status switch
+        {
+            ExperimentExecutionStatus.Created when Status == ExperimentExecutionStatus.Running =>
+                StartedAtUtc is { } startedAtUtc
+                    && startedAtUtc != default
+                    && startedAtUtc.Offset == TimeSpan.Zero
+                    && startedAtUtc >= Manifest.CreatedAtUtc
+                    && !CompletedAtUtc.HasValue
+                    && FailureInformation is null,
+            ExperimentExecutionStatus.Created when Status == ExperimentExecutionStatus.Canceled =>
+                !StartedAtUtc.HasValue && CompletedAtUtc.HasValue && FailureInformation is null,
+            ExperimentExecutionStatus.Running =>
+                StartedAtUtc.HasValue && StartedAtUtc == previous.StartedAtUtc,
+            _ => false
+        };
     }
 
     private ExperimentExecutionRecord Transition(

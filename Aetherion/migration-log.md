@@ -89,5 +89,12 @@
 - A0.3 implementation commit: `99e7c59`.
 - Stop for review; do not begin A0.4 before approval.
 
+## 2026-11-23 — A0.3 optional lifecycle hardening
+- Strengthened `ExperimentExecutionRecord.IsValidTransitionFrom()` to require a non-default UTC start at or after manifest creation for `Created -> Running`, reject a start timestamp for `Created -> Canceled`, and preserve the original start across `Running -> Completed/Failed/Canceled`.
+- Kept execution ID, manifest, specification fingerprint, single-step revision sequencing, legal state transitions, and append-only warning/artifact validation. Revision overflow is rejected explicitly.
+- Added direct-construction tests for valid and invalid timestamp transitions and identity/revision/append-only invariants; storage APIs and valid helper-driven lifecycle behavior are unchanged.
+- Verification: `dotnet test Aetherion.slnx` passed 104 unit, 19 research, and 21 integration tests (144 total; 0 failed, 0 skipped).
+- A0.3 remains stopped for review; no A0.4 functionality was started.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
