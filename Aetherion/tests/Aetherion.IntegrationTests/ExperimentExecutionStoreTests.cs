@@ -51,6 +51,29 @@ public sealed class ExperimentExecutionStoreTests
     }
 
     [Fact]
+    public async Task Store_RejectsOversizedRecordBeforeReadingIt()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            JsonFileExperimentExecutionStore store = new(directory);
+            ExperimentExecutionId executionId = ExperimentExecutionId.New();
+            string path = Path.Combine(directory, $"{executionId}.json");
+            await using (FileStream stream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.SetLength((64L * 1024 * 1024) + 1);
+            }
+
+            await Assert.ThrowsAsync<CorruptExperimentStoreRecordException>(
+                () => store.GetAsync(executionId, CancellationToken.None));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Store_PreservesFailureInformationAcrossLifecycleUpdates()
     {
         string directory = CreateTemporaryDirectory();

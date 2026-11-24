@@ -233,6 +233,19 @@ public sealed class CsvMarketDataFixtureLoaderTests
         Assert.Contains(result.Validation.Diagnostics, diagnostic => diagnostic.Code == "csv.invalid_utf8");
     }
 
+    [Fact]
+    public async Task LoadAsync_RejectsFixtureLargerThanSupportedLimit()
+    {
+        byte[] oversizedContent = new byte[(16 * 1024 * 1024) + 1];
+        await using NonSeekableMemoryStream stream = new(oversizedContent);
+
+        CsvFixtureLoadResult result = await Loader.LoadAsync(stream, CreateOptions());
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Snapshot);
+        Assert.Contains(result.Validation.Diagnostics, diagnostic => diagnostic.Code == "csv.input_too_large");
+    }
+
     private static CsvFixtureLoadOptions CreateOptions(MarketDataValidationOptions? validationOptions = null)
     {
         MarketDataProvenance provenance = new(
@@ -252,4 +265,9 @@ public sealed class CsvMarketDataFixtureLoaderTests
 
     private static string FixturePath(string fileName) =>
         Path.Combine(AppContext.BaseDirectory, "Fixtures", fileName);
+
+    private sealed class NonSeekableMemoryStream(byte[] content) : MemoryStream(content)
+    {
+        public override bool CanSeek => false;
+    }
 }

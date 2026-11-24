@@ -245,6 +245,13 @@ public static class AetherionCliHost
                 .ConfigureAwait(false);
             return 4;
         }
+        catch (ResearchExecutionStorageException exception)
+        {
+            await output.WriteLineAsync(
+                $"Storage error during execution {exception.ExecutionId}: {exception.InnerException?.Message ?? exception.Message}")
+                .ConfigureAwait(false);
+            return 4;
+        }
         catch (ResearchExecutionFailedException exception)
         {
             await output.WriteLineAsync($"Execution {exception.ExecutionId} failed: {exception.InnerException?.Message ?? exception.Message}").ConfigureAwait(false);

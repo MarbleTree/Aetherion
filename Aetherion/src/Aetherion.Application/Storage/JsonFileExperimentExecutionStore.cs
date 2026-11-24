@@ -14,6 +14,7 @@ public sealed class JsonFileExperimentExecutionStore : IExperimentExecutionStore
     public const int CurrentStoreSchemaVersion = 1;
 
     private const string TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'";
+    private const long MaximumStoredRecordBytes = 64 * 1024 * 1024;
     private static readonly StringComparer DirectoryComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
@@ -189,6 +190,12 @@ public sealed class JsonFileExperimentExecutionStore : IExperimentExecutionStore
     {
         try
         {
+            if (new FileInfo(path).Length > MaximumStoredRecordBytes)
+            {
+                throw new CorruptExperimentStoreRecordException(
+                    $"Stored execution record exceeds the maximum supported size of {MaximumStoredRecordBytes} bytes.");
+            }
+
             return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
         }
         catch (FileNotFoundException)

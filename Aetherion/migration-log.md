@@ -117,5 +117,17 @@
 - Verification: `dotnet build Aetherion.slnx` succeeded with 0 warnings/errors; full solution tests passed (104 unit, 19 research, 30 integration; 153 total, 0 failed/skipped).
 - This is a narrow A0.4 identity correction; no new model functionality or fingerprint schema change.
 
+## A0.5 integration validation and A0 acceptance
+- Verified branch `main` at baseline `ce146017cb70c748303e0420040c9941994ea363`; the worktree was clean before A0.5 changes.
+- Reviewed all three test projects, the solution dependency graph, architecture/reproducibility/market-data/CLI/export documentation, and the offline workflow. Source dependencies remain acyclic: Domain has no project dependencies; MarketData -> Domain; Analysis -> Domain + TensorSpace.SignalProcessing 1.0.0; Research -> Domain + Analysis; Application -> Domain + Research + MarketData; CLI -> Application. Existing architecture tests enforce these boundaries and prohibit TensorSpace -> Aetherion references.
+- Corrected a CLI error mapping defect: result-artifact persistence failures now attempt to persist `Failed` and return the documented storage error code 4 rather than execution code 1. Added an integration test that blocks artifact-directory creation and verifies both the exit code and persisted failure record.
+- Added bounded local input reads: CSV fixtures are limited to 16 MiB; execution records and result artifacts are each limited to 64 MiB per file. Oversized files produce explicit validation/corruption errors. Configuration remains limited to 1 MiB and JSON depth 32.
+- Added regression coverage for leap-day session arithmetic, sample forecast target dates crossing the 2024 MLK holiday, CLI audit export, documented research CLI exit-code mappings, duplicate JSON properties, and oversized storage files. Existing fixed fingerprint vectors were preserved.
+- Reconciled the stale A0.3 market-data fingerprint description. CSV export is documented as machine-readable and not spreadsheet-safe; RFC 4180 quoting does not neutralize spreadsheet formulas. The export preserves source content rather than modifying identifiers, and users must not open exports containing untrusted strings in spreadsheet software.
+- Verification: `dotnet restore Aetherion.slnx`, `dotnet build Aetherion.slnx --no-restore`, and `dotnet test Aetherion.slnx --no-build` succeeded; final test results were 106 Unit, 19 Research, and 33 Integration tests (158 total, 0 failed, 0 skipped). Build reported 0 warnings and 0 errors.
+- Executed the committed synthetic configuration and fixture in an isolated temporary store: help, legacy run, research help/run/inspect/list, JSON export, CSV export, and audit JSON export succeeded. Two runs had distinct execution IDs and identical snapshot/specification fingerprints; research JSON and CSV were byte-identical. Target sessions were 2024-01-09, 2024-01-10, 2024-01-11, and 2024-01-16; the last correctly skipped the 2024-01-15 MLK holiday.
+- Security findings and limitations are documented in `docs/A0_ACCEPTANCE_REPORT.md` and the export/CLI documents. No new model, data provider, database, UI, or A1 research capability was added. Recommendation: ACCEPT WITH DOCUMENTED LIMITATIONS; stop for review before A1.
+- Added `docs/A0_ACCEPTANCE_REPORT.md` and `docs/A1_READINESS.md` as the requested A0.5 deliverables.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.

@@ -26,6 +26,8 @@ public sealed class CsvMarketDataFixtureLoader
     private const string DateFormat = "yyyy-MM-dd";
     private const string UtcTimestampFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
     private const string UtcTimestampFractionFormat = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'";
+    private const int MaximumFixtureSizeBytes = 16 * 1024 * 1024;
+    private static readonly UTF8Encoding StrictUtf8Encoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly MarketDataValidator validator;
 
@@ -51,17 +53,30 @@ public sealed class CsvMarketDataFixtureLoader
             throw new ArgumentException("Snapshot creation timestamp must be non-default UTC.", nameof(options));
         }
 
-        using StreamReader reader = new(
-            csvStream,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true),
-            detectEncodingFromByteOrderMarks: false,
-            bufferSize: 4096,
-            leaveOpen: true);
-
         string content;
         try
         {
-            content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            using MemoryStream input = new();
+            byte[] buffer = new byte[81920];
+            while (true)
+            {
+                int bytesRead = await csvStream.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                if (input.Length > MaximumFixtureSizeBytes - bytesRead)
+                {
+                    return Failure(
+                        "csv.input_too_large",
+                        $"Fixture exceeds the maximum supported size of {MaximumFixtureSizeBytes} bytes.");
+                }
+
+                input.Write(buffer, 0, bytesRead);
+            }
+
+            content = StrictUtf8Encoding.GetString(input.GetBuffer(), 0, checked((int)input.Length));
         }
         catch (DecoderFallbackException)
         {

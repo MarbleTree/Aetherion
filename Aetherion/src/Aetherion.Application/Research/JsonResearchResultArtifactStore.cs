@@ -20,6 +20,7 @@ public interface IResearchResultArtifactStore
 
 public sealed class JsonResearchResultArtifactStore : IResearchResultArtifactStore
 {
+    private const long MaximumArtifactBytes = 64 * 1024 * 1024;
     private static readonly StringComparer DirectoryComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
@@ -109,7 +110,14 @@ public sealed class JsonResearchResultArtifactStore : IResearchResultArtifactSto
             byte[] content;
             try
             {
-                content = await File.ReadAllBytesAsync(GetPath(artifactReference), cancellationToken).ConfigureAwait(false);
+                string path = GetPath(artifactReference);
+                if (new FileInfo(path).Length > MaximumArtifactBytes)
+                {
+                    throw new CorruptResearchResultArtifactException(
+                        $"Stored result artifact exceeds the maximum supported size of {MaximumArtifactBytes} bytes.");
+                }
+
+                content = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
             }
             catch (FileNotFoundException exception)
             {

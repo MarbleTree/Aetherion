@@ -83,6 +83,9 @@ public sealed class ResearchCliWorkflowIntegrationTests
             Assert.Equal(new[] { 1, 2, 3, 5 }, forecastRows
                 .Select(row => row.GetProperty("horizonTradingSessions").GetInt32())
                 .ToArray());
+            Assert.Equal(new[] { "2024-01-09", "2024-01-10", "2024-01-11", "2024-01-16" }, forecastRows
+                .Select(row => row.GetProperty("targetSession").GetString())
+                .ToArray());
             Assert.DoesNotContain(firstDirectory, Encoding.UTF8.GetString(await File.ReadAllBytesAsync(firstJson)), StringComparison.Ordinal);
             byte[] jsonBytes = await File.ReadAllBytesAsync(firstJson);
             Assert.False(jsonBytes.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }));
@@ -225,15 +228,27 @@ public sealed class ResearchCliWorkflowIntegrationTests
             Assert.Equal(await File.ReadAllBytesAsync(invariantExport), await File.ReadAllBytesAsync(localizedExport));
 
             string unsupportedDirectory = CreateConfigurationDirectory();
+            string duplicateDirectory = CreateConfigurationDirectory();
             try
             {
                 string unsupported = WriteConfiguration(unsupportedDirectory, schemaVersion: 2);
                 await Assert.ThrowsAsync<UnsupportedResearchConfigurationSchemaException>(
                     () => new ResearchRunWorkflow().RunAsync(unsupported, CancellationToken.None));
+
+                string duplicate = WriteConfiguration(duplicateDirectory);
+                string duplicateJson = await File.ReadAllTextAsync(duplicate);
+                await File.WriteAllTextAsync(
+                    duplicate,
+                    duplicateJson.Replace("\"schemaVersion\": 1,", "\"schemaVersion\": 1,\n  \"schemaVersion\": 1,", StringComparison.Ordinal),
+                    new UTF8Encoding(false));
+                ResearchConfigurationException duplicateException = await Assert.ThrowsAsync<ResearchConfigurationException>(
+                    () => new ResearchRunWorkflow().RunAsync(duplicate, CancellationToken.None));
+                Assert.Contains("duplicate property", duplicateException.Message, StringComparison.Ordinal);
             }
             finally
             {
                 DeleteDirectory(unsupportedDirectory);
+                DeleteDirectory(duplicateDirectory);
             }
         }
         finally
@@ -246,12 +261,73 @@ public sealed class ResearchCliWorkflowIntegrationTests
     }
 
     [Fact]
+    public async Task Cli_MapsConfigurationValidationExecutionAndCancellationToDocumentedExitCodes()
+    {
+        string configurationDirectory = CreateConfigurationDirectory();
+        string marketDataDirectory = CreateConfigurationDirectory();
+        string executionFailureDirectory = CreateConfigurationDirectory();
+        string canceledDirectory = CreateConfigurationDirectory();
+        try
+        {
+            string invalidConfiguration = WriteConfiguration(configurationDirectory, schemaVersion: 2);
+            using StringWriter configurationOutput = new();
+            Assert.Equal(2, await AetherionCliHost.RunAsync(
+                ["research", "run", "--config", invalidConfiguration], configurationOutput, CancellationToken.None));
+
+            string invalidMarketData = WriteConfiguration(marketDataDirectory);
+            string invalidCsv = await File.ReadAllTextAsync(Path.Combine(marketDataDirectory, "fixture.csv"));
+            await File.WriteAllTextAsync(
+                Path.Combine(marketDataDirectory, "fixture.csv"),
+                invalidCsv.Replace("2024-01-08,103,105,102,104,104,1300", "2024-01-08,106,105,102,104,104,1300", StringComparison.Ordinal),
+                new UTF8Encoding(false));
+            using StringWriter marketDataOutput = new();
+            Assert.Equal(3, await AetherionCliHost.RunAsync(
+                ["research", "run", "--config", invalidMarketData], marketDataOutput, CancellationToken.None));
+
+            string executionFailure = WriteConfiguration(executionFailureDirectory);
+            string executionConfigJson = await File.ReadAllTextAsync(executionFailure);
+            await File.WriteAllTextAsync(
+                executionFailure,
+                executionConfigJson.Replace("\"adjustmentPolicy\": \"SplitAdjusted\"", "\"adjustmentPolicy\": \"Unknown\"", StringComparison.Ordinal),
+                new UTF8Encoding(false));
+            string missingAdjustedCloseCsv = await File.ReadAllTextAsync(Path.Combine(executionFailureDirectory, "fixture.csv"));
+            await File.WriteAllTextAsync(
+                Path.Combine(executionFailureDirectory, "fixture.csv"),
+                missingAdjustedCloseCsv.Replace("2024-01-08,103,105,102,104,104,1300", "2024-01-08,103,105,102,104,,1300", StringComparison.Ordinal),
+                new UTF8Encoding(false));
+            using StringWriter executionOutput = new();
+            Assert.Equal(1, await AetherionCliHost.RunAsync(
+                ["research", "run", "--config", executionFailure], executionOutput, CancellationToken.None));
+            Assert.Contains("failed", executionOutput.ToString(), StringComparison.OrdinalIgnoreCase);
+
+            string canceledConfiguration = WriteConfiguration(canceledDirectory);
+            using CancellationTokenSource cancellationSource = new();
+            cancellationSource.Cancel();
+            using StringWriter canceledOutput = new();
+            Assert.Equal(130, await AetherionCliHost.RunAsync(
+                ["research", "run", "--config", canceledConfiguration], canceledOutput, cancellationSource.Token));
+            Assert.Contains("canceled", canceledOutput.ToString(), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            DeleteDirectory(configurationDirectory);
+            DeleteDirectory(marketDataDirectory);
+            DeleteDirectory(executionFailureDirectory);
+            DeleteDirectory(canceledDirectory);
+        }
+    }
+
+    [Fact]
     public async Task Cli_ResearchCommandsRunInspectListAndExport()
     {
         string configurationDirectory = CreateConfigurationDirectory();
         string exportDirectory = CreateTemporaryDirectory();
         try
         {
+            using StringWriter helpOutput = new();
+            Assert.Equal(0, await AetherionCliHost.RunAsync(["research", "--help"], helpOutput, CancellationToken.None));
+            Assert.Contains("Exit codes:", helpOutput.ToString(), StringComparison.Ordinal);
+
             string configuration = WriteConfiguration(configurationDirectory);
             using StringWriter runOutput = new();
             int runCode = await AetherionCliHost.RunAsync(
@@ -278,6 +354,24 @@ public sealed class ResearchCliWorkflowIntegrationTests
                 exportOutput,
                 CancellationToken.None));
             Assert.True(File.Exists(outputPath));
+
+            string csvOutputPath = Path.Combine(exportDirectory, "cli.csv");
+            using StringWriter csvOutput = new();
+            Assert.Equal(0, await AetherionCliHost.RunAsync(
+                ["research", "export", "--execution", executionId, "--store", store, "--format", "csv", "--output", csvOutputPath],
+                csvOutput,
+                CancellationToken.None));
+            Assert.True(File.Exists(csvOutputPath));
+
+            string auditOutputPath = Path.Combine(exportDirectory, "cli-audit.json");
+            using StringWriter auditOutput = new();
+            Assert.Equal(0, await AetherionCliHost.RunAsync(
+                ["research", "export", "--execution", executionId, "--store", store, "--format", "json", "--audit", "--output", auditOutputPath],
+                auditOutput,
+                CancellationToken.None));
+            using JsonDocument audit = JsonDocument.Parse(await File.ReadAllBytesAsync(auditOutputPath));
+            Assert.Equal("execution-audit", audit.RootElement.GetProperty("exportType").GetString());
+
             using StringWriter overwriteOutput = new();
             Assert.Equal(4, await AetherionCliHost.RunAsync(
                 ["research", "export", "--execution", executionId, "--store", store, "--format", "json", "--output", outputPath],
@@ -296,6 +390,37 @@ public sealed class ResearchCliWorkflowIntegrationTests
         {
             DeleteDirectory(configurationDirectory);
             DeleteDirectory(exportDirectory);
+        }
+    }
+
+    [Fact]
+    public async Task Cli_ReportsArtifactPersistenceFailureAsStorageErrorAndPersistsFailedExecution()
+    {
+        string configurationDirectory = CreateConfigurationDirectory();
+        try
+        {
+            string configuration = WriteConfiguration(configurationDirectory);
+            string store = Path.Combine(configurationDirectory, "store");
+            Directory.CreateDirectory(store);
+            File.WriteAllText(Path.Combine(store, "results"), "blocks the result directory");
+            using StringWriter output = new();
+
+            int exitCode = await AetherionCliHost.RunAsync(
+                ["research", "run", "--config", configuration], output, CancellationToken.None);
+
+            Assert.Equal(4, exitCode);
+            Assert.Contains("Storage error during execution", output.ToString(), StringComparison.Ordinal);
+            string recordPath = Assert.Single(Directory.GetFiles(store, "*.json", SearchOption.TopDirectoryOnly));
+            ExperimentExecutionRecord record = await new JsonFileExperimentExecutionStore(store).GetAsync(
+                ExperimentExecutionId.Parse(Path.GetFileNameWithoutExtension(recordPath)),
+                CancellationToken.None);
+            Assert.Equal(ExperimentExecutionStatus.Failed, record.Status);
+            Assert.Equal("research.execution_failed", record.FailureInformation!.Code);
+            Assert.Empty(record.ArtifactReferences);
+        }
+        finally
+        {
+            DeleteDirectory(configurationDirectory);
         }
     }
 
@@ -337,6 +462,17 @@ public sealed class ResearchCliWorkflowIntegrationTests
                 outcome.ExecutionRecord.ExecutionId,
                 ResearchExportFormat.Json,
                 Path.Combine(outputDirectory, "missing.json"),
+                overwrite: false,
+                CancellationToken.None));
+            await using (FileStream stream = new(resultPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.SetLength((64L * 1024 * 1024) + 1);
+            }
+
+            await Assert.ThrowsAsync<CorruptResearchResultArtifactException>(() => exporter.ExportContentAsync(
+                outcome.ExecutionRecord.ExecutionId,
+                ResearchExportFormat.Json,
+                Path.Combine(outputDirectory, "oversized.json"),
                 overwrite: false,
                 CancellationToken.None));
             await File.WriteAllBytesAsync(resultPath, validArtifact);

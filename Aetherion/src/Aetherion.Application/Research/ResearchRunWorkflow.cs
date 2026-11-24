@@ -185,7 +185,20 @@ public sealed class ResearchRunWorkflow
                 specification.RandomSeed,
                 result.OriginDate,
                 forecasts);
-            string artifactReference = await resultStore.SaveAsync(artifact, cancellationToken).ConfigureAwait(false);
+            string artifactReference;
+            try
+            {
+                artifactReference = await resultStore.SaveAsync(artifact, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                throw new ArtifactPersistenceFailureException(exception);
+            }
+
             ExperimentExecutionRecord completed = record.Complete(
                 GetTimestampAtOrAfter(record.StartedAtUtc!.Value),
                 artifactReferences: [artifactReference]);
@@ -200,6 +213,13 @@ public sealed class ResearchRunWorkflow
         catch (Exception exception)
         {
             await PersistFailedAsync(executionStore, record.ExecutionId, exception).ConfigureAwait(false);
+            if (exception is ArtifactPersistenceFailureException artifactFailure)
+            {
+                throw new ResearchExecutionStorageException(
+                    record.ExecutionId,
+                    artifactFailure.InnerException ?? artifactFailure);
+            }
+
             throw new ResearchExecutionFailedException(record.ExecutionId, exception);
         }
     }
@@ -259,6 +279,11 @@ public sealed class ResearchRunWorkflow
         DateTimeOffset now = DateTimeOffset.UtcNow;
         return now >= minimumTimestamp ? now : minimumTimestamp;
     }
+
+    private sealed class ArtifactPersistenceFailureException(Exception innerException)
+        : Exception("The research result artifact could not be persisted.", innerException)
+    {
+    }
 }
 
 public sealed record ResearchRunOutcome(
@@ -281,6 +306,17 @@ public sealed class ResearchExecutionFailedException : Exception
 {
     public ResearchExecutionFailedException(ExperimentExecutionId executionId, Exception innerException)
         : base($"Research execution {executionId} failed. Its failure status was persisted when possible.", innerException)
+    {
+        ExecutionId = executionId;
+    }
+
+    public ExperimentExecutionId ExecutionId { get; }
+}
+
+public sealed class ResearchExecutionStorageException : Exception
+{
+    public ResearchExecutionStorageException(ExperimentExecutionId executionId, Exception innerException)
+        : base($"Research execution {executionId} failed while persisting its result artifact.", innerException)
     {
         ExecutionId = executionId;
     }

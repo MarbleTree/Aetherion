@@ -1,7 +1,7 @@
 # Aetherion + TensorSpace
 
 ## Status
-Aetherion **A0.0 repository foundation, A0.1 financial domain contracts, A0.2 offline market-data preparation, A0.3 reproducible experiment identity/storage, and A0.4 research CLI/export workflow** are implemented in `Aetherion/Aetherion`.
+Aetherion **A0.0–A0.4** are implemented in `Aetherion/Aetherion`. A0.5 integration validation is complete; see the acceptance report for the documented recommendation and limitations.
 
 ## Solution layout
 ```text
@@ -53,7 +53,7 @@ dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- research --help
 
 ## Offline research workflow (A0.4)
 
-The included synthetic fixture and versioned config demonstrate a fully offline run:
+The included synthetic fixture and versioned config demonstrate a fully offline run. CSV input is limited to 16 MiB; see the fixture contract and CLI documentation for input and storage limits.
 
 ```powershell
 dotnet run --project Aetherion\src\Aetherion.Cli -- research run --config Aetherion\samples\a0.4-research.json
@@ -69,5 +69,7 @@ Use the reported execution ID and specification fingerprint with `research inspe
 - Experiment fingerprints and local execution storage: `Aetherion/docs/EXPERIMENT_REPRODUCIBILITY.md`
 - Research CLI configuration and workflow: `Aetherion/docs/RESEARCH_CLI.md`
 - Deterministic research exports and execution audit: `Aetherion/docs/RESEARCH_EXPORT_FORMATS.md`
+- A0 acceptance report: `Aetherion/docs/A0_ACCEPTANCE_REPORT.md`
+- A1 readiness checklist: `Aetherion/docs/A1_READINESS.md`
 - Cross-repo integration docs: `Integration`
 - TensorSpace docs/contracts/packages: `TensorSpace`

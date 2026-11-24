@@ -36,7 +36,7 @@ An independently constructed bar without bar-level provenance has no historical 
 
 `GetAvailabilityStatus(sessionDate, cutoffUtc)` returns `Available`, `NotAvailable`, or `Unknown`; availability at the cutoff itself is included. `GetBarsAvailableAt(cutoffUtc)` includes only known-available bars and excludes both later and unknown observations. Future research code should consume this filtered collection rather than the unfiltered snapshot `Bars` collection when constructing a historical training slice.
 
-The snapshot ID and dataset version are supplied by the caller. A canonical content fingerprint is deferred to A0.3; if added, it must define canonical serialization and use SHA-256, never `GetHashCode()`.
+The snapshot ID and dataset version are supplied by the caller. A0.3 computes a versioned SHA-256 content fingerprint from research-relevant snapshot content; assigned IDs and operational timestamps are excluded. See [`EXPERIMENT_REPRODUCIBILITY.md`](EXPERIMENT_REPRODUCIBILITY.md) for the canonical identity contract.
 
 ## A0.2 preparation contracts
 
@@ -52,4 +52,4 @@ The CSV fixture loader accepts only the versioned schema documented in [`CSV_FIX
 
 A0.0 `Instrument` equality compared all record properties; A0.1 deliberately changes equality to stable instrument ID. `MarketBar.AdjustedClose` is now nullable and `Volume` is now decimal; existing constructor calls with a decimal adjusted close and integral volume remain source-compatible through numeric conversion, but callers assigning these properties to non-nullable decimal/long variables may need adjustment. The prior adapter-layer `Aetherion.MarketData.Contracts.MarketDataSnapshot` has moved to `Aetherion.Domain.MarketData.MarketDataSnapshot`; this is an API namespace/constructor change required to make the snapshot a domain contract. The store abstraction now consumes the Domain type.
 
-Deferred: symbol history, provider-specific availability research, canonical content fingerprinting, adjustment/corporate-action processing, comprehensive historical calendars and early closes, external ingestion, persistence, and walk-forward execution. Unknown availability must remain excluded from a point-in-time training view until a later milestone defines an explicit policy.
+Deferred: symbol history, provider-specific availability research, adjustment/corporate-action processing, comprehensive historical calendars and early closes, external ingestion, persistence, and walk-forward execution. Unknown availability must remain excluded from a point-in-time training view until a later milestone defines an explicit policy.

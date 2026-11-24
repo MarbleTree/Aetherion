@@ -66,7 +66,7 @@ specificationFingerprint,snapshotContentFingerprint,instrumentId,modelIdentifier
 
 There is one row per forecast horizon, sorted by ascending horizon. Output uses CRLF line endings and UTF-8 without BOM. Dates use `yyyy-MM-dd`; numbers use invariant decimal notation; the final field is lowercase `false`. RFC 4180 quoting is applied when a field contains a comma, quote, CR, or LF; quotes inside quoted fields are doubled. The v1 schema has no nullable columns, so no null placeholder is needed. It contains no heterogeneous result types or quality metrics.
 
-The CSV is also deterministic for identical research content. `--audit` is not valid with CSV.
+The CSV is also deterministic for identical research content. `--audit` is not valid with CSV. This export is machine-readable research data, not spreadsheet-safe output: RFC 4180 quoting does not prevent spreadsheet formula evaluation. Do not open CSV files containing untrusted string fields (including `instrumentId`) in spreadsheet software; use a trusted machine-readable consumer or sanitize a separate copy for spreadsheet use.
 
 ## Execution-audit JSON v1
 

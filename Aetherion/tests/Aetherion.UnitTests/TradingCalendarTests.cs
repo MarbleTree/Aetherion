@@ -80,6 +80,17 @@ public sealed class TradingCalendarTests
     }
 
     [Fact]
+    public void TradingSessionArithmetic_PreservesLeapDayAsTradingSession()
+    {
+        DateOnly beforeLeapDay = new(2024, 2, 28);
+        DateOnly leapDay = new(2024, 2, 29);
+
+        Assert.True(calendar.IsTradingSession(leapDay));
+        Assert.Equal(leapDay, calendar.AddTradingSessions(beforeLeapDay, 1));
+        Assert.Equal(new DateOnly(2024, 3, 1), calendar.AddTradingSessions(beforeLeapDay, 2));
+    }
+
+    [Fact]
     public void ExceptionalClosures_AreAppliedWithoutChangingHolidayRules()
     {
         DateOnly closure = new(2024, 1, 2);
