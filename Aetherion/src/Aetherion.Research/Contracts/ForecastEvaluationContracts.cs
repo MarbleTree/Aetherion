@@ -13,6 +13,7 @@ public enum ForecastOutcomeStatus
     AvailabilityUnknown = 3,
     InvalidAdjustedClose = 4,
     IncompatibleAdjustmentPolicy = 5,
+    RetrospectiveValue = 6,
 }
 
 public enum ForecastEvaluationDisposition
@@ -160,6 +161,31 @@ public sealed record ForecastEvaluationInput
         DateTimeOffset? outcomeAvailableAtUtc,
         ForecastEvaluationDisposition disposition,
         IEnumerable<ForecastEvaluationDiagnostic>? diagnostics = null)
+        : this(
+            identity,
+            forecastStatus,
+            predictedAdjustedClose,
+            originAdjustedClose,
+            outcomeStatus,
+            observedAdjustedClose,
+            outcomeAvailableAtUtc,
+            disposition,
+            diagnostics,
+            isRetrospective: false)
+    {
+    }
+
+    private ForecastEvaluationInput(
+        ForecastEvaluationIdentity identity,
+        ForecastStatus forecastStatus,
+        decimal? predictedAdjustedClose,
+        decimal? originAdjustedClose,
+        ForecastOutcomeStatus outcomeStatus,
+        decimal? observedAdjustedClose,
+        DateTimeOffset? outcomeAvailableAtUtc,
+        ForecastEvaluationDisposition disposition,
+        IEnumerable<ForecastEvaluationDiagnostic>? diagnostics,
+        bool isRetrospective)
     {
         ArgumentNullException.ThrowIfNull(identity);
         if (!Enum.IsDefined(forecastStatus))
@@ -170,6 +196,11 @@ public sealed record ForecastEvaluationInput
         if (!Enum.IsDefined(outcomeStatus))
         {
             throw new ArgumentOutOfRangeException(nameof(outcomeStatus), outcomeStatus, "Unsupported outcome status.");
+        }
+
+        if (!isRetrospective && outcomeStatus == ForecastOutcomeStatus.RetrospectiveValue)
+        {
+            throw new ArgumentException("RetrospectiveValue outcomes are valid only through the retrospective evaluation entry point.", nameof(outcomeStatus));
         }
 
         if (!Enum.IsDefined(disposition))
@@ -194,12 +225,12 @@ public sealed record ForecastEvaluationInput
             throw new ArgumentOutOfRangeException(nameof(originAdjustedClose), originAdjustedClose, "Origin adjusted close must be positive when present.");
         }
 
-        if (identity.OriginInformationCutoffUtc.HasValue != originAdjustedClose.HasValue)
+        if (!isRetrospective && identity.OriginInformationCutoffUtc.HasValue != originAdjustedClose.HasValue)
         {
             throw new ArgumentException("Origin adjusted close and its information cutoff must be present together.", nameof(originAdjustedClose));
         }
 
-        if (forecastStatus == ForecastStatus.Success && !identity.OriginInformationCutoffUtc.HasValue)
+        if (!isRetrospective && forecastStatus == ForecastStatus.Success && !identity.OriginInformationCutoffUtc.HasValue)
         {
             throw new ArgumentException("A successful forecast requires its point-in-time origin cutoff and adjusted close.", nameof(identity));
         }
@@ -209,6 +240,13 @@ public sealed record ForecastEvaluationInput
             if (!observedAdjustedClose.HasValue || observedAdjustedClose.Value <= 0 || !outcomeAvailableAtUtc.HasValue)
             {
                 throw new ArgumentException("An available outcome requires a positive observed adjusted close and known availability.");
+            }
+        }
+        else if (isRetrospective && outcomeStatus == ForecastOutcomeStatus.RetrospectiveValue)
+        {
+            if (!observedAdjustedClose.HasValue || observedAdjustedClose.Value <= 0 || outcomeAvailableAtUtc.HasValue)
+            {
+                throw new ArgumentException("A retrospective value requires a positive observed adjusted close and must not claim availability metadata.");
             }
         }
         else if (observedAdjustedClose.HasValue)
@@ -250,6 +288,37 @@ public sealed record ForecastEvaluationInput
         OutcomeAvailableAtUtc = outcomeAvailableAtUtc;
         Disposition = disposition;
         Diagnostics = copiedDiagnostics;
+        IsRetrospective = isRetrospective;
+    }
+
+    public static ForecastEvaluationInput CreateRetrospective(
+        ForecastEvaluationIdentity identity,
+        ForecastStatus forecastStatus,
+        decimal? predictedAdjustedClose,
+        decimal? originAdjustedClose,
+        ForecastOutcomeStatus outcomeStatus,
+        decimal? observedAdjustedClose,
+        ForecastEvaluationDisposition disposition,
+        IEnumerable<ForecastEvaluationDiagnostic>? diagnostics = null)
+    {
+        if (outcomeStatus is not ForecastOutcomeStatus.RetrospectiveValue
+            and not ForecastOutcomeStatus.Missing
+            and not ForecastOutcomeStatus.AvailabilityUnknown)
+        {
+            throw new ArgumentException("Retrospective inputs use only RetrospectiveValue, Missing, or AvailabilityUnknown outcomes.", nameof(outcomeStatus));
+        }
+
+        return new ForecastEvaluationInput(
+            identity,
+            forecastStatus,
+            predictedAdjustedClose,
+            originAdjustedClose,
+            outcomeStatus,
+            observedAdjustedClose,
+            outcomeAvailableAtUtc: null,
+            disposition,
+            diagnostics,
+            isRetrospective: true);
     }
 
     public ForecastEvaluationIdentity Identity { get; }
@@ -269,6 +338,11 @@ public sealed record ForecastEvaluationInput
     public ForecastEvaluationDisposition Disposition { get; }
 
     public ImmutableArray<ForecastEvaluationDiagnostic> Diagnostics { get; }
+
+    internal bool IsRetrospective { get; }
+
+    internal bool HasScoreableOutcome => OutcomeStatus == ForecastOutcomeStatus.Available
+        || IsRetrospective && OutcomeStatus == ForecastOutcomeStatus.RetrospectiveValue;
 }
 
 public sealed record ForecastEvaluationRecord
@@ -283,7 +357,7 @@ public sealed record ForecastEvaluationRecord
     {
         ArgumentNullException.ThrowIfNull(input);
         bool shouldHaveErrors = input.ForecastStatus == ForecastStatus.Success
-            && input.OutcomeStatus == ForecastOutcomeStatus.Available
+            && input.HasScoreableOutcome
             && input.Disposition == ForecastEvaluationDisposition.IncludedInEvaluationWindow;
         if (shouldHaveErrors != absoluteError.HasValue || shouldHaveErrors != squaredError.HasValue)
         {

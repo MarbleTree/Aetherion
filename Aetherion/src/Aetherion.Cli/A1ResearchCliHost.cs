@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using Aetherion.Application.Research;
+using Aetherion.Application.Research.Historical;
 
 public static class A1ResearchCliHost
 {
@@ -12,6 +13,11 @@ public static class A1ResearchCliHost
         if (args.Length > 0 && string.Equals(args[0], "data", StringComparison.OrdinalIgnoreCase))
         {
             return await A1HistoricalDataCliHost.RunAsync(args[1..], output, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (args.Length > 0 && string.Equals(args[0], "historical", StringComparison.OrdinalIgnoreCase))
+        {
+            return await A1HistoricalResearchCliHost.RunAsync(args[1..], output, cancellationToken).ConfigureAwait(false);
         }
 
         if (args.Length == 0 || args.Any(IsHelp))
@@ -669,6 +675,10 @@ public static class A1ResearchCliHost
           aetherion a1 inspect --execution <id> --store <directory>
           aetherion a1 export --execution <id> --store <directory> --format json|forecasts-csv|evaluation-csv|metrics-csv --output <path> [--overwrite]
           aetherion a1 compare --left <id> --right <id> --store <directory>
+          aetherion a1 historical run --config <file>
+          aetherion a1 historical inspect --run <id> --store <directory>
+          aetherion a1 historical list --store <directory>
+          aetherion a1 historical export --run <id> --store <directory> --output <path> [--overwrite]
           aetherion a1 data import --config <file>
           aetherion a1 data inspect --import-id <id> --store <directory>
           aetherion a1 data list --store <directory>

@@ -20,9 +20,25 @@ public sealed class ForecastEvaluationCalculator
         DateTimeOffset evaluationAsOfUtc,
         CancellationToken cancellationToken = default)
     {
+        ValidateUtc(evaluationAsOfUtc, nameof(evaluationAsOfUtc));
+        return CalculateCore(specification, evaluationInputs, evaluationAsOfUtc, retrospective: false, cancellationToken);
+    }
+
+    public ForecastEvaluationCalculationResult CalculateRetrospective(
+        ForecastEvaluationSpecification specification,
+        IEnumerable<ForecastEvaluationInput> evaluationInputs,
+        CancellationToken cancellationToken = default) =>
+        CalculateCore(specification, evaluationInputs, evaluationAsOfUtc: null, retrospective: true, cancellationToken);
+
+    private ForecastEvaluationCalculationResult CalculateCore(
+        ForecastEvaluationSpecification specification,
+        IEnumerable<ForecastEvaluationInput> evaluationInputs,
+        DateTimeOffset? evaluationAsOfUtc,
+        bool retrospective,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(specification);
         ArgumentNullException.ThrowIfNull(evaluationInputs);
-        ValidateUtc(evaluationAsOfUtc, nameof(evaluationAsOfUtc));
         cancellationToken.ThrowIfCancellationRequested();
 
         ImmutableArray<ForecastEvaluationInput> inputs = evaluationInputs.ToImmutableArray();
@@ -31,7 +47,7 @@ public sealed class ForecastEvaluationCalculator
             throw new ArgumentException("Evaluation inputs cannot contain null entries.", nameof(evaluationInputs));
         }
 
-        ValidateInputs(inputs, evaluationAsOfUtc, cancellationToken);
+        ValidateInputs(inputs, evaluationAsOfUtc, retrospective, cancellationToken);
         ForecastEvaluationWindowIdentity windowIdentity = new(specification);
         ImmutableArray<ForecastEvaluationRecord> records = CreateRecords(
             inputs,
@@ -41,13 +57,15 @@ public sealed class ForecastEvaluationCalculator
         bool missingOutcomePolicyRejected = specification.MissingOutcomePolicy == MissingOutcomePolicy.RequireCompleteWindow
             && inputs.Any(input =>
                 input.Disposition == ForecastEvaluationDisposition.IncludedInEvaluationWindow
-                && input.OutcomeStatus != ForecastOutcomeStatus.Available);
+                && !input.HasScoreableOutcome);
         ImmutableArray<ForecastEvaluationDiagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<ForecastEvaluationDiagnostic>();
         if (missingOutcomePolicyRejected)
         {
             diagnostics.Add(new ForecastEvaluationDiagnostic(
                 MissingOutcomePolicyRejectedCode,
-                "Evaluation requires every in-window target outcome to be available by the as-of timestamp; all metric calculations were withheld."));
+                retrospective
+                    ? "Evaluation requires every in-window target to have an imported retrospective outcome; all metric calculations were withheld."
+                    : "Evaluation requires every in-window target outcome to be available by the as-of timestamp; all metric calculations were withheld."));
         }
 
         ImmutableArray<ForecastEvaluationAggregate> aggregates = BuildAggregates(
@@ -89,7 +107,8 @@ public sealed class ForecastEvaluationCalculator
 
     private static void ValidateInputs(
         ImmutableArray<ForecastEvaluationInput> inputs,
-        DateTimeOffset evaluationAsOfUtc,
+        DateTimeOffset? evaluationAsOfUtc,
+        bool retrospective,
         CancellationToken cancellationToken)
     {
         HashSet<ForecastEvaluationIdentity> identities = [];
@@ -97,19 +116,26 @@ public sealed class ForecastEvaluationCalculator
         foreach (ForecastEvaluationInput input in inputs)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (input.IsRetrospective != retrospective)
+            {
+                throw new ArgumentException("Evaluation inputs must all use the entry point matching their evidence mode.", nameof(inputs));
+            }
+
             if (!identities.Add(input.Identity))
             {
                 throw new ArgumentException("Duplicate forecast evaluation identity was supplied.", nameof(inputs));
             }
 
-            if (input.OutcomeStatus == ForecastOutcomeStatus.Available
-                && input.OutcomeAvailableAtUtc!.Value > evaluationAsOfUtc)
+            if (!retrospective
+                && input.OutcomeStatus == ForecastOutcomeStatus.Available
+                && input.OutcomeAvailableAtUtc!.Value > evaluationAsOfUtc!.Value)
             {
                 throw new ArgumentException("An outcome marked available occurs after the evaluation-as-of timestamp.", nameof(inputs));
             }
 
-            if (input.OutcomeStatus == ForecastOutcomeStatus.NotYetAvailable
-                && input.OutcomeAvailableAtUtc!.Value <= evaluationAsOfUtc)
+            if (!retrospective
+                && input.OutcomeStatus == ForecastOutcomeStatus.NotYetAvailable
+                && input.OutcomeAvailableAtUtc!.Value <= evaluationAsOfUtc!.Value)
             {
                 throw new ArgumentException("An outcome marked not-yet-available is not later than the evaluation-as-of timestamp.", nameof(inputs));
             }
@@ -171,7 +197,7 @@ public sealed class ForecastEvaluationCalculator
         {
             cancellationToken.ThrowIfCancellationRequested();
             bool scoreable = input.ForecastStatus == ForecastStatus.Success
-                && input.OutcomeStatus == ForecastOutcomeStatus.Available
+                && input.HasScoreableOutcome
                 && input.Disposition == ForecastEvaluationDisposition.IncludedInEvaluationWindow;
             if (!scoreable)
             {
@@ -313,7 +339,7 @@ public sealed class ForecastEvaluationCalculator
                 groupRecords.Length,
                 groupRecords.Count(record => record.ForecastStatus == ForecastStatus.Success),
                 groupRecords.Count(record => record.ForecastStatus != ForecastStatus.Success),
-                groupRecords.Count(record => record.OutcomeStatus == ForecastOutcomeStatus.Available),
+                groupRecords.Count(record => record.OutcomeStatus is ForecastOutcomeStatus.Available or ForecastOutcomeStatus.RetrospectiveValue),
                 groupRecords.Count(record => record.OutcomeStatus == ForecastOutcomeStatus.Missing),
                 groupRecords.Count(record => record.OutcomeStatus == ForecastOutcomeStatus.NotYetAvailable),
                 groupRecords.Count(record => record.OutcomeStatus == ForecastOutcomeStatus.AvailabilityUnknown),

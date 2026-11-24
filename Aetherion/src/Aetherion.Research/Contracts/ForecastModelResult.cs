@@ -105,7 +105,7 @@ public sealed record ForecastModelResult
         ForecastModelIdentity modelIdentity,
         Instrument instrument,
         DateOnly originSession,
-        DateTimeOffset originInformationCutoffUtc,
+        DateTimeOffset? originInformationCutoffUtc,
         IEnumerable<ForecastHorizonResult> forecasts,
         int schemaVersion = CurrentSchemaVersion)
     {
@@ -122,9 +122,10 @@ public sealed record ForecastModelResult
             throw new ArgumentOutOfRangeException(nameof(originSession), originSession, "Forecast origin session must be valid.");
         }
 
-        if (originInformationCutoffUtc == default || originInformationCutoffUtc.Offset != TimeSpan.Zero)
+        if (originInformationCutoffUtc.HasValue
+            && (originInformationCutoffUtc.Value == default || originInformationCutoffUtc.Value.Offset != TimeSpan.Zero))
         {
-            throw new ArgumentException("Timestamp must be non-default and have UTC offset zero.", nameof(originInformationCutoffUtc));
+            throw new ArgumentException("Timestamp must be non-default and have UTC offset zero when present.", nameof(originInformationCutoffUtc));
         }
 
         ForecastHorizonResult[] inputForecasts = forecasts.ToArray();
@@ -180,7 +181,7 @@ public sealed record ForecastModelResult
 
     public DateOnly OriginSession { get; }
 
-    public DateTimeOffset OriginInformationCutoffUtc { get; }
+    public DateTimeOffset? OriginInformationCutoffUtc { get; }
 
     public ImmutableArray<ForecastHorizonResult> Forecasts { get; }
 

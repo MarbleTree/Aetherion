@@ -1,6 +1,6 @@
 # A1.7.1 Historical Market Data Architecture
 
-**Status:** Implemented as an offline, provider-neutral CSV import and research-readiness layer. A1.7.2 historical forecasting experiments are not implemented.
+**Status:** Implemented as an offline, provider-neutral CSV import and research-readiness layer. A1.7.2 consumes verified imports through a separate historical research adapter; see [`A1_HISTORICAL_RESEARCH_ARCHITECTURE.md`](A1_HISTORICAL_RESEARCH_ARCHITECTURE.md).
 
 ## Flow and boundaries
 
@@ -43,9 +43,9 @@ Source filename, filesystem/config/output paths, source retrieval timestamp, pac
 
 Each package contains `source.csv`, `specification.json`, `normalized.json`, `quality-report.json`, `readiness.json`, and `manifest.json`. The manifest checksums every data/artifact file. Package paths are under `<store>/historical-data/imports/<import-id>/`. This local JSON backend coordinates writers only within one process and relies on local filesystem directory-move behavior; it is not a cross-process lock, transactional database, or signed archive.
 
-## Safe A1.7.2 boundary
+## A1.7.2 boundary
 
-A future A1.7.2 adapter may construct an A0 `MarketDataSnapshot` only when the imported bars can satisfy the existing contracts. In particular, it must preserve `PriceAdjustmentPolicy`, provider revision/provenance, and explicit per-bar availability; it must not replace unknown availability with retrieval time or raw close with adjusted close. Unknown or incompatible rows must remain excluded or produce explicit failures under existing A1.2 request validation. Any outcome snapshot must be supplied separately under A1.4's existing as-of rules. The importer itself never executes forecasts or changes the A1.2 walk-forward training cutoff.
+`HistoricalResearchDatasetAdapter` is the Application boundary that loads this immutable package, verifies its import ID/fingerprint/source checksum through the artifact reader, and constructs the A0 snapshot only when imported bars satisfy the existing contracts. It preserves `PriceAdjustmentPolicy`, provider revision/provenance, nullable per-row availability, and normalized adjusted-close semantics; it never replaces unknown availability with retrieval time or raw close with adjusted close. Strict A1.7.2 runs use the existing A1.2 request validation and A1.4 as-of evaluator. Retrospective execution is a separately labeled path with no invented timestamps; see the A1.7.2 architecture document for its safeguards and limitations. The importer itself still never executes forecasts or changes A1.2 cutoff behavior.
 
 ## Limitations
 

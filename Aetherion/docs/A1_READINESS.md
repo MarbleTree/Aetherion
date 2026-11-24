@@ -1,6 +1,6 @@
 # A1 Readiness Checklist
 
-**Status:** A1.0-A1.6 are implemented and accepted. A1.7.1 is implemented and stopped for review; do not begin A1.7.2 before review/acceptance. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
+**Status:** A1.0-A1.7.2 are implemented; A1.7.2 stops here for architectural review. A2 is not started. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md). A genuine redistributable market-data demonstration remains pending authorization.
 
 ## A1.0 completed contracts and decisions
 

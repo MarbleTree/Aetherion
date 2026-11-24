@@ -42,10 +42,14 @@ public sealed record ForecastModelIdentity
 
 public sealed record ForecastTrainingObservation
 {
-    public ForecastTrainingObservation(MarketBar bar, DateTimeOffset dataAvailableAtUtc)
+    public ForecastTrainingObservation(MarketBar bar, DateTimeOffset? dataAvailableAtUtc)
     {
         ArgumentNullException.ThrowIfNull(bar);
-        ValidateUtc(dataAvailableAtUtc, nameof(dataAvailableAtUtc));
+        if (dataAvailableAtUtc.HasValue)
+        {
+            ValidateUtc(dataAvailableAtUtc.Value, nameof(dataAvailableAtUtc));
+        }
+
         if (bar.AdjustedClose is null || bar.AdjustmentPolicy == PriceAdjustmentPolicy.Unknown)
         {
             throw new ArgumentException("Forecast training observations require an adjusted close and a known adjustment policy.", nameof(bar));
@@ -62,7 +66,7 @@ public sealed record ForecastTrainingObservation
 
     public MarketBar Bar { get; }
 
-    public DateTimeOffset DataAvailableAtUtc { get; }
+    public DateTimeOffset? DataAvailableAtUtc { get; }
 
     private static void ValidateUtc(DateTimeOffset value, string parameterName)
     {
@@ -73,6 +77,12 @@ public sealed record ForecastTrainingObservation
     }
 }
 
+public enum ForecastModelDataMode
+{
+    StrictPointInTime = 0,
+    Retrospective = 1,
+}
+
 public readonly record struct ForecastTarget(ForecastHorizon Horizon, DateOnly TargetSession);
 
 public sealed record ForecastModelRequest
@@ -80,12 +90,13 @@ public sealed record ForecastModelRequest
     public ForecastModelRequest(
         Instrument instrument,
         DateOnly originSession,
-        DateTimeOffset originInformationCutoffUtc,
+        DateTimeOffset? originInformationCutoffUtc,
         IEnumerable<ForecastTrainingObservation> trainingObservations,
         IEnumerable<ForecastTarget> targets,
         CanonicalJsonConfiguration modelConfiguration,
         long? randomSeed = null,
-        TrainingSessionSequence? trainingSessionSequence = null)
+        TrainingSessionSequence? trainingSessionSequence = null,
+        ForecastModelDataMode dataMode = ForecastModelDataMode.StrictPointInTime)
     {
         ArgumentNullException.ThrowIfNull(instrument);
         ArgumentNullException.ThrowIfNull(trainingObservations);
@@ -96,7 +107,24 @@ public sealed record ForecastModelRequest
             throw new ArgumentOutOfRangeException(nameof(originSession), originSession, "Forecast origin session must be valid.");
         }
 
-        ValidateUtc(originInformationCutoffUtc, nameof(originInformationCutoffUtc));
+        if (!Enum.IsDefined(dataMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(dataMode));
+        }
+
+        if (dataMode == ForecastModelDataMode.StrictPointInTime)
+        {
+            if (!originInformationCutoffUtc.HasValue)
+            {
+                throw new ArgumentException("Strict point-in-time forecasts require an actual information cutoff.", nameof(originInformationCutoffUtc));
+            }
+
+            ValidateUtc(originInformationCutoffUtc.Value, nameof(originInformationCutoffUtc));
+        }
+        else if (originInformationCutoffUtc.HasValue)
+        {
+            throw new ArgumentException("Retrospective forecasts must not supply a historical information cutoff.", nameof(originInformationCutoffUtc));
+        }
 
         ImmutableArray<ForecastTrainingObservation> copiedObservations = trainingObservations.ToImmutableArray();
         if (copiedObservations.IsEmpty)
@@ -121,7 +149,10 @@ public sealed record ForecastModelRequest
                 throw new ArgumentException("Training observations must have strictly increasing, unique session dates.", nameof(trainingObservations));
             }
 
-            if (bar.SessionDate > originSession || observation.DataAvailableAtUtc > originInformationCutoffUtc)
+            if (bar.SessionDate > originSession
+                || dataMode == ForecastModelDataMode.StrictPointInTime
+                    && (!observation.DataAvailableAtUtc.HasValue
+                        || observation.DataAvailableAtUtc.Value > originInformationCutoffUtc!.Value))
             {
                 throw new ArgumentException("Training observations must be available by the cutoff and no later than the forecast origin.", nameof(trainingObservations));
             }
@@ -144,7 +175,8 @@ public sealed record ForecastModelRequest
             throw new ArgumentException("The latest eligible training observation must be from the forecast origin session.", nameof(trainingObservations));
         }
 
-        if (originObservation.DataAvailableAtUtc != originInformationCutoffUtc)
+        if (dataMode == ForecastModelDataMode.StrictPointInTime
+            && originObservation.DataAvailableAtUtc != originInformationCutoffUtc)
         {
             throw new ArgumentException("The information cutoff must equal the origin adjusted-close availability timestamp.", nameof(originInformationCutoffUtc));
         }
@@ -202,13 +234,14 @@ public sealed record ForecastModelRequest
         ModelConfiguration = modelConfiguration;
         RandomSeed = randomSeed;
         TrainingSessionSequence = trainingSessionSequence;
+        DataMode = dataMode;
     }
 
     public Instrument Instrument { get; }
 
     public DateOnly OriginSession { get; }
 
-    public DateTimeOffset OriginInformationCutoffUtc { get; }
+    public DateTimeOffset? OriginInformationCutoffUtc { get; }
 
     public ImmutableArray<ForecastTrainingObservation> TrainingObservations { get; }
 
@@ -219,6 +252,8 @@ public sealed record ForecastModelRequest
     public long? RandomSeed { get; }
 
     public TrainingSessionSequence? TrainingSessionSequence { get; }
+
+    public ForecastModelDataMode DataMode { get; }
 
     private static void ValidateUtc(DateTimeOffset value, string parameterName)
     {
