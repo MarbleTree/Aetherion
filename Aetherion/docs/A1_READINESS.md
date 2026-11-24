@@ -1,6 +1,6 @@
 # A1 Readiness Checklist
 
-**Status:** A1.0-A1.8 SPY retrospective validation are complete, with the limitations recorded below. A2 is not started. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md). Redistribution rights for the supplied market data remain unconfirmed.
+**Status:** A1.0-A1.8 SPY retrospective validation are complete, with the limitations recorded below. A2.0 design documents are prepared for review; A2.0 is not accepted and A2.1 implementation has not started. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md). Redistribution rights for the supplied market data remain unconfirmed.
 
 ## A1.0 completed contracts and decisions
 
@@ -125,6 +125,12 @@
 - [x] Added regression coverage for retrospective-only null retrieval, strict missing retrieval/availability rejection, structural and adjusted-close rejection, instrument/calendar identity mismatch, missing source/market/time-zone provenance, snapshot serialization, inspection/export, immutable artifact replay, and separation of operational import time.
 - [x] The recorded import/research fingerprints, artifact hashes, cohorts, metrics, and late-preflight disclosure remain unchanged. No model or fingerprint code changed; research remains retrospective and is not point-in-time verified.
 - [ ] Earlier Git commits may still contain the CSV. This cleanup only removes it from the current tree; history was not rewritten. Source terms, original JSON, and full export rights remain unresolved.
+
+## A2.0 — Research architecture and experimental design (pending review)
+
+- [ ] Prepared the eight proposed design documents: [vision](A2_RESEARCH_VISION.md), [architecture](A2_RESEARCH_ARCHITECTURE.md), [experimental design](A2_EXPERIMENTAL_DESIGN.md), [short-term dynamics](A2_SHORT_TERM_DYNAMICS.md), [seasonal dynamics](A2_SEASONAL_DYNAMICS.md), [irregular dynamics](A2_IRREGULAR_DYNAMICS.md), [roadmap](A2_ROADMAP.md), and [decision log](A2_DECISION_LOG.md).
+- [ ] A2.0 is not accepted until reviewed. No A2 algorithm, forecast, real-market experiment, schema, or TensorSpace change has been implemented; do not begin A2.1 without approval.
+- [ ] The inspected A1.8 SPY holdout is exposed evidence, not an untouched A2 selection/confirmation set. A2 retains A1.8's reported metrics and unknown provenance limitations without reinterpretation.
 
 ## Remaining readiness for later milestones
 

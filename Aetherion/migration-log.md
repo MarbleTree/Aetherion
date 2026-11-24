@@ -313,5 +313,11 @@
 - Validation: `dotnet restore Aetherion.slnx` succeeded; Release build succeeded with 0 warnings/errors; full Release tests passed 362 tests (147 Unit, 103 Research, 112 Integration; 0 failed/skipped). All 15 historical research workflow tests passed in targeted validation. All six A1.6 scenarios passed methodology checks. Import and research artifact CLI inspection/replay succeeded; configured CSV path and checksum verified outside Git; tracked-file and ignore checks passed.
 - Historical results remain retrospective and not point-in-time verified. The late-preflight procedural deviation, approximately two-year coverage, unknown retrieval/availability, unverified Yahoo adjustment vintage/terms, and unresolved prior-history exposure remain documented. No A2 work.
 
+## A2.0 — Research architecture and experimental design (pending review)
+- Starting baseline: accepted A1.8.2 commit `cbc21894cc3110b88024e36150b18f691e688334`.
+- Prepared eight documentation-only A2 designs covering research vision, architecture, experimental design, short-term signal characterization, annual seasonality, irregular dynamics, A2.0–A2.6 roadmap, and decision log. Updated the existing roadmap and A1 readiness status so the former A2 desktop milestone is deferred and A2.0 remains explicitly unaccepted pending review.
+- Preserved A0/A1 project boundaries, strict versus retrospective provenance, artifact schemas/fingerprints/test vectors, A1.8 SPY metrics, holdout exposure, and the disclosed preflight-order deviation. Proposed but did not implement an additive A2.1 window-sensitivity summary schema. TensorSpace is unchanged; inspected public signal-processing APIs are proposed only for descriptive candidate work.
+- No production/executable configuration changed and no forecast or market experiment was run. Build/tests were not rerun because this milestone changes documentation only. A2.1 is not started; open decisions and review questions are listed in `docs/A2_DECISION_LOG.md`.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
