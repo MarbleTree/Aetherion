@@ -182,6 +182,23 @@ public sealed class HistoricalDriftForecastModelTests
     }
 
     [Fact]
+    public async Task ForecastAsync_RejectsMissingLeadingTradingSession()
+    {
+        ForecastModelRequest request = CreateRequest(
+            [100m, 110m],
+            [new(2025, 1, 7), new(2025, 1, 8)],
+            [1],
+            [new(2025, 1, 9)],
+            expectedTrainingSessions: [new(2025, 1, 6), new(2025, 1, 7), new(2025, 1, 8)]);
+
+        ForecastModelResult result = await model.ForecastAsync(request, CancellationToken.None);
+
+        ForecastHorizonResult forecast = Assert.Single(result.Forecasts);
+        Assert.Equal(ForecastStatus.InvalidInput, forecast.Status);
+        Assert.Equal("baseline.drift.non_contiguous_sessions", Assert.Single(forecast.Diagnostics).Code);
+    }
+
+    [Fact]
     public async Task ForecastAsync_RequiresCalendarValidatedSessionSequence()
     {
         ForecastModelRequest request = CreateRequest(

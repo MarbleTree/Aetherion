@@ -152,11 +152,11 @@ public sealed record ForecastModelRequest
         if (trainingSessionSequence is not null)
         {
             HashSet<DateOnly> expectedTrainingSessions = trainingSessionSequence.ExpectedTrainingSessions.ToHashSet();
-            if (trainingSessionSequence.ExpectedTrainingSessions[0] != copiedObservations[0].Bar.SessionDate
+            if (trainingSessionSequence.ExpectedTrainingSessions[0] > copiedObservations[0].Bar.SessionDate
                 || trainingSessionSequence.ExpectedTrainingSessions[^1] != originSession
                 || copiedObservations.Any(observation => !expectedTrainingSessions.Contains(observation.Bar.SessionDate)))
             {
-                throw new ArgumentException("The expected trading-session sequence must cover the supplied training window and end at the origin.", nameof(trainingSessionSequence));
+                throw new ArgumentException("The expected trading-session sequence must start no later than the supplied observations, cover them, and end at the origin.", nameof(trainingSessionSequence));
             }
         }
 

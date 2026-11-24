@@ -1,6 +1,6 @@
 # A1 Reproducibility and Schema Evolution Design
 
-**Status:** A1.0 defines research inputs and policy contracts; it does not add A1 fingerprint computation or change any A0 schema.
+**Status:** A1.0 defines research inputs and A1.2 adds in-memory execution; neither adds A1 fingerprint computation or changes any A0 schema.
 
 ## A0 compatibility boundary
 
@@ -8,7 +8,7 @@ A0 snapshot and experiment fingerprint algorithms, fixed schema-v1 test vectors,
 
 ## Planned A1 identity
 
-Before A1 forecast-result persistence or execution is implemented, add a distinct versioned A1 experiment specification and fingerprint schema. Do not extend the A0 v1 canonical bytes in place or label an A0 fingerprint as a complete A1 identity. The A1 schema must represent or reference immutable content identity for every result-affecting input, including:
+Before A1 forecast-result persistence or persistent experiment identity is implemented, add a distinct versioned A1 experiment specification and fingerprint schema. Do not extend the A0 v1 canonical bytes in place or label an A0 fingerprint as a complete A1 identity. The A1 schema must represent or reference immutable content identity for every result-affecting input, including:
 
 - A0 market-data snapshot content fingerprint and stable instrument identity;
 - origin range/stride, explicit origin/cutoff policy, and horizon-to-target-session policy;
@@ -27,6 +27,6 @@ A future A1 forecast artifact must have its own explicit schema version and carr
 
 Existing A0 readers remain available. No in-place upgrade or reinterpretation is allowed. If an export or migration is later required, implement an explicit one-way versioned adapter with documented loss/translation rules, retain the original artifact, and test that A0 fingerprints and deterministic exports remain unchanged. Do not write a new schema over an A0 artifact.
 
-## A1.0 limitations
+## A1.2 identity and persistence boundary
 
-The model result and walk-forward/evaluation specifications added in A1.0 are immutable in-memory contracts. A1.0 does not calculate an A1 fingerprint, persist a forecast, compute metrics, or migrate an A0 result. The application cannot claim complete reproducibility or point-in-time validity until source availability/revisions and all A1 identity inputs are represented in the future versioned specification/artifact.
+The model result and `WalkForwardResult` are immutable in-memory contracts. A1.2 does not calculate an A1 fingerprint, persist forecasts, retrieve outcomes, compute metrics, or migrate an A0 result. The A1.2 ledger is explicitly non-persisted and must not be identified by an A0 fingerprint. Complete reproducibility or point-in-time validity still depends on source availability/revisions and all A1 identity inputs being represented in a future versioned specification/artifact.

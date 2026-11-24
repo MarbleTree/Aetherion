@@ -191,7 +191,7 @@ public sealed class ForecastContractsTests
     }
 
     [Fact]
-    public void TrainingSessionSequence_ValidatesCalendarSessionsAndRequestWindow()
+    public void TrainingSessionSequence_ValidatesCalendarSessionsAndAllowsMissingLeadingObservations()
     {
         Assert.Throws<ArgumentException>(() => new TrainingSessionSequence(
             "test.calendar",
@@ -202,14 +202,31 @@ public sealed class ForecastContractsTests
             "test.calendar",
             "1.0",
             [new DateOnly(2025, 1, 7), OriginSession]);
-        Assert.Throws<ArgumentException>(() => new ForecastModelRequest(
+        ForecastModelRequest request = new(
             Instrument,
             OriginSession,
             OriginAvailabilityUtc,
             [CreateObservation(OriginSession, OriginAvailabilityUtc)],
             [new ForecastTarget(new ForecastHorizon(1), new DateOnly(2025, 1, 9))],
             CanonicalJsonConfiguration.Empty,
-            trainingSessionSequence: sequence));
+            trainingSessionSequence: sequence);
+        Assert.False(sequence.MatchesObservations(request.TrainingObservations));
+
+        TrainingSessionSequence sequenceStartingAfterObservation = new(
+            "test.calendar",
+            "1.0",
+            [OriginSession]);
+        Assert.Throws<ArgumentException>(() => new ForecastModelRequest(
+            Instrument,
+            OriginSession,
+            OriginAvailabilityUtc,
+            [
+                CreateObservation(new DateOnly(2025, 1, 7), new DateTimeOffset(2025, 1, 7, 22, 0, 0, TimeSpan.Zero)),
+                CreateObservation(OriginSession, OriginAvailabilityUtc)
+            ],
+            [new ForecastTarget(new ForecastHorizon(1), new DateOnly(2025, 1, 9))],
+            CanonicalJsonConfiguration.Empty,
+            trainingSessionSequence: sequenceStartingAfterObservation));
     }
 
     [Fact]
