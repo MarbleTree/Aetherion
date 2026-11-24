@@ -132,10 +132,11 @@
 - [ ] A2.0 is not accepted until reviewed. No A2 algorithm, forecast, real-market experiment, schema, or TensorSpace change has been implemented; do not begin A2.1 without approval.
 - [ ] The inspected A1.8 SPY holdout is exposed evidence, not an untouched A2 selection/confirmation set. A2 retains A1.8's reported metrics and unknown provenance limitations without reinterpretation.
 
-## A2-V.0 — Historical forecast replay and visualization (pending architecture review)
+## A2-V.0 — Research visualization and market data integration (pending architecture review)
 
-- [ ] Prepared five design-only documents: [roadmap](A2_V_ROADMAP.md), [architecture](A2_V0_ARCHITECTURE.md), [replay specification](A2_V_REPLAY_SPECIFICATION.md), [chart specification](A2_V_CHART_SPECIFICATION.md), and [test plan](A2_V_TEST_PLAN.md).
-- [ ] A2-V.0 is not accepted. No desktop host, chart package, production contract, forecast algorithm, new real-market run, or source/test change has been introduced. Do not begin A2-V.1 before architecture review.
+- [ ] Prepared seven design-only documents: [roadmap](A2_V_ROADMAP.md), [architecture](A2_V0_ARCHITECTURE.md), [conversion specification](A2_V_DATA_CONVERSION_SPECIFICATION.md), [replay specification](A2_V_REPLAY_SPECIFICATION.md), [chart specification](A2_V_CHART_SPECIFICATION.md), [CLI specification](A2_V_CLI_SPECIFICATION.md), and [test plan](A2_V_TEST_PLAN.md).
+- [ ] Proposed workflow is offline and CLI-first: caller-supplied Yahoo Chart JSON -> A1.7.1-compatible CSV/conversion report -> existing A1.7.1 importer and A1.7.2 replay/evaluation -> ScottPlot 5.x headless PNG and CSV/JSON artifacts. Acquisition/network, UI, persistence changes, algorithms, and packages are explicitly out of scope.
+- [ ] A2-V.0 is not accepted. No production code, project, dependency, data fixture, or research run has been introduced. The ScottPlot pin, terminal-session completion policy, and fixed-trio replay behavior remain review decisions. Do not begin A2-V.1 before architecture review.
 - [ ] A2-V is separate from A2.0–A2.6 and does not alter A1.8 results, exposed-holdout status, provenance disclosures, artifacts, or fingerprints. SPY redistribution rights remain unconfirmed; no market data is included in the proposed design.
 
 ## Remaining readiness for later milestones

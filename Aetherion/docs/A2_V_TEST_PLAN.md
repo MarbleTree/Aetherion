@@ -1,41 +1,52 @@
-# Aetherion A2-V — Future Regression Test Plan
+# Aetherion A2-V — Future Test Plan
 
-**Status: Test design only; no A2-V production code or tests are implemented.** Use current xUnit projects/fixtures and synthetic data; never make the A1.8 SPY CSV, original provider JSON, or full export a test dependency. Tests prove data-flow isolation and contract equivalence, not predictive superiority.
+**Status: Test design only; no A2-V production code or tests are implemented.** Use current xUnit projects and synthetic provider-format fixtures. Do not require the A1.8 SPY CSV, original Yahoo history, network access, or a full market-data export. Tests establish conversion/replay/output correctness, not predictive superiority.
 
-## Required replay regressions
+## Conversion tests
+
+| Area | Measurable assertions |
+|---|---|
+| Schema and limits | Valid synthetic single-result daily chart parses; malformed UTF-8/JSON, duplicate JSON properties, `chart.error`, no result, multiple results, unsupported interval, missing arrays/metadata, size/depth/row overflow, and array-length mismatch fail explicitly without partial publication. |
+| Metadata | Symbol/instrument/exchange/timezone/currency/granularity map only through declared mappings; inconsistent or unsupported metadata fails or requires explicit override. No ticker-only identity guess. |
+| Timestamps and alignment | Unix seconds convert to exchange-local dates across timezone/DST examples; machine timezone does not matter. Values/volumes remain aligned by original index. Nulls and invalid elements do not shift following values; unparseable timestamp reports its original index. |
+| Numeric fidelity | Decimal parsing and invariant CSV serialization preserve representable source precision; integral volume remains integral; locale changes do not alter output. No intermediate `double` or rounding. |
+| Completion | Explicit completed-session boundary includes only eligible dates and reports later row index/date/reason; explicit last-row exclusion excludes exactly one; absent/ambiguous completion policy fails. Completion never populates source retrieval or row availability. |
+| CSV/import compatibility | Output header/order and optional columns match existing A1.7.1 importer; run generated CSV through importer to verify real validation/fingerprint path. Missing adjusted close is not synthesized; duplicate dates/OHLC/volume/calendar rules are delegated to existing import policy. |
+| Provenance/report | Source hash covers exact original bytes; CSV hash covers exact serialized bytes; source retrieval/availability/revision remain null absent evidence; report identifies converter/provider/schema/config, included/excluded counts, warnings and reasons. Same bytes/config/version yield deterministic CSV/report research content, excluding operational execution time. |
+| Offline boundary | Test converter with in-memory/local fixture and assert no HTTP/acquisition dependency or hidden downloader path. |
+
+## Replay and evaluation tests
 
 | # | Behavior | Test and measurable assertion |
 |---:|---|---|
-| 1 | Correct default five-session holdout | For 500 admitted contiguous sessions, assert one-based origin observation 495; eligible prefix ends at 495; evaluation sessions are 496–500; targets map to horizons 1–5. Also test the minimum `N <= 5` failure. |
-| 2 | Forecast isolation from future observations | Instrument a fake/recording model request. Assert no training observation, feature, normalization input, or training-window decision has a date after the origin and exactly one origin is used. |
-| 3 | Same forecasts after holdout mutation | Clone a synthetic import, keep rows 1–495/configuration identical, alter only rows 496–500, and assert each model/horizon prediction status/value is identical. Do not assert import/research fingerprints stay equal; source-content fingerprints should reflect changed input. |
-| 4 | Evaluation changes after holdout mutation | With the same pair of fixtures, assert actual values and applicable signed/absolute/percentage errors change for altered target rows, while forecast values do not. Missing outcomes remain missing. |
-| 5 | Exchange-calendar correctness | Use the configured calendar with a weekend, scheduled holiday, and an explicit exceptional closure. Assert target dates skip non-sessions and no target shifts when an expected session is absent. |
-| 6 | Insufficient training history | Use short history and a training minimum/model minimum larger than the allowed prefix. Assert the existing explicit insufficient-history status/diagnostic; no shortened or synthetic history is accepted silently. |
-| 7 | Missing evaluation observation | Omit an expected target session. Assert the exact calendar target remains in the output with missing/unscored status, absent actual/error fields, and correct coverage; no next observed row is substituted. |
-| 8 | Correct SMA-10/SMA-20 | On deterministic adjusted-close values, compare each defined point against the hand-calculated mean of the current plus previous 9/19 observations. Assert no output before a full window exists. |
-| 9 | Trailing-only indicator | Change only a later price and assert all earlier SMA points are unchanged. Assert a gap blocks windows crossing it until a complete contiguous calendar window is available; no centered/forward value is used. |
-| 10 | Consistent price basis | Use bars where raw close differs from adjusted close. Assert chart history, SMA inputs, forecast origin and evaluation outcomes all use normalized adjusted close and the recorded adjustment policy. Assert unsupported/mismatched basis is rejected. |
-| 11 | Deterministic replay | Execute twice with the same imported artifact, mode, origin, policy, training window, model versions/configurations and calendar. Compare forecast/evaluation/report/replay-view research content; operational run IDs/timestamps may differ. |
-| 12 | Provenance and warning behavior | Retrospective fixture with null retrieval/availability preserves null and shows a persistent warning. Strict fixture with missing required evidence is rejected by existing admission/cutoff rules and never auto-falls back. Strict warning distinguishes cutoff enforcement from independent source authentication. |
-| 13 | Equivalent existing research forecasts | For equivalent import, origin, model versions/configurations, training policy, calendar, and horizons, compare replay forecast rows with `HistoricalResearchExecutor`/A1.7.2 ledger outputs exactly on status, target date, and predicted value. |
-| 14 | No A1/A2 regression | Run existing targeted historical provenance, workflow, artifact replay, evaluation, and A2 research tests plus the full suite. Assert stored A1 fingerprints/metric fixtures and A2 experiment contracts remain unchanged; no run artifact is rewritten. |
+| 1 | Five-session default | For 500 completed contiguous sessions, origin is observation 495 (one-based), eligible prefix ends at 495, targets are next five expected calendar sessions and map to horizons 1–5. Test `N <= 5` explicit insufficient-data failure. |
+| 2 | Leakage isolation | Recording model receives no training observation/feature/normalization input after origin; one origin only; future actuals and post-origin indicators absent. |
+| 3 | Holdout mutation | Keep origin-available data/config fixed, mutate only target actuals. Each model/horizon forecast value/status remains identical; applicable actual/error changes. Import/research fingerprints may change. |
+| 4 | Calendar semantics | Weekend, holiday, exceptional closure and a missing expected session do not shift or compress targets; exact missing date remains unscored. |
+| 5 | Training requirements | Short prefix/window below existing minimum returns existing explicit insufficient-history status; no silent shorter window or imputation. |
+| 6 | Moving averages | Compare SMA-10/20 to hand-calculated trailing means; require full consecutive valid windows; gap-crossing/short-history values null; changing later values does not change earlier points. |
+| 7 | Price basis | Synthetic raw close differs from adjusted close; origin/history/indicators/actuals use consistent normalized adjusted close and policy. Unsupported basis fails. |
+| 8 | Evaluator equivalence | Compare replay forecast and metric content to existing A1.7.2 ledgers for equivalent import/origin/model/window/calendar/horizons, including status, exact dates, errors, tie/missing policies and coverage. |
+| 9 | Provenance | Retrospective null evidence stays null and yields warning; strict mode missing evidence is rejected by existing rules and never falls back. No run/import time is substituted for retrieval/availability. |
+| 10 | Determinism | Repeat with same verified import/config/software and compare numerical research content. Run IDs/timestamps can differ; existing fingerprint semantics remain unchanged. |
+| 11 | Fixed model set | A1.7.2 v1 executes required naive/drift/harmonic set; visibility filters chart only. Unsupported arbitrary or single-model v1 configuration fails. |
 
-## Additional application/host tests
+## Chart, CLI, and bundle tests
 
-- Forecast generation completes for all five horizons at the same origin before the replay view exposes actuals; no model receives an actual outcome or post-origin moving-average point.
-- Result identity includes import/run/fingerprint, instrument/calendar, model/configuration, training interval, basis/adjustment, mode, and warnings; chart range/series visibility do not change prediction or fingerprint content.
-- Origin and evaluation dates use the import's declared calendar/version; unknown/unsupported calendar ranges fail rather than substituting a default.
-- Missing adjusted close, invalid source/instrument identity, malformed run artifacts, and model failures surface explicit errors/statuses; no success-shaped empty chart or broad catch.
-- Percentage error is null with a reason when actual is missing or nonpositive; signed error is consistently `predicted − actual`; directional accuracy uses the existing evaluator's origin-relative and tie-policy rules.
-- Fixed A1.7.2 model constraint is honored: the display selection filters a verified output of the fixed trio and does not alter v1's required configuration. Unsupported single-model/configuration requests are rejected.
-- SMA points after the forecast origin are visibly marked as retrospective and changing them never alters forecast requests/results.
+- Assert chart coordinate map uses trading-session positions and exact calendar dates; defaults are 1600×900, 90-session display, horizon 5, MA-10/MA-20; training window is independent from chart range.
+- Assert actuals, all visible forecast points, no scored h=0 anchor, origin marker, shaded evaluation window, missing target visibility, model line styles, adjusted-price/currency labels, and post-origin SMA retrospective marking in the renderer input/configuration.
+- Assert decimal model/evaluation/export values are unchanged by renderer conversion to ScottPlot floating-point coordinates; no metrics are computed from chart coordinates.
+- Smoke-test headless PNG creation in supported RID(s); validate dimensions/nonempty image and semantic series/configuration. Do not require cross-platform byte-identical PNG or brittle pixel snapshots unless fonts/native/runtime are pinned.
+- Exercise conversion-only and integrated replay through the existing CLI routing with synthetic fixture. `--help`, malformed config, unknown/duplicate properties, cancellation, missing input, size limits, import/model/render/publication errors return nonzero/actionable diagnostics; no network fallback.
+- Assert manifest hashes and references bind source JSON -> conversion report/CSV -> A1 import -> A1 run -> output artifacts. Tampering fails verification. Existing import/run artifacts remain immutable.
+- Assert output collision fails without modifying existing results; failed pipeline does not publish a success-shaped partial bundle. Staging cleanup is bounded to the task's output path.
+- Assert existing `aetherion a1 data import` and `aetherion a1 historical run|inspect|list|export` behavior remains compatible.
 
-## Test layers
+## Test layers and regression gate
 
-1. **Unit tests:** origin planner, exact calendar target matching, trailing SMA window/gap rules, error projection, basis validation, and presentation range invariance.
-2. **Research/Application integration tests:** generated synthetic import, recording forecast model where applicable, actual A1.7.2 coordinator/artifact path, strict/retrospective admission, null outcome retention, artifact verification, and deterministic replay equivalence.
-3. **Host/UI tests:** view-model binding and provenance-warning visibility; a small deterministic render/manual verification for dashed forecast, origin/evaluation overlay, date/price tooltips, keyboard/high-contrast behavior, and no color-only distinction. Avoid brittle pixel-perfect screenshots unless rendering is version-pinned and stable.
-4. **Regression suite:** run existing A0/A1/A2 tests without changing baselines or fixtures. Do not use live services, network market data, or unauthorized historical data.
+1. **Unit:** JSON validation/conversion/serialization/report, completion policy, origin/calendar target planning, SMA, error projection, chart coordinate/model mapping and config validation.
+2. **Application/integration:** synthetic conversion through actual A1.7.1 importer, verified A1.7.2 artifact path, strict/retrospective mode, missing outcomes, manifest tamper checks and integrated output publication.
+3. **Renderer/CLI:** headless smoke test for supported target runtimes, synthetic chart semantics, help/config/error/no-overwrite/offline behavior.
+4. **Regression:** targeted A0/A1/A2 suites and then full suite before implementation milestone completion; no baselines/fixtures altered and no historic artifact rewritten.
 
-A passing five-row replay is a correctness demonstration only. It must not be reported as a validation of general model quality, independence across horizons, investment performance, or historical point-in-time validity.
+A five-session replay and visual chart are correctness demonstrations only. They are not validation of general model quality, independence across horizons, investment performance, or historical point-in-time validity.

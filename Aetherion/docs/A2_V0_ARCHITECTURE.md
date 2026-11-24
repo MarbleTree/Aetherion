@@ -1,89 +1,92 @@
-# Aetherion A2-V.0 — Historical Replay Architecture
+# Aetherion A2-V.0 — Research Visualization and Market Data Integration Architecture
 
-**Status: Proposed design, pending review.** Baseline repository: `fc33df737a396d641eb7414b7ee476ea2ac5b869` (`main`). This document designs a future replay-and-chart capability only; it creates no project, UI, package, algorithm, or schema in the current solution.
+**Status: Proposed design, pending review.** A2-V is an offline, CLI-first, parallel workstream. This document and the other [A2-V specifications](A2_V_ROADMAP.md#required-a2-v0-documents) add no code, packages, schemas, datasets, or research results.
 
 ## Existing components and boundaries
 
-The solution has `Aetherion.Domain`, `Aetherion.Analysis`, `Aetherion.Research`, `Aetherion.Application`, `Aetherion.MarketData`, and `Aetherion.Cli`, plus three test projects. All currently target `net10.0`; there is no desktop host or chart dependency.
+The solution already has `Aetherion.Domain`, `Aetherion.Analysis`, `Aetherion.Research`, `Aetherion.Application`, `Aetherion.MarketData`, `Aetherion.Cli`, and three test projects. They target .NET 10. The application has no chart/desktop dependency.
 
-| Existing component | Reuse in replay |
+| Existing component | A2-V responsibility |
 |---|---|
-| `HistoricalDatasetArtifactStore` and `HistoricalResearchDatasetAdapter` | Load an imported dataset by import identity, verify stored artifact checksums and semantic normalization, and enforce instrument/calendar/adjusted-close/provenance admission. No raw CSV research shortcut. |
-| `HistoricalResearchRunConfiguration`, `HistoricalResearchRunWorkflow`, `HistoricalResearchExecutor` | Declare one origin, five calendar-mapped horizons, the existing training-window policy and strict/retrospective mode; execute the installed model implementations with future outcomes excluded from each model request. |
-| `HistoricalResearchArtifactStore` | Persist and later verify the run against its source import; reuse immutable A1.7.2 artifacts. |
-| `HistoricalResearchForecastLedgerRow`, `HistoricalResearchEvaluationLedgerRow`, `HistoricalResearchReport` | Supply model identity/configuration, origin/training interval, forecasts, target dates, outcome status, errors, per-horizon metrics, coverage and warnings. |
-| `ForecastEvaluationCoordinator` and `ForecastEvaluationCalculator` | Preserve A1.4 metric, missing-outcome, direction-tie, and relative-MAE policies; do not recalculate with UI-specific rules. |
-| `MarketDataSnapshot`, `MarketBar`, `MarketDataProvenance`, imported calendar | Preserve normalized adjusted-close values, instrument, calendar, adjustment policy, nullable provenance, and explicit missing sessions. |
-| TensorSpace harmonic model and adapter | Reuse via the existing Aetherion model path only. No numerical implementation or TensorSpace change in the host. |
+| `CsvHistoricalMarketDataImporter`, A1.7.1 import workflow, dataset artifact store | Canonical CSV validation, import readiness, fingerprinting, artifact storage, and verified retrieval. Yahoo conversion must emit CSV and then use this path; it must not bypass or reimplement import validation. |
+| Historical research dataset adapter and A1.7.2 configuration/workflow/executor | Verified import admission, declared mode, calendar/origin/target mapping, existing model execution, and A1.7.2 fixed-trio requirements. |
+| A1.7.2 artifact store and forecast/evaluation ledgers/report | Immutable research artifacts, verification, exact forecast/outcome status and dates, coverage, metrics, warnings. |
+| A1.4 evaluation coordinator/calculator | Existing signed/directional error, missing-outcome, tie, relative-MAE and coverage semantics. |
+| `MarketDataSnapshot`, `MarketBar`, `MarketDataProvenance`, trading calendar | Canonical instrument, adjusted values, adjustment policy, provider/provenance, and session identities. |
+| Existing Aetherion harmonic adapter and TensorSpace public package | Existing harmonic model only. No market data or chart dependency in TensorSpace and no copied numerical implementation. |
+| Existing CLI command hosts and config/artifact conventions | Preserve `aetherion a1 data ...` and `aetherion a1 historical ...`; compose existing use cases and preserve explicit paths, validation, cancellation, and no-overwrite conventions. |
 
-The current project graph is `Application -> Domain, Research, MarketData`, `Research -> Domain, Analysis`, `Analysis -> Domain, TensorSpace.SignalProcessing`, `MarketData -> Domain`, and `CLI -> Application`. A desktop host should reference Application only. Application remains headless and presentation-neutral.
+Existing dependency direction (confirmed by project references): `Application -> Domain, Research, MarketData`; `Research -> Domain, Analysis`; `Analysis -> Domain, TensorSpace.SignalProcessing`; `MarketData -> Domain`; `CLI -> Application`. TensorSpace never references Aetherion. No provider acquisition service or visualization library exists today.
 
-## Proposed project and responsibility map
+## Proposed project map and dependency graph
+
+Add only one production project when the chart milestone is accepted: `Aetherion.Visualization`. Keep source projects independently testable and chart-library-free except for this renderer.
 
 ```text
-src/Aetherion.Desktop (new; WPF net10.0-windows or Avalonia net10.0, decision pending)
-  -> Aetherion.Application
-
-Aetherion.Application
-  -> Domain, Research, MarketData
-  -> Analysis only if the reviewed design puts a reusable SMA calculator there
-
-Aetherion.Research -> Domain, Analysis
-Aetherion.Analysis -> Domain, TensorSpace public package
-Aetherion.MarketData -> Domain
-Aetherion.Cli -> Application
+Aetherion.Cli -> Aetherion.Application -> Aetherion.Domain
+									  -> Aetherion.Research -> Aetherion.Analysis -> Domain, TensorSpace public contracts
+									  -> Aetherion.MarketData -> Domain
+Aetherion.Cli -> Aetherion.Visualization -> Aetherion.Application (replay read model)
+									  -> ScottPlot 5.x core (PNG only)
 ```
 
-No Desktop-to-Research, Desktop-to-MarketData, Desktop-to-TensorSpace, or reverse host reference. No new `Aetherion.Desktop` abstraction in Domain. The replay result is a plain immutable application read model suitable for WPF, Avalonia, web, API, tests, and future export. Chart controls and color/axis objects remain in the host.
+The visualization project consumes a presentation-neutral replay result and renders PNG; it may reference Application for that read model, but must not reference TensorSpace, Analysis, Research internals, or MarketData provider implementations. `Application` remains UI- and ScottPlot-independent. Conversion and historical replay use cases are composed in Application from the existing MarketData/Research abstractions. The CLI handles arguments/configuration/output publication and calls these use cases. Domain contracts stay provider-neutral and unchanged.
 
-A2-V.1 can place a small, deterministic trailing-SMA calculation in Analysis and add a direct Application-to-Analysis reference, provided review accepts that dependency. An alternative is an Application-local result projection; do not put SMA calculations in a view model or chart control. Current Aetherion and TensorSpace sources contain no named simple-moving-average API, so first check the published TensorSpace contract again before implementing; do not copy any existing TensorSpace algorithm.
+The graph has no cycles: Analysis and MarketData point inward to Domain; Research to Analysis/Domain; Application to Research/MarketData/Domain; CLI and Visualization are outer adapters. TensorSpace remains independent of Aetherion. No Aetherion.Visualization dependency is added to Domain, Analysis, Research, MarketData, or TensorSpace.
 
-## Replay data flow
+## End-to-end data flow
 
-1. **Request validation:** Resolve the import ID/fingerprint, instrument, calendar, declared research-availability mode, selected installed model identity/configuration, existing training-window specification, and required price basis. Reject identity mismatches and unsupported model/basis values.
-2. **Dataset admission:** Use the verified historical-import reader and current adapter. Do not use a file path directly for forecasting, trust display-range truncation as input validation, or infer retrieval/availability timestamps.
-3. **Default origin planning:** For `N` admitted bars with positive normalized adjusted close, choose the one-based observation at `N−5`; observations 1 through `N−5` are the origin-available prefix. With 500 bars, origin is observation 495, training-eligible prefix is 1–495, and observations 496–500 are the default five outcomes. In zero-based code the origin index is `N−6`, and `N` must exceed five.
-4. **Calendar target planning:** Ask the admitted calendar for target sessions at horizons 1–5 after that origin. Match target values by exact session date. The last five dataset rows are the intended default outcomes only when they correspond to those expected sessions; a missing expected session remains missing and never shifts later observations into its place.
-5. **Forecast execution:** Supply only origin-and-earlier observations permitted by the declared mode and training-window policy. Submit one immutable request per model with all five targets; no actual evaluation-period bars, future-derived feature, centered statistic, or updated state is provided. All five outputs share one origin; no forecast is updated after observing an earlier holdout outcome.
-6. **Run verification:** Complete and persist the existing A1.7.2 workflow. Reload through `HistoricalResearchArtifactStore.GetAsync` so rendering uses verified import/run content, not an unverified transient response.
-7. **Post-forecast projection:** After the research run has finished, join ledger predictions to actual values by model, origin, horizon, and exact target date. Preserve missing outcomes and statuses. Calculate trailing SMA series from the admitted adjusted-close observations for display only. Do not pass evaluation rows or post-origin SMA values back into the engine.
-8. **Host rendering:** Return immutable observations, forecast/evaluation rows, metrics, provenance, and warnings. The host renders them; it does not fit, evaluate, repair, impute, or choose model parameters.
+```text
+Local Yahoo Chart JSON ──> Aetherion.MarketData converter ──> A1.7.1 CSV + conversion report
+																	│
+Existing CSV/import ID ────────────────────────────────────────────┘
+																	v
+													   Existing A1.7.1 importer/store
+																	v
+													  Verified A1.7.2 research run
+																	v
+													   Replay projection / indicators
+														│                       │
+											 Aetherion.Visualization      CSV/JSON artifacts
+												 ScottPlot PNG            CLI + manifest
+```
 
-The service should make the order visible in its API: produce/verify forecasts first, then construct the outcome-enriched replay view. The existing model request is already separated from target outcomes. The A1.7.2 retrospective executor has access to a dataset container, so tests must verify that only the training prefix reaches the model and that changing target prices changes outcomes but not forecasts.
+1. **Source boundary:** Accept a bounded local file/stream and explicit provider/format; no URL, network, download, authentication or credential handling. Hash exact source bytes before conversion.
+2. **Conversion:** A small explicit provider/format registry selects Yahoo Chart JSON converter. Parse source metadata and aligned arrays, apply an explicit completed-session policy, and produce deterministic normalized CSV plus a versioned report. Do not forecast, persist a Domain snapshot, or implement another validation pipeline here.
+3. **Canonical import:** Run generated CSV through the existing A1.7.1 `sourceFormat: csv` workflow and artifact store with a caller-reviewed import configuration. Existing importer owns financial row validation and fingerprint. Conversion does not make strict point-in-time data from Yahoo timestamps.
+4. **Research:** Load/verify the import, use existing A1.7.2 config, calendar mapping, model implementations, evaluator, artifact store, and report. The initial workflow uses the fixed three-model run. Default horizon is five; one origin, targets 1–5, forecast generation before outcome join.
+5. **Projection:** After run persistence and verification, create an additive A2-V replay read model. Join predictions to outcomes by exact origin/model/horizon/session; compute only chart-display trailing SMA-10/SMA-20. Indicators never become model features.
+6. **Outputs:** ScottPlot creates headless PNG from the read model. CLI writes deterministic comparison/metrics CSV and replay JSON plus conversion report and manifest. A2-V manifest references hashes and immutable A1 import/run identifiers; A0/A1 schemas and fingerprints do not change.
 
-## Compatibility with A1 and A2
+## Conversion and data-contract boundary
 
-- Do not modify the A1.7.2 schema-v1 configuration/specification, A0/A1 canonical fingerprints, artifact package, model implementation, evaluation policies, stored results, or test vectors.
-- The current A1.7.2 configuration and artifact validator require exactly `baseline.naive`, `baseline.drift`, and `tensorspace.harmonic`. A replay request can choose which installed model to display, but its A1.7.2 run must execute the fixed trio. A request for an unsupported or arbitrary single model must fail clearly; do not pretend v1 supports one-model execution.
-- Keep an A2-V replay view in memory in the first version. If export/persistence is later approved, define a separate versioned A2-V sidecar that references the verified A1.7.2 run and import; do not add fields to A1 artifacts.
-- Replay/display range, zoom, SMA visibility, and selected visible model are presentation state, not research inputs. They must not alter A1 research fingerprints or training data.
-- The A1.8 SPY results remain the recorded retrospective results. Do not rerun or reinterpret them as a new independent test; the former CSV is outside Git and its rights remain unconfirmed.
+`Aetherion.MarketData` should define only the minimal provider-independent conversion seam needed for offline conversion: declared provider/format descriptor, request, converter interface, result/report, and a small explicit registry. Do not add an acquisition interface until acquisition is in scope. Yahoo adapter handles one daily instrument and source-schema concerns. `Aetherion.Domain` remains the canonical financial representation; use A1.7.1 CSV as the interchange to the existing importer rather than introducing a competing internal model.
 
-## Request and result boundary
+The existing importer requires `Date,Open,High,Low,Close,Volume`; `AdjustedClose`, `DataAvailableAtUtc`, and `ProviderRevisionId` are optional configured columns. A2-V normalized output adds `AdjustedClose` when available and preserves optional fields only with genuine source evidence. The expected Yahoo-only policy is unknown row availability and retrospective research. Do not infer retrieval/availability/revision from file times, conversion/import time, chart timestamps, or `regularMarketTime`. The terminal daily bar needs explicit completion input or explicit last-row exclusion; otherwise report ambiguity. See the [conversion specification](A2_V_DATA_CONVERSION_SPECIFICATION.md).
 
-The request should wrap, not clone, existing identities and policies: import ID/fingerprint; expected instrument and calendar identity/version; optional origin (default N−5); displayed model identifier/version and its canonical configuration; existing training-window configuration; horizon set fixed to 1–5; `NormalizedAdjustedClose` basis and import adjustment policy; and explicit strict or retrospective mode with existing evaluation policy. It must not include a chart-library type, arbitrary algorithm code, provider credentials, or an instruction to fabricate missing sessions.
+## Replay and research integrity
 
-The result contains the verified run/import references; instrument/calendar/price-basis identity; origin and training interval/count; five forecast points and exact target dates; actual value/status and per-horizon error; trailing SMA-10/SMA-20 points with unavailable values represented as null; per-horizon A1.4 metrics and coverage; model/dataset provenance; run/research fingerprints; and methodological warnings. A new DTO is additive Application read-model content, not a new Domain forecast contract.
+Use the existing normalized adjusted-close basis and explicit adjustment policy. For N admitted completed sessions, the default forecast origin is one-based observation N−5, with a five-session calendar-mapped horizon. Training gets only data available through origin; all five forecasts share that origin and are generated before actual evaluation values are joined. Do not compress missing exchange sessions. Fixed A1.7.2 v1 trio remains naive, drift, and harmonic. Existing training-window minimums, mode, strict/retrospective admission, model versions, evaluation metrics, and artifact readers remain authoritative.
 
-## Price, availability, and failure policy
+Strict point-in-time and retrospective modes are not interchangeable. Yahoo adjusted historical prices without verified historical availability and revision evidence are retrospective; excluding future rows does not establish point-in-time validity. Keep unknown evidence unknown and make warnings prominent. A five-session replay is a diagnostic visualization, not a model-quality claim. See [replay](A2_V_REPLAY_SPECIFICATION.md) and [research-integrity test plan](A2_V_TEST_PLAN.md).
 
-Use the existing normalized `MarketBar.AdjustedClose` and its `PriceAdjustmentPolicy` consistently for chart history, SMA, forecasts, origin anchor, and actuals. Label it in the UI (for example, `Adjusted close — ProviderDefined`) rather than calling it generic closing price. A request for raw close is unsupported for the initial replay unless the existing model contract can forecast that exact basis; do not silently transform values or mix bases.
+## Visualization boundary
 
-Strict mode uses only A1.2 cutoff behavior and requires its current availability conditions. Retrospective mode is an explicit choice and may preserve unknown availability; render a prominent warning and do not claim historical point-in-time validity. Never use snapshot creation time, import time, or operational execution time as source retrieval/availability. Missing target bars are retained as unscored/missing according to A1.4, not fabricated. Insufficient origin history, calendar failure, model failure, or corrupt artifacts are surfaced as errors/statuses using existing repository conventions.
+Use the ScottPlot 5.x core package for static headless PNG rendering. The first chart shows actual adjusted close, forecast at horizons 1–5, trailing MA-10/MA-20, forecast origin, shaded evaluation window, readable trading dates, currency/basis, model/version/training window, research mode, and provenance warning. Default rendering: 1600×900, last 90 sessions; horizon 5; MA-10/20. Display range and indicator visibility never affect research inputs or fingerprints. PNG pixels may vary with platform/font/runtime; numerical CSV/JSON and forecast/research content remain deterministic. Package and native licensing/runtime requirements are tracked in [roadmap](A2_V_ROADMAP.md).
 
-## Desktop alternatives and source review
+## A1/A2 compatibility and non-goals
 
-No final UI or chart dependency is selected. WPF is already the documented initial host direction and requires a Windows-specific TFM. Avalonia 12 supports .NET 10 and is cross-platform, but expands packaging and test scope. ScottPlot 5, LiveCharts2, and OxyPlot are viable chart candidates with differing interactivity and platform surfaces; see [A2-V roadmap](A2_V_ROADMAP.md) for the time-bounded .NET/License/package comparison and official sources. The library comparison is not a performance result: test date axes, dashed forecast line, origin marker, held-out shading, tooltips, accessibility, export, and pan/zoom with a small platform prototype before choosing.
+- Do not alter A0/A1 canonical domain types, fingerprint algorithms, A1.7.1 import schema, A1.7.2 config/artifacts, model algorithms/parameters, metrics, fixtures or prior results; do not modify TensorSpace public contracts.
+- Use separate A2-V versioned conversion/replay/output-manifest documents. Manifest binds original JSON SHA-256, converter/config/version, CSV SHA-256, A1 import ID/fingerprint, research run ID/fingerprint, output hashes, and render environment.
+- Preserve A1.8 provenance limitations and data exclusion; do not commit actual Yahoo data or restricted derivatives.
+- No market-data downloads/providers requiring network, desktop/web UI, database, new forecast/indicator algorithms beyond the specified trailing means, model tuning, or trading functionality.
 
-Any selected dependency must be pinned centrally, its full transitive/native license inventory checked, and notices included in redistribution. Do not add a chart reference to Application, Research, Analysis, Domain, or tests that do not exercise host rendering.
+## Decisions for architecture review
 
-## Deferred decisions
+1. Accept the offline converter plus existing importer as the only conversion-to-research path, with terminal-bar completion requiring explicit user input or exclusion?
+2. Accept ScottPlot `5.1.59` as the initial central pin subject to transitive/native license review and target-runtime validation?
+3. Accept the fixed A1.7.2 three-model run while chart visibility selects models, rather than weakening v1 for one-model execution?
+4. Accept normalized adjusted close as the sole initial replay basis and default retrospective mode for Yahoo-only data?
+5. Accept a new `Aetherion.Visualization` project referencing the Application replay read model, with the CLI composing conversion/replay/export?
 
-- WPF/Windows-only versus Avalonia/cross-platform desktop.
-- Chart library and license/transitive-license inventory.
-- Whether fixed-trio execution is acceptable when the replay displays one selected model, or a separately versioned isolated replay path is needed later.
-- Whether SMA belongs in Analysis with an additional direct Application reference or in an application projection service.
-- Whether the first release supports only adjusted close (recommended) or any additional model-compatible basis.
-- Whether replay-view export deserves its own sidecar schema and which provenance fields it must freeze.
-
-These questions are gates, not permission to change A1 or begin A2-V.1.
+All items are review gates. A2-V.0 is design-only; do not start implementation before acceptance.
