@@ -1,0 +1,126 @@
+{
+  "schemaId": "aetherion.a1.8.dataset-provenance.v1",
+  "status": "completed-limited-retrospective-study",
+  "source": {
+    "provider": "Yahoo Finance",
+    "acquisitionMethod": "User-provided Yahoo Finance chart-response JSON converted to daily CSV",
+    "originalFilename": "SPY.json",
+    "originalSha256AsReported": "e3b067ba999dbbcedbccdeff240ce7eac6fb324480321888c3c8f131ebcb74b1",
+    "originalFileAvailableForReplay": false,
+    "csvFilename": "SPY_Aetherion_A1_8.csv",
+    "csvSha256": "ac71a1924d75a63ec97ec8cabd3582b249c480699cfc8a7a31e6c7a6b567efc6",
+    "retrievedAtUtc": null,
+    "sourceInterval": "1d",
+    "sourceRequestedRange": "2y",
+    "firstSession": "2024-11-25",
+    "lastSession": "2026-11-23",
+    "observationCount": 500,
+    "availabilityEvidence": "unknown; no timestamps supplied",
+    "providerRevisionEvidence": "unknown; no per-row revisions supplied",
+    "storageOrRedistributionRestrictions": "Verify Yahoo Finance terms before redistribution; not independently confirmed"
+  },
+  "instrument": {
+    "identifier": "US:NYSEARCA:SPY",
+    "symbol": "SPY",
+    "type": "ETF",
+    "exchange": "NYSEARCA",
+    "currency": "USD"
+  },
+  "csvColumns": [
+    "Date",
+    "Open",
+    "High",
+    "Low",
+    "Close",
+    "AdjustedClose",
+    "Volume"
+  ],
+  "adjustedClose": {
+    "field": "Yahoo Finance chart indicators.adjclose[0].adjclose",
+    "importPolicy": "ProviderDefined",
+    "interpretation": "Preserved as the provider-supplied adjusted-close field only; detailed corporate-action calculation semantics and historical revision lineage are undocumented in supplied provenance and not independently verified",
+    "closeSubstitution": false
+  },
+  "import": {
+    "importId": "import-0d7d1382b85a42b7a9c90bb1a82674fe",
+    "historicalResearchFingerprint": "aetherion.a1.historical-import.v1:fe9d0b864f54a634491b3790ca1cc388685e04790335c84d5b6b2bf8a62f3192",
+    "sourceSha256": "ac71a1924d75a63ec97ec8cabd3582b249c480699cfc8a7a31e6c7a6b567efc6",
+    "normalizationAlgorithmIdentifier": "aetherion.a1.csv-importer.v1",
+    "importedAtUtc": "2026-11-24T21:03:37.6710930Z",
+    "importedAtMeaning": "Aetherion package import time, not source retrieval time"
+  },
+  "exceptionalCalendarClosures": [
+    "2025-01-09"
+  ],
+  "quality": {
+    "acceptedRows": 500,
+    "rejectedRows": 0,
+    "duplicateSessions": 0,
+    "nonTradingDates": 0,
+    "invalidPrices": 0,
+    "invalidOhlc": 0,
+    "invalidVolume": 0,
+    "missingAdjustedClose": 0,
+    "unknownAvailabilityRows": 500,
+    "providerRevisionRows": 0,
+    "missingTradingSessions": 0,
+    "missingSessionDates": [],
+    "warnings": 500,
+    "errors": 0,
+    "interpolatedOrRepairedRows": 0
+  },
+  "readiness": {
+    "status": "InsufficientProvenance",
+    "retrospectiveResearchCompatible": false,
+    "forecastingCompatible": false,
+    "availabilityMetadataComplete": false,
+    "historicalEvidenceIndependentlyVerified": false,
+    "reasonForResearchBlock": "Source retrieval time and historical availability are unknown. Retrospective research is admitted through the explicit A1.8 R1 compatibility path; strict point-in-time admission remains unavailable."
+  },
+  "research": {
+    "modeIntended": "Retrospective",
+    "executionStatus": "completed-and-repeated",
+    "evaluationRange": {
+      "startSession": "2025-11-21",
+      "endSession": "2026-11-23",
+      "observationCount": 252
+    },
+    "originRange": {
+      "startSession": "2025-11-14",
+      "endSession": "2026-11-16",
+      "strideTradingSessions": 1,
+      "originCount": 252
+    },
+    "researchRunIds": [
+      "run-f7ce4c91e0f847958a5bd6bcbb8724fb",
+      "run-59bce7d79a7a4249bf5732bc4e64aa45"
+    ],
+    "researchFingerprint": "aetherion.a1.historical-research.v1:fd60e1a61d9af3f9ff6f010e84d135142ccb71b41a0028427d5c1161458f2128",
+    "forecastRowsPerRun": 3780,
+    "evaluationRowsPerRun": 3780,
+    "successfulForecastsPerRun": 3780,
+    "modelFailuresPerRun": 0,
+    "otherFailuresPerRun": 0,
+    "missingOutcomesPerRun": 0,
+    "matchedCohortCountsByHorizon": {
+      "1": 248,
+      "2": 249,
+      "3": 250,
+      "4": 251,
+      "5": 252
+    },
+    "harmonicRelativeMaeVersusNaiveByHorizon": {
+      "1": 3.4034625673438414,
+      "2": 2.3785718090358476,
+      "3": 2.100682641484748,
+      "4": 1.895248687322027,
+      "5": 1.7209994581413477
+    },
+    "repeatability": {
+      "researchFingerprintUnchanged": true,
+      "specificationLedgerReportContentHashesIdentical": true,
+      "operationalRunIdsAndTimestampsDiffer": true
+    },
+    "fullExportPathOutsideRepository": "Aetherion-A1.8-local-data/SPY/SPY_A1_8_EXPORT.json"
+  }
+}

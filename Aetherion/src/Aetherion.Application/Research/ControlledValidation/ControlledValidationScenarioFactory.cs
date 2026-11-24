@@ -252,7 +252,7 @@ public static class ControlledValidationScenarioFactory
                 : AtClose(session);
         MarketDataProvenance barProvenance = new(
             snapshotProvenance.SourceId,
-            snapshotProvenance.RetrievedAtUtc,
+            snapshotProvenance.RequireRetrievedAtUtc(),
             PriceAdjustmentPolicy.Raw,
             availableAtUtc,
             snapshotProvenance.DatasetId,
@@ -275,7 +275,7 @@ public static class ControlledValidationScenarioFactory
                 : AtClose(session);
         MarketDataProvenance barProvenance = new(
             snapshotProvenance.SourceId,
-            snapshotProvenance.RetrievedAtUtc,
+            snapshotProvenance.RequireRetrievedAtUtc(),
             PriceAdjustmentPolicy.Raw,
             availableAtUtc,
             snapshotProvenance.DatasetId,

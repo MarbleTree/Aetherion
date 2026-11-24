@@ -164,7 +164,7 @@ public sealed record HistoricalResearchDatasetSummary(
     string Exchange,
     string Currency,
     string SourceIdentifier,
-    DateTimeOffset SourceRetrievedAtUtc,
+    DateTimeOffset? SourceRetrievedAtUtc,
     string CalendarIdentifier,
     string CalendarVersion,
     DateOnly FirstSession,
@@ -254,7 +254,7 @@ internal static class HistoricalResearchReportBuilder
             source.Instrument.Exchange,
             source.Instrument.Currency,
             source.SourceIdentifier!,
-            source.SourceRetrievedAtUtc!.Value,
+            source.SourceRetrievedAtUtc,
             source.CalendarIdentifier,
             source.CalendarVersion,
             imported.Observations[0].SessionDate,
@@ -580,6 +580,16 @@ internal static class HistoricalResearchReportBuilder
         limitations.Add(data.ResearchMode == HistoricalResearchMode.Retrospective
             ? "Retrospective analysis uses observations by session date only; it does not establish a historically executable information set."
             : "Strict cutoff enforcement uses declared per-observation availability timestamps; those CSV claims are not independently authenticated.");
+        if (!data.SourceRetrievedAtUtc.HasValue)
+        {
+            limitations.Add("Source retrieval time is unknown; no retrieval timestamp or historical availability timestamp was inferred or fabricated.");
+        }
+
+        if (!data.AvailabilityMetadataComplete)
+        {
+            limitations.Add("Historical per-observation availability is unknown; session dates do not establish when the source published or exposed each value.");
+        }
+
         limitations.Add("Historical adjusted prices may incorporate corporate actions or revisions that occurred after the observation session.");
         limitations.Add("Independent provider publication-time, historical revision, and adjustment-vintage verification is not established by the offline CSV importer.");
         limitations.Add("Survivorship and security-selection bias are not controlled by this single imported dataset.");

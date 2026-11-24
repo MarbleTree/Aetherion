@@ -27,7 +27,7 @@ public sealed record HistoricalResearchExperimentSpecificationData(
     string Currency,
     string AssetType,
     string SourceIdentifier,
-    DateTimeOffset SourceRetrievedAtUtc,
+    DateTimeOffset? SourceRetrievedAtUtc,
     string SourceFormat,
     string SourceFormatVersion,
     string PriceAdjustmentPolicy,
@@ -111,7 +111,7 @@ public sealed class HistoricalResearchExperimentSpecification
             imported.Instrument.Currency,
             imported.Instrument.AssetType.ToString(),
             imported.SourceIdentifier!,
-            imported.SourceRetrievedAtUtc!.Value,
+            imported.SourceRetrievedAtUtc,
             imported.SourceFormat,
             imported.SourceFormatVersion,
             imported.PriceAdjustmentPolicy.ToString(),
@@ -194,8 +194,9 @@ public sealed class HistoricalResearchExperimentSpecification
             || string.IsNullOrWhiteSpace(data.SourceIdentifier)
             || string.IsNullOrWhiteSpace(data.CalendarIdentifier)
             || string.IsNullOrWhiteSpace(data.CalendarVersion)
-            || data.SourceRetrievedAtUtc == default
-            || data.SourceRetrievedAtUtc.Offset != TimeSpan.Zero
+            || data.SourceRetrievedAtUtc.HasValue
+                && (data.SourceRetrievedAtUtc.Value == default || data.SourceRetrievedAtUtc.Value.Offset != TimeSpan.Zero)
+            || data.ResearchMode == HistoricalResearchMode.StrictPointInTime && !data.SourceRetrievedAtUtc.HasValue
             || data.OriginStartSession == default
             || data.OriginEndSession < data.OriginStartSession
             || data.OriginStrideTradingSessions <= 0

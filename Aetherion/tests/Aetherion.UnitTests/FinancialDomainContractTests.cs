@@ -207,6 +207,24 @@ public sealed class FinancialDomainContractTests
     }
 
     [Fact]
+    public void MarketDataProvenanceCtor_PreservesUnknownRetrievalOnlyWithExplicitRetrospectiveOptIn()
+    {
+        Assert.Throws<ArgumentNullException>(() => new MarketDataProvenance(
+            "source-a",
+            null,
+            PriceAdjustmentPolicy.Raw));
+
+        MarketDataProvenance provenance = new(
+            "source-a",
+            null,
+            PriceAdjustmentPolicy.Raw,
+            allowUnknownRetrievedAtForRetrospectiveResearch: true);
+
+        Assert.Null(provenance.RetrievedAtUtc);
+        Assert.Throws<InvalidOperationException>(() => provenance.RequireRetrievedAtUtc());
+    }
+
+    [Fact]
     public void MarketDataProvenanceCtor_RejectsNonUtcTimestamps()
     {
         DateTimeOffset nonUtc = new(2026, 1, 10, 12, 0, 0, TimeSpan.FromHours(-8));
@@ -214,7 +232,7 @@ public sealed class FinancialDomainContractTests
         Assert.Throws<ArgumentException>(() => new MarketDataProvenance("source-a", nonUtc, PriceAdjustmentPolicy.Raw));
         Assert.Throws<ArgumentException>(() => new MarketDataProvenance(
             "source-a", RetrievedAt, PriceAdjustmentPolicy.Raw, dataAvailableAtUtc: nonUtc));
-        Assert.Throws<ArgumentException>(() => new MarketDataProvenance("source-a", default, PriceAdjustmentPolicy.Raw));
+        Assert.Throws<ArgumentException>(() => new MarketDataProvenance("source-a", default(DateTimeOffset), PriceAdjustmentPolicy.Raw));
     }
 
     [Fact]

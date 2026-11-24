@@ -18,7 +18,7 @@ No adjustment factors or corporate actions are calculated in A0.1.
 
 ## Provenance and time
 
-`MarketDataProvenance` is immutable and records a source ID, optional dataset ID, retrieval timestamp, optional data-availability timestamp, adjustment policy, optional provider revision ID, and optional provider-defined adjustment description.
+`MarketDataProvenance` is immutable and records a source ID, optional dataset ID, optional retrieval timestamp, optional data-availability timestamp, adjustment policy, optional provider revision ID, and optional provider-defined adjustment description. Retrieval time is required by default; only the historical retrospective adapter opts into a null retrieval value when the source time is unknown.
 
 All timestamps use `DateTimeOffset` and constructors require offset zero (UTC); values are not silently converted. The timestamps mean different things:
 
@@ -27,7 +27,7 @@ All timestamps use `DateTimeOffset` and constructors require offset zero (UTC); 
 - Retrieval: when Aetherion obtained it.
 - Snapshot creation: when the immutable snapshot was constructed.
 
-Retrieval or snapshot creation time is never substituted for unknown historical availability. Bar-level provenance overrides snapshot-level provenance, including when bar-level availability is explicitly unknown.
+Retrieval or snapshot creation time is never substituted for unknown historical availability. Unknown retrieval remains null when explicitly admitted for retrospective historical research; strict point-in-time admission requires known source retrieval time and complete explicit per-observation availability. Bar-level provenance overrides snapshot-level provenance, including when bar-level availability is explicitly unknown.
 An independently constructed bar without bar-level provenance has no historical availability claim; when it is included in a snapshot, snapshot-level provenance supplies the explicit dataset-wide default.
 
 ## Snapshot and point-in-time selection

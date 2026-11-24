@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "historicalDataStore": "../../../../Aetherion-A1.8-local-data/SPY/historical-store",
+  "historicalImportId": "import-0d7d1382b85a42b7a9c90bb1a82674fe",
+  "researchStore": "../../../../Aetherion-A1.8-local-data/SPY/research-store",
+  "expectedInstrumentId": "US:NYSEARCA:SPY",
+  "calendar": {
+    "identifier": "us-equity",
+    "version": "1.0"
+  },
+  "researchMode": "Retrospective",
+  "originStartSession": "2025-11-14",
+  "originEndSession": "2026-11-16",
+  "originStrideTradingSessions": 1,
+  "evaluationStartSession": "2025-11-21",
+  "evaluationEndSession": "2026-11-23",
+  "horizons": [1, 2, 3, 4, 5],
+  "trainingWindow": {
+    "mode": "Expanding",
+    "minimumObservationCount": 60,
+    "maximumLookbackTradingSessions": null,
+    "missingSessionBehavior": "AllowGapsWithoutImputation"
+  },
+  "evaluation": {
+    "metrics": [
+      "MeanAbsoluteError",
+      "RootMeanSquaredError",
+      "DirectionalAccuracy",
+      "RelativeMaeVsNaive"
+    ],
+    "missingOutcomePolicy": "RetainAsUnscored",
+    "directionalAccuracyTiePolicy": "CountAsIncorrect",
+    "relativeMetricDenominatorPolicy": "MarkUndefinedWhenNaiveMaeIsZero"
+  },
+  "evaluationAsOfPolicy": "RetrospectiveImportedSnapshot",
+  "acceptQualityWarnings": true,
+  "models": [
+    {
+      "identifier": "baseline.naive",
+      "version": "1.0",
+      "configuration": {}
+    },
+    {
+      "identifier": "baseline.drift",
+      "version": "1.0",
+      "configuration": {}
+    },
+    {
+      "identifier": "tensorspace.harmonic",
+      "version": "1.0",
+      "configuration": {
+        "schemaVersion": 1,
+        "frequencyCyclesPerSession": 0.05,
+        "includeLinearTrend": true,
+        "minimumObservations": 60,
+        "maximumConditionNumber": 10000000,
+        "relativeTolerance": 1e-8,
+        "absoluteTolerance": 1e-10
+      }
+    }
+  ]
+}

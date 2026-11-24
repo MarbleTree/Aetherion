@@ -118,6 +118,7 @@ public static class A1HistoricalResearchCliHost
         HistoricalResearchExperimentSummary experiment = report.Experiment;
         await output.WriteLineAsync($"RESEARCH MODE: {experiment.ResearchMode.ToString().ToUpperInvariant()}").ConfigureAwait(false);
         await output.WriteLineAsync($"Instrument: {report.Dataset.Symbol} ({report.Dataset.InstrumentIdentifier}); import={report.Dataset.HistoricalImportId}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Source retrieval time: {(report.Dataset.SourceRetrievedAtUtc?.ToString("O", CultureInfo.InvariantCulture) ?? "UNKNOWN")}").ConfigureAwait(false);
         await output.WriteLineAsync($"Research fingerprint: {report.ResearchFingerprint}").ConfigureAwait(false);
         await output.WriteLineAsync($"Readiness: {report.Dataset.ReadinessStatus}; availability metadata complete={report.Dataset.AvailabilityMetadataComplete}; independent historical verification={report.Dataset.HistoricalEvidenceIndependentlyVerified}").ConfigureAwait(false);
         await output.WriteLineAsync($"Cutoff enforcement performed={experiment.CutoffEnforcementPerformed}; availability metadata supplied={experiment.AvailabilityMetadataSupplied}; evaluation as-of policy={experiment.EvaluationAsOfPolicy}").ConfigureAwait(false);

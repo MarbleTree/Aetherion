@@ -221,6 +221,90 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
     }
 
     [Fact]
+    public async Task RetrospectiveWorkflow_PreservesUnknownSourceRetrievalTimeThroughArtifacts()
+    {
+        string root = CreateDirectory();
+        try
+        {
+            string importId = await ImportFixtureAsync(
+                root,
+                includeAvailability: false,
+                includeSourceRetrievedAt: false);
+            HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(Path.Combine(root, "historical-store"))
+                .GetAsync(importId, CancellationToken.None);
+            HistoricalResearchRunConfiguration configuration = await LoadRetrospectiveConfigurationAsync(root, importId);
+            HistoricalResearchDataset dataset = new HistoricalResearchDatasetAdapter().Adapt(imported, configuration);
+
+            Assert.Null(imported.Result.Specification.SourceRetrievedAtUtc);
+            Assert.Null(dataset.Snapshot.Provenance.RetrievedAtUtc);
+            Assert.All(dataset.Snapshot.Bars, bar => Assert.Null(bar.Provenance?.RetrievedAtUtc));
+            Assert.Equal(imported.ImportedAtUtc, dataset.Snapshot.CreatedAtUtc);
+
+            HistoricalResearchRunOutcome outcome = await new HistoricalResearchRunWorkflow().RunAsync(
+                await WriteResearchConfigurationAsync(root, importId, HistoricalResearchMode.Retrospective),
+                CancellationToken.None);
+            HistoricalResearchArtifactStore store = new(Path.Combine(root, "research-store"), Path.Combine(root, "historical-store"));
+            HistoricalResearchStoredRun stored = await store.GetAsync(outcome.RunId, CancellationToken.None);
+
+            Assert.Null(stored.Specification.Data.SourceRetrievedAtUtc);
+            Assert.Null(stored.Report.Dataset.SourceRetrievedAtUtc);
+            Assert.Contains(stored.Report.MethodologicalLimitations, item => item.Contains("Source retrieval time is unknown", StringComparison.Ordinal));
+            Assert.Contains(stored.Report.MethodologicalLimitations, item => item.Contains("Historical per-observation availability is unknown", StringComparison.Ordinal));
+            Assert.Contains(stored.Report.MethodologicalLimitations, item => item.Contains("no retrieval timestamp or historical availability timestamp was inferred or fabricated", StringComparison.Ordinal));
+
+            using StringWriter inspectOutput = new();
+            int inspectExit = await AetherionCliHost.RunAsync(
+                ["a1", "historical", "inspect", "--run", outcome.RunId, "--store", Path.Combine(root, "research-store"), "--historical-data-store", Path.Combine(root, "historical-store")],
+                inspectOutput,
+                CancellationToken.None);
+            Assert.Equal(0, inspectExit);
+            Assert.Contains("Source retrieval time: UNKNOWN", inspectOutput.ToString(), StringComparison.Ordinal);
+
+            string runDirectory = Path.Combine(root, "research-store", "historical-research", "runs", outcome.RunId);
+            using JsonDocument specificationDocument = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(runDirectory, "specification.json")));
+            Assert.Equal(JsonValueKind.Null, specificationDocument.RootElement.GetProperty("specification").GetProperty("sourceRetrievedAtUtc").ValueKind);
+            using JsonDocument reportDocument = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(runDirectory, "report.json")));
+            Assert.Equal(JsonValueKind.Null, reportDocument.RootElement.GetProperty("dataset").GetProperty("sourceRetrievedAtUtc").ValueKind);
+            using JsonDocument manifestDocument = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(runDirectory, "manifest.json")));
+            Assert.False(manifestDocument.RootElement.TryGetProperty("sourceRetrievedAtUtc", out _));
+            using JsonDocument exportDocument = JsonDocument.Parse(HistoricalResearchArtifactStore.Export(stored));
+            Assert.Equal(JsonValueKind.Null, exportDocument.RootElement.GetProperty("specification").GetProperty("specification").GetProperty("sourceRetrievedAtUtc").ValueKind);
+            Assert.Equal(JsonValueKind.Null, exportDocument.RootElement.GetProperty("report").GetProperty("dataset").GetProperty("sourceRetrievedAtUtc").ValueKind);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task StrictAdmission_RejectsUnknownSourceRetrievalTimeEvenWhenAvailabilityIsComplete()
+    {
+        string root = CreateDirectory();
+        try
+        {
+            string importId = await ImportFixtureAsync(
+                root,
+                includeAvailability: true,
+                includeSourceRetrievedAt: false);
+            HistoricalResearchRunConfiguration configuration = await HistoricalResearchRunConfiguration.LoadAsync(
+                await WriteResearchConfigurationAsync(root, importId, HistoricalResearchMode.StrictPointInTime),
+                CancellationToken.None);
+            HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(Path.Combine(root, "historical-store"))
+                .GetAsync(importId, CancellationToken.None);
+
+            HistoricalResearchAdmissionException exception = Assert.Throws<HistoricalResearchAdmissionException>(
+                () => new HistoricalResearchDatasetAdapter().Adapt(imported, configuration));
+
+            Assert.Contains("source retrieval time", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
     public async Task StrictAdmission_RejectsUnknownAvailabilityAndFingerprintIgnoresOperationalImportId()
     {
         string root = CreateDirectory();
@@ -301,7 +385,8 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         string root,
         bool includeAvailability,
         int? alterPricesFromIndex = null,
-        int? omitSessionIndex = null)
+        int? omitSessionIndex = null,
+        bool includeSourceRetrievedAt = true)
     {
         string csvPath = Path.Combine(root, "synthetic.csv");
         string importConfigurationPath = Path.Combine(root, $"import-{Guid.NewGuid():N}.json");
@@ -364,7 +449,7 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 providerRevisionIdentifier = (string?)null,
                 providerAdjustmentMethodology = (string?)null,
                 providerVolumeAdjustmentMethodology = (string?)null,
-                sourceRetrievedAtUtc = "2025-01-01T00:00:00Z",
+                sourceRetrievedAtUtc = includeSourceRetrievedAt ? "2025-01-01T00:00:00Z" : null,
                 availabilityPolicy = includeAvailability ? "ExplicitPerObservation" : "UnknownHistoricalAvailability",
                 calendarIdentifier = HistoricalImportCalendarResolver.UsEquityCalendarIdentifier,
                 calendarVersion = HistoricalImportCalendarResolver.UsEquityCalendarVersion,

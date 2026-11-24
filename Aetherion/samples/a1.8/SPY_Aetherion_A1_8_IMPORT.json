@@ -1,0 +1,40 @@
+{
+  "schemaId": "aetherion.a1.historical-import-config.v1",
+  "schemaVersion": 1,
+  "sourceCsvPath": "SPY_Aetherion_A1_8.csv",
+  "storageDirectory": "../../../../Aetherion-A1.8-local-data/SPY/historical-store",
+  "specification": {
+    "importSchemaVersion": 1,
+    "datasetIdentifier": "SPY-Aetherion-A1.8-YahooChart-2y",
+    "instrument": {
+      "instrumentId": "US:NYSEARCA:SPY",
+      "symbol": "SPY",
+      "exchange": "NYSEARCA",
+      "currency": "USD",
+      "assetType": "Etf"
+    },
+    "sourceIdentifier": "Yahoo Finance chart response (user-provided; provenance document)",
+    "sourceFormat": "csv",
+    "sourceFormatVersion": "1",
+    "sourceFilename": "SPY_Aetherion_A1_8.csv",
+    "declaredMarket": "US",
+    "declaredTimeZoneId": "America/New_York",
+    "priceAdjustmentPolicy": "ProviderDefined",
+    "volumeAdjustmentPolicy": "Unknown",
+    "providerRevisionIdentifier": null,
+    "providerAdjustmentMethodology": "Yahoo Finance chart indicators.adjclose[0].adjclose field preserved as supplied; exact corporate-action methodology and revision lineage are not documented in supplied provenance and are not independently verified.",
+    "providerVolumeAdjustmentMethodology": null,
+    "sourceRetrievedAtUtc": null,
+    "availabilityPolicy": "UnknownHistoricalAvailability",
+    "calendarIdentifier": "us-equity",
+    "calendarVersion": "1.0",
+    "exceptionalCalendarClosures": ["2025-01-09"],
+    "missingSessionPolicy": "Warn",
+    "duplicateSessionPolicy": "RejectImport",
+    "invalidRowPolicy": "RejectImport",
+    "importAdjustedCloseColumn": true,
+    "importAvailabilityColumn": false,
+    "importProviderRevisionColumn": false,
+    "closeEqualsAdjustedCloseDeclared": false
+  }
+}

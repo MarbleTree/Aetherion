@@ -66,15 +66,18 @@ public sealed class HistoricalResearchDatasetAdapter
             && (source.AvailabilityPolicy != HistoricalAvailabilityPolicy.ExplicitPerObservation
                 || !readiness.AvailabilityMetadataComplete
                 || !readiness.ForecastingCompatible
+                || !source.SourceRetrievedAtUtc.HasValue
                 || result.Observations.Any(observation => !observation.DataAvailableAtUtc.HasValue)))
         {
             throw new HistoricalResearchAdmissionException(
-                "StrictPointInTime mode requires complete explicit availability metadata and compatible forecast inputs.");
+                "StrictPointInTime mode requires source retrieval time, complete explicit availability metadata, and compatible forecast inputs.");
         }
 
-        if (configuration.Mode == HistoricalResearchMode.Retrospective && !readiness.RetrospectiveResearchCompatible)
+        if (configuration.Mode == HistoricalResearchMode.Retrospective
+            && !readiness.RetrospectiveResearchCompatible
+            && !IsCompatibleWithUnknownRetrievalTime(source, readiness))
         {
-            throw new HistoricalResearchAdmissionException("Retrospective mode requires a dataset assessed as retrospective research compatible.");
+            throw new HistoricalResearchAdmissionException("Retrospective mode requires a compatible dataset; unknown source retrieval time is permitted only when it is the sole missing provenance field.");
         }
 
         if ((quality.WarningCount > 0 || quality.MissingTradingSessions > 0) && !configuration.AcceptQualityWarnings)
@@ -98,17 +101,18 @@ public sealed class HistoricalResearchDatasetAdapter
             throw new HistoricalResearchAdmissionException("The imported trading calendar is not supported by the historical research workflow.", exception);
         }
 
-        if (source.SourceIdentifier is null || !source.SourceRetrievedAtUtc.HasValue)
+        if (source.SourceIdentifier is null)
         {
-            throw new HistoricalResearchAdmissionException("Source identity and actual source retrieval time are required for an auditable research run.");
+            throw new HistoricalResearchAdmissionException("Source identity is required for an auditable research run.");
         }
 
         MarketDataProvenance snapshotProvenance = new(
             source.SourceIdentifier,
-            source.SourceRetrievedAtUtc.Value,
+            source.SourceRetrievedAtUtc,
             source.PriceAdjustmentPolicy,
             datasetId: source.DatasetIdentifier,
-            providerAdjustmentDescription: source.ProviderAdjustmentMethodology);
+            providerAdjustmentDescription: source.ProviderAdjustmentMethodology,
+            allowUnknownRetrievedAtForRetrospectiveResearch: configuration.Mode == HistoricalResearchMode.Retrospective);
         ImmutableArray<MarketBar>.Builder bars = ImmutableArray.CreateBuilder<MarketBar>(result.Observations.Length);
         DateOnly? previousSession = null;
         foreach (HistoricalDatasetObservation observation in result.Observations)
@@ -127,12 +131,13 @@ public sealed class HistoricalResearchDatasetAdapter
 
             MarketDataProvenance barProvenance = new(
                 source.SourceIdentifier,
-                source.SourceRetrievedAtUtc.Value,
+                source.SourceRetrievedAtUtc,
                 source.PriceAdjustmentPolicy,
                 observation.DataAvailableAtUtc,
                 source.DatasetIdentifier,
                 observation.ProviderRevisionId,
-                source.ProviderAdjustmentMethodology);
+                source.ProviderAdjustmentMethodology,
+                allowUnknownRetrievedAtForRetrospectiveResearch: configuration.Mode == HistoricalResearchMode.Retrospective);
             try
             {
                 bars.Add(new MarketBar(
@@ -163,10 +168,23 @@ public sealed class HistoricalResearchDatasetAdapter
             source.Instrument,
             bars,
             snapshotProvenance,
-            source.SourceRetrievedAtUtc.Value,
+            imported.ImportedAtUtc,
             result.ResearchFingerprint.Value);
         return new HistoricalResearchDataset(imported, snapshot, calendar);
     }
+
+    private static bool IsCompatibleWithUnknownRetrievalTime(
+        HistoricalDatasetImportSpecification source,
+        HistoricalResearchReadinessAssessment readiness) =>
+        source.SourceRetrievedAtUtc is null
+        && readiness.StructuralValidity
+        && readiness.AdjustmentSemanticsKnown
+        && readiness.AllRowsHaveUsableAdjustedClose
+        && !string.IsNullOrWhiteSpace(source.SourceIdentifier)
+        && !string.IsNullOrWhiteSpace(source.DeclaredMarket)
+        && !string.IsNullOrWhiteSpace(source.DeclaredTimeZoneId)
+        && !string.IsNullOrWhiteSpace(source.Instrument.Exchange)
+        && !string.IsNullOrWhiteSpace(source.Instrument.Currency);
 }
 
 public sealed record HistoricalResearchDataset(

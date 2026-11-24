@@ -1,6 +1,6 @@
 # A1 Readiness Checklist
 
-**Status:** A1.0-A1.7.2 are implemented; A1.7.2 stops here for architectural review. A2 is not started. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md). A genuine redistributable market-data demonstration remains pending authorization.
+**Status:** A1.0-A1.8 SPY retrospective validation are complete, with the limitations recorded below. A2 is not started. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md). Redistribution rights for the supplied market data remain unconfirmed.
 
 ## A1.0 completed contracts and decisions
 
@@ -109,9 +109,14 @@
 
 ## A1.8 — First real historical market validation
 
-- [ ] Blocked pending user-supplied or locally identified authorized genuine historical daily prices and provider adjustment semantics. No real-market A1.8 experiment or results are claimed.
-- [x] Added the predeclared research plan, pending-results report, reproduction instructions, import/research configuration templates, and per-instrument provenance template. Repository fixture CSVs are explicitly ineligible test data.
-- [ ] After authorized data is supplied: import and review through A1.7.1, freeze final holdout dates/configuration before viewing results, execute retrospective A1.7.2 runs, repeat at least one run, and report matched-cohort coverage/results and limitations.
+- [x] User supplied `SPY_Aetherion_A1_8.csv` and provenance. The importer accepted 500 observations (2024-11-25..2026-11-23); the CSV checksum matches provenance, but the original JSON is unavailable for replay verification.
+- [x] Kept source retrieval time and historical availability unknown. Yahoo's supplied adjusted-close field is `ProviderDefined` only; adjustment methodology/revision lineage remain unverified. Added `2025-01-09` as an exceptional calendar closure using the existing mechanism. Final import quality: 500 warnings for unknown availability, 0 missing sessions, 0 errors.
+- [x] Added a narrowly scoped retrospective-only path for unknown source retrieval provenance. Import readiness remains `InsufficientProvenance`; strict mode still requires source retrieval and complete explicit availability. Unknown values remain null through persisted specifications, reports, inspection, export, and replay.
+- [x] Fixed evaluation holdout 2025-11-21..2026-11-23, origins 2025-11-14..2026-11-16, daily stride, 252 origins, horizons 1–5, and the fixed 0.05 harmonic frequency before the experiment. The date preflight confirmed all targets existed; matched-cohort sizes were 248, 249, 250, 251, and 252.
+- [x] Executed naive, drift, and TensorSpace harmonic via the existing A1.7.2 workflow. 3,780 forecasts and evaluations completed; all attempts succeeded, with zero missing outcomes or forecast failures. Harmonic matched relative MAE was 3.403, 2.379, 2.101, 1.895, and 1.721 by horizon; no improvement over naive was observed.
+- [x] Repeated the identical experiment. Research fingerprint and deterministic specification, forecast ledger, evaluation ledger, and report hashes matched. Run IDs and operational timestamps differed.
+- [x] Updated the [plan](A1_8_REAL_MARKET_VALIDATION_PLAN.md), [results](A1_8_REAL_MARKET_VALIDATION_RESULTS.md), [reproduction guide](A1_8_REPRODUCTION_GUIDE.md), [reproducibility report](A1_8_REPRODUCIBILITY_REPORT.md), and dataset provenance record.
+- [ ] This is a single-instrument, approximately two-year retrospective study, below the preferred three-year minimum. Historical availability and adjusted-price vintage are unverified; Yahoo data-use terms remain unconfirmed. No cross-instrument/regime inference, trading-strategy claim, or A2 work is included.
 
 ## Remaining readiness for later milestones
 

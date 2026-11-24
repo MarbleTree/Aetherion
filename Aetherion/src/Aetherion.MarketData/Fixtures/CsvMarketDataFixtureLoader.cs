@@ -251,7 +251,7 @@ public sealed class CsvMarketDataFixtureLoader
             MarketDataProvenance snapshotProvenance = options.SnapshotProvenance;
             MarketDataProvenance barProvenance = new(
                 snapshotProvenance.SourceId,
-                snapshotProvenance.RetrievedAtUtc,
+                snapshotProvenance.RequireRetrievedAtUtc(),
                 snapshotProvenance.AdjustmentPolicy,
                 availableAt,
                 snapshotProvenance.DatasetId,

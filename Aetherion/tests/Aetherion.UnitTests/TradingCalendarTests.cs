@@ -102,6 +102,18 @@ public sealed class TradingCalendarTests
     }
 
     [Fact]
+    public void ExceptionalClosures_RecognizeJanuaryNinth2025EquityMarketClosure()
+    {
+        DateOnly closure = new(2025, 1, 9);
+        UsEquityTradingCalendar exceptionalCalendar = new("NYSEARCA", [closure]);
+
+        Assert.False(exceptionalCalendar.IsTradingSession(closure));
+        Assert.Equal(new DateOnly(2025, 1, 10), exceptionalCalendar.NextTradingSession(new DateOnly(2025, 1, 8)));
+        Assert.True(exceptionalCalendar.IsTradingSession(new DateOnly(2025, 1, 8)));
+        Assert.True(exceptionalCalendar.IsTradingSession(new DateOnly(2025, 1, 10)));
+    }
+
+    [Fact]
     public void UnsupportedExchangeAndDateFailExplicitly()
     {
         Assert.Throws<NotSupportedException>(() => new UsEquityTradingCalendar("LSE"));

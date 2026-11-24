@@ -4,15 +4,24 @@ public sealed record MarketDataProvenance
 {
     public MarketDataProvenance(
         string sourceId,
-        DateTimeOffset retrievedAtUtc,
+        DateTimeOffset? retrievedAtUtc,
         PriceAdjustmentPolicy adjustmentPolicy,
         DateTimeOffset? dataAvailableAtUtc = null,
         string? datasetId = null,
         string? providerRevisionId = null,
-        string? providerAdjustmentDescription = null)
+        string? providerAdjustmentDescription = null,
+        bool allowUnknownRetrievedAtForRetrospectiveResearch = false)
     {
         SourceId = NormalizeRequiredText(sourceId, nameof(sourceId));
-        ValidateUtc(retrievedAtUtc, nameof(retrievedAtUtc));
+        if (retrievedAtUtc.HasValue)
+        {
+            ValidateUtc(retrievedAtUtc.Value, nameof(retrievedAtUtc));
+        }
+        else if (!allowUnknownRetrievedAtForRetrospectiveResearch)
+        {
+            throw new ArgumentNullException(nameof(retrievedAtUtc), "Source retrieval time is required unless explicitly unknown for retrospective research.");
+        }
+
         if (dataAvailableAtUtc.HasValue)
         {
             ValidateUtc(dataAvailableAtUtc.Value, nameof(dataAvailableAtUtc));
@@ -46,7 +55,7 @@ public sealed record MarketDataProvenance
 
     public string? DatasetId { get; }
 
-    public DateTimeOffset RetrievedAtUtc { get; }
+    public DateTimeOffset? RetrievedAtUtc { get; }
 
     public DateTimeOffset? DataAvailableAtUtc { get; }
 
@@ -55,6 +64,9 @@ public sealed record MarketDataProvenance
     public string? ProviderRevisionId { get; }
 
     public string? ProviderAdjustmentDescription { get; }
+
+    public DateTimeOffset RequireRetrievedAtUtc() => RetrievedAtUtc
+        ?? throw new InvalidOperationException("Source retrieval time is unknown.");
 
     internal static void ValidateUtc(DateTimeOffset value, string parameterName)
     {
