@@ -84,7 +84,8 @@ public sealed record ForecastModelRequest
         IEnumerable<ForecastTrainingObservation> trainingObservations,
         IEnumerable<ForecastTarget> targets,
         CanonicalJsonConfiguration modelConfiguration,
-        long? randomSeed = null)
+        long? randomSeed = null,
+        TrainingSessionSequence? trainingSessionSequence = null)
     {
         ArgumentNullException.ThrowIfNull(instrument);
         ArgumentNullException.ThrowIfNull(trainingObservations);
@@ -148,6 +149,17 @@ public sealed record ForecastModelRequest
             throw new ArgumentException("The information cutoff must equal the origin adjusted-close availability timestamp.", nameof(originInformationCutoffUtc));
         }
 
+        if (trainingSessionSequence is not null)
+        {
+            HashSet<DateOnly> expectedTrainingSessions = trainingSessionSequence.ExpectedTrainingSessions.ToHashSet();
+            if (trainingSessionSequence.ExpectedTrainingSessions[0] != copiedObservations[0].Bar.SessionDate
+                || trainingSessionSequence.ExpectedTrainingSessions[^1] != originSession
+                || copiedObservations.Any(observation => !expectedTrainingSessions.Contains(observation.Bar.SessionDate)))
+            {
+                throw new ArgumentException("The expected trading-session sequence must cover the supplied training window and end at the origin.", nameof(trainingSessionSequence));
+            }
+        }
+
         ImmutableArray<ForecastTarget> copiedTargets = targets.OrderBy(target => target.Horizon.TradingDays).ToImmutableArray();
         if (copiedTargets.IsEmpty)
         {
@@ -189,6 +201,7 @@ public sealed record ForecastModelRequest
         Targets = copiedTargets;
         ModelConfiguration = modelConfiguration;
         RandomSeed = randomSeed;
+        TrainingSessionSequence = trainingSessionSequence;
     }
 
     public Instrument Instrument { get; }
@@ -204,6 +217,8 @@ public sealed record ForecastModelRequest
     public CanonicalJsonConfiguration ModelConfiguration { get; }
 
     public long? RandomSeed { get; }
+
+    public TrainingSessionSequence? TrainingSessionSequence { get; }
 
     private static void ValidateUtc(DateTimeOffset value, string parameterName)
     {

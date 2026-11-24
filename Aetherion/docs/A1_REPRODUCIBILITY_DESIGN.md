@@ -12,7 +12,7 @@ Before A1 forecast-result persistence or execution is implemented, add a distinc
 
 - A0 market-data snapshot content fingerprint and stable instrument identity;
 - origin range/stride, explicit origin/cutoff policy, and horizon-to-target-session policy;
-- training-window mode, minimum observation count, rolling lookback, and missing-session behavior;
+- training-window mode, minimum observation count, rolling lookback, missing-session behavior, and the calendar identifier/version plus expected session sequence used to validate contiguous drift history;
 - model identifier/version and optional implementation metadata corresponding to the implementation actually executed;
 - canonical model parameters, feature and preprocessing configuration, frequency-selection/fitting options, numerical precision/tolerance/resource policy, and optional seed;
 - hyperparameter/model-selection procedure and its pre-origin training/validation periods;

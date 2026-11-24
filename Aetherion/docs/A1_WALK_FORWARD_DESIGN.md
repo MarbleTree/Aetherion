@@ -1,13 +1,13 @@
 # A1 Walk-Forward Evaluation Design
 
-**Status:** Planned design. A1.0 implements only versioned specifications and model input/result contracts; it does not execute this procedure.
+**Status:** Planned design. A1.0 implements versioned specifications/model contracts and A1.1 implements the two deterministic baselines; no walk-forward procedure is executed yet.
 
 ## Per-origin sequence
 
 1. Choose the next forecast origin from the configured range and session stride using the configured trading calendar.
 2. Resolve the origin adjusted-close observation's actual historical availability timestamp. The initial policy sets the UTC cutoff to that timestamp, inclusive. A session date, retrieval time, snapshot creation time, or fabricated end-of-day time is not evidence of availability.
 3. Select only adjusted-price observations whose effective source availability is known and no later than the cutoff. Bar-level provenance takes precedence over snapshot-level provenance, consistent with the A0 snapshot contract. Unknown availability cannot support a leakage-free claim and must not be inferred.
-4. Apply the training-window specification. Expanding means all eligible history since the configured start; rolling means the configured maximum number of trading sessions ending at the origin. Minimum history counts actual observations. Missing sessions are rejected or retained as gaps according to the explicit policy; never forward-fill or interpolate.
+4. Apply the training-window specification. Expanding means all eligible history since the configured start; rolling means the configured maximum number of trading sessions ending at the origin. Minimum history counts actual observations. Missing sessions are rejected or retained as gaps according to the explicit policy; never forward-fill or interpolate. The A1.1 drift baseline additionally requires a caller-supplied expected trading-session sequence, derived from calendar validation and covering the exact training window; the model rejects a sequence/observation mismatch without inferring weekends or holidays.
 5. Fit any normalization, feature transformation, or preprocessing using this training window only. Frequency selection, model selection, and tuning must use only training/validation data available before this origin.
 6. Map each requested trading-session horizon to a target session using `ITradingCalendar` in the Application workflow. Pass those explicit mappings to the model. The model receives no future observations, actual values, or outcome-availability timestamps.
 7. Execute each model under the same request policy and preserve each horizon's success, insufficient-history, no-signal, invalid-input, numerical-failure, or model-failure outcome and diagnostics. Do not silently drop failed origins.

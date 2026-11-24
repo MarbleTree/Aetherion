@@ -191,6 +191,28 @@ public sealed class ForecastContractsTests
     }
 
     [Fact]
+    public void TrainingSessionSequence_ValidatesCalendarSessionsAndRequestWindow()
+    {
+        Assert.Throws<ArgumentException>(() => new TrainingSessionSequence(
+            "test.calendar",
+            "1.0",
+            [new DateOnly(2025, 1, 8), new DateOnly(2025, 1, 8)]));
+
+        TrainingSessionSequence sequence = new(
+            "test.calendar",
+            "1.0",
+            [new DateOnly(2025, 1, 7), OriginSession]);
+        Assert.Throws<ArgumentException>(() => new ForecastModelRequest(
+            Instrument,
+            OriginSession,
+            OriginAvailabilityUtc,
+            [CreateObservation(OriginSession, OriginAvailabilityUtc)],
+            [new ForecastTarget(new ForecastHorizon(1), new DateOnly(2025, 1, 9))],
+            CanonicalJsonConfiguration.Empty,
+            trainingSessionSequence: sequence));
+    }
+
+    [Fact]
     public void TrainingWindowSpecification_RejectsInvalidBoundsAndModes()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new TrainingWindowSpecification(

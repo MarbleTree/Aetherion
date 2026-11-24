@@ -1,6 +1,13 @@
 # A1 Baseline Model Specifications
 
-**Status:** Planned specifications only. Neither baseline is calculated in A1.0.
+**Status:** Implemented in A1.1 as deterministic `IForecastModel` implementations. Walk-forward execution and evaluation metrics remain unimplemented.
+
+## Model identities and shared input rules
+
+- Naive / random walk: `baseline.naive`, version `1.0` (`Aetherion.Research.Models.NaiveForecastModel`).
+- Historical drift: `baseline.drift`, version `1.0` (`Aetherion.Research.Models.HistoricalDriftForecastModel`).
+
+Both models require the canonical empty object configuration (`{}`); unsupported parameters are rejected instead of ignored. Both use only the immutable request's eligible adjusted-close observations and explicit target-session mappings, return one validated result per requested horizon, and honor cancellation by propagating cancellation rather than recording a failed forecast. Optional random seeds are ignored because the algorithms are deterministic. No rounding is applied to successful predictions.
 
 Both baselines use the same point-in-time adjusted-close training observations, origin cutoff, forecast origins, target sessions, horizons, and evaluation outcomes as any TensorSpace-backed model. They are deterministic and require no provider or network service.
 
@@ -24,9 +31,17 @@ mu = (sum of the n-1 one-session returns) / (n-1)
 P_hat(t+h) = P(t) * (1 + mu)^h
 ```
 
-The policy requires at least two adjusted-close observations (one return). The initial implementation must reject a window containing missing trading sessions; it must not treat a multi-session gap as a one-session return or fill it. The A1 training-window policy may support gaps for other future models, but the drift baseline's contiguous-history requirement must be explicit in its model configuration/specification.
+The policy requires at least two adjusted-close observations (one return). The model does not infer trading-session continuity from calendar-day differences. Its request must include a `TrainingSessionSequence` containing the expected trading-session dates and calendar identifier/version. The caller must obtain this sequence from calendar-based validation; the model verifies that the supplied observations exactly match it. A mismatch is an `InvalidInput` result, not a one-session return across a gap. The Research layer deliberately does not reference the MarketData calendar implementation. The calendar identity/version and sequence must be included in the future A1 experiment identity.
 
-Use decimal arithmetic and preserve the resulting decimal value without display rounding. Arithmetic overflow or a nonpositive/non-finite result is a numerical failure, not a success with a default value. Invalid/missing adjusted closes or inconsistent adjustment policy are invalid input. If the required contiguous history is unavailable, return `InsufficientHistory`. No data-driven fallback or parameter tuning is applied.
+Use checked decimal arithmetic throughout, including integer-horizon repeated multiplication; do not convert to `double` or use `Math.Pow`. Preserve the resulting decimal value without display rounding. Arithmetic overflow, an underflowed/nonpositive growth factor, or a nonpositive prediction is `NumericalFailure`, not a success with a default value. A return-estimation failure affects every horizon; a compounding failure affects only the horizon that overflows, and other horizons retain their independent result. Stable diagnostic codes identify each failure. Invalid/missing adjusted closes or inconsistent adjustment policy are rejected by the request contract. Fewer than two observations return one `InsufficientHistory` outcome per target with no prediction; missing/unverified session continuity returns per-target `InvalidInput`. No data-driven fallback or parameter tuning is applied.
+
+The continuity contract records a caller-supplied calendar identifier/version and an ordered expected-session list covering the training observations. It validates date ordering and request-window bounds, while the drift model checks exact sequence equality. This is an explicit input attestation, not proof that the caller's calendar data is complete or historically correct; the A1.0 US calendar's documented historical limitations still apply.
+
+## Determinism and limitations
+
+The implementations use no clock, filesystem, network, process directory, random generator, dictionary iteration, or locale-dependent parsing/formatting. Identical request values and model versions produce the same decimal predictions/statuses. Tests cover repeated calls, seed independence, current-culture changes, execution order, and explicit target preservation.
+
+The baselines establish transparent references only; no accuracy or practical value is claimed. They do not execute walk-forward experiments, calculate metrics, select models, persist artifacts, provide a new CLI command, or prove historical source availability. Drift continuity depends on the caller supplying a correct calendar-derived session sequence.
 
 ## Metric interpretation
 

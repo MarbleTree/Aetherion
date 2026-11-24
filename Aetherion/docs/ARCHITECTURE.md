@@ -63,11 +63,18 @@ Aetherion may reference TensorSpace; TensorSpace must never reference Aetherion.
 - Initial cutoff policy is the known UTC availability time of the origin adjusted-close observation. Unknown historical availability is not inferred and cannot support a leakage-free claim. Training windows do not fill or interpolate missing sessions.
 - A1 design, TensorSpace public API assessment, baseline definitions, walk-forward rules, and the A0/A1 schema boundary are documented in the A1 design documents and ADRs. A1.0 does not change A0 fingerprints, artifacts, exports, or TensorSpace contracts.
 
+## A1.1 deterministic baseline models
+- `Aetherion.Research.Models.NaiveForecastModel` (`baseline.naive`, `1.0`) repeats the request's origin adjusted close at every explicit target.
+- `Aetherion.Research.Models.HistoricalDriftForecastModel` (`baseline.drift`, `1.0`) estimates mean consecutive one-session simple returns and compounds by the integer horizon using checked `decimal` arithmetic.
+- Both accept only canonical empty model configuration, use the supplied immutable request only, validate results against the request, ignore optional random seeds, and propagate cancellation. Drift requires a caller-supplied calendar-derived `TrainingSessionSequence` (calendar ID/version and expected dates); the model rejects missing/unverified session continuity instead of guessing from calendar dates.
+- Insufficient history, missing continuity, numeric overflow, and nonpositive forecasts are explicit per-horizon statuses with stable diagnostics. Per-horizon compounding failure does not discard other successful horizons.
+- A1.1 adds no walk-forward runner, evaluation metric, TensorSpace forecast, persistence schema, or CLI command. A0 fingerprints, artifacts, exports, and scaffold behavior remain unchanged.
+
 ## Future research flow
-Validated point-in-time inputs -> Application constructs the versioned training window and calendar target mappings -> Research model contract receives only eligible training observations -> Analysis invokes TensorSpace public contracts where selected -> after prediction, evaluation receives observed outcomes. A0.4 persists only the existing non-predictive constant-price scaffold output. A1.0 defines contracts and plans only; it does not implement validated forecasting, training, walk-forward execution, metrics, or backtesting. Persist raw and adjusted data separately where possible.
+Validated point-in-time inputs -> Application constructs the versioned training window and calendar target mappings -> Research baseline or future model contract receives only eligible training observations -> Analysis invokes TensorSpace public contracts where selected -> after prediction, evaluation receives observed outcomes. A0.4 persists only the existing non-predictive constant-price scaffold output. A1.1 implements deterministic baselines but not walk-forward execution, metrics, or backtesting. Persist raw and adjusted data separately where possible.
 
 ## Model identity and future models
-`IForecastModel` has a stable identifier/version and optional canonical implementation metadata. A model's request excludes future outcomes; its result preserves per-horizon failure/no-signal status. Baseline random walk, historical drift, and a TensorSpace-backed experiment are future implementations, not A1.0 features. No model registry or plugin framework is introduced.
+`IForecastModel` has a stable identifier/version and optional canonical implementation metadata. A model's request excludes future outcomes; its result preserves per-horizon failure/no-signal status. Naive and historical drift baselines are implemented in A1.1; TensorSpace-backed forecasting and other models remain future work. No model registry or plugin framework is introduced.
 
 ## Security and scalability
 Local desktop uses trusted built-in model assemblies and SQLite; remote API later uses auth, quotas, tenant isolation, asynchronous jobs and request validation. Never execute user-supplied arbitrary C# or Python from an API request.

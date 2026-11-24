@@ -1,12 +1,12 @@
 # A1 Forecasting Architecture
 
-**Status:** A1.0 architecture and in-memory contracts are implemented. Forecast models, execution, persistence, and evaluation are not implemented.
+**Status:** A1.0 contracts and A1.1 naive/random-walk and historical-drift models are implemented. Walk-forward execution, persistence, and evaluation are not implemented.
 
 ## Responsibilities and dependencies
 
 - **Domain** owns immutable financial data, instrument identity, market-data provenance, and `ForecastHorizon`. It has no dependency on providers, storage, hosts, or TensorSpace.
 - **Analysis** owns numerical adapters. Its current TensorSpace adapter evaluates an existing harmonic snapshot; it is not a forecast model. TensorSpace remains confined to Analysis.
-- **Research** owns `IForecastModel`, immutable model requests/results, status/diagnostic contracts, training-window and walk-forward specifications, and evaluation policy. It does not depend on CLI or persistence implementations.
+- **Research** owns `IForecastModel`, the immutable naive and historical-drift implementations, model requests/results, status/diagnostic contracts, training-window and walk-forward specifications, and evaluation policy. It does not depend on CLI, persistence, or MarketData implementations.
 - **Application** will later construct point-in-time inputs, map horizons to target sessions with the market calendar, coordinate model execution/evaluation, and coordinate persistence/export. No A1 walk-forward orchestration is implemented.
 - **MarketData** owns trading-calendar and source contracts. Research does not take a dependency on its calendar implementation.
 - **CLI** remains an executable host; A1.0 adds no command or forecasting logic to CLI.
@@ -22,6 +22,12 @@ The request validates that observations are ordered, belong to one instrument, u
 `ForecastModelIdentity` is the identity of the implementation actually executed, not a user-facing alias. It carries a model identifier/version and optional canonical implementation metadata. The caller must validate returned identity and all forecast targets against the request using `ForecastModelResult.ValidateFor`.
 
 Each `ForecastHorizonResult` records horizon, target session, explicit status, optional positive predicted adjusted close, and immutable diagnostics. Success requires a positive prediction; every non-success status forbids a numeric prediction. Statuses distinguish success, insufficient history, no signal, invalid input, numerical failure, and model failure. Cancellation is represented by the execution task's cancellation, not a fabricated forecast value.
+
+## A1.1 baseline implementations
+
+`NaiveForecastModel` (`baseline.naive`, `1.0`) repeats the last eligible origin adjusted close for each explicit target. `HistoricalDriftForecastModel` (`baseline.drift`, `1.0`) estimates the arithmetic mean of consecutive one-session simple returns and compounds it by each integer trading-session horizon, using checked decimal arithmetic only. Both reject nonempty model configuration, ignore optional seeds, validate their results against the request, and propagate cancellation. Drift requires a caller-supplied `TrainingSessionSequence` with calendar identifier/version and expected trading-session dates; the model rejects missing/unverified sequence coverage rather than guessing from dates or using a MarketData calendar dependency.
+
+Fewer than two drift observations produce per-target `InsufficientHistory`; absent or mismatched session continuity produces per-target `InvalidInput`; overflow and nonpositive growth/predictions produce `NumericalFailure` with stable diagnostics. Per-horizon compounding failures do not discard successful forecasts at other horizons. These implementations do not establish point-in-time source truth beyond the request's explicit provenance values.
 
 ## Training and evaluation contracts
 
@@ -52,4 +58,4 @@ Multi-session forecasts overlap across adjacent origins. Their errors are theref
 
 ## Out of scope
 
-A1.0 adds no baseline calculations, TensorSpace fitting/extrapolation pipeline, walk-forward runner, metric calculations, model registry/plugin framework, CLI commands, providers, new persistence format, or database. No TensorSpace algorithm is copied or reimplemented.
+A1.1 adds no walk-forward runner, metric calculations, TensorSpace fitting/extrapolation pipeline, model registry/plugin framework, CLI commands, providers, new persistence format, or database. No TensorSpace algorithm is copied or reimplemented.
