@@ -50,7 +50,7 @@ public sealed class YahooFinanceChartJsonConverter : IMarketDataConverter
         cancellationToken.ThrowIfCancellationRequested();
         DateTimeOffset executedAtUtc = timeProvider.GetUtcNow().ToUniversalTime();
         ReadOnlyMemory<byte> sourceContent = request.SourceContent;
-        string sourceSha256 = Hash(sourceContent.Span);
+        string? sourceSha256 = null;
         DiagnosticCollector diagnostics = new(MaximumDiagnostics);
         ImmutableArray<MarketDataMetadataEntry> sourceMetadata = [];
         string? effectiveTimeZoneId = null;
@@ -68,12 +68,14 @@ public sealed class YahooFinanceChartJsonConverter : IMarketDataConverter
                     $"This converter supports only '{ProviderId}/{FormatId}'.");
             }
 
-            if (sourceContent.Length > MaximumInputBytes)
+            if (request.SourceContentLength > MaximumInputBytes)
             {
                 throw new ConversionFailureException(
                     "conversion.input_too_large",
                     $"Source exceeds the {MaximumInputBytes}-byte input limit.");
             }
+
+            sourceSha256 = Hash(sourceContent.Span);
 
             string json;
             try
@@ -234,7 +236,7 @@ public sealed class YahooFinanceChartJsonConverter : IMarketDataConverter
                 diagnostics,
                 PriceAdjustmentPolicy.Unknown,
                 null);
-            return MarketDataConversionResult.CreateFailure(report, exception.Code, exception.Message);
+            return MarketDataConversionResult.CreateFailure(report, exception.Code, diagnostics.LastMessage!);
         }
         catch (JsonException exception)
         {
@@ -826,7 +828,7 @@ public sealed class YahooFinanceChartJsonConverter : IMarketDataConverter
 
     private static MarketDataConversionReport CreateReport(
         MarketDataConversionRequest request,
-        string sourceSha256,
+        string? sourceSha256,
         string? convertedCsvSha256,
         DateTimeOffset executedAtUtc,
         ImmutableArray<MarketDataMetadataEntry> sourceMetadata,
@@ -927,8 +929,8 @@ public sealed class YahooFinanceChartJsonConverter : IMarketDataConverter
             DateOnly? sessionDate = null)
         {
             TotalCount++;
-            LastMessage = message;
             MarketDataConversionDiagnostic diagnostic = new(code, severity, message, sourceArrayIndex, sessionDate);
+            LastMessage = diagnostic.Message;
             if (items.Count < maximumCount)
             {
                 items.Add(diagnostic);
@@ -936,9 +938,16 @@ public sealed class YahooFinanceChartJsonConverter : IMarketDataConverter
             }
 
             Truncated = true;
-            if (severity == MarketDataDiagnosticSeverity.Error && items[^1].Severity != MarketDataDiagnosticSeverity.Error)
+            if (severity == MarketDataDiagnosticSeverity.Error)
             {
-                items[^1] = diagnostic;
+                for (int index = items.Count - 1; index >= 0; index--)
+                {
+                    if (items[index].Severity != MarketDataDiagnosticSeverity.Error)
+                    {
+                        items[index] = diagnostic;
+                        break;
+                    }
+                }
             }
         }
     }

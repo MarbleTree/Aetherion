@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using Aetherion.Domain.Entities;
 using Aetherion.Domain.MarketData;
 using Aetherion.MarketData.Historical;
@@ -53,9 +54,10 @@ public sealed class MarketDataConversionRequest
         }
 
         SourceFilename = normalizedFilename;
+        SourceContentLength = sourceContent.Length;
         this.sourceContent = sourceContent.Length <= CsvHistoricalMarketDataImporter.MaximumSourceBytes
             ? sourceContent.ToArray()
-            : sourceContent;
+            : ReadOnlyMemory<byte>.Empty;
         ArgumentNullException.ThrowIfNull(instrumentMapping);
         InstrumentMapping = instrumentMapping;
         ArgumentException.ThrowIfNullOrWhiteSpace(calendarIdentifier);
@@ -97,6 +99,8 @@ public sealed class MarketDataConversionRequest
     public string SourceFilename { get; }
 
     public ReadOnlyMemory<byte> SourceContent => sourceContent;
+
+    public int SourceContentLength { get; }
 
     public MarketDataInstrumentMapping InstrumentMapping { get; }
 
@@ -244,13 +248,15 @@ public sealed record MarketDataConversionDiagnostic(
     int? SourceArrayIndex = null,
     DateOnly? SessionDate = null)
 {
+    public const int MaximumMessageCharacters = 512;
+
     public string Code { get; init; } = NormalizeRequired(Code, nameof(Code));
 
     public MarketDataDiagnosticSeverity Severity { get; init; } = Enum.IsDefined(Severity)
         ? Severity
         : throw new ArgumentOutOfRangeException(nameof(Severity));
 
-    public string Message { get; init; } = NormalizeRequired(Message, nameof(Message));
+    public string Message { get; init; } = NormalizeMessage(Message);
 
     public int? SourceArrayIndex { get; init; } = SourceArrayIndex is null or >= 0
         ? SourceArrayIndex
@@ -270,6 +276,47 @@ public sealed record MarketDataConversionDiagnostic(
         }
 
         return normalized;
+    }
+
+    internal static string NormalizeMessage(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        StringBuilder normalized = new(Math.Min(value.Length, MaximumMessageCharacters));
+        bool previousWasSpace = true;
+        bool truncated = false;
+        foreach (char character in value)
+        {
+            char safeCharacter = char.IsControl(character) || char.IsWhiteSpace(character) ? ' ' : character;
+            if (safeCharacter == ' ')
+            {
+                if (previousWasSpace)
+                {
+                    continue;
+                }
+
+                previousWasSpace = true;
+            }
+            else
+            {
+                previousWasSpace = false;
+            }
+
+            if (normalized.Length == MaximumMessageCharacters - 3)
+            {
+                truncated = true;
+                break;
+            }
+
+            normalized.Append(safeCharacter);
+        }
+
+        string result = normalized.ToString().TrimEnd();
+        if (result.Length == 0)
+        {
+            return "Diagnostic message contains no printable text.";
+        }
+
+        return truncated ? result + "..." : result;
     }
 }
 
@@ -303,7 +350,7 @@ public sealed record MarketDataConversionReport(
     string ConverterVersion,
     string CsvSchemaIdentifier,
     string SourceFilename,
-    string SourceSha256,
+    string? SourceSha256,
     string? ConvertedCsvSha256,
     string CalendarIdentifier,
     string CalendarVersion,

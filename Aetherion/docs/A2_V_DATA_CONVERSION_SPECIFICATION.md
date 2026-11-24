@@ -1,6 +1,6 @@
 # Aetherion A2-V — Market Data Conversion Specification
 
-**Status: A2-V.0 architecture accepted; A2-V.1 conversion implemented at baseline `a8fcc3f9fd5380032b6f25eb7e4e9709fa5f9c06`, with review refinements applied.** The conversion path is offline: it parses caller-supplied bytes and never performs acquisition, authentication, retries, or network access. The API is implemented in `Aetherion.MarketData`; no conversion CLI, replay, or rendering is included in A2-V.1.
+**Status: A2-V.0 architecture accepted; A2-V.1 refinement is based on reviewed commit `cd5a81995e1c5fdad7c212b12a9573f766bcfdd9` and is pending review.** The conversion path is offline: it parses caller-supplied bytes and never performs acquisition, authentication, retries, or network access. The API is implemented in `Aetherion.MarketData`; no conversion CLI, replay, or rendering is included in A2-V.1.
 
 ## Responsibilities and reuse
 
@@ -16,10 +16,10 @@ The provider-independent contracts are implemented in `Aetherion.MarketData.Conv
 |---|---|
 | `IMarketDataConverter` | Synchronously converts a supplied bounded byte sequence for one declared provider/format; no acquisition methods. |
 | `MarketDataProviderDescriptor` / `MarketDataFormatDescriptor` | Stable provider, format/version, and supported-interval descriptors. They describe conversion capability, not provider API availability. |
-| `MarketDataConversionRequest` | Provider/format, basename, source bytes, explicit `MarketDataInstrumentMapping`, calendar identity, one required completion policy, and optional source-retrieval timestamp plus caller evidence description. Source bytes at or below 16 MiB are copied into the request; larger inputs are rejected by the converter without an additional copy. |
+| `MarketDataConversionRequest` | Provider/format, basename, source bytes, explicit `MarketDataInstrumentMapping`, calendar identity, one required completion policy, and optional source-retrieval timestamp plus caller evidence description. Source bytes at or below 16 MiB are copied into the request; larger inputs retain only their length and are neither copied nor retained. The converter rejects them before hashing. |
 | `MarketDataConversionResult` | Immutable CSV bytes, versioned report, diagnostics and explicit failure code/message. Failure has empty CSV bytes and no output hash; no partial success-shaped dataset is returned. |
-| `MarketDataConversionReport` / `MarketDataConversionDiagnostic` | Versioned provenance and conversion diagnostics, including zero-based original source array indices and an explicit diagnostics-truncated flag/count. |
-| `MarketDataConverterRegistry` | Explicit provider/format-to-converter mapping; no assembly scanning, reflection discovery, or complex DI. |
+| `MarketDataConversionReport` / `MarketDataConversionDiagnostic` | Versioned provenance and conversion diagnostics, including zero-based original source array indices, sanitized bounded messages, and an explicit diagnostics-truncated flag/count. |
+| `MarketDataConverterRegistry` | Explicit provider/format-to-converter mapping with trimmed, invariant-lowercase identifiers at registration and lookup; no assembly scanning, reflection discovery, or complex DI. |
 | `MarketDataConversionReportSerializer` | Deterministic UTF-8 JSON serialization of the report shape (operational conversion time is expected to vary). |
 
 A provider-neutral canonical output remains the A1.7.1 CSV contract rather than a parallel internal market-data object. The first registry contains only Yahoo Finance Chart JSON. Generic JSON/CSV and other provider converters are future additions behind the same small request/result boundary; do not assume any provider supplies usable historical data.
@@ -58,14 +58,16 @@ The Yahoo converter exposes and enforces these limits before successful publicat
 
 | Limit | Value and behavior |
 |---|---|
-| Source JSON bytes | 16 MiB, equal to `CsvHistoricalMarketDataImporter.MaximumSourceBytes`; oversize input fails before parsing and is not copied into another request buffer. |
+| Source JSON bytes | 16 MiB, equal to `CsvHistoricalMarketDataImporter.MaximumSourceBytes`; oversize input is rejected before hashing or parsing, and its request stores only the original length (not a copy/reference to the caller's oversized buffer). |
 | JSON nesting | `JsonDocumentOptions.MaxDepth = 32`; deeper input fails as malformed/unsupported JSON. |
 | Timestamp rows | 250,000; larger arrays fail before allocating/processing the price arrays. |
 | Numeric lexeme | 128 characters; exponent magnitude no greater than 1000; exact decimal representability still required. |
 | Generated CSV bytes | 16 MiB including header and final newline, so output always fits the existing A1.7.1 source limit. Overflow fails and returns no CSV bytes/hash. |
-| Stored diagnostics | At most 1,000 entries. The report retains total `diagnosticCount` and sets `diagnosticsTruncated=true` when additional entries were suppressed; failure code/message remain separately available in the result. |
+| Stored diagnostics | At most 1,000 entries with messages sanitized of control characters and bounded to 512 characters. The report retains total `diagnosticCount` and sets `diagnosticsTruncated=true` when additional entries were suppressed; a fatal diagnostic is retained at the limit, and the failure code/message remain separately available in the result. |
 
-CSV is UTF-8 without BOM, uses exact LF (`\n`) line endings including one final LF, invariant decimal formatting with no exponent and no unnecessary trailing zeroes, and fixed columns/order `Date,Open,High,Low,Close,AdjustedClose,Volume`. Output contains only ASCII date/numeric fields, so byte count is deterministic and equals the encoded byte length. Source bytes are hashed exactly as supplied (including any valid UTF-8 BOM); CSV hash covers the exact emitted bytes.
+CSV is UTF-8 without BOM, uses exact LF (`\n`) line endings including one final LF, invariant decimal formatting with no exponent and no unnecessary trailing zeroes, and fixed columns/order `Date,Open,High,Low,Close,AdjustedClose,Volume`. Output contains only ASCII date/numeric fields, so byte count is deterministic and equals the encoded byte length. Admitted source bytes are hashed exactly as supplied (including any valid UTF-8 BOM); rejected oversized input is not hashed and has a null source checksum. CSV hash covers the exact emitted bytes.
+
+The future CLI must enforce bounded file reading before allocating the entire input; the in-memory API's size check cannot prevent an unbounded allocation by its caller.
 
 ## Daily completion policy
 
@@ -96,10 +98,10 @@ Default no-evidence import values are null source retrieval, `UnknownHistoricalA
 
 ## Conversion report and provenance
 
-Implemented report identifier: `aetherion.marketdata.conversion-report.v1` (schema version 1), serialized by `MarketDataConversionReportSerializer`. It records:
+Implemented report identifier: `aetherion.marketdata.conversion-report.v1` (schema version 1), serialized by `MarketDataConversionReportSerializer`. The report contract's `sourceSha256` is nullable: it is the exact SHA-256 for admitted input and null only when an oversized input is rejected before hashing. This additive report-contract adjustment does not change A1 schemas or fingerprints. It records:
 
 - Provider ID, source-format ID/version, converter ID/version, and Aetherion output CSV schema ID.
-- Original source filename (basename), source SHA-256 over exact input bytes, converted CSV SHA-256 over exact output bytes on success (null on failure), source timestamp count, included/excluded/blank-value counts, diagnostic count/truncation, and row-index/date/message diagnostics.
+- Original source filename (basename), source SHA-256 over exact admitted input bytes (null when rejected before hashing), converted CSV SHA-256 over exact output bytes on success (null on failure), source timestamp count, included/excluded/blank-value counts, diagnostic count/truncation, and bounded, sanitized row-index/date/message diagnostics.
 - Yahoo metadata as supplied, caller overrides, mapped Aetherion instrument/exchange/currency/timezone, daily interval, declared last-completed-session rule, and configured calendar identity/version.
 - Price/volume interpretation and adjustment methodology status; retrieval and historical-availability states; provider revision state; retrieval-evidence description and an explicit `false` independent-verification flag; checksums do not authenticate source or licensing claims.
 - Conversion execution UTC as operational metadata only. It must not be labeled or used as source retrieval time or per-observation availability.
@@ -108,7 +110,9 @@ The API returns report bytes through the serializer; A2-V.1 does not publish fil
 
 ## Error and exclusion rules
 
-Fatal conversion errors include malformed UTF-8/JSON, input/depth/row overflow, duplicate object keys, provider error response, unsupported/multiple result, missing required metadata/arrays, unsupported granularity/timezone, array-length mismatch, any invalid timestamp, out-of-order timestamps, unsupported numeric precision/range, CSV output overflow, and inability to create deterministic output. The API returns a failure result with actionable failure code/message, diagnostics where available, no CSV bytes, and no CSV hash; no CLI or partial output bundle is published.
+Fatal conversion errors include malformed UTF-8/JSON, input/depth/row overflow, duplicate object keys, provider error response, unsupported/multiple result, missing required metadata/arrays, unsupported granularity/timezone, array-length mismatch, any invalid timestamp, out-of-order timestamps, unsupported numeric precision/range, CSV output overflow, and inability to create deterministic output. The API returns a failure result with actionable failure code/message, diagnostics where available, no CSV bytes, and no CSV hash; no CLI or partial output bundle is published. Diagnostic messages replace control characters with spaces, collapse whitespace, and are limited to 512 characters. When the diagnostic capacity is exhausted, a fatal error replaces a retained nonfatal item so that its code, severity, and source index remain reportable. Oversized input returns `sourceSha256: null`; no hash is attempted.
+
+At A2-V.4, integration must verify consistency across the conversion report, exact generated CSV bytes, and historical import configuration. Cross-check the instrument, exchange, timezone, adjustment policy, availability policy, source retrieval metadata, and CSV checksum; do not build this orchestration layer during A2-V.1.
 
 Row-level conversion diagnostics preserve original index and available session date. Missing optional adjusted close does not cause close-to-adjusted substitution. Row-level null price/volume values are aligned as blanks; the existing importer applies its selected `RejectImport`/`ExcludeInvalidRows` policy. Duplicate sessions, invalid OHLC, nonpositive prices, negative volume, nontrading dates, and calendar gaps are not silently repaired or removed by the conversion layer. Only the explicit completion policy may exclude observations before CSV, and every such exclusion is recorded. A last-completed-session date excludes later dates; terminal-row exclusion removes exactly the final source row and is not evidence that remaining rows are complete.
 

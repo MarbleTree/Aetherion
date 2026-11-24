@@ -134,6 +134,9 @@ public sealed class YahooFinanceChartJsonConverterTests
         Assert.False(malformed.Succeeded);
         Assert.Equal("conversion.malformed_json", malformed.FailureCode);
         Assert.Empty(malformed.CsvContent);
+        MarketDataConversionDiagnostic malformedDiagnostic = Assert.Single(malformed.Report.Diagnostics);
+        Assert.DoesNotContain(malformedDiagnostic.Message, char.IsControl);
+        Assert.InRange(malformedDiagnostic.Message.Length, 1, MarketDataConversionDiagnostic.MaximumMessageCharacters);
     }
 
     [Fact]
@@ -145,6 +148,24 @@ public sealed class YahooFinanceChartJsonConverterTests
 
         Assert.False(result.Succeeded);
         Assert.Equal("conversion.duplicate_json_property", result.FailureCode);
+        Assert.Empty(result.CsvContent);
+    }
+
+    [Fact]
+    public void Convert_SanitizesDuplicatePropertyNamesContainingEscapedControlCharacters()
+    {
+        string json = CreateJson().Replace(
+            "\"symbol\":\"SPY\"",
+            "\"sym\\nbol\":\"SPY\",\"sym\\nbol\":\"SPY\"",
+            StringComparison.Ordinal);
+
+        MarketDataConversionResult result = ConvertJson(json);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("conversion.duplicate_json_property", result.FailureCode);
+        MarketDataConversionDiagnostic diagnostic = Assert.Single(result.Report.Diagnostics, item => item.Code == result.FailureCode);
+        Assert.DoesNotContain(diagnostic.Message, char.IsControl);
+        Assert.Contains("sym bol", diagnostic.Message, StringComparison.Ordinal);
         Assert.Empty(result.CsvContent);
     }
 
@@ -175,6 +196,39 @@ public sealed class YahooFinanceChartJsonConverterTests
         Assert.Empty(providerError.CsvContent);
         Assert.Empty(noResult.CsvContent);
         Assert.Empty(multipleResults.CsvContent);
+    }
+
+    [Fact]
+    public void Convert_SanitizesPrettyPrintedProviderErrorDiagnostics()
+    {
+        string json = "{\n  \"chart\": {\n    \"result\": [],\n    \"error\": {\n      \"code\": \"unauthorized\"\n    }\n  }\n}";
+
+        MarketDataConversionResult result = ConvertBytes(Encoding.UTF8.GetBytes(json));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("yahoo.provider_error", result.FailureCode);
+        MarketDataConversionDiagnostic diagnostic = Assert.Single(result.Report.Diagnostics);
+        Assert.DoesNotContain(diagnostic.Message, char.IsControl);
+        Assert.DoesNotContain(result.FailureMessage!, char.IsControl);
+        Assert.InRange(diagnostic.Message.Length, 1, MarketDataConversionDiagnostic.MaximumMessageCharacters);
+        Assert.Empty(result.CsvContent);
+    }
+
+    [Fact]
+    public void Convert_BoundsOversizedSourceDerivedDiagnosticText()
+    {
+        string json = "{\"chart\":{\"result\":[],\"error\":{\"description\":\"" + new string('x', 10_000) + "\"}}}";
+
+        MarketDataConversionResult result = ConvertBytes(Encoding.UTF8.GetBytes(json));
+
+        Assert.Equal("yahoo.provider_error", result.FailureCode);
+        Assert.InRange(result.FailureMessage!.Length, 1, MarketDataConversionDiagnostic.MaximumMessageCharacters);
+        Assert.All(result.Report.Diagnostics, diagnostic =>
+        {
+            Assert.InRange(diagnostic.Message.Length, 1, MarketDataConversionDiagnostic.MaximumMessageCharacters);
+            Assert.DoesNotContain(diagnostic.Message, char.IsControl);
+        });
+        Assert.Empty(result.CsvContent);
     }
 
     [Theory]
@@ -399,12 +453,28 @@ public sealed class YahooFinanceChartJsonConverterTests
     public void Convert_EnforcesInputAndRowLimitsWithoutCsv()
     {
         byte[] oversized = new byte[YahooFinanceChartJsonConverter.MaximumInputBytes + 1];
-        MarketDataConversionResult inputLimit = ConvertBytes(oversized);
+        MarketDataConversionRequest oversizedRequest = new(
+            YahooFinanceChartJsonConverter.ProviderId,
+            YahooFinanceChartJsonConverter.FormatId,
+            "input.json",
+            oversized,
+            CreateMapping(),
+            HistoricalImportCalendarResolver.UsEquityCalendarIdentifier,
+            HistoricalImportCalendarResolver.UsEquityCalendarVersion,
+            MarketDataCompletionPolicy.ThroughLastCompletedSession(LastSession));
+        MarketDataConversionResult inputLimit = new YahooFinanceChartJsonConverter().Convert(oversizedRequest);
         string timestamps = string.Join(',', Enumerable.Repeat(Unix("2024-01-08T15:00:00Z").ToString(CultureInfo.InvariantCulture), YahooFinanceChartJsonConverter.MaximumRows + 1));
         MarketDataConversionResult rowLimit = ConvertJson(CreateJson(timestamps: timestamps));
 
+        Assert.Equal(oversized.Length, oversizedRequest.SourceContentLength);
+        Assert.True(oversizedRequest.SourceContent.IsEmpty);
         Assert.Equal("conversion.input_too_large", inputLimit.FailureCode);
         Assert.Empty(inputLimit.CsvContent);
+        Assert.Null(inputLimit.Report.SourceSha256);
+        Assert.Null(inputLimit.Report.ConvertedCsvSha256);
+        Assert.Contains(inputLimit.Report.Diagnostics, item => item.Code == inputLimit.FailureCode && item.Severity == MarketDataDiagnosticSeverity.Error);
+        using JsonDocument failureReport = JsonDocument.Parse(MarketDataConversionReportSerializer.Serialize(inputLimit.Report));
+        Assert.Equal(JsonValueKind.Null, failureReport.RootElement.GetProperty("sourceSha256").ValueKind);
         Assert.Equal("conversion.row_limit_exceeded", rowLimit.FailureCode);
         Assert.Empty(rowLimit.CsvContent);
     }
@@ -441,14 +511,43 @@ public sealed class YahooFinanceChartJsonConverterTests
     }
 
     [Fact]
+    public void Convert_RetainsFatalDiagnosticWhenEarlierDiagnosticsReachLimit()
+    {
+        int rowCount = YahooFinanceChartJsonConverter.MaximumDiagnostics + 2;
+        string timestamp = Unix("2024-01-08T15:00:00Z").ToString(CultureInfo.InvariantCulture);
+        string timestamps = string.Join(',', Enumerable.Repeat(timestamp, rowCount));
+        string open = string.Join(',', Enumerable.Repeat("1", rowCount - 1).Append("\"invalid\""));
+
+        MarketDataConversionResult result = ConvertJson(CreateJson(
+            timestamps: timestamps,
+            open: open,
+            high: string.Join(',', Enumerable.Repeat("2", rowCount)),
+            low: string.Join(',', Enumerable.Repeat("0", rowCount)),
+            close: string.Join(',', Enumerable.Repeat("1", rowCount)),
+            volume: string.Join(',', Enumerable.Repeat("10", rowCount)),
+            adjustedClose: string.Join(',', Enumerable.Repeat("1", rowCount))));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("yahoo.observation_value_invalid", result.FailureCode);
+        Assert.True(result.Report.DiagnosticsTruncated);
+        Assert.Equal(YahooFinanceChartJsonConverter.MaximumDiagnostics, result.Report.Diagnostics.Length);
+        Assert.Contains(result.Report.Diagnostics, item =>
+            item.Code == result.FailureCode
+            && item.Severity == MarketDataDiagnosticSeverity.Error
+            && item.SourceArrayIndex == rowCount - 1);
+        Assert.Empty(result.CsvContent);
+    }
+
+    [Fact]
     public void Registry_ResolvesOnlyExplicitlyRegisteredProviderAndFormatPairs()
     {
-        YahooFinanceChartJsonConverter converter = new();
+        DescriptorOnlyConverter converter = new(" YaHoO-FiNaNcE ", " Yahoo-Chart-Json ");
         MarketDataConverterRegistry registry = new([converter]);
 
-        Assert.Same(converter, registry.GetConverter("YAHOO-FINANCE", "YAHOO-CHART-JSON"));
+        Assert.Same(converter, registry.GetConverter("  YAHOO-FINANCE ", " YAHOO-CHART-JSON  "));
         Assert.Throws<MarketDataConverterNotFoundException>(() => registry.GetConverter("other", "json"));
-        Assert.Throws<ArgumentException>(() => new MarketDataConverterRegistry([converter, converter]));
+        Assert.Throws<MarketDataConverterNotFoundException>(() => registry.GetConverter("yahoo-finance", "unknown-format"));
+        Assert.Throws<ArgumentException>(() => new MarketDataConverterRegistry([converter, new YahooFinanceChartJsonConverter()]));
     }
 
     [Fact]
@@ -596,5 +695,16 @@ public sealed class YahooFinanceChartJsonConverterTests
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;
+    }
+
+    private sealed class DescriptorOnlyConverter(string providerId, string formatId) : IMarketDataConverter
+    {
+        public MarketDataProviderDescriptor Descriptor { get; } = new(
+            providerId,
+            "Test converter",
+            [new MarketDataFormatDescriptor(formatId, "1", ["1d"])]);
+
+        public MarketDataConversionResult Convert(MarketDataConversionRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("This test converter only verifies registry descriptors.");
     }
 }

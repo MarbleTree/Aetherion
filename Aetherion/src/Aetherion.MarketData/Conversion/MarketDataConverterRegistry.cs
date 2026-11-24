@@ -35,12 +35,14 @@ public sealed class MarketDataConverterRegistry
                 throw new ArgumentException("Each converter must declare a provider and supported format descriptors.", nameof(converters));
             }
 
+            string providerId = NormalizeIdentifier(descriptor.ProviderId, nameof(converters));
             foreach (MarketDataFormatDescriptor format in descriptor.Formats)
             {
-                if (!this.converters.TryAdd((descriptor.ProviderId, format.FormatId), converter))
+                string formatId = NormalizeIdentifier(format.FormatId, nameof(converters));
+                if (!this.converters.TryAdd((providerId, formatId), converter))
                 {
                     throw new ArgumentException(
-                        $"A converter is already registered for '{descriptor.ProviderId}/{format.FormatId}'.",
+                        $"A converter is already registered for '{providerId}/{formatId}'.",
                         nameof(converters));
                 }
             }
@@ -51,10 +53,22 @@ public sealed class MarketDataConverterRegistry
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(formatId);
-        string normalizedProvider = providerId.Trim().ToLowerInvariant();
-        string normalizedFormat = formatId.Trim().ToLowerInvariant();
+        string normalizedProvider = NormalizeIdentifier(providerId, nameof(providerId));
+        string normalizedFormat = NormalizeIdentifier(formatId, nameof(formatId));
         return converters.TryGetValue((normalizedProvider, normalizedFormat), out IMarketDataConverter? converter)
             ? converter
             : throw new MarketDataConverterNotFoundException(normalizedProvider, normalizedFormat);
+    }
+
+    private static string NormalizeIdentifier(string value, string parameterName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, parameterName);
+        string normalized = value.Trim().ToLowerInvariant();
+        if (normalized.Any(char.IsControl))
+        {
+            throw new ArgumentException("Provider and format identifiers cannot contain control characters.", parameterName);
+        }
+
+        return normalized;
     }
 }

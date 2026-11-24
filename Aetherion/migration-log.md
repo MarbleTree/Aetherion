@@ -342,5 +342,13 @@
 - Validation: restore succeeded; full solution Release build succeeded with 0 warnings/errors; targeted converter tests passed (38/38); importer integration tests passed (4/4); full Release A0/A1/A2 regression suite passed (404/404 across Unit, Integration, and Research test projects). All fixtures were synthetic and tests required no external data service.
 - No forecast experiment was run and no actual Yahoo data was processed. Source retrieval evidence descriptions remain caller assertions and are reported as not independently verified. Strict point-in-time limitations are unchanged.
 
+## 2026-11-24 — A2-V.1 R1 conversion robustness refinement
+- Starting baseline: reviewed commit `cd5a81995e1c5fdad7c212b12a9573f766bcfdd9`; worktree was clean. Restrict changes to conversion contracts/converter/registry, synthetic converter tests, and directly related A2-V documentation.
+- Sanitize source-derived diagnostic messages (control replacement, whitespace collapsing, 512-character maximum), preserve fatal diagnostics when the diagnostic cap is reached, and normalize provider/format identifiers consistently at registration and lookup.
+- Enforce input byte limits before hashing; retain only the original source length for rejected oversized input and represent its unavailable checksum as `null` in the conversion report. Admitted source hashing remains SHA-256 over exact source bytes; failure publishes no CSV. This is additive to the conversion-report contract only and does not change A1 schemas/fingerprints. Future CLI reads must be bounded before whole-file allocation.
+- A2-V.4 remains responsible for cross-checking conversion report, exact CSV bytes/checksum, and historical import configuration (instrument, exchange, timezone, adjustment/availability policies, and source retrieval metadata); no orchestration is added here.
+- Validation: `dotnet restore Aetherion\Aetherion.slnx` succeeded; Release solution build succeeded with 0 warnings/errors; converter tests passed (42/42); historical importer integration tests passed (4/4); full Release suite passed 408/408 (189 Unit, 116 Integration, 103 Research; 0 failed/skipped). All new cases use synthetic inputs.
+- No forecast, importer/schema/fingerprint, A1 behavior, or TensorSpace change; no real Yahoo data processed. The future CLI bounded-read requirement and A2-V.4 report/CSV/import-configuration consistency gate are documented. Commit/push details are reported with this refinement. Stop after A2-V.1 R1 and request review; do not begin A2-V.2.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
