@@ -107,6 +107,12 @@
 - [x] `inspect`, `list`, and `export` accept the operational `--historical-data-store` location. No path is persisted in immutable research content; A1.7.2 artifact schemas, experiment fingerprints, A0/A1 fingerprints, and forecast metrics remain unchanged. Previously valid v1 artifacts remain readable when their imports are available and verify successfully.
 - [x] Deterministic integration coverage exercises report-summary/date/quality/disclosure/interpretation/model-metric/matched-cohort tampering with recomputed report checksums, valid v1 reads, import substitution, and missing-import rejection.
 
+## A1.8 — First real historical market validation
+
+- [ ] Blocked pending user-supplied or locally identified authorized genuine historical daily prices and provider adjustment semantics. No real-market A1.8 experiment or results are claimed.
+- [x] Added the predeclared research plan, pending-results report, reproduction instructions, import/research configuration templates, and per-instrument provenance template. Repository fixture CSVs are explicitly ineligible test data.
+- [ ] After authorized data is supplied: import and review through A1.7.1, freeze final holdout dates/configuration before viewing results, execute retrospective A1.7.2 runs, repeat at least one run, and report matched-cohort coverage/results and limitations.
+
 ## Remaining readiness for later milestones
 
 1. **Source point-in-time truth:** verify source-specific availability timestamps and revision history. A1.2 excludes later/unknown observations, but a timestamp or fingerprint alone does not prove that the source reconstructed historical knowledge correctly or preserved prior provider revisions.

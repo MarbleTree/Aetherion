@@ -1,0 +1,40 @@
+{
+  "schemaId": "aetherion.a1.historical-import-config.v1",
+  "schemaVersion": 1,
+  "sourceCsvPath": "./authorized-data/REPLACE_WITH_AUTHORIZED_SOURCE.csv",
+  "storageDirectory": "../../local-data/historical-store",
+  "specification": {
+    "importSchemaVersion": 1,
+    "datasetIdentifier": "REPLACE_WITH_DATASET_ID",
+    "instrument": {
+      "instrumentId": "REPLACE_WITH_INSTRUMENT_ID",
+      "symbol": "SPY",
+      "exchange": "REPLACE_WITH_VERIFIED_EXCHANGE_CODE",
+      "currency": "USD",
+      "assetType": "Equity"
+    },
+    "sourceIdentifier": "REPLACE_WITH_AUTHORIZED_PROVIDER_OR_BROKER",
+    "sourceFormat": "csv",
+    "sourceFormatVersion": "1",
+    "sourceFilename": "REPLACE_WITH_AUTHORIZED_SOURCE.csv",
+    "declaredMarket": "US",
+    "declaredTimeZoneId": "America/New_York",
+    "priceAdjustmentPolicy": "ProviderDefined",
+    "volumeAdjustmentPolicy": "Unknown",
+    "providerRevisionIdentifier": null,
+    "providerAdjustmentMethodology": "REPLACE_WITH_DOCUMENTED_PROVIDER_ADJUSTMENT_SEMANTICS",
+    "providerVolumeAdjustmentMethodology": null,
+    "sourceRetrievedAtUtc": "REPLACE_WITH_ACTUAL_UTC_RETRIEVAL_TIMESTAMP",
+    "availabilityPolicy": "UnknownHistoricalAvailability",
+    "calendarIdentifier": "us-equity",
+    "calendarVersion": "1.0",
+    "exceptionalCalendarClosures": [],
+    "missingSessionPolicy": "Warn",
+    "duplicateSessionPolicy": "RejectImport",
+    "invalidRowPolicy": "RejectImport",
+    "importAdjustedCloseColumn": true,
+    "importAvailabilityColumn": false,
+    "importProviderRevisionColumn": false,
+    "closeEqualsAdjustedCloseDeclared": false
+  }
+}

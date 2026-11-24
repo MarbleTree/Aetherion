@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "historicalDataStore": "../../local-data/historical-store",
+  "historicalImportId": "REPLACE_WITH_VERIFIED_IMPORT_ID",
+  "researchStore": "../../local-data/research-store",
+  "expectedInstrumentId": "REPLACE_WITH_VERIFIED_INSTRUMENT_ID",
+  "calendar": {
+    "identifier": "us-equity",
+    "version": "1.0"
+  },
+  "researchMode": "Retrospective",
+  "originStartSession": "REPLACE_WITH_PREDECLARED_ORIGIN_START_YYYY-MM-DD",
+  "originEndSession": "REPLACE_WITH_PREDECLARED_ORIGIN_END_YYYY-MM-DD",
+  "originStrideTradingSessions": 1,
+  "evaluationStartSession": "REPLACE_WITH_FINAL_HOLDOUT_START_YYYY-MM-DD",
+  "evaluationEndSession": "REPLACE_WITH_FINAL_HOLDOUT_END_YYYY-MM-DD",
+  "horizons": [1, 2, 3, 4, 5],
+  "trainingWindow": {
+    "mode": "Expanding",
+    "minimumObservationCount": 60,
+    "maximumLookbackTradingSessions": null,
+    "missingSessionBehavior": "RejectWindow"
+  },
+  "evaluation": {
+    "metrics": [
+      "MeanAbsoluteError",
+      "RootMeanSquaredError",
+      "DirectionalAccuracy",
+      "RelativeMaeVsNaive"
+    ],
+    "missingOutcomePolicy": "RetainAsUnscored",
+    "directionalAccuracyTiePolicy": "CountAsIncorrect",
+    "relativeMetricDenominatorPolicy": "MarkUndefinedWhenNaiveMaeIsZero"
+  },
+  "evaluationAsOfPolicy": "RetrospectiveImportedSnapshot",
+  "acceptQualityWarnings": false,
+  "models": [
+    {
+      "identifier": "baseline.naive",
+      "version": "1.0",
+      "configuration": {}
+    },
+    {
+      "identifier": "baseline.drift",
+      "version": "1.0",
+      "configuration": {}
+    },
+    {
+      "identifier": "tensorspace.harmonic",
+      "version": "1.0",
+      "configuration": {
+        "schemaVersion": 1,
+        "frequencyCyclesPerSession": 0.05,
+        "includeLinearTrend": true,
+        "minimumObservations": 60,
+        "maximumConditionNumber": 10000000,
+        "relativeTolerance": 1e-8,
+        "absoluteTolerance": 1e-10
+      }
+    }
+  ]
+}
