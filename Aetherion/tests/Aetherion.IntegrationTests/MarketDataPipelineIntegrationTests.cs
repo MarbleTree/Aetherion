@@ -1,13 +1,84 @@
 using System.Text;
+using Aetherion.Application.Storage;
 using Aetherion.Domain.Entities;
 using Aetherion.Domain.MarketData;
+using Aetherion.Domain.Research;
 using Aetherion.MarketData.Calendars;
 using Aetherion.MarketData.Fixtures;
+using Aetherion.Research.Configuration;
+using Aetherion.Research.Contracts;
+using Aetherion.Research.Fingerprinting;
+using Aetherion.Research.Specifications;
 
 namespace Aetherion.IntegrationTests;
 
 public sealed class MarketDataPipelineIntegrationTests
 {
+    [Fact]
+    public async Task CsvSnapshot_FingerprintsSpecificationAndExecutionRoundTripThroughLocalStore()
+    {
+        Instrument instrument = new("US:NYSE:REPRO", "REPRO", "NYSE", "USD");
+        DateTimeOffset timestamp = new(2024, 1, 8, 22, 0, 0, TimeSpan.Zero);
+        MarketDataProvenance provenance = new(
+            "synthetic-source",
+            timestamp,
+            PriceAdjustmentPolicy.Raw,
+            datasetId: "fixture-v1");
+        string csv = $"{CsvMarketDataFixtureLoader.SchemaVersion}\n"
+            + "SessionDate,Open,High,Low,Close,AdjustedClose,Volume,DataAvailableAtUtc,ProviderRevisionId\n"
+            + "2024-01-08,100,102,99,101,101,1000,2024-01-08T22:00:00Z,revision-1";
+        await using MemoryStream stream = new(Encoding.UTF8.GetBytes(csv));
+        CsvFixtureLoadResult loadResult = await new CsvMarketDataFixtureLoader().LoadAsync(
+            stream,
+            new CsvFixtureLoadOptions(
+                instrument,
+                provenance,
+                new UsEquityTradingCalendar(instrument.Exchange),
+                "assigned-snapshot-id",
+                timestamp.AddDays(1),
+                "fixture-dataset-v1"));
+        Assert.True(loadResult.Succeeded);
+        MarketDataSnapshot snapshot = loadResult.Snapshot!;
+
+        SnapshotContentFingerprint snapshotFingerprint = MarketDataSnapshotFingerprinter.Compute(snapshot);
+        ExperimentSpecification specification = new(
+            "CSV reproducibility integration",
+            instrument,
+            snapshotFingerprint,
+            [new ForecastHorizon(1), new ForecastHorizon(5)],
+            "constant-price-scaffold",
+            "0.0.0",
+            CanonicalJsonConfiguration.Empty,
+            CanonicalJsonConfiguration.Empty,
+            randomSeed: 17);
+        ExperimentReproducibilityManifest manifest = ExperimentReproducibilityManifest.Create(
+            specification,
+            ExperimentReproducibilityManifest.UnknownVersion,
+            ExperimentReproducibilityManifest.UnknownVersion,
+            ExperimentReproducibilityManifest.UnknownVersion,
+            timestamp.AddDays(1));
+        ExperimentExecutionRecord execution = ExperimentExecutionRecord.Create(manifest);
+        string directory = Path.Combine(Path.GetTempPath(), $"aetherion-integration-{Guid.NewGuid():N}");
+        try
+        {
+            JsonFileExperimentExecutionStore store = new(directory);
+            await store.SaveAsync(execution, CancellationToken.None);
+            ExperimentExecutionRecord retrieved = await store.GetAsync(execution.ExecutionId, CancellationToken.None);
+
+            Assert.Equal(snapshotFingerprint, specification.SnapshotContentFingerprint);
+            Assert.Equal(execution.SpecificationFingerprint, retrieved.SpecificationFingerprint);
+            Assert.Equal(snapshotFingerprint, retrieved.Manifest.SnapshotContentFingerprint);
+            Assert.Equal(ExperimentExecutionStatus.Created, retrieved.Status);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
     [Fact]
     public async Task CsvFixture_LoadsValidatedBarsIntoImmutableSnapshot()
     {

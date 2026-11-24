@@ -1,7 +1,7 @@
 # Aetherion + TensorSpace
 
 ## Status
-Aetherion **A0.0 repository foundation, A0.1 financial domain contracts, and A0.2 offline market-data preparation** are implemented in `Aetherion/Aetherion`.
+Aetherion **A0.0 repository foundation, A0.1 financial domain contracts, A0.2 offline market-data preparation, and A0.3 reproducible experiment identity/storage** are implemented in `Aetherion/Aetherion`.
 
 ## Solution layout
 ```text
@@ -47,6 +47,7 @@ From the repository root, after the pack and restore steps above:
 dotnet build Aetherion\Aetherion.slnx --no-restore
 dotnet test Aetherion\Aetherion.slnx --no-build
 dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- --help
+dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- run
 ```
 
 ## Documentation index
@@ -54,5 +55,6 @@ dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- --help
 - Financial domain contracts: `Aetherion/docs/MARKET_DATA_CONTRACTS.md`
 - US equity trading calendar: `Aetherion/docs/TRADING_CALENDAR.md`
 - Offline CSV fixture schema: `Aetherion/docs/CSV_FIXTURE_FORMAT.md`
+- Experiment fingerprints and local execution storage: `Aetherion/docs/EXPERIMENT_REPRODUCIBILITY.md`
 - Cross-repo integration docs: `Integration`
 - TensorSpace docs/contracts/packages: `TensorSpace`

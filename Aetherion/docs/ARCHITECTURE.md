@@ -1,7 +1,7 @@
 # Aetherion — Architecture
 
 ## Dependency boundaries
-`Aetherion.Domain` owns `Instrument`, `MarketBar`, `MarketDataProvenance`, `MarketDataSnapshot`, and research value types; it has no UI/DB/provider/TensorSpace dependency. `Aetherion.Analysis` defines financial model interfaces and adapters to TensorSpace. `Aetherion.Research` owns walk-forward orchestration, evaluation and experiment metadata. `Aetherion.Application` coordinates use cases and repositories. Infrastructure adapters implement provider/persistence contracts. Hosts: CLI first, WPF desktop later, ASP.NET Core API/web eventually.
+`Aetherion.Domain` owns `Instrument`, `MarketBar`, `MarketDataProvenance`, `MarketDataSnapshot`, and research value types; it has no UI/DB/provider/TensorSpace dependency. `Aetherion.Analysis` defines financial model interfaces and adapters to TensorSpace. `Aetherion.Research` owns experiment specifications, canonical fingerprints, manifests, and execution lifecycle records. `Aetherion.Application` coordinates use cases and owns the local JSON execution-store adapter. Infrastructure adapters implement provider/persistence contracts. Hosts: CLI first, WPF desktop later, ASP.NET Core API/web eventually.
 
 ## Target project map
 ```text
@@ -45,8 +45,14 @@ Aetherion may reference TensorSpace; TensorSpace must never reference Aetherion.
 - The US calendar implements recurring NYSE-style weekday holidays for supported exchanges and accepts caller-supplied exceptional closures. It is not a comprehensive historical exchange schedule and does not model early closes; see [`TRADING_CALENDAR.md`](TRADING_CALENDAR.md).
 - CSV schema v1 and its strict parsing rules are documented in [`CSV_FIXTURE_FORMAT.md`](CSV_FIXTURE_FORMAT.md). No provider, network dependency, database, or numerical/forecasting model was added.
 
-## Execution flow
-Market data adapter -> validated, point-in-time snapshot -> research experiment -> training-window transform -> TensorSpace fit -> financial forecast adapter -> score after actuals -> immutable experiment record. Persist raw and adjusted data separately where possible.
+## A0.3 experiment identity and storage
+- `Aetherion.Research` computes explicit schema-v1 SHA-256 identities for market-data snapshot content and research-relevant experiment specifications. Display names, assigned snapshot IDs, retrieval/creation timestamps, and execution metadata do not affect those identities.
+- `Aetherion.Application` defines asynchronous execution-store contracts and a local versioned JSON implementation with duplicate protection, revision-checked lifecycle updates, and same-process serialization. Cross-process concurrent writers are unsupported; filesystem atomicity and crash durability are limited and documented.
+- Implemented A0.3 flow: validated CSV snapshot -> snapshot fingerprint -> immutable specification -> specification fingerprint -> reproducibility manifest and execution record -> local JSON store. The existing constant-price CLI runner remains an A0.0 scaffold, not a validated model.
+- Canonical field ordering, number/date rules, schema versioning, manifest metadata, lifecycle, storage behavior, and limitations are specified in [`EXPERIMENT_REPRODUCIBILITY.md`](EXPERIMENT_REPRODUCIBILITY.md).
+
+## Future research flow
+Validated point-in-time snapshot -> future model-specific training/evaluation use cases -> TensorSpace computation through `Aetherion.Analysis` -> immutable experiment results. A0.3 does not implement training, forecasts, walk-forward evaluation, metrics, or backtesting. Persist raw and adjusted data separately where possible.
 
 ## Model registry
 Stable model ID/version and typed configuration; baseline random walk and drift, fixed-harmonic, later adaptive-wave, cross-asset and custom user equation. A model's fit artifact cannot see future actuals.
