@@ -1,6 +1,6 @@
 # A1 Walk-Forward Execution Design
 
-**Status:** A1.2 implements deterministic in-memory walk-forward execution and point-in-time training-window construction; A1.3 integrates fixed-frequency harmonic forecasting into that same workflow. Outcome collection, scoring, persistence, and A1 fingerprinting remain unimplemented.
+**Status:** A1.2 implements deterministic in-memory walk-forward execution and point-in-time training-window construction; A1.3 integrates fixed-frequency harmonic forecasting; A1.4 adds separate in-memory outcome evaluation. Persistence and A1 fingerprinting remain unimplemented.
 
 ## Execution sequence
 
@@ -15,7 +15,7 @@ For each planned origin:
 5. Invoke each configured model sequentially in stable identity order with identical eligible observations, cutoff, origin, targets, training policy, and seed. Naive and drift accept only `{}` configuration; the A1.3 harmonic model accepts only its documented, versioned configuration, which is validated before execution.
 6. Validate every model result with `ForecastModelResult.ValidateFor`. Model exceptions and mismatched results become explicit per-horizon `ModelFailure` outcomes; other models and origins continue. Cancellation propagates as `OperationCanceledException`, and no completed ledger is returned.
 
-The immutable `WalkForwardResult` is an in-memory, non-persisted ledger. It records snapshot ID, instrument, specification, calendar identity/version, stable model identities, every planned origin, each origin status/cutoff/diagnostic, and every model/horizon result including target and prediction when successful. It contains no future actual prices, outcomes, metrics, persistence schema, execution ID, or A1 fingerprint.
+The immutable `WalkForwardResult` is an in-memory, non-persisted ledger. It records snapshot ID and A0 snapshot-content fingerprint for compatibility checks only, instrument/adjustment policy, model identities/configurations, every planned origin and its status/cutoff/diagnostics, the exact origin adjusted close used, and every model/horizon result including successful predictions. It contains no target actual prices, evaluation metrics, persistence schema, execution ID, or A1 fingerprint.
 
 The harmonic model's 60-observation default fit minimum is independent of the shared training-window minimum. A model-level insufficient-history or numerical failure is retained for its horizons without preventing baselines or other models from running. Its exact-session requirement rejects permissive gaps explicitly; no training values are imputed.
 
@@ -33,8 +33,14 @@ Synthetic adversarial tests cover future-price mutation, target-price mutation, 
 
 A1.2 prevents look-ahead within the supplied snapshot and its supported effective-availability contracts. It does not reconstruct historical revisions: A0 snapshots hold one bar per session, not a complete vintage history. A late revision is excluded when its effective availability is after the cutoff, but the prior value cannot be recovered unless the source provides it separately. Remaining limitations include missing or inaccurate availability timestamps, incomplete corporate-action revision history, historical calendar exceptions absent from configured data, future multi-instrument survivorship bias, future hyperparameter-selection leakage, and differences between synthetic fixtures and provider data. No claim is made that timestamps alone prove source point-in-time correctness.
 
-## Evaluation and inference (future work)
+## A1.4 outcome evaluation
 
-Only after forecasts are produced may a later milestone retrieve target adjusted closes and their actual availability timestamps. Outcomes must remain separate from forecasts; missing/not-yet-available outcomes must remain visible and unscored. Baseline comparisons must use matched origins, cutoffs, horizons, targets, and eligible training data. Hyperparameter/model selection must use pre-origin training/validation periods and never final holdout outcomes.
+`ForecastEvaluationCoordinator` accepts a completed `WalkForwardResult`, an explicit outcome snapshot, and a non-default UTC evaluation-as-of timestamp. It resolves each target from that snapshot only after forecasting is complete; it does not rerun models, tune/select models, or modify predictions. Effective bar availability uses bar-level provenance first and snapshot provenance otherwise. Unknown availability remains unknown, and an outcome is scoreable only when its known availability is no later than the supplied as-of timestamp.
 
-One-, two-, three-, or five-session forecasts can overlap across origins, so future evaluation errors will not be independent. Any confidence interval or significance method must model that dependence. A1.2 computes no accuracy metrics, significance tests, or other evaluation statistics.
+Outcome states distinguish available, missing, not-yet-available, unknown availability, invalid adjusted close, and incompatible adjustment policy. Every forecast remains in the evaluation ledger, including forecast failures and targets outside the inclusive evaluation window. Non-success forecasts and non-available outcomes carry no scoreable observed price or error. `RequireCompleteWindow` rejects the evaluation explicitly if any in-window forecast outcome is unavailable; `RetainAsUnscored` leaves those rows in coverage counts without including them in numeric metrics.
+
+The request requires matching snapshot ID, instrument, adjustment policy, source, dataset ID/version, and adjustment metadata. A changed A0 snapshot-content fingerprint is permitted only with those checks and produces a warning diagnostic; it is not an A1 identity. The supplied outcome values are evaluated as supplied, but no historical revision/vintage is reconstructed. The preserved origin adjusted close—not a potentially revised outcome-snapshot origin value—is used for directional accuracy.
+
+MAE/RMSE use scoreable forecasts; directional accuracy uses the configured tie policy and reports numerator/denominator; relative MAE compares the actual `baseline.naive` forecast with each model on exactly the matched instrument/origin/cutoff/target/horizon cohort. Empty cohorts are explicitly undefined. The result retains per-model scoreability, missing/failure counts, exclusions, and unmatched coverage. These values are descriptive error metrics, not statistical evidence of superiority. See [`A1_FORECAST_EVALUATION.md`](A1_FORECAST_EVALUATION.md) for formulas, numerical behavior, policies, and reproducibility limitations.
+
+Forecast horizons overlap across origins, so their errors are dependent. A1.4 computes no confidence intervals, significance tests, statistical ranking, or other investment-performance measures. Any later inferential method must model this dependence, and model selection must never use final holdout outcomes.

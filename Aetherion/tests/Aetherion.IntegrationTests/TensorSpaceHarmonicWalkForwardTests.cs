@@ -53,6 +53,17 @@ public sealed class TensorSpaceHarmonicWalkForwardTests
             original.Adapter.EvaluationCoordinates);
 
         Assert.Equal(Project(original.Result), Project(mutated.Result));
+
+        ForecastEvaluationResult evaluation = await new ForecastEvaluationCoordinator().EvaluateAsync(
+            new ForecastEvaluationRequest(original.Result, original.Snapshot, AvailabilityAt(new DateOnly(2024, 1, 18))));
+        Assert.Equal(6, evaluation.Aggregates.Length);
+        Assert.Equal(new[] { "baseline.drift", "baseline.naive", "tensorspace.harmonic" },
+            evaluation.Aggregates.Select(aggregate => aggregate.ModelIdentity.ModelIdentifier).Distinct());
+        Assert.All(evaluation.Aggregates, aggregate =>
+        {
+            Assert.Equal(1, aggregate.TotalPlannedForecastRows);
+            Assert.Equal(1, aggregate.ScoreableRows);
+        });
     }
 
     [Fact]
@@ -68,7 +79,8 @@ public sealed class TensorSpaceHarmonicWalkForwardTests
             [Definition(naive), Definition(drift), Definition(harmonic, TensorSpaceHarmonicForecastConfiguration.Default.ToCanonicalConfiguration())],
             [1]);
 
-        WalkForwardOriginResult origin = Assert.Single((await Coordinator.ExecuteAsync(request, CancellationToken.None)).Origins);
+        WalkForwardResult result = await Coordinator.ExecuteAsync(request, CancellationToken.None);
+        WalkForwardOriginResult origin = Assert.Single(result.Origins);
 
         Assert.Equal(WalkForwardOriginStatus.Completed, origin.Status);
         Assert.Equal(ForecastStatus.Success, Assert.Single(origin.ModelResults.Single(result => result.ModelIdentity.ModelIdentifier == "baseline.naive").Forecasts).Status);
@@ -76,6 +88,16 @@ public sealed class TensorSpaceHarmonicWalkForwardTests
         ForecastHorizonResult harmonicForecast = Assert.Single(origin.ModelResults.Single(result => result.ModelIdentity.ModelIdentifier == "tensorspace.harmonic").Forecasts);
         Assert.Equal(ForecastStatus.InsufficientHistory, harmonicForecast.Status);
         Assert.Equal(20, Assert.Single(harmonic.Requests).TrainingObservations.Length);
+
+        ForecastEvaluationResult evaluation = await new ForecastEvaluationCoordinator().EvaluateAsync(
+            new ForecastEvaluationRequest(result, snapshot, AvailabilityAt(Assert.Single(origin.Targets).TargetSession)));
+        ForecastEvaluationAggregate harmonicAggregate = Assert.Single(evaluation.Aggregates.Where(
+            aggregate => aggregate.ModelIdentity.ModelIdentifier == "tensorspace.harmonic"));
+        Assert.Equal(1, harmonicAggregate.TotalPlannedForecastRows);
+        Assert.Equal(1, harmonicAggregate.FailedForecastRows);
+        Assert.Equal(0, harmonicAggregate.ScoreableRows);
+        Assert.Equal(ForecastOutcomeStatus.Available, Assert.Single(evaluation.Records.Where(
+            record => record.Identity.ModelIdentity.ModelIdentifier == "tensorspace.harmonic")).OutcomeStatus);
     }
 
     [Fact]
@@ -188,7 +210,7 @@ public sealed class TensorSpaceHarmonicWalkForwardTests
             [Definition(naive), Definition(drift), Definition(harmonic, TensorSpaceHarmonicForecastConfiguration.Default.ToCanonicalConfiguration())],
             [1, 3]);
         WalkForwardResult result = await Coordinator.ExecuteAsync(request, CancellationToken.None);
-        return new RunBundle(result, naive, drift, harmonic, adapter);
+        return new RunBundle(result, snapshot, naive, drift, harmonic, adapter);
     }
 
     private static DateOnly[] CreateTrainingSessions(int count)
@@ -333,6 +355,7 @@ public sealed class TensorSpaceHarmonicWalkForwardTests
 
     private sealed record RunBundle(
         WalkForwardResult Result,
+        MarketDataSnapshot Snapshot,
         RecordingForecastModel Naive,
         RecordingForecastModel Drift,
         RecordingForecastModel Harmonic,

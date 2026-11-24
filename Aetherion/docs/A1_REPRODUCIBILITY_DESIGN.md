@@ -1,6 +1,6 @@
 # A1 Reproducibility and Schema Evolution Design
 
-**Status:** A1.0 defines research inputs and A1.2 adds in-memory execution; neither adds A1 fingerprint computation or changes any A0 schema.
+**Status:** A1.0 defines research inputs, A1.2/A1.3 add in-memory forecast execution, and A1.4 adds in-memory evaluation. No A1 fingerprint or persistence schema is implemented, and no A0 schema changes.
 
 ## A0 compatibility boundary
 
@@ -30,3 +30,13 @@ Existing A0 readers remain available. No in-place upgrade or reinterpretation is
 ## A1.2 identity and persistence boundary
 
 The model result and `WalkForwardResult` are immutable in-memory contracts. A1.2 does not calculate an A1 fingerprint, persist forecasts, retrieve outcomes, compute metrics, or migrate an A0 result. The A1.2 ledger is explicitly non-persisted and must not be identified by an A0 fingerprint. Complete reproducibility or point-in-time validity still depends on source availability/revisions and all A1 identity inputs being represented in a future versioned specification/artifact.
+
+## A1.4 in-memory evaluation boundary
+
+The completed walk-forward result now retains model configurations, snapshot/instrument/adjustment metadata, and the exact origin adjusted close used at each origin. These additions support in-memory forecast identity and point-in-time directional scoring; they do not create a persisted schema or change forecast predictions. The immutable evaluation identity includes instrument, model identifier/version and implementation metadata, canonical configuration, origin/cutoff, target, and horizon. It deliberately has no A1 experiment fingerprint.
+
+Evaluation is deterministic for the same completed forecast ledger, compatible outcome snapshot, UTC as-of timestamp, policy, and supported runtime/numerical implementation. Records, aggregates, and diagnostics are explicitly ordered and immutable. As-of availability uses only effective bar/snapshot provenance; unknown timestamps are never inferred. A model's prediction is created before evaluation and is unaffected by changing the evaluation as-of timestamp or supplied outcome values.
+
+The outcome snapshot must share the forecasting snapshot ID, instrument, adjustment policy, source, dataset ID/version, and adjustment metadata. A differing A0 snapshot-content fingerprint is accepted only with those compatibility checks, surfaced as a diagnostic, and compared only as content—not interpreted as an A1 identity. The explicitly supplied outcome values are used as available; A1.4 has no vintage store and cannot reconstruct prior revisions or prove that provider availability timestamps reflect historical knowledge. Directional calculations always use the origin price retained with the original forecast, never a later-snapshot replacement.
+
+MAE retains exact decimal price error/mean; RMSE converts errors to `double`, uses scaled sum-of-squares accumulation, and requires finite results. Relative MAE uses decimal MAEs from identical matched model/naive forecast keys, then finite `double` division. Empty cohorts and zero denominators are explicit states under the versioned policy. Overlapping forecast horizons remain dependent, so these descriptive error metrics do not establish significance or superiority. A future A1 schema must version these formulas, precision rules, outcome-snapshot compatibility, tie/missing/denominator policies, and runtime requirements before persistence or fingerprinting.

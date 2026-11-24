@@ -1,13 +1,13 @@
 # A1 Forecasting Architecture
 
-**Status:** A1.0 contracts, A1.1 baselines, A1.2 in-memory walk-forward execution, and A1.3 fixed-frequency harmonic forecasting are implemented. Outcome evaluation, persistence, and A1 fingerprinting are not implemented.
+**Status:** A1.0 contracts, A1.1 baselines, A1.2 in-memory walk-forward execution, A1.3 fixed-frequency harmonic forecasting, and A1.4 in-memory outcome evaluation are implemented. Persistence and A1 fingerprinting are not implemented.
 
 ## Responsibilities and dependencies
 
 - **Domain** owns immutable financial data, instrument identity, market-data provenance, and `ForecastHorizon`. It has no dependency on providers, storage, hosts, or TensorSpace.
 - **Analysis** owns numerical adapters. Its TensorSpace adapters evaluate existing harmonic snapshots and fit/evaluate the A1.3 fixed-frequency regression using public TensorSpace APIs. Analysis does not own financial forecasting policy. TensorSpace remains confined to Analysis.
-- **Research** owns `IForecastModel`, the naive, historical-drift, and TensorSpace harmonic financial implementations, model requests/results, status/diagnostic contracts, training-window and walk-forward specifications, and evaluation policy. It does not depend on CLI, persistence, or MarketData implementations.
-- **Application** constructs point-in-time training inputs, maps origins and horizons through `ITradingCalendar`, coordinates sequential model execution, validates results, and retains an in-memory outcome ledger. It does not collect outcomes, evaluate metrics, or persist A1 results.
+- **Research** owns `IForecastModel`, the naive, historical-drift, and TensorSpace harmonic financial implementations, model requests/results, status/diagnostic contracts, training-window and walk-forward specifications, evaluation policy, immutable evaluation records, and metric calculations. It does not depend on CLI, persistence, or MarketData implementations.
+- **Application** constructs point-in-time training inputs, maps origins and horizons through `ITradingCalendar`, coordinates sequential model execution, validates results, resolves outcomes from explicitly supplied snapshots, and assembles the complete evaluation ledger. It does not invoke models during evaluation or persist A1 results.
 - **MarketData** owns trading-calendar and source contracts. Research does not take a dependency on its calendar implementation.
 - **CLI** remains an executable host; A1.0 adds no command or forecasting logic to CLI.
 
@@ -33,15 +33,17 @@ Drift requires a caller-supplied `TrainingSessionSequence` containing the expect
 
 `TrainingWindowSpecification` is versioned and distinguishes expanding and rolling windows. Its minimum is an observation count; rolling maximum is explicitly a count of trading sessions. The Application training-window builder uses the earliest point-in-time eligible observation as the expanding start because the current specification has no separate training-history start. Missing sessions are rejected or retained without imputation according to policy.
 
-`WalkForwardSpecification` versions the origin range/stride, horizons, cutoff policy, training window, and evaluation policy. The evaluation contract versions the target-session window, selected metric names, missing-outcome policy, directional-accuracy tie behavior, and zero-naive-error denominator behavior. No metric is calculated in A1.0.
+`WalkForwardSpecification` versions the origin range/stride, horizons, cutoff policy, training window, and evaluation policy. The evaluation contract versions the target-session window, selected metric names, missing-outcome policy, directional-accuracy tie behavior, and zero-naive-error denominator behavior. A1.4 implements these metrics in Research and outcome lookup/coordination in Application.
 
-### Evaluation record design (planned)
+### A1.4 evaluation records and metrics
 
-A future versioned evaluation record will refer to a forecast by the A1 experiment-specification fingerprint, model identity, instrument ID, origin session and information cutoff, target session, and trading-session horizon. An observed outcome will carry the target adjusted close and its actual UTC availability timestamp; it is eligible only after it becomes available. A missing/not-yet-available outcome will use an explicit outcome status with no numeric value, not an ambiguous nullable price. Forecast failures/no-signal outcomes remain in the forecast ledger but are not scored as numeric errors.
+`ForecastEvaluationCoordinator` accepts only a completed walk-forward result, an explicitly supplied outcome snapshot, and a non-default UTC evaluation-as-of timestamp. It never invokes a forecast model or changes predictions. By default, the outcome snapshot must match the forecast snapshot ID, instrument, adjustment policy, source, dataset ID/version, and adjustment metadata. A changed content fingerprint is allowed only with those compatibility checks and is recorded as a diagnostic; the supplied outcomes are used, but the coordinator cannot reconstruct historical revisions. The A0 snapshot fingerprint is used only for content comparison, never as an A1 experiment identity.
 
-Metric definitions are fixed by the versioned evaluation schema: MAE/RMSE use predicted minus observed adjusted-close price; directional accuracy compares predicted and observed change from the same origin adjusted close, with the configured tie rule; relative MAE is model MAE divided by naive-baseline MAE, with explicit zero-denominator behavior. A change to a formula or direction convention requires a new evaluation schema version. Aggregate results are grouped by evaluation-window identity, instrument, model identity/version, and horizon; baseline comparisons use matched origin/target cohorts rather than favorable independent subsets. The evaluation-window identity includes the A1 specification fingerprint and target-session window/policy. These evaluation-record, aggregation, and metric-calculation implementations are deferred.
+Each in-memory evaluation identity preserves instrument ID, actual model identity/version and implementation metadata, canonical model configuration, origin session/cutoff, target session, and trading-session horizon. It does not fabricate an A1 fingerprint. The walk-forward ledger now preserves the exact positive origin adjusted close used to forecast, so directional accuracy cannot silently substitute a revised origin value from the outcome snapshot.
 
-The future persisted forecast artifact must keep predictions/statuses separate from observed outcomes and include the A1 experiment fingerprint. The A1.0 `ForecastModelResult` is an in-memory execution contract, not a persistence format. The existing A0 fingerprint type is not reused as an A1 identity because it omits A1 research inputs.
+MAE uses decimal absolute price errors and a deterministic online decimal mean; RMSE converts absolute errors to finite `double` values and uses scaled sum-of-squares accumulation before square root. Non-finite/overflow cases are explicit failures, not successful NaN/infinity values. Directional accuracy compares prediction and outcome to the preserved origin price; all three configured tie policies are honored with an explicit numerator and denominator. Relative MAE is computed from the exact intersection of scoreable forecast cohorts for the model and actual `baseline.naive` forecasts. Empty cohorts remain undefined, never zero error. Missing-outcome and zero-naive-denominator policies can explicitly reject metric calculation/evaluation. Aggregates expose full forecast/outcome/scoreability coverage and matched-cohort counts.
+
+Evaluation is descriptive only. Overlapping forecast horizons produce dependent errors; A1.4 computes no confidence intervals, significance tests, or statistical claims. Persisted forecast/evaluation artifacts and a distinct A1 experiment fingerprint remain future work; the A0 fingerprint is not reused as A1 identity.
 
 ## A1.2 implemented workflow
 
@@ -52,7 +54,7 @@ The future persisted forecast artifact must keep predictions/statuses separate f
 5. Validate every model result and retain all origin/model/horizon outcomes, including unavailable origins, rejected/insufficient windows, returned failures, and model exceptions.
 6. Propagate cancellation and return only a complete in-memory, non-persisted ledger.
 
-The coordinator does not fit preprocessing, tune/select models, retrieve target outcomes, evaluate metrics, persist results, or compute an A1 fingerprint. Baselines continue to require `{}` configuration; the A1.3 harmonic configuration is explicitly parsed and validated without adding a general model registry.
+The walk-forward coordinator does not fit preprocessing, tune/select models, retrieve target outcomes, evaluate metrics, persist results, or compute an A1 fingerprint. The separate A1.4 evaluation coordinator performs outcome lookup only after forecast completion. Baselines continue to require `{}` configuration; the A1.3 harmonic configuration is explicitly parsed and validated without adding a general model registry.
 
 ## A1.3 fixed-frequency harmonic model
 
@@ -62,10 +64,10 @@ The Analysis adapter calls TensorSpace `HarmonicRegressor.Fit`, inspects rank/co
 
 The walk-forward shared training minimum is independent of the model's own minimum of 60; an early harmonic `InsufficientHistory` outcome does not block the baselines. Naive and drift remain unchanged and continue to reject all nonempty configuration. The coordinator supplies equivalent point-in-time observations, origin/cutoff, expected-session evidence, and calendar-derived targets to all models. Future-price mutation, delayed-observation exclusion, holiday mapping, gap rejection, failure isolation, and deterministic execution are covered with synthetic integration tests.
 
-A numerically successful fit does not establish financial predictive value. One fixed frequency may not capture market behavior, prices are nonstationary, fitted components may be unstable across windows, and extrapolation error may grow with horizon. No frequency selection, hyperparameter tuning, metrics, persistence, or A1 fingerprinting is implemented.
+A numerically successful fit does not establish financial predictive value. One fixed frequency may not capture market behavior, prices are nonstationary, fitted components may be unstable across windows, and extrapolation error may grow with horizon. The harmonic model performs no frequency selection or hyperparameter tuning; persistence and A1 fingerprinting remain unimplemented. Forecast evaluation is provided separately by A1.4.
 
 Multi-session forecasts overlap across adjacent origins. Their errors are therefore dependent; future inference must account for that dependence. Hyperparameter selection must not use the final holdout outcomes.
 
 ## Out of scope
 
-A1.3 adds no metric calculations, model registry/plugin framework, CLI commands, providers, persistence format, or database. No TensorSpace algorithm is copied or reimplemented, and no TensorSpace public contract is changed.
+A1.4 adds no new forecasting algorithm, model selection/tuning, model registry/plugin framework, CLI command, market-data provider, persistence format, or database. No TensorSpace algorithm is copied or reimplemented, and no TensorSpace public contract is changed.

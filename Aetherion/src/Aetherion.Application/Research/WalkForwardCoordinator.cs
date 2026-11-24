@@ -71,6 +71,7 @@ public sealed class WalkForwardCoordinator
                 origin.OriginSession,
                 status,
                 origin.InformationCutoffUtc,
+                origin.OriginAdjustedClose,
                 origin.Targets,
                 diagnostics,
                 modelResults.ToImmutable()));
@@ -158,11 +159,18 @@ public sealed class WalkForwardCoordinator
         foreach (PlannedOrigin plan in plans)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!TryResolveOriginCutoff(request.Snapshot, plan.OriginSession, barsBySession, out DateTimeOffset cutoff, out ForecastDiagnostic? originDiagnostic))
+            if (!TryResolveOriginCutoff(
+                request.Snapshot,
+                plan.OriginSession,
+                barsBySession,
+                out DateTimeOffset cutoff,
+                out decimal? originAdjustedClose,
+                out ForecastDiagnostic? originDiagnostic))
             {
                 prepared.Add(new PreparedOrigin(
                     plan.OriginSession,
                     WalkForwardOriginStatus.OriginUnavailable,
+                    null,
                     null,
                     plan.Targets,
                     [originDiagnostic!],
@@ -184,6 +192,7 @@ public sealed class WalkForwardCoordinator
                     plan.OriginSession,
                     WalkForwardOriginStatus.InsufficientHistory,
                     cutoff,
+                    originAdjustedClose,
                     plan.Targets,
                     [resolutionDiagnostic!],
                     null));
@@ -194,6 +203,7 @@ public sealed class WalkForwardCoordinator
                 plan.OriginSession,
                 WalkForwardOriginStatus.Completed,
                 cutoff,
+                originAdjustedClose,
                 plan.Targets,
                 ImmutableArray<ForecastDiagnostic>.Empty,
                 trainingWindowStartSession));
@@ -226,12 +236,14 @@ public sealed class WalkForwardCoordinator
         DateOnly originSession,
         IReadOnlyDictionary<DateOnly, MarketBar> barsBySession,
         out DateTimeOffset informationCutoffUtc,
+        out decimal? originAdjustedClose,
         out ForecastDiagnostic? diagnostic)
     {
         if (!barsBySession.TryGetValue(originSession, out MarketBar? originBar)
             || originBar is null)
         {
             informationCutoffUtc = default;
+            originAdjustedClose = null;
             diagnostic = new ForecastDiagnostic(
                 OriginObservationMissingCode,
                 "The planned origin session has no market-data observation in the snapshot.");
@@ -243,6 +255,7 @@ public sealed class WalkForwardCoordinator
             || originBar.AdjustmentPolicy == PriceAdjustmentPolicy.Unknown)
         {
             informationCutoffUtc = default;
+            originAdjustedClose = null;
             diagnostic = new ForecastDiagnostic(
                 OriginAdjustedCloseUnavailableCode,
                 "The origin observation has no supported adjusted close.");
@@ -253,6 +266,7 @@ public sealed class WalkForwardCoordinator
         if (!effectiveProvenance.DataAvailableAtUtc.HasValue)
         {
             informationCutoffUtc = default;
+            originAdjustedClose = null;
             diagnostic = new ForecastDiagnostic(
                 OriginAvailabilityUnknownCode,
                 "The origin adjusted-close observation has no known effective source-availability timestamp.");
@@ -260,6 +274,7 @@ public sealed class WalkForwardCoordinator
         }
 
         informationCutoffUtc = effectiveProvenance.DataAvailableAtUtc.Value;
+        originAdjustedClose = originBar.AdjustedClose.Value;
         diagnostic = null;
         return true;
     }
@@ -434,6 +449,7 @@ public sealed class WalkForwardCoordinator
         DateOnly OriginSession,
         WalkForwardOriginStatus Status,
         DateTimeOffset? InformationCutoffUtc,
+        decimal? OriginAdjustedClose,
         ImmutableArray<ForecastTarget> Targets,
         ImmutableArray<ForecastDiagnostic> Diagnostics,
         DateOnly? TrainingWindowStartSession);

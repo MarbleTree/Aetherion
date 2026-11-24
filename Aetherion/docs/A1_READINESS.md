@@ -1,6 +1,6 @@
 # A1 Readiness Checklist
 
-**Status:** A1.0 contracts, A1.1 baseline models, A1.2 walk-forward execution, and A1.3 fixed-frequency harmonic forecasting are implemented. Outcome evaluation, persistence, and A1 fingerprinting remain deferred. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
+**Status:** A1.0 contracts, A1.1 baseline models, A1.2 walk-forward execution, A1.3 fixed-frequency harmonic forecasting, and A1.4 in-memory forecast evaluation are implemented. Persistence and A1 fingerprinting remain deferred. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
 
 ## A1.0 completed contracts and decisions
 
@@ -47,17 +47,26 @@
 - [x] Versioned result artifact persistence and deterministic research-content JSON/CSV plus execution-audit JSON exports.
 - [x] TensorSpace.SignalProcessing 1.0.0 package consumption in `Aetherion.Analysis`; `IHarmonicSignalEvaluator` is a narrow existing adapter to the public TensorSpace harmonic-evaluation contract.
 
-## Remaining readiness for later evaluation milestones
+## A1.4 completed forecast evaluation
+
+- [x] Added immutable, versioned Research evaluation identities, records, outcomes, diagnostics, aggregates, coverage counts, metric results, and matched-baseline comparison contracts; calculations remain in Research and coordinator/outcome resolution remains in Application.
+- [x] Added `ForecastEvaluationCoordinator` over a completed walk-forward ledger. Evaluation is explicitly as-of, never calls a forecasting model, and retains missing, unknown, delayed, invalid, failed, and out-of-window rows without treating them as numeric scores.
+- [x] Preserved the exact eligible origin adjusted close in each walk-forward origin for leakage-safe directional accuracy. Evaluation identity preserves model implementation metadata and canonical configuration without fabricating an A1 fingerprint.
+- [x] Implemented MAE, scaled-double RMSE, three configured direction tie policies, and relative MAE on matched naive/model forecast cohorts. Empty cohorts, zero naive denominators, strict missing-outcome rejection, numerical failures, and coverage counts are explicit.
+- [x] Added Research metric tests and synthetic integration tests for three-model evaluation, as-of boundaries, unavailable/missing outcomes, origin-price revision, changed outcome-snapshot diagnostics, evaluation-window exclusion, cancellation, reproducibility, failed harmonic forecasts, and matched-cohort coverage.
+- [x] Added [`A1_FORECAST_EVALUATION.md`](A1_FORECAST_EVALUATION.md) and updated architecture, walk-forward, reproducibility, readiness, and migration documentation. No CLI, provider, persistence, UI, database, new forecasting algorithm, TensorSpace change, or A1 fingerprint was added.
+
+## Remaining readiness for later milestones
 
 1. **Source point-in-time truth:** verify source-specific availability timestamps and revision history. A1.2 excludes later/unknown observations, but a timestamp alone does not prove that the source reconstructed historical knowledge correctly.
 2. **Revision/corporate-action history:** A0 snapshots hold one bar per session, not a complete vintage history. A1.2 cannot reconstruct superseded prices or complete corporate-action adjustment history.
-3. **Outcome/evaluation artifacts:** define a separate versioned A1 result schema and fingerprint before persistence. Keep actual outcomes and their availability separate from model results; implement metrics only after their direction, denominator, missing-outcome, grouping, and overlap policies are explicit.
+3. **Persistent research artifacts:** define a separate versioned A1 result schema and fingerprint before persistence. Keep actual outcomes and their availability separate from model results; never present the A0 content fingerprint as an A1 experiment identity.
 4. **TensorSpace research extensions:** A1.3 supplies a fixed-frequency model only. Any future data-driven frequency selection, preprocessing, or additional numerical method requires a separate research design and must use TensorSpace public APIs without copying or substituting its algorithms.
 5. **Future selection risks:** any future tuning/model selection must use only pre-origin training/validation history. Multi-instrument research will also require explicit survivorship/universe-membership treatment.
 6. **Calendar limits:** use the configured calendar identity/version and document its supported range and exceptional closures. Historical exceptions absent from configured data remain unknown; do not claim complete historical calendar knowledge.
 7. **A0 compatibility and operations:** preserve A0 readers, fixed fingerprint vectors, deterministic exports, and CLI behavior. Keep the local JSON store's same-process-only concurrency and non-transactional artifact/record publication explicit until a demonstrated need justifies different persistence.
 
-## Guardrails for the next milestone
+## Guardrails for later milestones
 
 - Preserve the A0 domain and layer boundaries; Domain must remain independent of TensorSpace, storage, providers, and hosts.
 - Keep Aetherion dependent on TensorSpace public packages only; TensorSpace must not depend on Aetherion.

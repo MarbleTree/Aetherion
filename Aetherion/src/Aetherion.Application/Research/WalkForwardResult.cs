@@ -1,7 +1,10 @@
 using System.Collections.Immutable;
 using Aetherion.Domain.Entities;
+using Aetherion.Domain.MarketData;
 using Aetherion.Domain.Research;
+using Aetherion.Research.Configuration;
 using Aetherion.Research.Contracts;
+using Aetherion.Research.Fingerprinting;
 
 namespace Aetherion.Application.Research;
 
@@ -85,12 +88,28 @@ public sealed record WalkForwardModelResult
     public ImmutableArray<ForecastDiagnostic> Diagnostics { get; }
 }
 
+public sealed record WalkForwardModelConfiguration
+{
+    public WalkForwardModelConfiguration(ForecastModelIdentity modelIdentity, CanonicalJsonConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(modelIdentity);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ModelIdentity = modelIdentity;
+        Configuration = configuration;
+    }
+
+    public ForecastModelIdentity ModelIdentity { get; }
+
+    public CanonicalJsonConfiguration Configuration { get; }
+}
+
 public sealed record WalkForwardOriginResult
 {
     internal WalkForwardOriginResult(
         DateOnly originSession,
         WalkForwardOriginStatus status,
         DateTimeOffset? informationCutoffUtc,
+        decimal? originAdjustedClose,
         IEnumerable<ForecastTarget> targets,
         IEnumerable<ForecastDiagnostic>? diagnostics,
         IEnumerable<WalkForwardModelResult> modelResults)
@@ -116,9 +135,20 @@ public sealed record WalkForwardOriginResult
             throw new ArgumentException("An unavailable origin cannot have an information cutoff.", nameof(informationCutoffUtc));
         }
 
+        if (status == WalkForwardOriginStatus.OriginUnavailable && originAdjustedClose.HasValue)
+        {
+            throw new ArgumentException("An unavailable origin cannot have an adjusted-close value.", nameof(originAdjustedClose));
+        }
+
         if (status != WalkForwardOriginStatus.OriginUnavailable && !informationCutoffUtc.HasValue)
         {
             throw new ArgumentException("A usable origin requires its actual information cutoff.", nameof(informationCutoffUtc));
+        }
+
+        if (status != WalkForwardOriginStatus.OriginUnavailable
+            && (!originAdjustedClose.HasValue || originAdjustedClose.Value <= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(originAdjustedClose), originAdjustedClose, "A usable origin requires its positive adjusted close.");
         }
 
         ArgumentNullException.ThrowIfNull(targets);
@@ -157,6 +187,7 @@ public sealed record WalkForwardOriginResult
         OriginSession = originSession;
         Status = status;
         InformationCutoffUtc = informationCutoffUtc;
+        OriginAdjustedClose = originAdjustedClose;
         Targets = copiedTargets;
         Diagnostics = diagnostics?.ToImmutableArray() ?? ImmutableArray<ForecastDiagnostic>.Empty;
         if (Diagnostics.Any(diagnostic => diagnostic is null))
@@ -172,6 +203,8 @@ public sealed record WalkForwardOriginResult
     public WalkForwardOriginStatus Status { get; }
 
     public DateTimeOffset? InformationCutoffUtc { get; }
+
+    public decimal? OriginAdjustedClose { get; }
 
     public ImmutableArray<ForecastTarget> Targets { get; }
 
@@ -245,17 +278,38 @@ public sealed record WalkForwardResult
         }
 
         SnapshotId = request.Snapshot.SnapshotId;
+        SnapshotContentFingerprint = MarketDataSnapshotFingerprinter.Compute(request.Snapshot);
+        SnapshotDatasetVersion = request.Snapshot.DatasetVersion;
+        SnapshotSourceId = request.Snapshot.Provenance.SourceId;
+        SnapshotDatasetId = request.Snapshot.Provenance.DatasetId;
+        ProviderAdjustmentDescription = request.Snapshot.Provenance.ProviderAdjustmentDescription;
         Instrument = request.Snapshot.Instrument;
+        AdjustmentPolicy = request.Snapshot.AdjustmentPolicy;
         Specification = request.Specification;
         CalendarIdentifier = request.CalendarIdentifier;
         CalendarVersion = request.CalendarVersion;
         ModelIdentities = modelIdentities;
+        ModelConfigurations = request.Models
+            .Select(model => new WalkForwardModelConfiguration(model.Identity, model.Configuration))
+            .ToImmutableArray();
         Origins = copiedOrigins;
     }
 
     public string SnapshotId { get; }
 
+    public SnapshotContentFingerprint SnapshotContentFingerprint { get; }
+
+    public string SnapshotDatasetVersion { get; }
+
+    public string SnapshotSourceId { get; }
+
+    public string? SnapshotDatasetId { get; }
+
+    public string? ProviderAdjustmentDescription { get; }
+
     public Instrument Instrument { get; }
+
+    public PriceAdjustmentPolicy AdjustmentPolicy { get; }
 
     public WalkForwardSpecification Specification { get; }
 
@@ -264,6 +318,8 @@ public sealed record WalkForwardResult
     public string CalendarVersion { get; }
 
     public ImmutableArray<ForecastModelIdentity> ModelIdentities { get; }
+
+    public ImmutableArray<WalkForwardModelConfiguration> ModelConfigurations { get; }
 
     public ImmutableArray<WalkForwardOriginResult> Origins { get; }
 

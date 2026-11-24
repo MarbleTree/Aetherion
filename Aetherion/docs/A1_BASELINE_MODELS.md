@@ -1,6 +1,6 @@
 # A1 Baseline Model Specifications
 
-**Status:** The deterministic `IForecastModel` implementations were added in A1.1 and execute through the A1.2 walk-forward coordinator. Outcome evaluation metrics remain unimplemented.
+**Status:** The deterministic `IForecastModel` implementations were added in A1.1 and execute through the A1.2 walk-forward coordinator. A1.4 evaluates their completed forecasts without changing or rerunning the models.
 
 ## Model identities and shared input rules
 
@@ -9,7 +9,7 @@
 
 Both models require the canonical empty object configuration (`{}`); unsupported parameters are rejected instead of ignored. Both use only the immutable request's eligible adjusted-close observations and explicit target-session mappings, return one validated result per requested horizon, and honor cancellation by propagating cancellation rather than recording a failed forecast. Optional random seeds are ignored because the algorithms are deterministic. No rounding is applied to successful predictions.
 
-During A1.2 execution, both baselines receive the same point-in-time adjusted-close observations, origin cutoff, origin sessions, target sessions, horizons, and seed. Outcome collection is deferred. They are deterministic and require no provider or network service.
+During A1.2 execution, both baselines receive the same point-in-time adjusted-close observations, origin cutoff, origin sessions, target sessions, horizons, and seed. A1.4 resolves observed outcomes separately after forecast completion. The baseline models are deterministic and require no provider or network service.
 
 ## Naive / random walk
 
@@ -45,4 +45,4 @@ The baselines establish transparent references only; no accuracy or practical va
 
 ## Metric interpretation
 
-Mean absolute error and root mean squared error compare predicted and observed adjusted-close prices. Directional accuracy compares the sign of the predicted change from the origin adjusted close with the sign of the observed change from that same origin value; the configured tie policy controls flat cases. Relative MAE versus naive is `MAE(model) / MAE(naive)` and is undefined or rejects evaluation when naive MAE is zero according to the explicit evaluation policy. A1.0 defines these policies but calculates no metric.
+Mean absolute error and root mean squared error compare predicted and observed adjusted-close prices. Directional accuracy compares the sign of the predicted change from the preserved origin adjusted close with the sign of the observed change from that same origin value; the configured tie policy controls flat cases. Relative MAE versus naive is calculated only on matched forecast cohorts and is undefined or rejects evaluation when naive MAE is zero according to the explicit policy. A1.4 implements these metrics; see [`A1_FORECAST_EVALUATION.md`](A1_FORECAST_EVALUATION.md) for formulas and numerical behavior.
