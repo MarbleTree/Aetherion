@@ -73,5 +73,21 @@
 - Verification: `dotnet restore Aetherion.slnx` succeeded; `dotnet build Aetherion.slnx` succeeded with 0 warnings and 0 errors; `dotnet test Aetherion.slnx` passed 104 unit, 5 research, and 13 integration tests (122 total; 0 failed, 0 skipped).
 - Refinement implementation commit: `3fa617a285118dccb0c703d9bd2561c0475ca63a`.
 
+## 2026-11-23 — A0.3 experiment identity and local storage
+- Added immutable experiment specifications with canonical positive, unique trading-session horizons and constrained immutable JSON model/evaluation configurations. Display names remain descriptive and do not affect research identity.
+- Implemented explicit schema-v1 SHA-256 snapshot and experiment fingerprints. Snapshot identity includes stable instrument ID, dataset version, ordered bar dates/OHLCV/adjusted close/policy, and effective per-bar source/dataset/revision/availability/adjustment metadata; assigned snapshot ID, retrieval time, and snapshot creation time are excluded. Experiment identity includes specification/configuration schemas, instrument, snapshot fingerprint, horizons, model ID/version/configuration, evaluation configuration, and optional seed.
+- Canonicalization uses explicitly ordered compact JSON, invariant normalized numbers, UTC timestamps, ISO session dates, sorted object keys, preserved array order, explicit nulls, UTF-8 without BOM, and versioned fingerprint identifiers. Fixed snapshot and experiment digest vectors are covered by research tests.
+- Added immutable reproducibility manifests and execution records with separate GUID execution IDs, validated Created/Running/Completed/Failed/Canceled lifecycle transitions, immutable warnings/artifact references, and revision increments.
+- Added Application execution-store contracts and a local versioned JSON store. Saves reject duplicate IDs; lifecycle updates require an expected revision and legal transition. Writes use same-directory temporary files and file-move publication; per-directory locking supports concurrent access within one process. Cross-process writers are unsupported, and filesystem atomic visibility/crash durability are not guaranteed beyond platform behavior.
+- Added offline identity, lifecycle, storage, concurrency, malformed/schema, cancellation, deterministic-serialization, and CSV-to-fingerprint-to-store integration coverage. Updated README and architecture documentation; `docs/EXPERIMENT_REPRODUCIBILITY.md` documents the canonical format, identity semantics, storage guarantees, limitations, and deferred work.
+- Preserved A0.0 CLI behavior and its constant-price scaffold; A0.3 does not add forecasting, training, walk-forward evaluation, metrics, providers, database persistence, or CLI export. Software versions unavailable to callers must be represented explicitly as `unknown`; floating-point bitwise equality across hardware/runtimes is not guaranteed.
+- Verification using the configured TensorSpace local NuGet feed:
+  - `dotnet restore Aetherion.slnx` — succeeded.
+  - `dotnet build Aetherion.slnx` — succeeded, 0 warnings, 0 errors.
+  - `dotnet test Aetherion.slnx` — 104 unit, 17 research, and 21 integration tests passed (142 total; 0 failed, 0 skipped).
+  - `dotnet run --project src/Aetherion.Cli -- --help` and `dotnet run --project src/Aetherion.Cli -- run` — succeeded; CLI help and existing scaffold output are unchanged.
+- A0.3 implementation commit: `99e7c59`.
+- Stop for review; do not begin A0.4 before approval.
+
 ## Log template
 Date / milestone / commit / change / tests / deviations / decisions / next steps.
