@@ -1,7 +1,7 @@
 # Aetherion + TensorSpace
 
 ## Status
-Aetherion **A0.0–A0.5** and **A1.0–A1.5** are implemented in `Aetherion/Aetherion`. A1.5 is complete and stopped for review/acceptance; see its specifications and documented limitations before any later milestone.
+Aetherion **A0.0–A0.5** and **A1.0–A1.6** are implemented in `Aetherion/Aetherion`. A1.6 is complete and stopped for review/acceptance; see its validation design, measured synthetic results, and documented limitations before any later milestone.
 
 ## Solution layout
 ```text
@@ -76,6 +76,17 @@ dotnet run --project Aetherion\src\Aetherion.Cli -- a1 compare --left <execution
 
 Configuration and artifact contracts, a fixed fingerprint vector, a complete example config, and persistence/reproducibility limitations are documented in [`A1_RESEARCH_CLI.md`](Aetherion/docs/A1_RESEARCH_CLI.md), [`A1_RESEARCH_EXPERIMENT_SPECIFICATION.md`](Aetherion/docs/A1_RESEARCH_EXPERIMENT_SPECIFICATION.md), [`A1_FINGERPRINT_SCHEMA_V1.md`](Aetherion/docs/A1_FINGERPRINT_SCHEMA_V1.md), and [`A1_ARTIFACT_SCHEMA_V1.md`](Aetherion/docs/A1_ARTIFACT_SCHEMA_V1.md). `a1 compare` is descriptive only and warns when inputs/cohorts are incompatible. The A1 local JSON store is same-process coordinated and does not provide a multi-file transaction or cross-process locking.
 
+## A1.6 controlled validation
+
+A1.6 adds a deterministic synthetic validation suite over the existing naive, historical-drift, and TensorSpace harmonic models. It reuses the A1.5 runner/artifacts and A1.4 evaluation semantics, checks point-in-time isolation and repeatability, and reports a separate three-model common cohort without changing A1.4 relative-MAE semantics. It is methodological validation, not real-market performance evidence.
+
+```powershell
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 validate --config Aetherion\samples\a1.6-validation.json
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 validate --output-dir .\validation-results --scenario constant-price,linear-trend
+```
+
+See [`A1_CONTROLLED_VALIDATION_DESIGN.md`](Aetherion/docs/A1_CONTROLLED_VALIDATION_DESIGN.md), [`A1_VALIDATION_SCENARIOS.md`](Aetherion/docs/A1_VALIDATION_SCENARIOS.md), [`A1_VALIDATION_REPORT_SCHEMA_V1.md`](Aetherion/docs/A1_VALIDATION_REPORT_SCHEMA_V1.md), and [`A1_VALIDATION_RESULTS.md`](Aetherion/docs/A1_VALIDATION_RESULTS.md). A fresh output directory is required; reports and underlying artifacts are emitted as local JSON.
+
 ## Documentation index
 - Aetherion docs: `Aetherion/docs`
 - Financial domain contracts: `Aetherion/docs/MARKET_DATA_CONTRACTS.md`
@@ -86,6 +97,7 @@ Configuration and artifact contracts, a fixed fingerprint vector, a complete exa
 - Deterministic research exports and execution audit: `Aetherion/docs/RESEARCH_EXPORT_FORMATS.md`
 - A0 acceptance report: `Aetherion/docs/A0_ACCEPTANCE_REPORT.md`
 - A1 readiness checklist: `Aetherion/docs/A1_READINESS.md`
+- A1.6 controlled-validation design, scenarios, report schema, and measured results: `Aetherion/docs/A1_CONTROLLED_VALIDATION_DESIGN.md`, `Aetherion/docs/A1_VALIDATION_SCENARIOS.md`, `Aetherion/docs/A1_VALIDATION_REPORT_SCHEMA_V1.md`, `Aetherion/docs/A1_VALIDATION_RESULTS.md`
 - A1.5 CLI/configuration, specification, fingerprint, and artifact schemas: `Aetherion/docs/A1_RESEARCH_CLI.md`, `Aetherion/docs/A1_RESEARCH_EXPERIMENT_SPECIFICATION.md`, `Aetherion/docs/A1_FINGERPRINT_SCHEMA_V1.md`, `Aetherion/docs/A1_ARTIFACT_SCHEMA_V1.md`
 - Cross-repo integration docs: `Integration`
 - TensorSpace docs/contracts/packages: `TensorSpace`

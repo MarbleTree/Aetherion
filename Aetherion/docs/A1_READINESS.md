@@ -1,6 +1,6 @@
 # A1 Readiness Checklist
 
-**Status:** A1.0-A1.4 and A1.5 reproducible offline research execution are implemented. A1.5 remains stopped for review/acceptance; see the A1.5 docs below. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
+**Status:** A1.0-A1.6 are implemented. A1.6 remains stopped for review/acceptance; see the controlled-validation docs below. A0.5 is the accepted baseline; see [`A0_ACCEPTANCE_REPORT.md`](A0_ACCEPTANCE_REPORT.md).
 
 ## A1.0 completed contracts and decisions
 
@@ -68,6 +68,17 @@
 - [x] Added an end-to-end synthetic local-CSV integration test covering all three existing models, repeated execution identity, deterministic content export, list/inspect/export/compare, checksum tampering, unsupported schema rejection, and invalid input.
 - [x] Added [`A1_RESEARCH_EXPERIMENT_SPECIFICATION.md`](A1_RESEARCH_EXPERIMENT_SPECIFICATION.md), [`A1_FINGERPRINT_SCHEMA_V1.md`](A1_FINGERPRINT_SCHEMA_V1.md), [`A1_ARTIFACT_SCHEMA_V1.md`](A1_ARTIFACT_SCHEMA_V1.md), and [`A1_RESEARCH_CLI.md`](A1_RESEARCH_CLI.md); updated architecture, reproducibility, README, and migration log.
 - [x] No model/algorithm, strategy, provider, online service, database, UI, TensorSpace contract, or A0 schema was added/changed.
+
+## A1.6 controlled out-of-sample validation
+
+- [x] Added deterministic, versioned synthetic scenarios for constant prices, linear trend, a fixed-frequency harmonic signal, trend reversal, seeded noise, and missing/delayed/unknown data availability.
+- [x] Kept the layer thin: validation delegates forecasts, evaluation, A1 experiment fingerprints, and persisted artifacts to the existing A1.5/A1.2/A1.4 workflow. No forecast calculation or A1.4 metric was duplicated or redefined.
+- [x] Added a validation-only three-model common-cohort view for MAE, RMSE, and directional accuracy. Existing relative-MAE matched-naive semantics are labeled and preserved; empty cohorts remain explicitly unavailable, and failures remain visible.
+- [x] Added per-scenario checks for future-price mutation isolation, repeated forecast determinism, calendar targets, outcome eligibility, stored-artifact integrity, cohort matching, and analytical baseline behavior, each with Passed/Failed/NotApplicable/Inconclusive status.
+- [x] Added report schema `aetherion.a1.controlled-validation.v1`, canonical research-content serialization, CLI config/direct-selection modes, and measured results documentation. The full report retains execution IDs/timestamps and artifact checksums; canonical comparison omits operational fields.
+- [x] Integration tests verify deterministic scenario generation, analytical naive errors, availability/window boundaries, evaluation-as-of and outcome-availability isolation, CLI output, empty cohorts, and repeatability across the complete suite.
+- [x] No TensorSpace, A0/A1 fingerprint schema, A1.4 metric semantics, external data provider, network dependency, database, UI, or new forecasting algorithm changed.
+- [x] Synthetic results are explicitly not represented as historical market performance. Supplied availability/revision metadata remains an external point-in-time truth limitation.
 
 ## Remaining readiness for later milestones
 

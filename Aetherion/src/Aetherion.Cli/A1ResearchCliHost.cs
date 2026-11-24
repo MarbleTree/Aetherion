@@ -36,6 +36,37 @@ public static class A1ResearchCliHost
                     await output.WriteLineAsync($"Artifacts: {outcome.Execution.ArtifactReference}").ConfigureAwait(false);
                     return 0;
                 }
+                case "validate":
+                {
+                    ImmutableArray<string>? scenarioIds;
+                    string outputDirectory;
+                    if (options.ContainsKey("--config"))
+                    {
+                        EnsureOptions(options, ["--config"]);
+                        (scenarioIds, outputDirectory) = ReadValidationConfiguration(FullPath(Require(options, "--config")));
+                    }
+                    else
+                    {
+                        EnsureOptions(options, ["--output-dir"], "--scenario");
+                        scenarioIds = options.TryGetValue("--scenario", out string? selected)
+                            ? selected!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToImmutableArray()
+                            : null;
+                        if (options.ContainsKey("--scenario") && scenarioIds!.Value.IsEmpty)
+                        {
+                            throw new A1CliArgumentException("--scenario must contain one or more comma-separated scenario identifiers.");
+                        }
+
+                        outputDirectory = FullPath(Require(options, "--output-dir"));
+                    }
+
+                    ControlledValidationSpecification specification = new(scenarioIds);
+                    ValidationReport report = await new ControlledValidationRunner()
+                        .RunAsync(specification, outputDirectory, cancellationToken)
+                        .ConfigureAwait(false);
+                    await WriteValidationSummaryAsync(output, report, Path.Combine(outputDirectory, "validation-report.json")).ConfigureAwait(false);
+                    return report.Succeeded ? 0 : 1;
+                }
+
                 case "list":
                 {
                     EnsureOptions(options, ["--store"]);
@@ -225,6 +256,34 @@ public static class A1ResearchCliHost
         if (record.ArtifactReference is not null) await output.WriteLineAsync($"Artifacts: {record.ArtifactReference}").ConfigureAwait(false);
         if (record.Failure is not null) await output.WriteLineAsync($"Failure: {record.Failure}").ConfigureAwait(false);
         foreach (string warning in record.Warnings) await output.WriteLineAsync($"Warning: {warning}").ConfigureAwait(false);
+    }
+
+    private static async Task WriteValidationSummaryAsync(TextWriter output, ValidationReport report, string reportPath)
+    {
+        await output.WriteLineAsync("Aetherion A1 Controlled Validation").ConfigureAwait(false);
+        foreach (ValidationScenarioResult scenario in report.Scenarios)
+        {
+            int totalRows = scenario.ModelResults.Sum(result => result.ForecastRowCount);
+            int commonRows = scenario.ModelResults.Sum(result => result.CommonCohortCount);
+            string coverage = totalRows == 0 ? "unavailable" : $"{(100d * commonRows / totalRows).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}%";
+            string checks = scenario.Checks.All(check => check.Status is ValidationCheckStatus.Passed or ValidationCheckStatus.NotApplicable)
+                ? "Passed"
+                : scenario.Checks.Any(check => check.Status == ValidationCheckStatus.Failed) ? "Failed" : "Inconclusive";
+            await output.WriteLineAsync($"Scenario: {scenario.ScenarioIdentifier} v{scenario.ScenarioVersion}").ConfigureAwait(false);
+            await output.WriteLineAsync("Models: Naive, Drift, Harmonic").ConfigureAwait(false);
+            await output.WriteLineAsync($"Horizons: {string.Join(", ", scenario.ForecastHorizons)}").ConfigureAwait(false);
+            await output.WriteLineAsync($"Methodology checks: {checks}").ConfigureAwait(false);
+            await output.WriteLineAsync($"Common-cohort coverage: {coverage}").ConfigureAwait(false);
+            foreach (ValidationModelHorizonResult result in scenario.ModelResults.Where(item => item.ModelIdentifier is "baseline.naive" or "tensorspace.harmonic"))
+            {
+                string model = result.ModelIdentifier == "baseline.naive" ? "Naive" : "Harmonic";
+                string value = result.CommonCohortMae.Value?.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+                    ?? result.CommonCohortMae.Status;
+                await output.WriteLineAsync($"{model} common-cohort MAE (h={result.HorizonTradingSessions}): {value}").ConfigureAwait(false);
+            }
+        }
+
+        await output.WriteLineAsync($"Report: {reportPath}").ConfigureAwait(false);
     }
 
     private static async Task CompareAsync(TextWriter output, A1StoredResearchArtifacts left, A1StoredResearchArtifacts right)
@@ -489,6 +548,69 @@ public static class A1ResearchCliHost
         }
     }
 
+    private static (ImmutableArray<string>? ScenarioIds, string OutputDirectory) ReadValidationConfiguration(string path)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(File.ReadAllBytes(path));
+        }
+        catch (JsonException exception)
+        {
+            throw new A1CliArgumentException($"Validation config is not valid JSON: {exception.Message}", exception);
+        }
+
+        using (document)
+        {
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new A1CliArgumentException("Validation config must be a JSON object.");
+            }
+
+            HashSet<string> properties = new(StringComparer.Ordinal);
+            foreach (JsonProperty property in root.EnumerateObject())
+            {
+                if (!properties.Add(property.Name)) throw new A1CliArgumentException($"Validation config contains duplicate property '{property.Name}'.");
+                if (property.Name is not ("schemaVersion" or "scenarioIds" or "outputDirectory"))
+                {
+                    throw new A1CliArgumentException($"Validation config contains unsupported property '{property.Name}'.");
+                }
+            }
+
+            if (!root.TryGetProperty("schemaVersion", out JsonElement version)
+                || !version.TryGetInt32(out int parsedVersion)
+                || parsedVersion != 1)
+            {
+                throw new A1CliArgumentException("Validation config schemaVersion must be 1.");
+            }
+
+            if (!root.TryGetProperty("outputDirectory", out JsonElement outputElement)
+                || outputElement.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(outputElement.GetString()))
+            {
+                throw new A1CliArgumentException("Validation config requires a nonempty outputDirectory.");
+            }
+
+            ImmutableArray<string>? scenarioIds = null;
+            if (root.TryGetProperty("scenarioIds", out JsonElement scenariosElement))
+            {
+                if (scenariosElement.ValueKind != JsonValueKind.Array
+                    || scenariosElement.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString())))
+                {
+                    throw new A1CliArgumentException("Validation config scenarioIds must be an array of nonempty strings.");
+                }
+
+                scenarioIds = scenariosElement.EnumerateArray().Select(item => item.GetString()!).ToImmutableArray();
+                if (scenarioIds.Value.IsEmpty) throw new A1CliArgumentException("Validation config scenarioIds cannot be empty when specified.");
+            }
+
+            string configDirectory = Path.GetDirectoryName(path)!;
+            string outputDirectory = FullPath(Path.Combine(configDirectory, outputElement.GetString()!));
+            return (scenarioIds, outputDirectory);
+        }
+    }
+
     private static Dictionary<string, string?> ParseOptions(string[] args)
     {
         Dictionary<string, string?> options = new(StringComparer.OrdinalIgnoreCase);
@@ -536,12 +658,15 @@ public static class A1ResearchCliHost
 
         Usage:
           aetherion a1 run --config <file>
+          aetherion a1 validate --config <file>
+          aetherion a1 validate --output-dir <directory> [--scenario <id>[,<id>...]]
           aetherion a1 list --store <directory>
           aetherion a1 inspect --execution <id> --store <directory>
           aetherion a1 export --execution <id> --store <directory> --format json|forecasts-csv|evaluation-csv|metrics-csv --output <path> [--overwrite]
           aetherion a1 compare --left <id> --right <id> --store <directory>
 
         All input data is loaded from validated local CSV snapshots; no network provider is used.
+        Validation uses deterministic synthetic snapshots; without a scenario selection, all six A1.6 scenarios run.
         """);
 
     private sealed class A1CliArgumentException(string message, Exception? innerException = null) : Exception(message, innerException);

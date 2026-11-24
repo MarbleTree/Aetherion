@@ -805,8 +805,8 @@ internal static class A1ResearchArtifactConsistencyValidator
         if (values[0] != modelScoreable
             || values[1] != naiveScoreable
             || values[2] != intersection
-            || values[3] < 0 || values[3] > values[0]
-            || values[4] < 0 || values[4] > values[1]
+            || values[3] < 0 || values[3] > cohort.Count
+            || values[4] < 0 || values[4] > naive.Count
             || values[5] != values[0] - values[2]
             || values[6] != values[1] - values[2]
             || NullableDecimal(matched, "modelMatchedMae") is < 0
@@ -814,7 +814,7 @@ internal static class A1ResearchArtifactConsistencyValidator
             || values[3] != modelFailures
             || values[4] != naiveFailures)
         {
-            throw Invalid("Matched-naive coverage violates its evaluation cohort invariants.");
+            throw Invalid($"Matched-naive coverage violates its evaluation cohort invariants: actual=[{string.Join(",", values)}], expected=[{modelScoreable},{naiveScoreable},{intersection},{modelFailures},{naiveFailures},{modelScoreable - intersection},{naiveScoreable - intersection}].");
         }
     }
 
