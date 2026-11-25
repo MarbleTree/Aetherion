@@ -24,11 +24,7 @@ public sealed class HistoricalDatasetImportWorkflow(IHistoricalMarketDataImporte
             throw new IOException($"Source exceeds the {CsvHistoricalMarketDataImporter.MaximumSourceBytes}-byte import limit.");
         }
 
-        byte[] sourceContent = await File.ReadAllBytesAsync(configuration.SourceFilePath, cancellationToken).ConfigureAwait(false);
-        if (sourceContent.Length > CsvHistoricalMarketDataImporter.MaximumSourceBytes)
-        {
-            throw new IOException($"Source exceeds the {CsvHistoricalMarketDataImporter.MaximumSourceBytes}-byte import limit.");
-        }
+        byte[] sourceContent = await ReadBoundedSourceAsync(configuration.SourceFilePath, cancellationToken).ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
         DateTimeOffset importedAtUtc = DateTimeOffset.UtcNow;
@@ -42,5 +38,37 @@ public sealed class HistoricalDatasetImportWorkflow(IHistoricalMarketDataImporte
             .SaveAsync(importId, importedAtUtc, sourceContent, result, cancellationToken)
             .ConfigureAwait(false);
         return new HistoricalDatasetImportOutcome(stored);
+    }
+
+    private static async Task<byte[]> ReadBoundedSourceAsync(string path, CancellationToken cancellationToken)
+    {
+        int maximumBytes = CsvHistoricalMarketDataImporter.MaximumSourceBytes;
+        await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (stream.Length > maximumBytes)
+        {
+            throw new IOException($"Source exceeds the {maximumBytes}-byte import limit.");
+        }
+
+        using MemoryStream content = new((int)stream.Length);
+        byte[] buffer = new byte[81920];
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+
+            if (content.Length + read > maximumBytes)
+            {
+                content.SetLength(0);
+                throw new IOException($"Source grew beyond the {maximumBytes}-byte import limit while being read.");
+            }
+
+            content.Write(buffer, 0, read);
+        }
+
+        return content.ToArray();
     }
 }

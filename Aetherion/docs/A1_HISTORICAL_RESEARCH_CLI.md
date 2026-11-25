@@ -1,6 +1,6 @@
 # A1.7.2 Historical Research CLI
 
-All commands are offline and read only previously imported A1.7.1 packages. They do not download market data.
+All commands are offline and use local input and previously imported A1.7.1 packages. They do not download market data. The additive `historical replay` command can reuse an existing import, import a local canonical CSV, or convert a local Yahoo Chart JSON file before running the accepted replay workflow; see the [A2-V research pipeline user guide](A2_V_RESEARCH_PIPELINE_USER_GUIDE.md).
 
 ## Workflow
 
@@ -10,6 +10,7 @@ All commands are offline and read only previously imported A1.7.1 packages. They
 4. Declare exact horizons `[1,2,3,4,5]`, model versions/configurations, window settings, metric policies, and evaluation target range. The accepted harmonic configuration uses the existing 1.3 defaults; no tuning is done by the command.
 
 ```powershell
+dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical replay --config .\a2v-replay.json
 dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical run --config .\historical-research.json
 dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical inspect --run <run-id> --store .\research-store --historical-data-store .\historical-store
 dotnet run --project Aetherion\src\Aetherion.Cli -- a1 historical list --store .\research-store --historical-data-store .\historical-store

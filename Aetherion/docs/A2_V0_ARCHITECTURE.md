@@ -1,6 +1,6 @@
 # Aetherion A2-V.0 — Research Visualization and Market Data Integration Architecture
 
-**Status: A2-V.0 architecture accepted; A2-V.1 R1 and A2-V.2 R1 accepted; A2-V.3 R2 observation-domain correction accepted; R3 presentation refinement implemented and final visual acceptance requested.** A2-V is an offline, CLI-first, parallel workstream. Its chart adapter separates continuous eligible observations from calendar/missing-session metadata; A1 schemas/fingerprints and prior research results remain unchanged.
+**Status: A2-V.0 architecture, A2-V.1 R1, A2-V.2 R1, and A2-V.3 R2/R3 accepted; R3 was source-reviewed and all five demonstrations visually inspected by the project architect. A2-V.4 is implemented and awaiting external review.** A2-V is an offline, CLI-first, parallel workstream. Its chart adapter separates continuous eligible observations from calendar/missing-session metadata; A1 schemas/fingerprints and prior research results remain unchanged.
 
 ## Existing components and boundaries
 
@@ -16,7 +16,7 @@ The solution already has `Aetherion.Domain`, `Aetherion.Analysis`, `Aetherion.Re
 | Existing Aetherion harmonic adapter and TensorSpace public package | Existing harmonic model only. No market data or chart dependency in TensorSpace and no copied numerical implementation. |
 | Existing CLI command hosts and config/artifact conventions | Preserve `aetherion a1 data ...` and `aetherion a1 historical ...`; compose existing use cases and preserve explicit paths, validation, cancellation, and no-overwrite conventions. |
 
-Existing dependency direction (confirmed by project references): `Application -> Domain, Research, MarketData`; `Research -> Domain, Analysis`; `Analysis -> Domain, TensorSpace.SignalProcessing`; `MarketData -> Domain`; `CLI -> Application`. TensorSpace never references Aetherion. No provider acquisition service or visualization library exists today.
+Existing dependency direction (confirmed by project references): `Application -> Domain, Research, MarketData`; `Research -> Domain, Analysis`; `Analysis -> Domain, TensorSpace.SignalProcessing`; `MarketData -> Domain`; `CLI -> Application, MarketData, Visualization`; `Visualization -> Application`. The CLI is the outer composition boundary and keeps ScottPlot out of Application. TensorSpace never references Aetherion. No provider acquisition service exists.
 
 ## Proposed project map and dependency graph
 
@@ -30,7 +30,7 @@ Aetherion.Cli -> Aetherion.Visualization -> Aetherion.Application (replay read m
 									  -> ScottPlot 5.x core (PNG only)
 ```
 
-The visualization project consumes a presentation-neutral replay result and renders PNG; it may reference Application for that read model, but must not reference TensorSpace, Analysis, Research internals, or MarketData provider implementations. `Application` remains UI- and ScottPlot-independent. Conversion and historical replay use cases are composed in Application from the existing MarketData/Research abstractions. The CLI handles arguments/configuration/output publication and calls these use cases. Domain contracts stay provider-neutral and unchanged.
+The visualization project consumes a presentation-neutral replay result and renders PNG; it may reference Application for that read model, but must not reference TensorSpace, Analysis, Research internals, or MarketData provider implementations. `Application` remains UI- and ScottPlot-independent. Existing import and replay workflows remain in Application; the CLI composition boundary coordinates input conversion/import/replay with visualization, exports, and publication. Domain contracts stay provider-neutral and unchanged.
 
 The graph has no cycles: Analysis and MarketData point inward to Domain; Research to Analysis/Domain; Application to Research/MarketData/Domain; CLI and Visualization are outer adapters. TensorSpace remains independent of Aetherion. No Aetherion.Visualization dependency is added to Domain, Analysis, Research, MarketData, or TensorSpace.
 
@@ -57,7 +57,7 @@ Existing CSV/import ID ───────────────────
 4. **Research:** Load/verify the import, adapt with existing admission rules, construct an in-memory single-origin A1.7.2 configuration, and reuse its calendar, model implementations, evaluator, artifact store, and report. The fixed three-model forecast ledger is generated before outcome join; strict execution retains the existing point-in-time path.
 5. **Projection:** Persist and reload/verify the existing A1 run, then project its report and ledgers into additive replay DTO v4. The DTO keeps exact scheduled dates and missing-session reasons separately from eligible source observations and their date/provenance map. Actual held-out prices remain display-only; indicators never become model features. This is a read-model change only; A1 artifacts remain unchanged.
 6. **Visualization:** Renderer-independent builder adapts only valid eligible observations into a contiguous decimal sequence with exact original dates/source identity. MA-10/20 use complete observation-index windows; missing scheduled sessions remain separate quality metadata. Historical overview (90 observations) and forecast detail (10 observations) consume the same five scheduled targets and forecasts. ScottPlot converts values to double only when plotting and writes a staged headless PNG with an external legend and vertical evaluation band. Render output carries image hash, effective display config, package/runtime/font information, and diagnostics.
-7. **Outputs:** A2-V.4 CLI will write deterministic comparison/metrics CSV, replay JSON, conversion report, and manifest. Its manifest references hashes and immutable A1 import/run identifiers; A0/A1 schemas and fingerprints do not change.
+7. **Outputs:** A2-V.4 CLI writes deterministic comparison/metrics CSV, replay JSON, optional conversion report, both accepted chart views, effective configuration records, and manifest. Its manifest references hashes and immutable A1 import/run identifiers; A0/A1 schemas and fingerprints do not change.
 
 ## Conversion and data-contract boundary
 
@@ -82,12 +82,12 @@ ScottPlot 5.1.59 core renders headless PNG on the verified Windows x64/.NET 10 e
 - Preserve A1.8 provenance limitations and data exclusion; do not commit actual Yahoo data or restricted derivatives.
 - No market-data downloads/providers requiring network, desktop/web UI, database, new forecast/indicator algorithms beyond the specified trailing means, model tuning, or trading functionality.
 
-## Decisions for architecture review
+## Accepted architecture decisions
 
-1. Accept the offline converter plus existing importer as the only conversion-to-research path, with terminal-bar completion requiring explicit user input or exclusion?
-2. Accept ScottPlot `5.1.59` as the initial central pin subject to transitive/native license review and target-runtime validation?
-3. Accept the fixed A1.7.2 three-model run while chart visibility selects models, rather than weakening v1 for one-model execution?
-4. Accept normalized adjusted close as the sole initial replay basis and default retrospective mode for Yahoo-only data?
-5. Accept a new `Aetherion.Visualization` project referencing the Application replay read model, with the CLI composing conversion/replay/export?
+1. Use the offline converter plus existing importer as the only conversion-to-research path; terminal-bar completion requires explicit user input or exclusion.
+2. Use ScottPlot `5.1.59` as the central dependency after transitive/native license review and target-runtime validation.
+3. Keep the fixed A1.7.2 three-model run; chart visibility selects already-produced models rather than weakening v1 for one-model execution.
+4. Use normalized adjusted close as the sole initial replay basis and retrospective mode for Yahoo-only data without verified point-in-time evidence.
+5. Keep `Aetherion.Visualization` as an outer adapter referencing the Application replay read model; the CLI composes conversion/replay/export and rendering.
 
-The A2-V.0 architecture and A2-V.1 R1/A2-V.2 R1 are accepted. A2-V.3 is implemented and awaits review; stop before A2-V.4. Bounded CLI file reads and conversion report/CSV/import-configuration consistency remain A2-V.4 requirements.
+The A2-V.0 architecture, A2-V.1 R1, A2-V.2 R1, and A2-V.3 R3 are accepted. A2-V.4 adds only the approved offline CLI composition and output bundle; bounded file reads and conversion report/CSV/import-configuration consistency are implemented at this boundary. Stop after A2-V.4 for external review; do not begin A2-V.5.

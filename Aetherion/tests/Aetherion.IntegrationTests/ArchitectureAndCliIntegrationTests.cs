@@ -16,7 +16,7 @@ public sealed class ArchitectureAndCliIntegrationTests
             ["Aetherion.Research"] = ["Aetherion.Domain", "Aetherion.Analysis"],
             ["Aetherion.Application"] = ["Aetherion.Domain", "Aetherion.Research", "Aetherion.MarketData"],
             ["Aetherion.MarketData"] = ["Aetherion.Domain"],
-            ["Aetherion.Cli"] = ["Aetherion.Application"],
+            ["Aetherion.Cli"] = ["Aetherion.Application", "Aetherion.MarketData", "Aetherion.Visualization"],
         };
 
         foreach ((string projectName, string[] expectedReferences) in allowedReferences)

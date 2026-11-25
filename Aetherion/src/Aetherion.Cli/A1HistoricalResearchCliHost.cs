@@ -19,6 +19,18 @@ public static class A1HistoricalResearchCliHost
             Dictionary<string, string?> options = ParseOptions(args[1..]);
             switch (args[0].ToLowerInvariant())
             {
+                case "replay":
+                {
+                    EnsureOptions(options, ["--config"]);
+                    A2VReplayConfiguration configuration = await A2VConfigurationLoader
+                        .LoadReplayAsync(Require(options, "--config"), cancellationToken)
+                        .ConfigureAwait(false);
+                    A2VReplayPackageResult result = await new A2VResearchPipelineOrchestrator()
+                        .ExecuteAsync(configuration, cancellationToken)
+                        .ConfigureAwait(false);
+                    await WriteReplaySummaryAsync(output, result).ConfigureAwait(false);
+                    return 0;
+                }
                 case "run":
                 {
                     EnsureOptions(options, ["--config"]);
@@ -93,6 +105,21 @@ public static class A1HistoricalResearchCliHost
             await output.WriteLineAsync($"Invalid historical research configuration: {exception.Message}").ConfigureAwait(false);
             return 2;
         }
+        catch (A2VConfigurationException exception)
+        {
+            await output.WriteLineAsync($"Invalid A2-V replay configuration: {exception.Message}").ConfigureAwait(false);
+            return 2;
+        }
+        catch (A2VConversionException exception)
+        {
+            await output.WriteLineAsync($"Provider conversion failed: {exception.Message}").ConfigureAwait(false);
+            return 3;
+        }
+        catch (A2VPipelineStageException exception)
+        {
+            await output.WriteLineAsync(exception.Message).ConfigureAwait(false);
+            return exception.Stage is "input" or "conversion" or "consistency" or "import" or "admission" or "replay" ? 3 : 4;
+        }
         catch (Exception exception) when (exception is HistoricalResearchAdmissionException
             or HistoricalResearchArtifactStoreException
             or HistoricalResearchArtifactSchemaException
@@ -101,9 +128,20 @@ public static class A1HistoricalResearchCliHost
             await output.WriteLineAsync($"Historical research error: {exception.Message}").ConfigureAwait(false);
             return 4;
         }
+
         catch (IOException exception)
         {
             await output.WriteLineAsync($"Historical research I/O error: {exception.Message}").ConfigureAwait(false);
+            return 4;
+        }
+        catch (NotSupportedException exception)
+        {
+            await output.WriteLineAsync($"Unsupported historical research configuration: {exception.Message}").ConfigureAwait(false);
+            return 2;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            await output.WriteLineAsync($"Historical research access error: {exception.Message}").ConfigureAwait(false);
             return 4;
         }
         catch (ArgumentException exception)
@@ -111,6 +149,29 @@ public static class A1HistoricalResearchCliHost
             await output.WriteLineAsync($"Invalid historical research input: {exception.Message}").ConfigureAwait(false);
             return 2;
         }
+    }
+
+    private static async Task WriteReplaySummaryAsync(TextWriter output, A2VReplayPackageResult result)
+    {
+        await output.WriteLineAsync("Integrated historical replay completed.").ConfigureAwait(false);
+        await output.WriteLineAsync($"Instrument: {result.Symbol} ({result.InstrumentIdentifier})").ConfigureAwait(false);
+        await output.WriteLineAsync($"Input mode: {result.InputMode}{(result.ProviderId is null ? string.Empty : $"; provider={result.ProviderId}")}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Observations: source={result.SourceObservationCount}; admitted={result.AdmittedObservationCount}; range={result.FirstAdmittedSession:yyyy-MM-dd}..{result.LastAdmittedSession:yyyy-MM-dd}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Forecast origin: {result.ForecastOrigin:yyyy-MM-dd}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Target dates: {string.Join(", ", result.TargetDates.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Research mode: {result.ResearchMode}; training: {result.TrainingWindowPolicy}").ConfigureAwait(false);
+        if (result.ResearchMode == Aetherion.Application.Research.Historical.HistoricalResearchMode.Retrospective)
+        {
+            await output.WriteLineAsync("WARNING: Retrospective research; historical availability is not verified point-in-time.").ConfigureAwait(false);
+        }
+
+        await output.WriteLineAsync($"Historical import: {result.HistoricalImportId}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Historical research run: {result.HistoricalResearchRunId}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Availability: successful forecasts={result.SuccessfulForecastCount}/15; actual outcomes={result.AvailableOutcomeCount}/5").ConfigureAwait(false);
+        await output.WriteLineAsync($"Output directory: {result.OutputDirectory}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Historical overview PNG: {result.OverviewPngPath}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Forecast detail PNG: {result.DetailPngPath}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Manifest: {result.ManifestPath} (SHA-256 {result.ManifestSha256})").ConfigureAwait(false);
     }
 
     private static async Task WriteReportAsync(TextWriter output, HistoricalResearchReport report)
@@ -249,12 +310,14 @@ public static class A1HistoricalResearchCliHost
         Aetherion historical research commands
 
         Usage:
+          aetherion a1 historical replay --config <file>
           aetherion a1 historical run --config <file>
           aetherion a1 historical inspect --run <id> --store <directory> --historical-data-store <directory>
           aetherion a1 historical list --store <directory> --historical-data-store <directory>
           aetherion a1 historical export --run <id> --store <directory> --historical-data-store <directory> --output <path> [--overwrite]
 
         Historical research uses verified local imports; strict point-in-time and retrospective modes are distinct.
+        Replay produces both chart views, numerical exports, and a checksummed manifest from one verified replay.
         """);
 
     private sealed class HistoricalResearchCliArgumentException(string message) : Exception(message);

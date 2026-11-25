@@ -36,11 +36,7 @@ public static class HistoricalDatasetImportConfigurationLoader
             throw new HistoricalImportConfigurationException($"Configuration exceeds {MaximumConfigurationBytes} bytes.");
         }
 
-        byte[] bytes = await File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
-        if (bytes.LongLength > MaximumConfigurationBytes)
-        {
-            throw new HistoricalImportConfigurationException($"Configuration exceeds {MaximumConfigurationBytes} bytes.");
-        }
+        byte[] bytes = await ReadBoundedConfigurationAsync(fullPath, cancellationToken).ConfigureAwait(false);
 
         string text;
         try
@@ -220,6 +216,37 @@ public static class HistoricalDatasetImportConfigurationLoader
 
     private static string ResolvePath(string configurationDirectory, string value) =>
         Path.GetFullPath(Path.IsPathFullyQualified(value) ? value : Path.Combine(configurationDirectory, value));
+
+    private static async Task<byte[]> ReadBoundedConfigurationAsync(string path, CancellationToken cancellationToken)
+    {
+        await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (stream.Length > MaximumConfigurationBytes)
+        {
+            throw new HistoricalImportConfigurationException($"Configuration exceeds {MaximumConfigurationBytes} bytes.");
+        }
+
+        using MemoryStream content = new((int)stream.Length);
+        byte[] buffer = new byte[81920];
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+
+            if (content.Length + read > MaximumConfigurationBytes)
+            {
+                content.SetLength(0);
+                throw new HistoricalImportConfigurationException($"Configuration grew beyond {MaximumConfigurationBytes} bytes while being read.");
+            }
+
+            content.Write(buffer, 0, read);
+        }
+
+        return content.ToArray();
+    }
 
     private static JsonElement GetProperty(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out JsonElement value)

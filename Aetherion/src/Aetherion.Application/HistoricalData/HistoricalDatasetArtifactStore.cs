@@ -315,6 +315,21 @@ public sealed class HistoricalDatasetArtifactStore
         }
     }
 
+    public async Task<byte[]> GetVerifiedSourceCsvAsync(string importId, CancellationToken cancellationToken)
+    {
+        HistoricalDatasetStoredImport stored = await GetAsync(importId, cancellationToken).ConfigureAwait(false);
+        string sourcePath = Path.Combine(importDirectory, importId, "source.csv");
+        byte[] source = await ReadBoundedFileAsync(sourcePath, MaximumSourceBytes, cancellationToken).ConfigureAwait(false);
+        string? expectedSha256 = stored.ArtifactChecksums
+            .SingleOrDefault(item => string.Equals(item.Name, "source.csv", StringComparison.Ordinal))?.Sha256;
+        if (expectedSha256 is null || !string.Equals(Hash(source), expectedSha256, StringComparison.Ordinal))
+        {
+            throw new CorruptHistoricalDatasetArtifactException("Stored original source CSV failed its checksum during export.");
+        }
+
+        return source;
+    }
+
     private bool IsWithinStorage(string fullPath)
     {
         string relative = Path.GetRelativePath(fullStorageDirectory, fullPath);

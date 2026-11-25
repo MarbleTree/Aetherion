@@ -1,15 +1,18 @@
 # A1 Historical Data CLI
 
-The offline commands live under `aetherion a1 data`. They use the existing A1 store root; package files are stored below `<store>/historical-data/imports/`. None of these commands invokes a forecast or contacts a market-data service.
+The offline commands live under `aetherion a1 data`. They use the existing A1 store root; package files are stored below `<store>/historical-data/imports/`. Conversion is separate from import and does not forecast or contact a market-data service. See the [A2-V research pipeline user guide](A2_V_RESEARCH_PIPELINE_USER_GUIDE.md) for conversion and integrated replay examples.
 
 ## Commands
 
 ```powershell
+aetherion a1 data convert --config .\conversion-config.json
 aetherion a1 data import --config .\historical-import.json
 aetherion a1 data inspect --import-id import-<id>
 aetherion a1 data list
 aetherion a1 data export --import-id import-<id> --output .\normalized.json
 ```
+
+`convert` accepts the versioned `aetherion.marketdata.conversion-config.v1` contract and currently supports the registered Yahoo Finance daily Chart JSON format only. It reads a local bounded input and publishes canonical CSV plus conversion report in a new no-overwrite output directory. It does not import data; use `import` separately or use `aetherion a1 historical replay` for the integrated workflow.
 
 `inspect`, `list`, and `export` accept the existing `--store <absolute-path>` override when using a non-default store. Export writes the verified normalized JSON artifact to the supplied output path and refuses to write inside the immutable import store. Use a new output file; imports themselves are never overwritten. Inspect includes identity/checksum, source and calendar provenance, quality findings, and readiness reasons.
 

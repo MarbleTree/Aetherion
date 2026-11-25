@@ -1,6 +1,6 @@
 # Aetherion A2-V — CLI and Research Artifact Specification
 
-**Status: Architecture accepted; proposed for A2-V.4 and not implemented.** Preserve the existing `aetherion a1 ...` command family, strict JSON configuration, cancellation/error conventions, config-relative paths, explicit store paths, and no-overwrite behavior. A2-V.1 exposes a conversion API only and adds no CLI command.
+**Status: Implemented in A2-V.4; awaiting external review.** Preserve the existing `aetherion a1 ...` command family, strict JSON configuration, cancellation/error conventions, config-relative paths, explicit store paths, and no-overwrite behavior. A2-V.4 adds conversion-only and integrated replay commands at the existing composition boundary.
 
 ## Command design
 
@@ -12,7 +12,7 @@ The current CLI routes `aetherion a1 data ...` to offline historical import comm
 aetherion a1 data convert --config .\SPY-conversion.json
 ```
 
-This parses the user-supplied Yahoo JSON locally and writes normalized A1.7.1-compatible CSV and `conversion-report.json`. It does not import, forecast, contact Yahoo, or use credentials. Users can inspect the output, then run the unchanged `aetherion a1 data import --config <A1-import-config>` workflow.
+This parses the user-supplied Yahoo JSON locally and publishes canonical CSV and a versioned conversion report inside a new output directory. It does not import or forecast, contact Yahoo, or use credentials. The conversion configuration is `aetherion.marketdata.conversion-config.v1` and all paths resolve relative to it.
 
 ### Existing imported dataset replay
 
@@ -20,7 +20,7 @@ This parses the user-supplied Yahoo JSON locally and writes normalized A1.7.1-co
 aetherion a1 historical replay --config .\SPY-replay.json
 ```
 
-The replay configuration may identify an already verified A1.7.1 import ID or a local normalized CSV to import through the existing importer. A raw Yahoo JSON source may also be selected for the integrated offline pipeline below. It declares research mode, one origin/holdout policy, training/evaluation settings, chart, output directory, and explicit provenance choices.
+The `aetherion.a2v.replay-config.v1` configuration selects exactly one input: an existing verified import, a canonical CSV to import through the existing importer, or a provider source file resolved through the explicit registry. It declares research mode, optional explicit origin, training/evaluation settings, chart, output directory, and import provenance.
 
 ### Integrated JSON-to-results pipeline
 
@@ -28,7 +28,7 @@ The replay configuration may identify an already verified A1.7.1 import ID or a 
 aetherion a1 historical replay --config .\SPY-yahoo-replay.json
 ```
 
-The integrated workflow performs conversion, A1.7.1 import/admission, one-origin A1.7.2 forecast/evaluation, verified run reload, PNG rendering, and CSV/JSON export in-process by composing Application and MarketData services. It must not spawn a child CLI process or bypass the A1 importer/artifact store. Existing `a1 data import`, `a1 historical run|inspect|list|export` commands remain usable and behavior-compatible.
+The integrated workflow performs optional conversion/import, mode-specific admission through the existing replay workflow, verified A1.7.2 one-origin forecast/evaluation, both accepted chart views, structured CSV/JSON export, and manifest generation. The CLI composes Application, MarketData, and Visualization adapters; Application remains independent of Visualization. Existing `a1 data import`, `a1 historical run|inspect|list|export` commands remain usable and behavior-compatible.
 
 An integrated config is a small versioned A2-V replay envelope that references existing A1 import/research fields and policies; it must not redefine canonical domain or forecast contracts. Generated A1 v1 import/research configuration artifacts may be retained in the output bundle for audit. If application workflows need object-based entry points, add only narrow additive orchestration APIs after review; do not change A1 v1 schema/fingerprint semantics.
 
@@ -42,39 +42,41 @@ Use strict UTF-8 JSON with duplicate/unknown-property rejection, an explicit sch
 - `aetherion.a2v.forecast-replay.v1` for replay JSON output.
 - `aetherion.a2v.output-manifest.v1` for the additive output bundle manifest.
 
-A conversion config includes provider ID (`yahoo-finance`), input format (`yahoo-chart-json`), input path, output CSV/report paths, instrument mapping, exchange-timezone mapping if required, `lastCompletedSessionDate` or explicit `excludeLastObservation`, optional independently evidenced `sourceRetrievedAtUtc`, and any documented provenance overrides. No `download`, URL, auth, or credential field is accepted.
+A conversion config includes provider ID (`yahoo-finance`), input format (`yahoo-chart-json`), local input path, output directory, instrument mapping, exchange/timezone mappings, `lastCompletedSessionDate` or explicit `excludeLastObservation`, and optional independently evidenced `sourceRetrievedAtUtc`. No `download`, URL, auth, or credential field is accepted.
 
-A replay config includes exactly one of: existing A1 import ID/store; normalized CSV plus existing import metadata; or a conversion source/config. It also declares import-store/research-store/output-root paths, instrument/calendar identity and exceptional closures, research mode, existing model/horizon/training/evaluation policy, origin policy/default, and chart settings. Source retrieval time remains null unless the user supplies a supported independent value. `lastCompletedSessionDate` is not availability evidence. The default horizon set is 1–5. The initial renderer supports the current three installed models; A1.7.2 v1 requires all three in the run, while `visibleModels` only selects which already-produced lines to show.
+A replay config includes exactly one of: existing A1 import ID/store; normalized CSV plus explicit import metadata; or local provider source plus provider, format/version, conversion calendar/completion policy, and import metadata. It also declares historical/research/output paths, research mode, training policy, optional origin, and chart dimensions/counts. Source retrieval time remains null unless the user supplies independently supported evidence. `lastCompletedSessionDate` is not availability evidence. Five scheduled target sessions and the installed three-model set are fixed by existing replay contracts.
 
 Do not invent or silently default financial facts. Unknown metadata stays unknown; invalid strict-mode configuration fails. Model parameters remain the installed canonical configs unless the existing approved config explicitly permits otherwise; no tuning is done by replay.
 
 ## Workflow and output layout
 
-For integrated Yahoo input:
+For provider-source input:
 
-1. Read and hash bounded source bytes; convert offline and publish CSV/report without overwriting existing files.
+1. Check size and perform bounded source reads before allocating the full input; convert offline and retain exact generated CSV/report bytes.
 2. Construct/use the existing A1 import v1 config and run `HistoricalDatasetImportWorkflow`; verify readiness and stop if replay admission fails. Persist import only through `HistoricalDatasetArtifactStore`.
 3. Determine N−5 origin and calendar targets; construct/use the existing A1.7.2 historical config with the explicit retrospective/strict policy and existing fixed trio; execute and persist using `HistoricalResearchRunWorkflow`/`HistoricalResearchArtifactStore`.
 4. Reload/verify the import and research run, then build replay data and compute chart-only SMA series. Join outcomes only after forecasting completes.
-5. Render PNG through `Aetherion.Visualization`/ScottPlot and export deterministic numerical CSV/JSON. Write a new manifest with checksums and references to existing import/run IDs and fingerprints.
+5. Render both accepted PNG views through `Aetherion.Visualization`/ScottPlot and export deterministic numerical CSV/JSON. Write a manifest with checksums and references to existing import/run IDs and fingerprints.
 
-Suggested output structure (all paths local and outside Git when data rights require):
+Published output structure (all paths local; no provider JSON is copied by default):
 
 ```text
 results/SPY/<new-run-id>/
   SPY_market_data.csv
   SPY_conversion_report.json
-  SPY_forecast_replay.png
+	SPY_historical_overview.png
+  SPY_forecast_detail.png
   SPY_forecast_comparison.csv
   SPY_forecast_metrics.csv
   SPY_forecast_replay.json
   SPY_manifest.json
-  config/
+	config/
 	import-config.json
 	replay-config.json
+	effective-replay-config.json
 ```
 
-Conversion-only does not create forecast artifacts. Existing A1.7.1 import and A1.7.2 run packages remain at their configured immutable stores; the A2-V manifest references them rather than copying or rewriting them. Create the complete output in a staging directory and publish only when all required outputs succeed; on collision, fail by default. An explicit overwrite/replace mode requires separate review and must never mutate immutable A1 packages. Source JSON may be referenced by basename/hash but should not be copied unless the user explicitly requests an external local copy; never store credentials.
+Conversion-only writes only CSV, report, and configuration record. Existing A1.7.1 import and A1.7.2 run packages remain at their configured immutable stores; the A2-V manifest references them rather than copying or rewriting them. Replay artifacts are built in a same-filesystem staging directory and published under a unique execution ID only after all outputs and checksums verify. Existing paths are never overwritten. Source JSON is referenced by path/basename and checksum but is not copied; never store credentials.
 
 ## CSV and JSON results
 
@@ -96,4 +98,4 @@ Conversion-only does not create forecast artifacts. Existing A1.7.1 import and A
 
 Initial chart defaults are 1600 × 900 pixels, the most recent 90 eligible historical observations for the historical overview (or ten for forecast detail), five scheduled evaluation targets, forecast horizons 1–5, and MA-10/MA-20 in the overview. The model training window remains independently declared and may be expanding or a permitted rolling window. Deterministic numerical CSV/JSON content should match for equivalent input/configuration and software versions. PNG byte equality is not required across operating systems, fonts, graphics runtimes, or ScottPlot versions; record rendering configuration/environment and test semantic series/configuration separately from image bytes. Rendering is implemented in A2-V.3; end-to-end CLI composition and output-bundle publication remain A2-V.4.
 
-A2-V.3 implements only the reusable renderer and renderer-independent chart data. A2-V.4 must perform bounded file reads before allocating an entire input, verify conversion-report/CSV/import-configuration consistency, and safely publish the complete output bundle. No network acquisition is authorized.
+A2-V.4 verifies conversion request/report/CSV/import metadata consistency, uses bounded local reads (including file-growth checks), stages and verifies complete packages, and records the rendering runtime in the manifest. Any future input adapter must preserve the same bounded-read guarantees. No network acquisition is authorized.

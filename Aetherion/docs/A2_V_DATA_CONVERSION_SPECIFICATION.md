@@ -1,6 +1,6 @@
 # Aetherion A2-V — Market Data Conversion Specification
 
-**Status: A2-V.0 architecture accepted; A2-V.1 refinement is based on reviewed commit `cd5a81995e1c5fdad7c212b12a9573f766bcfdd9` and is pending review.** The conversion path is offline: it parses caller-supplied bytes and never performs acquisition, authentication, retries, or network access. The API is implemented in `Aetherion.MarketData`; no conversion CLI, replay, or rendering is included in A2-V.1.
+**Status: A2-V.1 R1 accepted; A2-V.4 integrates the conversion-only CLI and replay pipeline.** The conversion path is offline: it parses caller-supplied bytes and never performs acquisition, authentication, retries, or network access. The conversion API remains in `Aetherion.MarketData`; CLI composition does not change A1 schemas, fingerprints, or importer behavior.
 
 ## Responsibilities and reuse
 
@@ -67,7 +67,7 @@ The Yahoo converter exposes and enforces these limits before successful publicat
 
 CSV is UTF-8 without BOM, uses exact LF (`\n`) line endings including one final LF, invariant decimal formatting with no exponent and no unnecessary trailing zeroes, and fixed columns/order `Date,Open,High,Low,Close,AdjustedClose,Volume`. Output contains only ASCII date/numeric fields, so byte count is deterministic and equals the encoded byte length. Admitted source bytes are hashed exactly as supplied (including any valid UTF-8 BOM); rejected oversized input is not hashed and has a null source checksum. CSV hash covers the exact emitted bytes.
 
-The future CLI must enforce bounded file reading before allocating the entire input; the in-memory API's size check cannot prevent an unbounded allocation by its caller.
+The A2-V.4 CLI checks source-file size before allocation and performs bounded reads that reject files which grow beyond the existing converter/importer limit during reading. Any future acquisition or file adapter must preserve this bound rather than materialize an unbounded input.
 
 ## Daily completion policy
 
@@ -112,7 +112,7 @@ The API returns report bytes through the serializer; A2-V.1 does not publish fil
 
 Fatal conversion errors include malformed UTF-8/JSON, input/depth/row overflow, duplicate object keys, provider error response, unsupported/multiple result, missing required metadata/arrays, unsupported granularity/timezone, array-length mismatch, any invalid timestamp, out-of-order timestamps, unsupported numeric precision/range, CSV output overflow, and inability to create deterministic output. The API returns a failure result with actionable failure code/message, diagnostics where available, no CSV bytes, and no CSV hash; no CLI or partial output bundle is published. Diagnostic messages replace control characters with spaces, collapse whitespace, and are limited to 512 characters. When the diagnostic capacity is exhausted, a fatal error replaces a retained nonfatal item so that its code, severity, and source index remain reportable. Oversized input returns `sourceSha256: null`; no hash is attempted.
 
-At A2-V.4, integration must verify consistency across the conversion report, exact generated CSV bytes, and historical import configuration. Cross-check the instrument, exchange, timezone, adjustment policy, availability policy, source retrieval metadata, and CSV checksum; do not build this orchestration layer during A2-V.1.
+The A2-V.4 integration verifies consistency across the conversion request/report, exact generated CSV bytes, and effective historical import configuration before import. It cross-checks instrument, exchange, calendar, timezone, currency, adjustment/volume semantics, availability policy, retrieval metadata/evidence, source checksum, and generated CSV checksum. This orchestration is a CLI composition responsibility; conversion remains provider-specific parsing/export only.
 
 Row-level conversion diagnostics preserve original index and available session date. Missing optional adjusted close does not cause close-to-adjusted substitution. Row-level null price/volume values are aligned as blanks; the existing importer applies its selected `RejectImport`/`ExcludeInvalidRows` policy. Duplicate sessions, invalid OHLC, nonpositive prices, negative volume, nontrading dates, and calendar gaps are not silently repaired or removed by the conversion layer. Only the explicit completion policy may exclude observations before CSV, and every such exclusion is recorded. A last-completed-session date excludes later dates; terminal-row exclusion removes exactly the final source row and is not evidence that remaining rows are complete.
 

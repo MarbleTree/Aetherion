@@ -19,6 +19,20 @@ public static class A1HistoricalDataCliHost
             Dictionary<string, string?> options = ParseOptions(args[1..]);
             switch (args[0].ToLowerInvariant())
             {
+                case "convert":
+                {
+                    EnsureOptions(options, ["--config"]);
+                    A2VConversionCommandResult conversion = await new A2VConversionCliService()
+                        .ConvertAsync(Require(options, "--config"), cancellationToken)
+                        .ConfigureAwait(false);
+                    await output.WriteLineAsync("Offline market-data conversion completed.").ConfigureAwait(false);
+                    await output.WriteLineAsync($"Provider/format: {conversion.ProviderId}/{conversion.FormatId}").ConfigureAwait(false);
+                    await output.WriteLineAsync($"Source observations: {conversion.SourceObservationCount}; admitted: {conversion.AdmittedObservationCount}").ConfigureAwait(false);
+                    await output.WriteLineAsync($"Source SHA-256: {conversion.SourceSha256}").ConfigureAwait(false);
+                    await output.WriteLineAsync($"Canonical CSV: {conversion.CsvPath} ({conversion.CsvSha256})").ConfigureAwait(false);
+                    await output.WriteLineAsync($"Conversion report: {conversion.ReportPath}").ConfigureAwait(false);
+                    return 0;
+                }
                 case "import":
                 {
                     EnsureOptions(options, ["--config"]);
@@ -89,6 +103,16 @@ public static class A1HistoricalDataCliHost
         {
             await output.WriteLineAsync($"Invalid historical-import configuration: {exception.Message}").ConfigureAwait(false);
             return 2;
+        }
+        catch (A2VConfigurationException exception)
+        {
+            await output.WriteLineAsync($"Invalid A2-V conversion configuration: {exception.Message}").ConfigureAwait(false);
+            return 2;
+        }
+        catch (A2VConversionException exception)
+        {
+            await output.WriteLineAsync($"Market-data conversion failed: {exception.Message}").ConfigureAwait(false);
+            return 3;
         }
         catch (HistoricalDatasetArtifactStoreException exception)
         {
@@ -233,11 +257,13 @@ public static class A1HistoricalDataCliHost
         Aetherion A1 historical-data commands
 
         Usage:
+          aetherion a1 data convert --config <file>
           aetherion a1 data import --config <file>
           aetherion a1 data inspect --import-id <id> --store <directory>
           aetherion a1 data list --store <directory>
           aetherion a1 data export --import-id <id> --store <directory> --output <path> [--overwrite]
 
+        Conversion accepts bounded local provider files only; no network access is performed.
         Imports use local UTF-8 CSV files only. Retrieval timestamps are not historical availability evidence.
         Export writes the verified normalized dataset; it does not run forecasts.
         """);

@@ -1,6 +1,6 @@
 # Aetherion A2-V — ScottPlot Headless Chart Specification
 
-**Status: A2-V.3 R3 implemented; final visual acceptance requested.** `Aetherion.Visualization` consumes a verified `HistoricalForecastReplayResult`; it does not forecast, evaluate, repair, impute, or choose model parameters. Its numerical observation sequence is continuous and independent of the calendar map. It has no desktop/web UI. See [observation-domain design](A2_OBSERVATION_DOMAIN_DESIGN.md), [architecture](A2_V0_ARCHITECTURE.md), [replay contract](A2_V_REPLAY_SPECIFICATION.md), and [test plan](A2_V_TEST_PLAN.md).
+**Status: A2-V.3 R3 accepted by the project architect after source review and visual inspection of all five demonstration PNGs; A2-V.4 integrates both views and awaits external review.** `Aetherion.Visualization` consumes a verified `HistoricalForecastReplayResult`; it does not forecast, evaluate, repair, impute, or choose model parameters. Its numerical observation sequence is continuous and independent of the calendar map. It has no desktop/web UI. See [observation-domain design](A2_OBSERVATION_DOMAIN_DESIGN.md), [architecture](A2_V0_ARCHITECTURE.md), [replay contract](A2_V_REPLAY_SPECIFICATION.md), and [test plan](A2_V_TEST_PLAN.md).
 
 ## Package and runtime validation
 
@@ -57,7 +57,7 @@ Dependency metadata distinguishes managed assembly versions, resolved NuGet pack
 
 ## Publication behavior and example
 
-The destination directory must already exist. Rendering stages to a unique temporary PNG in that directory, validates the PNG signature and dimensions, hashes the staged bytes, then uses a no-overwrite move. Cancellation before publication and render/validation errors leave no destination PNG; staged files are cleaned. The renderer does not modify existing A1 imports or research artifacts. The full A2-V output bundle, manifest, and CLI publication workflow remain A2-V.4 scope.
+The destination directory must already exist. Rendering stages to a unique temporary PNG in that directory, validates the PNG signature and dimensions, hashes the staged bytes, then uses a no-overwrite move. Cancellation before publication and render/validation errors leave no destination PNG; staged files are cleaned. The renderer does not modify existing A1 imports or research artifacts. The A2-V.4 CLI composes both views from the same verified replay result, checks their forecast tuples match, and only publishes the package after both PNGs and all other artifacts verify.
 
 ```csharp
 HistoricalForecastReplayResult replay = await replayWorkflow.ReplayAsync(request, cancellationToken);

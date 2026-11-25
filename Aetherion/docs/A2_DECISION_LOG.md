@@ -44,3 +44,20 @@ Resolve questions that affect A2.1 inputs/cohorts before writing code. Record an
 The project owner established that numerical analysis uses a continuous array of valid eligible observations while calendar dates, expected-session gaps, and provenance remain separate metadata. This applies to the A2-V replay visualization contract: source observations preserve their original values and dates; missing dates do not become null/zero/imputed numerical entries. Historical MA windows and chart coordinates use contiguous observation indices, while forecast targets and outcome evaluation remain bound to the exact five scheduled dates.
 
 Replay schema v4 is an additive A2-V read-model change needed to retain source observation identity, availability/cutoff eligibility, and missing-session reasons. It does not modify A1 import or research contracts, A1 schemas/fingerprints, v1 model semantics, TensorSpace, or historical results. Any observation-domain forecasting/FFT change remains a separately versioned proposal; current A1 training windows, harmonic coordinates, and their frequency interpretation are unchanged. See [A2_OBSERVATION_DOMAIN_DESIGN.md](A2_OBSERVATION_DOMAIN_DESIGN.md).
+
+## A2-V.4 integrated pipeline decisions
+
+The project architect accepted the A2-V.3 R3 baseline (`82e205ef7a0953ac33cf8fb5950099fae8ed7967`) after source review and visual inspection of all five demonstration images. A2-V.4 composes the accepted components at the existing CLI boundary; the Application layer remains independent of Visualization/ScottPlot.
+
+| Decision | Implementation | Compatibility boundary |
+|---|---|---|
+| Preserve one command hierarchy | Add `aetherion a1 data convert` and `aetherion a1 historical replay` to the existing A1 CLI hierarchy. | Existing A0/A1 commands and schemas are unchanged. |
+| Support exactly three inputs | Reuse an existing verified import, import a local canonical CSV, or convert a local Yahoo Chart JSON file through the explicit provider registry and then import it. | No parallel importer, implicit mode selection, or additional provider. |
+| Enforce bounded local reads | Check file size before allocation and perform bounded reads for provider, CSV, and config files; reject growth beyond limits. | No network, downloads, credentials, or acquisition layer. Future CLI input must remain bounded. |
+| Keep retrospective and strict admission distinct | Let the existing replay admission workflow evaluate mode-specific readiness; unknown Yahoo availability/revision remains unknown, and strict mode does not downgrade. | No change to A1 readiness or research validation rules. |
+| Verify conversion/import identity | Compare request/report and exact source/CSV checksums with effective import instrument, exchange, calendar, timezone, currency, adjustment, availability, retrieval evidence, and revision semantics before import. | A1 import fingerprints and artifacts remain authoritative and unchanged. |
+| Publish atomically by staging | Build artifacts in a same-filesystem staging directory, verify artifact inventory, then publish to a unique run directory without overwrite. | Valid immutable A1 imports/runs remain if a later render/package stage fails. |
+| Use the accepted renderer twice | Build historical-overview and forecast-detail views from the same verified replay and verify matching forecast points. | No duplicate forecasting, algorithm changes, or chart-dependent research results. |
+| Manifest outputs additively | Emit `aetherion.a2v.output-manifest.v1` with relative artifact inventory and checksums; operational identifiers/timestamps and renderer environment remain distinct from deterministic numerical content. | No A1 schema/fingerprint change; PNG byte equality is not cross-platform required. |
+
+A2-V.4 implementation is complete pending validation and external review. Stop before A2-V.5; this section does not approve any change to the main A2 research workstream.
