@@ -1,12 +1,16 @@
 # Aetherion A2 Experimental Design
 
-**Status: A2.0 accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.0 preparation and A2.1.1 configurable transformation implemented for review.** No experiment is run by this document. The previously inspected A1.8 SPY holdout is not a fresh A2 holdout.
+**Status: A2.0 accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.0 design proposed for review.** No experiment is run by this document. The previously inspected A1.8 SPY holdout is not a fresh A2 holdout.
 
 The product requirement permits smoothing, fitting, descriptive/spectral analysis and forecasting to be selected independently. The protocols below preserve that separation; the E02 SMA-2 choice is a hypothesis, not a default or expected winner. See [A2 modular analysis design](A2_MODULAR_ANALYSIS_DESIGN.md) for stage and target-domain contracts.
 
+### A2.1.2 subdivision and current gate
+
+The proposed sequence is A2.1.2.0 design-only; A2.1.2.1 controlled descriptive E01–E04 at a fixed 126-eligible-observation rolling window; then A2.1.2.2 transformation window sensitivity and, only after compatible forecast-domain capability exists, predictive comparison. A2.1.2.2 may be split. The existing A1-model scheduled-session window study below remains distinct. E01–E04 initially use the defined level/difference/roughness/residual and paired-comparison metrics, not FFT, curve fitting or forecast accuracy. See [protocol](A2_1_2_0_EXPERIMENTAL_PROTOCOL.md), [metric specification](A2_1_2_DESCRIPTIVE_METRIC_SPEC.md), and [artifact design](A2_1_2_EXPERIMENT_ARTIFACT_SPEC.md). No run is authorized by this design update.
+
 ## A2.1 existing A1-model experiment: training-window sensitivity
 
-A2.1 contains distinct research tracks. This section is the existing-model A1 control study and counts scheduled trading sessions. It is not the E01–E04 transformation comparison. The new A2 observation-domain path counts eligible observations; A2.1.1 implements selectable Identity and configurable trailing SMA, but runs no experiment or forecasting model. Any E01–E04 comparison must use its separately approved A2 configuration and report the different window semantics explicitly.
+A2.1 contains distinct research tracks. This section is the existing-model A1 control study and counts scheduled trading sessions. It is not the E01–E04 transformation comparison. The A2 observation-domain path counts eligible observations; accepted A2.1.1 supplies Identity and configurable trailing SMA, but no experiment or forecasting model. E01–E04 use their separate approved A2.1.2 specification and report the different window semantics explicitly.
 
 **Question:** Does recent history improve 1–5-trading-session forecasting relative to a longer expanding window?
 
@@ -61,13 +65,13 @@ Adjacent origins produce overlapping 1–5-session outcomes and dependent errors
 
 ## Independent transformation and model experiments
 
-### A. Signal characteristics
+### A. Descriptive transformation characteristics (proposed A2.1.2.1)
 
-Compare E01 raw adjusted close, E02 trailing SMA-2, E03 SMA-3 and E04 SMA-5 on the same origin-specific eligible observations. Report spectra in the declared input units and cycles/observation, spectral energy distribution, dominant candidate frequencies, amplitude/phase, frequency stability over predeclared successive windows, turning-point preservation and residual characteristics. Freeze transform, detrending, spectral range, window/convention, normalization, resolution, peak ranking and leakage sensitivity before examining results. This is descriptive evidence; a stable peak or smoother curve is not forecast evidence.
+Compare E01 Identity, E02 trailing SMA-2, E03 SMA-3 and E04 SMA-5 on common eligible input and matched original coordinates. Initial outputs are the frozen level, first/second-difference, roughness, residual and paired-domain metrics in [A2.1.2 metric specification](A2_1_2_DESCRIPTIVE_METRIC_SPEC.md). Spectral summaries, turning-point detection and extreme-event matching are deferred to A2.2 or a separately approved extension. Descriptive differences are not evidence of forecast benefit; no transformation is presumed superior.
 
-### B. Predictive transformation comparison
+### B. Future predictive transformation comparison (not A2.1.2.1)
 
-Use the same instrument/import, origin dates, scheduled targets, horizons, model identity/configuration where compatible, held-out outcomes, eligibility, window policy and failure accounting across E01–E04. Change only the transform. A1 `tensorspace.harmonic` v1.0 remains the raw-price control and is not changed to accept transformed inputs. Transformed forecasting requires an explicitly versioned compatible model/configuration path. Compare forecasts of a transformed signal with its correspondingly transformed held-out values; assess raw-market movement separately using a declared origin reference and mapping. No transformed metric is relabeled as raw closing-price accuracy. Run one fixed training policy first; do not combine smoothing and window tuning in the same factor.
+Only a later separately reviewed study may use the same instrument/import, matched origins, exact target dates, compatible model identity/configuration, held-out outcomes, eligibility, window policy and failure accounting across transformations. A1 `tensorspace.harmonic` v1.0 remains unchanged and is not presumed to accept transformed inputs. Forecasting transformed signals requires an explicit compatible model/adapter and target mapping. Score transformed-domain predictions against matching transformed outcomes; assess raw-market movement separately through a declared reference/mapping. Never relabel transformed-domain error as raw closing-price accuracy. Keep window tuning as a separate factor and reserve untouched later evaluation data.
 
 The implemented causal SMA policy uses exactly `k-1` preceding eligible observations as external warm-up for a rolling fitting window, reports them separately, and excludes them from fitting counts. Identity requires no warm-up. Outputs are right-edge/endpoint aligned, with the TensorSpace offset used to retain only outputs mapping to original fitting coordinates; no padding or recentering is permitted. Expanding history has no external warm-up and explicitly omits the first `k-1` fitting coordinates. No held-out values enter transformation input. These implementation semantics do not authorize a predictive experiment or forecast of future transformed values.
 

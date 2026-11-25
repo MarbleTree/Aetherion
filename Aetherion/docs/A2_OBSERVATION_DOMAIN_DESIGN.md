@@ -1,6 +1,6 @@
 # Aetherion Observation-Domain Design
 
-**Status: A2-V.3 R2 visualization contract implemented; A2.1.0 preparation and A2.1.1 configurable signal transformation implemented for review; no new forecasting behavior.** A2.0 design reconciliation was accepted at `713fdf9dda7a862720c4529231228100a315a700`.
+**Status: A2-V.3 R2 visualization contract implemented; A2.1.0 preparation and A2.1.1 R1 configurable signal transformation accepted; no new forecasting behavior.** A2.0 design reconciliation was accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 was accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`. A2.1.2.0 is a separate design-only proposal.
 
 ## A2.1.0 implemented foundation
 

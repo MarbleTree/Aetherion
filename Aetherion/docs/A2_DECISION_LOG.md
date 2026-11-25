@@ -1,6 +1,6 @@
 # Aetherion A2 Decision Log
 
-**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`. A2.1.0 R1 and A2.1.1 implementations are complete and await architectural/source review; no experiment is authorized.
+**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`. A2.1.2.0 is a proposed design-only milestone awaiting architectural review; no experiment or implementation is authorized.
 
 ## Reconciliation decision classification
 
@@ -46,7 +46,7 @@ The architect accepted the A2.0 design reconciliation at `713fdf9dda7a862720c452
 
 The review findings are resolved as follows: **A2-DR-F1** distinguishes the existing A1-model scheduled-session window sensitivity study from the separately controlled E01–E04 smoothing comparison; **A2-DR-F2** records the prospective scheduled-session-as-observation-step assumption; **A2-DR-F3** limits A2.1.0 to the minimal contracts and adapter needed for preparation.
 
-**Approved sequencing:** A2-V.6 infrastructure validation may precede seasonal and irregular research. Final scientific A2.5 validation and A2.6 synthesis require completion of the relevant research tracks or an explicit documented deferral. A2.1.1 implementation is now complete for review; do not begin A2.1.2 before architectural/source review.
+**Approved sequencing:** A2-V.6 infrastructure validation may precede seasonal and irregular research. Final scientific A2.5 validation and A2.6 synthesis require completion of the relevant research tracks or an explicit documented deferral. A2.1.1 R1 is accepted; A2.1.2.0 design may proceed for review, but A2.1.2.1 implementation/experiments remain gated on architectural review and scope/data approval.
 
 ### A2.1.0 R1 contract-integrity dispositions
 
@@ -77,6 +77,24 @@ The A2.1.0 R1 deferred observations remain open and are not expanded in this mil
 
 No A1 fingerprints or persisted schemas change. No TensorSpace source/package distribution change, experiment, forecasting, or A2.1.2 work is included.
 
+## A2.1.2.0 proposed experimental protocol and artifact design
+
+This section records proposed designs only; architectural/scientific acceptance is pending.
+
+| ID | Proposed disposition | Rationale / boundary |
+|---|---|---|
+| A2.1.2.0-D1 | Separate Q1 descriptive characteristics, Q2 out-of-sample predictive usefulness, and Q3 temporal stability. | A smoother or smaller residual is not evidence of predictive improvement; preserve negative results and irregularities. |
+| A2.1.2.0-D2 | Fix the initial E01 Identity/E02 SMA-2/E03 SMA-3/E04 SMA-5 matrix at a rolling 126 eligible-observation fit and vary only the transform. | 126 is a study control, not a universal or tuned default. Use exact warm-up 0/1/2/4, one verified import/policy/calendar and dependency implementation. No forecast, FFT or fit in this matrix. |
+| A2.1.2.0-D3 | Preflight every candidate origin for every configuration; retain exclusions and per-configuration failures. Primary paired comparison uses all-four-success origins; report pairwise cohorts and all coverage separately. | Prevent outcome-dependent cohort choice and concealment of partial failures. Cohort identity hashes preflight membership, not execution outcomes. |
+| A2.1.2.0-D4 | For future expanding comparisons retain full results, then restrict paired levels/differences to their own common original endpoint coordinates; calculate differences before restriction. | Avoid fabricated prehistory, coordinate shifts or differences across omitted coordinates. |
+| A2.1.2.0-D5 | Reuse A2.1.1 effective signal/residual identities and cross-check each against configuration, descriptor/options, mappings, units and residual origin. | Domain family and effective domain identity are distinct; identical domain ID alone is insufficient forecast/evaluation compatibility. |
+| A2.1.2.0-D6 | Capture all effective NumericContext semantics and limits; separate numerical-context, execution-policy, numerical-result, content and run identities. Do not serialize cancellation tokens or claim deterministic wall-clock execution. | Resolves A2.1.1 R1 N1 without a generalized context framework. Exact categories are in the artifact specification. |
+| A2.1.2.0-D7 | Keep A2 artifacts additive and versioned; reuse A1/A1.7.2 integrity/canonicalization patterns and verified import references, not A1 schema/fingerprint/forecast artifacts. | A2 descriptive ledgers have distinct domains, metric semantics and cohort validation. |
+| A2.1.2.0-D8 | Require actual future-runner TensorSpace assembly verification against isolated resolved package artifacts, in addition to source/package identity and hashes. | Addresses R1 N4; package version alone is inadequate. No distribution strategy changes. |
+| A2.1.2.0-D9 | Gate A2.1.2.1 on a narrowly scoped, reviewed TensorSpace descriptive-statistics/difference API, if accepted by its owner. | T4 contains transform/FFT/harmonic primitives but no general descriptive summaries or discrete-difference API. Do not copy generic math into Aetherion or add a broad statistics suite. |
+
+Earlier A2 experimental text proposed spectral characteristics under a broad E01–E04 description and discussed transformation prediction. This protocol narrows initial E01–E04 to frozen descriptive metrics; spectral work remains in A2.2 and predictive transformation work remains a later capability-gated study. This clarifies sequence without changing accepted A1-window sensitivity, A2.1.1 alignment/identity contracts, or A2.0 decisions. See [A2.1.2 protocol](A2_1_2_0_EXPERIMENTAL_PROTOCOL.md), [metrics](A2_1_2_DESCRIPTIVE_METRIC_SPEC.md), [artifact design](A2_1_2_EXPERIMENT_ARTIFACT_SPEC.md), and [implementation plan](A2_1_2_IMPLEMENTATION_PLAN.md).
+
 ## Alternatives deferred
 
 - Automatic spectral peak selection and frequency tuning: defer until local stability is characterized, a development/selection procedure is approved, and an untouched later holdout is available.
@@ -97,7 +115,7 @@ No A1 fingerprints or persisted schemas change. No TensorSpace source/package di
 
 ## Change control
 
-Resolve questions that affect future A2.1 experiment inputs/cohorts before running research. Record any approved deviation with rationale and compatibility impact. A2.0 is accepted; A2.1.0 and A2.1.1 implementations await review. No experiment or A2.1.2 work begins until the required review and scope gates are complete.
+A2.0 and A2.1.1 R1 are accepted. A2.1.2.0 awaits architectural review; no A2.1.2.1 experiment or implementation begins until design, dependency, data authorization and scope gates are complete.
 
 ## A2-V.3 R2 observation-domain decision
 

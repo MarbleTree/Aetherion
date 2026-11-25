@@ -1,6 +1,6 @@
 # Aetherion A2 — Modular Analysis Design
 
-**Status:** Product requirement confirmed; A2.0 architecture accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.0 preparation and A2.1.1 configurable Identity/trailing-SMA transformation are implemented for review. Fitting, forecasting, profiles, and persisted analysis schemas remain out of scope.
+**Status:** Product requirement confirmed; A2.0 architecture accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`. A2.1.2.0 is design-only and awaits architectural review. Fitting, forecasting, profiles, and persisted analysis schemas remain out of scope.
 
 ## 1. Purpose and decision status
 
@@ -72,7 +72,7 @@ For eligible raw adjusted-close observations `P[t]`, the primary proposed transf
 
 The output is aligned to the newest included observation at `t`; the first `k-1` values are unavailable. Do not shift the output left to conceal lag, extrapolate a moving average past its endpoint, or substitute raw values during warm-up. Require at least `k` eligible observations for a defined SMA output. Preserve `P[t]`, `SMA_k[t]`, and residual `P[t]-SMA_k[t]` where defined, all with the same price unit and original-date mapping. A trailing box filter has nominal linear-phase group delay `(k-1)/2` observations; endpoint and turning-point effects are reported rather than corrected by a noncausal shift.
 
-The forecast-facing transform is recomputed at each origin from eligible information only. For the controlled initial comparison, up to `k-1` earlier eligible observations may be consumed as **warm-up-only** context immediately before the declared model-fit window; those inputs must be available by the origin, recorded separately from fitted training observations, and used identically for raw/smoothed cohorts. No held-out observation is warm-up. The exact window/count convention remains subject to architect approval before any run. Missing exchange sessions are not created: the numerical array advances over eligible observations and the date-gap diagnostics are preserved. A declared non-session closure is not reported as a missing observation.
+The forecast-facing transform is recomputed at each origin from eligible information only. The accepted A2.1.1 contract supplies exactly `k-1` preceding eligible observations as rolling SMA warm-up, separately from fitted training observations; Identity requires none. No held-out observation is warm-up. A2.1.2.0 proposes 126 eligible fitting observations for the initial descriptive matrix; that is a study control pending review, not a general window default. Missing exchange sessions are not created: the numerical array advances over eligible observations and the date-gap diagnostics are preserved. A declared non-session closure is not reported as a missing observation.
 
 MA-2 is hypothesized to reduce alternating two-observation variation with a half-observation theoretical delay; it may erase or attenuate useful reversals. No predictive benefit is assumed. EMA, weighted moving averages, Gaussian, Savitzky–Golay and other transforms are future candidates only.
 
@@ -123,18 +123,16 @@ Each transformed signal also exposes a versioned effective signal identity disti
 
 The separately versioned A2 path counts eligible observations; the existing A1-model training-window sensitivity study continues to count scheduled sessions. For prospective targets, each future scheduled session is treated as one prospective observation step (`N - 1 + h`); this assumption is independent of held-out outcome availability. This is a declared model contract, not an availability guarantee.
 
-The original A2.0–A2.6 and A2-V.0–A2-V.6 identities remain unchanged. A2.0 was accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.0 and A2.1.1 implementations await architectural/source review. No experiment or A2.1.2 work begins until review and its separate scope/data/holdout gates are satisfied. The proposed sequence and mapping are in [A2_ROADMAP.md](A2_ROADMAP.md).
+The original A2.0–A2.6 and A2-V.0–A2-V.6 identities remain unchanged. A2.0 was accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 was accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`. A2.1.2.0 proposes a design-only sequence; no experiment or A2.1.2.1 implementation begins until the design, source/data and review gates are satisfied. See [A2.1.2 protocol](A2_1_2_0_EXPERIMENTAL_PROTOCOL.md) and [A2 roadmap](A2_ROADMAP.md).
 
 ## 9. Open decisions for review
 
-1. Confirm transform warm-up-only observations are allowed before a model-fit window and define whether nominal windows count eligible observations or scheduled sessions in the new A2 path.
-2. Confirm how the new observation-domain policy compares against existing A1 scheduled-session controls when gaps exist; A1 v1 remains unchanged and is not silently adapted.
-3. Select raw/transformed target and the exact mapping/reference for evaluating transformed forecasts against raw movement; define price/return thresholds, flat tolerance and balanced accuracy rules before experiments.
-4. Approve the minimal profile/config identity and artifact boundary, including whether profiles are versioned A2 artifacts or only CLI configuration until reuse is justified.
-5. Approve E01–E04 study ordering/cohort rules and the interactions between the existing A2.1 window study and smoothing comparisons.
-6. Decide which fit/continuation diagnostics are required for the first harmonic study and whether endpoint anchoring merits a new Aetherion model identity, configuration, or only an A2 analysis variant.
-7. Approve detrending, window, normalization, frequency-search, leakage sensitivity and train-only selection protocol before FFT-derived forecast research.
-8. Resolve the ordering of seasonal/irregular studies versus the existing A2.5/A2.6 final validation/synthesis gates, as identified in the roadmap.
+1. For predictive work, select the raw/transformed target and exact mapping/reference for evaluating transformed forecasts against raw movement; define price/return thresholds and flat tolerance before outcomes.
+2. Approve the eventual minimal profile/config identity and artifact boundary; this milestone proposes A2 experiment artifacts but does not add a reusable profile or store.
+3. Review the proposed E01–E04 cohort/alignment rules in [A2.1.2 protocol](A2_1_2_0_EXPERIMENTAL_PROTOCOL.md), including the narrow TensorSpace descriptive-primitives prerequisite.
+4. Decide which fit/continuation diagnostics are required for the first harmonic study and whether endpoint anchoring merits a new Aetherion model identity, configuration, or only an A2 analysis variant.
+5. Approve detrending, window, normalization, frequency-search, leakage sensitivity and train-only selection protocol before FFT-derived forecast research.
+6. Resolve the ordering of seasonal/irregular studies versus the existing A2.5/A2.6 final validation/synthesis gates, as identified in the roadmap.
 
 ## References
 

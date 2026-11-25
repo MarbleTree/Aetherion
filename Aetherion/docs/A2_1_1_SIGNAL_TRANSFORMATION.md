@@ -1,6 +1,6 @@
 # Aetherion A2.1.1 — Configurable Signal Transformation
 
-**Status:** Initial architecture approved; R1 integrity/reproducibility findings F1–F3 are resolved for final source review. No experiment, forecasting behavior, new smoothing algorithm, or A2.1.2 work is included.
+**Status:** A2.1.1 R1 accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; findings F1–F3 are resolved. No experiment, forecasting behavior, new smoothing algorithm, or A2.1.2.1 execution is included. A2.1.2.0 is a separate design-only follow-up.
 
 ## Baselines and dependency identity
 

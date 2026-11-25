@@ -1,0 +1,88 @@
+# A2.1.2 — Experimental Artifact Specification
+
+**Status:** Proposed versioned design for review. No storage, serialization, or execution code is implemented by A2.1.2.0. All `aetherion.a2.*` identifiers below are proposals; A1 persisted schemas and fingerprints remain unchanged.
+
+## Artifact family
+
+Use one immutable descriptive-experiment bundle. Suggested schema IDs (version 1):
+
+| Artifact | Schema identifier | Contents |
+|---|---|---|
+| `specification.json` | `aetherion.a2.descriptive-experiment-specification` | Canonical semantic study design, verified import reference, fixed E01–E04 configurations, origins/cohort policy, metric versions and effective execution policy. |
+| `dependency-verification.json` | `aetherion.a2.dependency-verification-evidence` | Source commit, package/assembly identities and actual hashes, restore/build evidence, runner-loaded assembly evidence and runtime/platform metadata. Separate from numerical results. |
+| `cohort.json` | `aetherion.a2.descriptive-cohort` | Ordered candidate origins, preflight outcomes, eligible/excluded membership and stable exclusion reasons; canonical cohort identity. |
+| `origin-results.json` | `aetherion.a2.descriptive-origin-results` | Per-origin/configuration terminal status, input references, effective signal/residual identities, mapped numerical signal/residual outputs and deterministic diagnostics. |
+| `metrics.json` | `aetherion.a2.descriptive-metrics` | Per-origin full and matched metric rows, paired differences, denominators, explicit undefined statuses, per-configuration coverage and cross-origin descriptive summaries. |
+| `comparisons.json` | `aetherion.a2.descriptive-comparisons` | Pairwise and complete four-way comparisons, matched coordinate/cohort digests and support counts; no composite ranking. |
+| `manifest.json` | `aetherion.a2.descriptive-run-manifest` | Schema inventory, identities, lifecycle state, references, checksum map, publication metadata and limitations. |
+| optional CSV files | `aetherion.a2.descriptive-export` | Deterministic tabular views of already validated JSON content; not authoritative and not a substitute for source/domain IDs. |
+
+Detailed arrays and deterministic diagnostics may be embedded in the origin result; a separate diagnostics artifact is optional only if it avoids duplication without weakening validation. Raw financial input is not copied: preserve the verified A1.7.1 import ID, import fingerprint, source SHA-256 and data-store reference. Readers require the referenced import and fail closed if it is missing, corrupt or does not match. Numerical exports preserve source/date, original fitting coordinate, local numerical index, units, signal family/effective identity and residual identity. Never export only anonymous array positions.
+
+## Immutable experiment specification
+
+Proposed schema: `aetherion.a2.descriptive-experiment-specification.v1`, with explicit schema version. Required validated fields:
+
+- Experiment family/version, research question `Q1`, purpose `descriptive`, stage scope and declared non-claims.
+- Verified import reference: import schema/id, research/content fingerprint, source checksum, source/dataset/version, instrument, currency, declared price basis/adjustment policy and provider adjustment description/limitations.
+- Admission mode; strict cutoff policy or explicit retrospective mode; availability evidence declaration; calendar ID/version and canonical exceptional-closure configuration identity; observation-domain and missing-session policy.
+- Candidate origin schedule/range/stride, common-cohort policy/version, stable reason taxonomy, rolling eligible-observation window 126, exact transformation order and config identities (Identity, SMA-2, SMA-3, SMA-5), exact derived warm-up requirements `0,1,2,4`, and output alignment convention.
+- Ordered metric IDs/versions, formula versions, output domain/unit rules, absolute/relative directional comparison tolerances and aggregation policy.
+- TensorSpace algorithm descriptors/options schema/output schema and verified dependency implementation identity; Aetherion adapter/metric implementation identities.
+- Effective NumericContext semantic fields and separate execution limits/policy identity; input conversion policy and runtime compatibility declaration.
+- Artifact schema versions, required deterministic outputs and output resource limits. Optional presentation/export choices that do not alter numerical/semantic content are run metadata, not experiment identity.
+
+Reject unknown fields/schema versions, noncanonical or duplicate configuration properties, unsupported methods/metrics, mismatched source/calendar/instrument/price basis, nonpositive/out-of-bound windows, inconsistent warm-up, nonpositive 126 fit, incomplete candidate/cohort policy, invalid tolerances/budgets, unsupported numerical policy, and any request that includes forecasting, spectral processing, curve fitting, synthetic substitution for market input, or unapproved transformations. No default can silently replace invalid input.
+
+## Canonical encoding and identity layers
+
+Canonical JSON is UTF-8 without BOM, compact, invariant-culture, fixed top-level/nested property order, explicit nulls, normalized finite numeric representation, ISO dates, UTC timestamps, sorted set-valued closures/identities and declared order for configurations/metrics/origins/coordinates. Reject duplicate JSON keys and unknown fields. Hash exact canonical bytes with SHA-256. Keep a fixed canonical test vector before implementation. Canonical serialization rules are A2-owned and do not alter A0/A1 fingerprints.
+
+Keep identities separate:
+
+1. **Source/dataset identity:** accepted import fingerprint and source checksum, plus source/dataset/instrument metadata. Preserve independently; never fold source row count into transformation-domain identity.
+2. **Effective signal/residual identity:** reuse A2.1.1 `EffectiveSignalIdentity` schema/version and stable domain family; cross-check its configuration identity, algorithm descriptor/options and residual origin in the result. Identity, SMA-1 and other SMA windows remain distinct. A residual identity includes its originating transform. This addresses R1-N3 without changing production contracts in this milestone.
+3. **Experiment semantic identity:** hash the canonical validated specification. Includes protocol/data content identity, origin/cohort policy, 126 window, transformation/metric configuration, dependency implementation identity, effective numerical semantic settings and declared execution policy. Excludes operational paths, display names, run IDs and timestamps.
+4. **Cohort identity:** hash deterministic ordered candidate/preflight membership and reason codes under the cohort schema; execution status is separate.
+5. **Numerical result identity:** hash numerical input/output/residual values in canonical binary64 representation with ordered original coordinates/source-date mapping, effective signal/residual IDs, algorithm/package assembly identities, runtime/architecture identity and numerical semantic context. It excludes execution budgets and elapsed times; a different successful execution limit with identical numeric result can retain the same numerical-result identity.
+6. **Execution-policy identity:** hash work, memory and wall-clock ceilings and other limits that can turn an operation into a failure/incomplete attempt. These settings are recorded in the experiment specification because they affect reproducibility/coverage, but are not claimed to alter successful values. Wall-clock behavior is not deterministic.
+7. **Result-content identity:** hash all canonical deterministic result content, including per-origin statuses/failures, metric statuses/values/denominators, cohort and diagnostics; excludes run IDs, paths, timestamps, elapsed timing and host-specific log text. The bundle manifest carries SHA-256 for each content file; its checksum list is not self-hashed.
+8. **Run identity:** unique operational execution ID and start/end UTC times. Excluded from experiment, cohort and numerical-result identities.
+
+## Effective numerical execution context (A2.1.1 R1 N1 disposition)
+
+Capture the complete effective TensorSpace `NumericContext` used by each numeric operation, not the `CancellationToken` object:
+
+| Field | Classification and identity treatment |
+|---|---|
+| `Seed` (including explicit null) | Numerical semantic context; include in numerical-context and experiment identities, even when current deterministic smoother does not consume it, so no effective setting is silently lost. Record algorithm-specific seed relevance. |
+| `AbsoluteTolerance`, `RelativeTolerance` | Numerical semantic context; exact normalized finite values in specification/context identity. Record whether each selected algorithm actually consults them. |
+| `MissingValuePolicy`, `InfiniteValuePolicy` | Numerical semantic/admission context; include in experiment identity and result provenance. Invalid/nonfinite inputs still fail under the selected algorithm contract. |
+| Algorithm-specific options, including SMA window and TensorSpace algorithm/options/output schema | Numerical semantics; include in transformation/config identity, experiment identity and per-result metadata. |
+| `NumericBudget.MaxIterations`, `MaxMemoryMegabytes`, optional `MaxWallClockTime` | Execution policy identity and experiment specification; record exact units/nullable value. These can cause resource/time-budget failure or prevent completion. Do not claim deterministic wall-clock execution. |
+| `CancellationToken` | Never serialize/token-hash. Record only terminal cancellation status and safe deterministic diagnostic code; run cancellation time is operational metadata. |
+| Elapsed time, start/end time, run ID, process ID, paths/logs | Operational run metadata only; never numerical identity. |
+
+A numerical failure or budget/time failure is a status-bearing attempt with no numerical output for the failed transformation. Preserve stable TensorSpace error codes, estimates, effective budgets and diagnostics. Do not substitute Identity, reduce windows, drop the row or publish a partial result as successful.
+
+## Dependency identity and experiment-runner verification
+
+Use the accepted package-only TensorSpace verification procedure in [`A2_1_1_SIGNAL_TRANSFORMATION.md`](A2_1_1_SIGNAL_TRANSFORMATION.md) and [`scripts/Verify-TensorSpaceT4.ps1`](../../scripts/Verify-TensorSpaceT4.ps1), without changing package distribution. Record accepted TensorSpace source commit; clean/dirty source status; package IDs/versions and actual per-run package SHA-256; resolved asset identities; assembly full identities and actual hashes; algorithm identifiers/implementation/options/output schema versions; .NET runtime/framework, OS and process architecture. Package version alone is insufficient and independent package archives are not required to be byte-identical.
+
+For a future experiment runner, verify the assemblies **actually loaded in that process**, not just a test output folder: resolve the loaded TensorSpace `Assembly` references and their exact locations, hash those files, compare identities/hashes to the isolated restore's resolved package assemblies and the intended feed artifacts, and fail before first origin if any source/package/assembly mismatch exists. Store this evidence as a separate dependency-verification artifact, with procedure version, command/result, evidence time and accepted source SHA. This closes A2.1.1 R1-N2/N4 at the design boundary; executing the script in an appropriate environment remains a validation prerequisite for implementation acceptance.
+
+Dependency evidence establishes binary correspondence, not scientific correctness or historical market-data authenticity. It is not folded into result metrics; the verified implementation identity is referenced from experiment and result identities.
+
+## Publication, failures and validation
+
+Proposed lifecycle: `planned -> running -> completed | completed_with_failures | failed | canceled | incomplete`. `completed_with_failures` means all planned attempts reached terminal states and failures are fully retained; `incomplete` means the planned work set was not fully terminal (for example cancellation/runner interruption); `failed` means specification/dependency/integrity validation prevented a valid run. No incomplete/canceled run is advertised as completed.
+
+Build in a unique staging location on the same target filesystem; serialize bounded canonical artifacts, calculate checksums, parse and validate schemas, recompute semantic identities, verify cohort/result/metric/domain mappings, then publish the immutable bundle as one complete unit (final manifest/commit marker last; destination collision is a failure, never overwrite). Cancellation before publication yields `canceled`, best-effort stage cleanup and no successful bundle; preserve a small operational failure record only if separately specified. Crash-left staging folders are not listed as completed runs. The eventual store must document platform rename/atomicity limits and avoid claiming database transactions or cross-process locking unless implemented and tested.
+
+Readers enforce maximum artifact/input sizes and counts; schema and canonical forms; every listed checksum; referenced import integrity/replay; source/calendar/config identity; actual dependency evidence; all candidate/preflight/attempt counts; exact output/coordinate/source-date alignment; effective signal and residual identity consistency against configuration metadata; finite samples; metric-specific denominator/undefined rules; and report summaries rebuilt from per-origin authoritative rows. Checksums prove correspondence, not authenticity. Invalid or unsupported versions fail closed. No A2 persistent store is built in this milestone.
+
+## Relationship to A1 artifact infrastructure
+
+Reuse A1/A1.7.2 **design patterns** where suitable: explicit schema identifiers/versions, canonical JSON, SHA-256, immutable specifications, manifest checksum inventories, terminal lifecycle states, per-origin ledgers, null-plus-status undefined values, source-import references, bounded reads, semantic read validation and deterministic ordering. A1.7.2's source import verification remains reusable through its existing verified import reference.
+
+Do **not** extend or reinterpret `aetherion.a1.*` schemas, its fingerprints, A1 serializers, A1 forecast/evaluation ledgers, A1.4 metric logic or A1 result artifacts for descriptive A2. A2 needs its own additive schemas, identity scope, numerical output and cohort semantic validator. Reuse an existing generic JSON integrity/hash primitive only after confirming its abstraction does not bake in A1 fields or behavior; otherwise implement a small A2 adapter later. No raw-data duplicate, new store or artifact is created now.

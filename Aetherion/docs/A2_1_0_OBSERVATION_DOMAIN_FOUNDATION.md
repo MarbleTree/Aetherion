@@ -1,6 +1,6 @@
 # Aetherion A2.1.0 — Observation-Domain Foundation
 
-**Status:** Implemented for review; no smoothing, spectral, curve-fitting, or forecasting algorithm is introduced. The accepted A2.0 design baseline is `713fdf9dda7a862720c4529231228100a315a700`. This specification records the focused A2.1.0 implementation and its compatibility boundary; A2.1.1 has not started.
+**Status:** Accepted foundation; no smoothing, spectral, curve-fitting, or forecasting algorithm is introduced here. The accepted A2.0 design baseline is `713fdf9dda7a862720c4529231228100a315a700`. A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.0 is a separate proposed design-only milestone.
 
 ## Objective and ownership
 

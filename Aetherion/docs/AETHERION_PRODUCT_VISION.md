@@ -1,7 +1,7 @@
 # Aetherion — Product and Research Vision
 
 
-**Status:** Owner-endorsed product direction. A2.0 is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2-V.4 R1 is accepted at `74b213d0c109775503c6a1259e584c82e3e2af2b`; the A2.1.0 observation-preparation foundation is implemented for review. Later algorithms and experiments remain gated.
+**Status:** Owner-endorsed product direction. A2.0 is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2-V.4 R1 is accepted at `74b213d0c109775503c6a1259e584c82e3e2af2b`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`. A2.1.2.0 is a proposed design-only milestone; later algorithms and experiments remain gated.
 
 ## 1. Mission
 
