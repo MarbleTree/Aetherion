@@ -1,6 +1,6 @@
 # Aetherion A2-V.0 — Research Visualization and Market Data Integration Architecture
 
-**Status: A2-V.0 architecture accepted; A2-V.1 R1 and A2-V.2 R1 accepted; A2-V.3 R2 observation-domain correction implemented and review requested.** A2-V is an offline, CLI-first, parallel workstream. Its chart adapter separates continuous eligible observations from calendar/missing-session metadata; A1 schemas/fingerprints and prior research results remain unchanged.
+**Status: A2-V.0 architecture accepted; A2-V.1 R1 and A2-V.2 R1 accepted; A2-V.3 R2 observation-domain correction accepted; R3 presentation refinement implemented and final visual acceptance requested.** A2-V is an offline, CLI-first, parallel workstream. Its chart adapter separates continuous eligible observations from calendar/missing-session metadata; A1 schemas/fingerprints and prior research results remain unchanged.
 
 ## Existing components and boundaries
 

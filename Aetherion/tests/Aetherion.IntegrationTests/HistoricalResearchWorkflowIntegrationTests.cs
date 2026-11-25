@@ -253,6 +253,8 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             string runDirectory = Path.Combine(root, "research-store", "historical-research", "runs", replay.OperationalMetadata.HistoricalResearchRunId);
             Dictionary<string, string> artifactHashesBefore = GetFileHashes(runDirectory);
             string pngPath = Path.Combine(root, "synthetic-replay.png");
+            string chartDataFingerprintBeforeRender = data.ChartDataFingerprint;
+            decimal?[][] forecastValuesBeforeRender = forecastSeries.Select(series => series.Points.Select(point => point.Value).ToArray()).ToArray();
             ForecastReplayChartRenderResult rendered = new ScottPlotForecastReplayRenderer().Render(data, pngPath);
             byte[] pngBytes = await File.ReadAllBytesAsync(pngPath);
             Assert.Equal(1600, rendered.Width);
@@ -275,9 +277,27 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.Equal("NormalizedAdjustedClose", rendered.ResearchMetadata["price.basis"]);
             Assert.Equal("USD", rendered.ResearchMetadata["instrument.currency"]);
             Assert.Equal("Vertical band over horizontal target coordinates", rendered.ResearchMetadata["display.evaluationRegionOrientation"]);
-            Assert.Equal("Right edge panel outside data area", rendered.ResearchMetadata["display.legendPlacement"]);
+            Assert.Equal("Bottom figure panel outside data area", rendered.ResearchMetadata["display.legendPlacement"]);
+            Assert.Equal("Horizontal, compact, and tightly wrapped", rendered.ResearchMetadata["display.legendOrientation"]);
+            Assert.Equal("Trading date", rendered.ResearchMetadata["display.xAxisTitle"]);
+            Assert.Contains("contiguous observation indices", rendered.ResearchMetadata["display.coordinateSemantics"], StringComparison.Ordinal);
+            Assert.Equal(new[]
+            {
+                "Historical price", "Actual (held-out)", "MA-10", "MA-10 (held-out)", "MA-20", "MA-20 (held-out)",
+                "Naive v1.0", "Drift v1.0", "Harmonic v1.0"
+            }, JsonSerializer.Deserialize<string[]>(rendered.ResearchMetadata["display.legendLabels"]));
+            Assert.Equal("16", rendered.ResearchMetadata["display.titleFontSize"]);
+            Assert.Equal("Vertical dashed line; no axis annotation; origin date is in the subtitle.", rendered.ResearchMetadata["display.originMarker"]);
+            Assert.Contains(replay.Content.ForecastOrigin.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), rendered.EffectiveSubtitle, StringComparison.Ordinal);
+            Assert.DoesNotContain(rendered.AxisLabelDates, date => date == replay.Content.ForecastOrigin);
             Assert.Contains(rendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.evaluation_region_vertical_x_span");
-            Assert.Contains(rendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.legend_external_panel");
+            Assert.Contains(rendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.legend_bottom_external_panel");
+            Assert.Contains(rendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.actual_origin_connector_added");
+            Assert.Equal(
+                forecastSeries.Count(series => series.Points[0].Value.HasValue),
+                rendered.RenderingDiagnostics.Count(diagnostic => diagnostic.Code == "chart.forecast_origin_connector_added"));
+            Assert.Equal(chartDataFingerprintBeforeRender, data.ChartDataFingerprint);
+            Assert.Equal(forecastValuesBeforeRender, forecastSeries.Select(series => series.Points.Select(point => point.Value).ToArray()).ToArray());
             Assert.Equal(replay.Content.TrainingWindow.ActualTrainingObservationCount?.ToString(CultureInfo.InvariantCulture),
                 rendered.ResearchMetadata["training.actualObservationCount"]);
             Assert.Equal(replay.Content.DisplayContext.RequestedWarmupStartSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -312,17 +332,24 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.Equal(640, minimumRendered.Width);
             Assert.Equal(480, minimumRendered.Height);
             Assert.True(minimumRendered.AxisLabelDates.Length < rendered.AxisLabelDates.Length);
-            Assert.Contains(minimumRendered.AxisLabelDates, date => date == replay.Content.ForecastOrigin);
+            Assert.Equal("12", minimumRendered.ResearchMetadata["display.titleFontSize"]);
+            Assert.Equal("8", minimumRendered.ResearchMetadata["display.tickFontSize"]);
+            Assert.Equal("9", minimumRendered.ResearchMetadata["display.legendFontSize"]);
             int[] visibleLabelOrdinals = rendered.AxisLabelDates
                 .Select(date => data.Sessions.Single(session => session.SessionDate == date).SessionOrdinal)
                 .ToArray();
-            double pixelsPerSession = rendered.Width * 0.66 / (data.VisibleEndOrdinal - data.VisibleStartOrdinal + 1);
+            double pixelsPerSession = rendered.Width * 0.9 / (data.VisibleEndOrdinal - data.VisibleStartOrdinal + 1);
             Assert.All(visibleLabelOrdinals.Zip(visibleLabelOrdinals.Skip(1)), pair =>
-                Assert.True((pair.Second - pair.First) * pixelsPerSession >= 76));
+                Assert.True((pair.Second - pair.First) * pixelsPerSession >= 64));
 
             HistoricalForecastReplayContent missingFirstEvaluationContent = replay.Content with
             {
-                Targets = replay.Content.Targets.SetItem(0, replay.Content.Targets[0] with { ActualAdjustedClose = null })
+                Targets = replay.Content.Targets.SetItem(0, replay.Content.Targets[0] with
+                {
+                    ActualStatus = ForecastOutcomeStatus.Missing,
+                    ActualAdjustedClose = null,
+                    ActualAvailableAtUtc = null
+                })
             };
             ForecastReplayChartData missingFirstEvaluationData = builder.Build(replay with { Content = missingFirstEvaluationContent });
             ForecastReplayChartRenderResult missingFirstEvaluationRender = new ScottPlotForecastReplayRenderer().Render(
@@ -330,6 +357,8 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 Path.Combine(root, "missing-first-evaluation.png"));
             Assert.DoesNotContain(missingFirstEvaluationRender.RenderingDiagnostics,
                 diagnostic => diagnostic.Code == "chart.sma_origin_anchor_added");
+            Assert.DoesNotContain(missingFirstEvaluationRender.RenderingDiagnostics,
+                diagnostic => diagnostic.Code == "chart.actual_origin_connector_added");
 
             ForecastReplayChartData detailData = builder.Build(
                 replay,
@@ -349,11 +378,45 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 Path.Combine(root, "forecast-detail.png"));
             Assert.Equal(replay.Content.ScheduledTargetDates, detailRendered.AxisLabelDates.Where(date => date > replay.Content.ForecastOrigin));
             Assert.Equal("ForecastDetail", detailRendered.ResearchMetadata["display.view"]);
+            using (JsonDocument detailTicks = JsonDocument.Parse(detailRendered.ResearchMetadata["display.axisTickLabels"]))
+            {
+                string[] targetLabels = detailTicks.RootElement.EnumerateArray()
+                    .Where(tick => tick.GetProperty("ordinal").GetInt32() > detailData.ForecastOriginOrdinal)
+                    .Select(tick => tick.GetProperty("label").GetString()!)
+                    .ToArray();
+                Assert.Equal(replay.Content.ScheduledTargetDates.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), targetLabels);
+            }
+
+            ForecastReplayChartData minimumDetailData = builder.Build(
+                replay,
+                new ForecastReplayChartOptions(
+                    width: ForecastReplayChartOptions.MinimumWidth,
+                    height: ForecastReplayChartOptions.MinimumHeight,
+                    view: ForecastReplayChartView.ForecastDetail));
+            ForecastReplayChartRenderResult minimumDetailRendered = new ScottPlotForecastReplayRenderer().Render(
+                minimumDetailData,
+                Path.Combine(root, "minimum-forecast-detail.png"));
+            Assert.Equal(640, minimumDetailRendered.Width);
+            Assert.Equal(480, minimumDetailRendered.Height);
+            Assert.Equal(replay.Content.ScheduledTargetDates, minimumDetailRendered.AxisLabelDates.Where(date => date > replay.Content.ForecastOrigin));
+            using (JsonDocument minimumDetailTicks = JsonDocument.Parse(minimumDetailRendered.ResearchMetadata["display.axisTickLabels"]))
+            {
+                string[] targetLabels = minimumDetailTicks.RootElement.EnumerateArray()
+                    .Where(tick => tick.GetProperty("ordinal").GetInt32() > minimumDetailData.ForecastOriginOrdinal)
+                    .Select(tick => tick.GetProperty("label").GetString()!)
+                    .ToArray();
+                Assert.Equal(
+                    replay.Content.ScheduledTargetDates.Select(date => date.ToString("yyyy-\nMM-dd", CultureInfo.InvariantCulture)),
+                    targetLabels);
+            }
 
             HistoricalForecastReplayContent failedForecastContent = replay.Content with
             {
                 Targets = replay.Content.Targets.Select((target, targetIndex) => target with
                 {
+                    ActualStatus = targetIndex == 2 ? ForecastOutcomeStatus.Missing : target.ActualStatus,
+                    ActualAdjustedClose = targetIndex == 2 ? null : target.ActualAdjustedClose,
+                    ActualAvailableAtUtc = targetIndex == 2 ? null : target.ActualAvailableAtUtc,
                     Forecasts = target.Forecasts.Select(forecast => forecast.ModelIdentifier == "tensorspace.harmonic"
                         || (forecast.ModelIdentifier == "baseline.naive" && targetIndex > 0)
                         ? forecast with { ForecastStatus = ForecastStatus.ModelFailure, PredictedAdjustedClose = null }
@@ -378,6 +441,7 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.Single(singletonForecast.Points, point => point.Value.HasValue);
             Assert.Contains(singletonForecastData.Series, series => series.Kind == ForecastReplayChartSeriesKind.HistoricalDriftForecast && !series.IsVisible);
             Assert.Contains(singletonForecastData.Series, series => series.Kind == ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast && !series.IsVisible);
+            Assert.DoesNotContain(singletonForecast.Points, point => point.SessionOrdinal == singletonForecastData.ForecastOriginOrdinal);
             Assert.All(Assert.Single(singletonForecastData.Series, series => series.Kind == ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast).Points,
                 point => Assert.Null(point.Value));
 
@@ -405,6 +469,20 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 singletonForecastData,
                 Path.Combine(root, "singleton-forecast.png"));
             Assert.Contains(singletonRendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.forecast_singleton_marker_added");
+            Assert.Contains(singletonRendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.forecast_origin_connector_added");
+
+            ForecastReplayChartData availabilityData = builder.Build(
+                replay with { Content = failedForecastContent },
+                new ForecastReplayChartOptions(view: ForecastReplayChartView.ForecastDetail));
+            ForecastReplayChartRenderResult availabilityRendered = new ScottPlotForecastReplayRenderer().Render(
+                availabilityData,
+                Path.Combine(root, "availability-summary.png"));
+            Assert.Equal(
+                "Actual outcomes: 3/5 available; Naive: 1/5 available; Drift: 0/5 available; Harmonic: 0/5 available",
+                availabilityRendered.ResearchMetadata["display.availabilitySummary"]);
+            Assert.DoesNotContain(
+                "Harmonic v1.0",
+                JsonSerializer.Deserialize<string[]>(availabilityRendered.ResearchMetadata["display.originConnectors"]) ?? []);
 
             await SaveOptionalDemonstrationPngs(root, replay, data);
 
@@ -1569,7 +1647,7 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         HistoricalForecastReplayResult replay,
         ForecastReplayChartData defaultChartData)
     {
-        string? outputDirectory = Environment.GetEnvironmentVariable("AETHERION_A2V3R2_DEMO_DIR");
+        string? outputDirectory = Environment.GetEnvironmentVariable("AETHERION_A2V3R3_DEMO_DIR");
         if (string.IsNullOrWhiteSpace(outputDirectory))
         {
             return;
@@ -1600,7 +1678,9 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         {
             Targets = replay.Content.Targets.Select((target, targetIndex) => target with
             {
+                ActualStatus = targetIndex == 2 ? ForecastOutcomeStatus.Missing : target.ActualStatus,
                 ActualAdjustedClose = targetIndex == 2 ? null : target.ActualAdjustedClose,
+                ActualAvailableAtUtc = targetIndex == 2 ? null : target.ActualAvailableAtUtc,
                 Forecasts = target.Forecasts.Select(forecast => forecast.ModelIdentifier == "tensorspace.harmonic"
                     || (forecast.ModelIdentifier == "baseline.naive" && targetIndex > 0)
                     ? forecast with { ForecastStatus = ForecastStatus.ModelFailure, PredictedAdjustedClose = null }
@@ -1613,9 +1693,9 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
 
         foreach ((string name, ForecastReplayChartData data) in demonstrations)
         {
-            string path = Path.Combine(outputDirectory, $"a2v3-r2-{name}-{token}.png");
+            string path = Path.Combine(outputDirectory, $"a2v3-r3-{name}-{token}.png");
             ForecastReplayChartRenderResult result = renderer.Render(data, path);
-            Console.WriteLine($"A2-V.3 R2 demo: {result.OutputPath} | {result.Width}x{result.Height} | SHA-256 {result.PngSha256}");
+            Console.WriteLine($"A2-V.3 R3 demo: {result.OutputPath} | {result.Width}x{result.Height} | SHA-256 {result.PngSha256}");
         }
     }
 

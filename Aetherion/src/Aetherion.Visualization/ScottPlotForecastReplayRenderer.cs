@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Aetherion.Application.Research.Historical;
+using Aetherion.Research.Contracts;
 using ScottPlot;
 
 namespace Aetherion.Visualization;
@@ -96,8 +97,22 @@ public sealed class ScottPlotForecastReplayRenderer
                 "chart.evaluation_region_vertical_x_span",
                 "Evaluation targets use a vertical band spanning their horizontal-axis coordinates."));
             diagnostics.Add(new ForecastReplayChartDiagnostic(
-                "chart.legend_external_panel",
-                "The legend is rendered in a figure-edge panel outside the data area."));
+                "chart.legend_bottom_external_panel",
+                "The compact horizontal legend is rendered in a panel below the data area."));
+            if (ShouldAddActualOriginConnector(chartData))
+            {
+                diagnostics.Add(new ForecastReplayChartDiagnostic(
+                    "chart.actual_origin_connector_added",
+                    "The held-out actual line is visually connected from the historical origin price to the first available target actual."));
+            }
+
+            foreach (ForecastReplayChartSeries forecastSeries in chartData.Series.Where(series =>
+                series.IsVisible && IsForecastSeries(series.Kind) && ShouldAddForecastOriginConnector(chartData, series)))
+            {
+                diagnostics.Add(new ForecastReplayChartDiagnostic(
+                    "chart.forecast_origin_connector_added",
+                    $"{GetLegendLabel(forecastSeries)} is visually connected from the historical origin price to its first available forecast."));
+            }
             foreach (ForecastReplayChartSeries movingAverage in chartData.Series.Where(series =>
                 series.Kind is ForecastReplayChartSeriesKind.Sma10 or ForecastReplayChartSeriesKind.Sma20))
             {
@@ -164,6 +179,7 @@ public sealed class ScottPlotForecastReplayRenderer
     private static Plot CreatePlot(ForecastReplayChartData chartData, string effectiveTitle, string effectiveSubtitle)
     {
         Plot plot = new();
+        ChartFontSizes fontSizes = GetChartFontSizes(chartData.Options);
         double evaluationStart = chartData.ForecastOriginOrdinal + 0.5;
         double evaluationEnd = chartData.VisibleEndOrdinal + 0.5;
         // HorizontalSpan takes horizontal-axis values and fills the plot vertically; VerticalSpan shades a y-value range.
@@ -176,6 +192,16 @@ public sealed class ScottPlotForecastReplayRenderer
             {
                 AddMovingAverageSegments(plot, series, chartData);
             }
+            else if (series.Kind == ForecastReplayChartSeriesKind.ActualHeldOutAdjustedClose)
+            {
+                AddSeries(plot, series, chartData.VisibleStartOrdinal, chartData.VisibleEndOrdinal, chartData.Options);
+                AddActualOriginConnector(plot, series, chartData);
+            }
+            else if (IsForecastSeries(series.Kind))
+            {
+                AddSeries(plot, series, chartData.VisibleStartOrdinal, chartData.VisibleEndOrdinal, chartData.Options);
+                AddForecastOriginConnector(plot, series, chartData);
+            }
             else
             {
                 AddSeries(plot, series, chartData.VisibleStartOrdinal, chartData.VisibleEndOrdinal, chartData.Options);
@@ -186,7 +212,6 @@ public sealed class ScottPlotForecastReplayRenderer
         originLine.Color = new Color("#263238");
         originLine.LineWidth = 2;
         originLine.LinePattern = LinePattern.Dashed;
-        originLine.Text = $"Origin {FormatDate(chartData.ForecastOriginDate)}";
 
         plot.Axes.AutoScale();
         double visibleLeft = chartData.VisibleStartOrdinal - 0.5;
@@ -196,12 +221,102 @@ public sealed class ScottPlotForecastReplayRenderer
         plot.Axes.Bottom.SetTicks(
             axisTicks.Select(item => (double)item.SessionOrdinal).ToArray(),
             axisTicks.Select(item => item.Label).ToArray());
-        plot.XLabel("Historical observation index; forecast targets retain scheduled-session horizons");
+        plot.XLabel("Trading date");
         plot.YLabel($"{chartData.PriceBasis} ({chartData.Currency})");
-        plot.Title($"{effectiveTitle}\n{effectiveSubtitle}\n{GetCompactIntegrityWarning(chartData)}");
-        plot.ShowLegend(Edge.Right);
+        List<string> titleLines = [effectiveTitle, .. effectiveSubtitle.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries), GetCompactIntegrityWarning(chartData)];
+        string? availabilitySummary = BuildAvailabilitySummary(chartData);
+        if (availabilitySummary is not null)
+        {
+            titleLines.AddRange(FormatAvailabilitySummary(availabilitySummary, chartData.Options.Width));
+        }
+
+        plot.Title(string.Join(Environment.NewLine, titleLines));
+        plot.Axes.Title.Label.FontSize = fontSizes.Title;
+        plot.Axes.Bottom.Label.FontSize = fontSizes.AxisTitle;
+        plot.Axes.Left.Label.FontSize = fontSizes.AxisTitle;
+        plot.Axes.Bottom.TickLabelStyle.FontSize = fontSizes.TickLabels;
+        plot.Axes.Left.TickLabelStyle.FontSize = fontSizes.TickLabels;
+        plot.ShowLegend(Edge.Bottom);
+        plot.Legend.Orientation = Orientation.Horizontal;
+        plot.Legend.TightHorizontalWrapping = true;
+        plot.Legend.FontSize = fontSizes.Legend;
+        plot.Legend.SymbolWidth = 18;
         return plot;
     }
+
+    private static void AddActualOriginConnector(
+        Plot plot,
+        ForecastReplayChartSeries heldOutSeries,
+        ForecastReplayChartData chartData)
+    {
+        (ForecastReplayChartPoint Origin, ForecastReplayChartPoint Target)? connectorPoints = GetOriginConnectorPoints(heldOutSeries, chartData);
+        if (connectorPoints is null)
+        {
+            return;
+        }
+
+        ForecastReplayChartSeriesStyle style = heldOutSeries.Style;
+        AddOriginConnector(plot, style, chartData.Options.LineWidth, connectorPoints.Value.Origin, connectorPoints.Value.Target);
+    }
+
+    private static void AddForecastOriginConnector(
+        Plot plot,
+        ForecastReplayChartSeries forecastSeries,
+        ForecastReplayChartData chartData)
+    {
+        (ForecastReplayChartPoint Origin, ForecastReplayChartPoint Target)? connectorPoints = GetOriginConnectorPoints(forecastSeries, chartData);
+        if (connectorPoints is null)
+        {
+            return;
+        }
+
+        AddOriginConnector(plot, forecastSeries.Style, chartData.Options.LineWidth, connectorPoints.Value.Origin, connectorPoints.Value.Target);
+    }
+
+    private static void AddOriginConnector(
+        Plot plot,
+        ForecastReplayChartSeriesStyle style,
+        float lineWidth,
+        ForecastReplayChartPoint origin,
+        ForecastReplayChartPoint target)
+    {
+        double[] x = [origin.SessionOrdinal, target.SessionOrdinal];
+        double[] y = [(double)origin.Value!.Value, (double)target.Value!.Value];
+        var connector = plot.Add.Scatter(x, y);
+        connector.Color = new Color(style.ColorHex);
+        connector.LineWidth = lineWidth;
+        connector.LinePattern = ToScottPlotLinePattern(style.LinePattern);
+        connector.MarkerSize = 0;
+        connector.LegendText = string.Empty;
+    }
+
+    private static (ForecastReplayChartPoint Origin, ForecastReplayChartPoint Target)? GetOriginConnectorPoints(
+        ForecastReplayChartSeries targetSeries,
+        ForecastReplayChartData chartData)
+    {
+        ForecastReplayChartSeries historicalPrice = chartData.Series.Single(series => series.Kind == ForecastReplayChartSeriesKind.ActualAdjustedClose);
+        ForecastReplayChartPoint? originPoint = historicalPrice.Points.SingleOrDefault(point =>
+            point.SessionOrdinal == chartData.ForecastOriginOrdinal && point.Value.HasValue);
+        ForecastReplayChartPoint? firstTarget = targetSeries.Points.SingleOrDefault(point =>
+            point.SessionOrdinal == chartData.ForecastOriginOrdinal + 1 && point.Value.HasValue);
+        if (originPoint is null || firstTarget is null)
+        {
+            return null;
+        }
+
+        return (originPoint, firstTarget);
+    }
+
+    private static bool ShouldAddActualOriginConnector(ForecastReplayChartData chartData)
+    {
+        ForecastReplayChartSeries heldOut = chartData.Series.Single(series => series.Kind == ForecastReplayChartSeriesKind.ActualHeldOutAdjustedClose);
+        return heldOut.IsVisible && GetOriginConnectorPoints(heldOut, chartData).HasValue;
+    }
+
+    private static bool ShouldAddForecastOriginConnector(
+        ForecastReplayChartData chartData,
+        ForecastReplayChartSeries forecastSeries) =>
+        GetOriginConnectorPoints(forecastSeries, chartData).HasValue;
 
     private static void AddMovingAverageSegments(Plot plot, ForecastReplayChartSeries series, ForecastReplayChartData chartData)
     {
@@ -272,7 +387,7 @@ public sealed class ScottPlotForecastReplayRenderer
         scatter.MarkerShape = hasSingleForecastObservation && style.Marker == ForecastReplayChartMarker.None
             ? ToScottPlotMarker(GetFallbackForecastMarker(series.Kind))
             : ToScottPlotMarker(style.Marker);
-        scatter.LegendText = includeLegend ? series.Label : string.Empty;
+        scatter.LegendText = includeLegend ? GetLegendLabel(series) : string.Empty;
     }
 
     private static string BuildTitle(ForecastReplayChartData chartData)
@@ -287,7 +402,9 @@ public sealed class ScottPlotForecastReplayRenderer
         string training = window.ActualTrainingObservationCount.HasValue
             ? $"{window.RequestedPolicy.Mode}, n={window.ActualTrainingObservationCount.Value}"
             : $"{window.RequestedPolicy.Mode}, no model input";
-        return $"{chartData.Exchange} | {FormatDate(chartData.ForecastOriginDate)} | Normalized adj. close ({chartData.Currency}; {chartData.PriceAdjustmentPolicy}) | {training}";
+        return $"{chartData.Exchange} | Origin {FormatDate(chartData.ForecastOriginDate)} | Normalized adj. close ({chartData.Currency}; {chartData.PriceAdjustmentPolicy})"
+            + Environment.NewLine
+            + $"Training: {training}";
     }
 
     private static string GetCompactIntegrityWarning(ForecastReplayChartData chartData) =>
@@ -297,19 +414,14 @@ public sealed class ScottPlotForecastReplayRenderer
 
     private static ImmutableArray<ForecastReplayChartAxisTick> GetAxisTicks(ForecastReplayChartData chartData)
     {
-        int visibleSessionSpan = chartData.VisibleEndOrdinal - chartData.VisibleStartOrdinal + 1;
-        double plotWidth = chartData.Options.Width * 0.66;
-        int sessionsBetweenLabels = Math.Max(1, (int)Math.Ceiling(76 * visibleSessionSpan / plotWidth));
+        int visibleCoordinateSpan = chartData.VisibleEndOrdinal - chartData.VisibleStartOrdinal + 1;
+        double plotWidth = chartData.Options.Width * 0.9;
+        int coordinatesBetweenLabels = Math.Max(1, (int)Math.Ceiling(64 * visibleCoordinateSpan / plotWidth));
         List<int> ordinals = [];
-        int lastHistoricalLabelOrdinal = chartData.ForecastOriginOrdinal - sessionsBetweenLabels;
-        for (int ordinal = chartData.VisibleStartOrdinal; ordinal <= lastHistoricalLabelOrdinal; ordinal += sessionsBetweenLabels)
+        int lastHistoricalLabelOrdinal = chartData.ForecastOriginOrdinal - coordinatesBetweenLabels;
+        for (int ordinal = chartData.VisibleStartOrdinal; ordinal <= lastHistoricalLabelOrdinal; ordinal += coordinatesBetweenLabels)
         {
             ordinals.Add(ordinal);
-        }
-
-        if (ordinals.Count == 0 || ordinals[^1] != chartData.ForecastOriginOrdinal)
-        {
-            ordinals.Add(chartData.ForecastOriginOrdinal);
         }
 
         if (chartData.Options.View == ForecastReplayChartView.ForecastDetail)
@@ -321,8 +433,8 @@ public sealed class ScottPlotForecastReplayRenderer
         }
         else
         {
-            double evaluationLabelSeparation = (chartData.VisibleEndOrdinal - chartData.ForecastOriginOrdinal) * plotWidth / visibleSessionSpan;
-            if (evaluationLabelSeparation >= 76 && chartData.VisibleEndOrdinal > chartData.ForecastOriginOrdinal)
+            double evaluationLabelSeparation = (chartData.VisibleEndOrdinal - chartData.ForecastOriginOrdinal) * plotWidth / visibleCoordinateSpan;
+            if (evaluationLabelSeparation >= 64 && chartData.VisibleEndOrdinal > chartData.ForecastOriginOrdinal)
             {
                 ordinals.Add(chartData.VisibleEndOrdinal);
             }
@@ -332,10 +444,70 @@ public sealed class ScottPlotForecastReplayRenderer
             .Select(ordinal => new ForecastReplayChartAxisTick(
                 ordinal,
                 ordinal > chartData.ForecastOriginOrdinal && chartData.Options.View == ForecastReplayChartView.ForecastDetail
-                    ? FormatCompactDate(chartData.Sessions[ordinal].SessionDate)
-                    : FormatDate(chartData.Sessions[ordinal].SessionDate)))
+                    ? FormatTargetDate(chartData.Sessions[ordinal].SessionDate, chartData.Options.Width)
+                    : FormatCompactDate(chartData.Sessions[ordinal].SessionDate)))
             .ToImmutableArray();
     }
+
+    private static string GetLegendLabel(ForecastReplayChartSeries series) => series.Kind switch
+    {
+        ForecastReplayChartSeriesKind.ActualAdjustedClose => "Historical price",
+        ForecastReplayChartSeriesKind.ActualHeldOutAdjustedClose => "Actual (held-out)",
+        ForecastReplayChartSeriesKind.Sma10 => series.Label.Contains("post-origin", StringComparison.OrdinalIgnoreCase)
+            ? "MA-10 (held-out)"
+            : "MA-10",
+        ForecastReplayChartSeriesKind.Sma20 => series.Label.Contains("post-origin", StringComparison.OrdinalIgnoreCase)
+            ? "MA-20 (held-out)"
+            : "MA-20",
+        ForecastReplayChartSeriesKind.NaiveForecast => $"Naive v{series.Model?.ModelVersion ?? "unavailable"}",
+        ForecastReplayChartSeriesKind.HistoricalDriftForecast => $"Drift v{series.Model?.ModelVersion ?? "unavailable"}",
+        ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast => $"Harmonic v{series.Model?.ModelVersion ?? "unavailable"}",
+        _ => series.Label
+    };
+
+    private static bool IsForecastSeries(ForecastReplayChartSeriesKind kind) => kind is
+        ForecastReplayChartSeriesKind.NaiveForecast
+        or ForecastReplayChartSeriesKind.HistoricalDriftForecast
+        or ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast;
+
+    private static string? BuildAvailabilitySummary(ForecastReplayChartData chartData)
+    {
+        ForecastReplayChartSeries actuals = chartData.Series.Single(series => series.Kind == ForecastReplayChartSeriesKind.ActualHeldOutAdjustedClose);
+        int actualAvailable = actuals.Points.Count(point =>
+            point.Status is nameof(ForecastOutcomeStatus.Available) or nameof(ForecastOutcomeStatus.RetrospectiveValue));
+        int naiveAvailable = CountAvailableForecasts(chartData, "baseline.naive");
+        int driftAvailable = CountAvailableForecasts(chartData, "baseline.drift");
+        int harmonicAvailable = CountAvailableForecasts(chartData, "tensorspace.harmonic");
+        if (actualAvailable == 5 && naiveAvailable == 5 && driftAvailable == 5 && harmonicAvailable == 5)
+        {
+            return null;
+        }
+
+        return $"Actual outcomes: {actualAvailable}/5 available; Naive: {naiveAvailable}/5 available; "
+            + $"Drift: {driftAvailable}/5 available; Harmonic: {harmonicAvailable}/5 available";
+    }
+
+    private static int CountAvailableForecasts(ForecastReplayChartData chartData, string modelIdentifier)
+    {
+        ForecastReplayChartSeries forecast = chartData.Series.Single(series => series.Model?.ModelIdentifier == modelIdentifier);
+        return forecast.Points.Count(point => point.Status.StartsWith($"{nameof(ForecastStatus.Success)}/", StringComparison.Ordinal));
+    }
+
+    private static IEnumerable<string> FormatAvailabilitySummary(string summary, int width)
+    {
+        if (width > 800)
+        {
+            return [$"Availability — {summary}"];
+        }
+
+        string[] entries = summary.Split(';', StringSplitOptions.TrimEntries);
+        return [$"Availability — {entries[0]}; {entries[1]};", $"{entries[2]}; {entries[3]}"];
+    }
+
+    private static ChartFontSizes GetChartFontSizes(ForecastReplayChartOptions options) =>
+        options.Width <= ForecastReplayChartOptions.MinimumWidth + 160 || options.Height <= ForecastReplayChartOptions.MinimumHeight + 80
+            ? new ChartFontSizes(12, 8, 8, 9)
+            : new ChartFontSizes(16, 11, 10, 11);
 
     private static bool HasOriginAnchorForPostOriginSegment(
         ForecastReplayChartSeries series,
@@ -381,7 +553,17 @@ public sealed class ScottPlotForecastReplayRenderer
         metadata["display.visibleHistoricalSessionCount"] = chartData.VisibleHistoricalSessionCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         metadata["display.view"] = chartData.Options.View.ToString();
         metadata["display.evaluationRegionOrientation"] = "Vertical band over horizontal target coordinates";
-        metadata["display.legendPlacement"] = "Right edge panel outside data area";
+        metadata["display.coordinateSemantics"] = "Historical coordinates are contiguous observation indices; target coordinates follow the origin in scheduled horizon order.";
+        metadata["display.xAxisTitle"] = "Trading date";
+        metadata["display.legendPlacement"] = "Bottom figure panel outside data area";
+        metadata["display.legendOrientation"] = "Horizontal, compact, and tightly wrapped";
+        metadata["display.legendLabels"] = System.Text.Json.JsonSerializer.Serialize(GetVisibleLegendLabels(chartData));
+        metadata["display.originMarker"] = "Vertical dashed line; no axis annotation; origin date is in the subtitle.";
+        ChartFontSizes fontSizes = GetChartFontSizes(chartData.Options);
+        metadata["display.titleFontSize"] = fontSizes.Title.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["display.axisFontSize"] = fontSizes.AxisTitle.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["display.tickFontSize"] = fontSizes.TickLabels.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["display.legendFontSize"] = fontSizes.Legend.ToString(System.Globalization.CultureInfo.InvariantCulture);
         metadata["display.missingExpectedSessionCount"] = chartData.MissingExpectedSessions.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
         metadata["display.missingExpectedSessions"] = System.Text.Json.JsonSerializer.Serialize(chartData.MissingExpectedSessions);
         metadata["display.observationDateMap"] = System.Text.Json.JsonSerializer.Serialize(chartData.ObservationSequence.Observations.Select(observation => new
@@ -392,9 +574,21 @@ public sealed class ScottPlotForecastReplayRenderer
             observation.EligibleAtResearchCutoff
         }));
         metadata["display.axisLabelDates"] = System.Text.Json.JsonSerializer.Serialize(GetAxisTicks(chartData).Select(item => chartData.Sessions[item.SessionOrdinal].SessionDate));
+        metadata["display.axisTickLabels"] = System.Text.Json.JsonSerializer.Serialize(GetAxisTicks(chartData).Select(item => new
+        {
+            ordinal = item.SessionOrdinal,
+            label = item.Label
+        }));
         metadata["display.scheduledTargetDates"] = System.Text.Json.JsonSerializer.Serialize(chartData.Sessions
             .Where(session => session.IsEvaluationTarget)
             .Select(session => session.SessionDate));
+        string? availabilitySummary = BuildAvailabilitySummary(chartData);
+        if (availabilitySummary is not null)
+        {
+            metadata["display.availabilitySummary"] = availabilitySummary;
+        }
+
+        metadata["display.originConnectors"] = System.Text.Json.JsonSerializer.Serialize(GetOriginConnectorLabels(chartData));
         metadata["replay.requestFingerprint"] = chartData.ReplayRequestFingerprint;
         metadata["historical.importFingerprint"] = chartData.HistoricalImportFingerprint;
         metadata["historical.researchFingerprint"] = chartData.HistoricalResearchFingerprint;
@@ -405,6 +599,43 @@ public sealed class ScottPlotForecastReplayRenderer
         }
 
         return metadata.ToImmutable();
+    }
+
+    private static ImmutableArray<string> GetVisibleLegendLabels(ForecastReplayChartData chartData)
+    {
+        ImmutableArray<string>.Builder labels = ImmutableArray.CreateBuilder<string>();
+        foreach (ForecastReplayChartSeries series in chartData.Series.Where(series => series.IsVisible))
+        {
+            labels.Add(GetLegendLabel(series));
+            if (series.Kind is ForecastReplayChartSeriesKind.Sma10 or ForecastReplayChartSeriesKind.Sma20)
+            {
+                ForecastReplayChartSeries heldOutSeries = series with
+                {
+                    Label = $"{series.Label} post-origin (display-only)",
+                    PostOriginStyle = null
+                };
+                labels.Add(GetLegendLabel(heldOutSeries));
+            }
+        }
+
+        return labels.ToImmutable();
+    }
+
+    private static ImmutableArray<string> GetOriginConnectorLabels(ForecastReplayChartData chartData)
+    {
+        ImmutableArray<string>.Builder labels = ImmutableArray.CreateBuilder<string>();
+        if (ShouldAddActualOriginConnector(chartData))
+        {
+            labels.Add("Actual (held-out)");
+        }
+
+        foreach (ForecastReplayChartSeries forecastSeries in chartData.Series.Where(series =>
+            series.IsVisible && IsForecastSeries(series.Kind) && ShouldAddForecastOriginConnector(chartData, series)))
+        {
+            labels.Add(GetLegendLabel(forecastSeries));
+        }
+
+        return labels.ToImmutable();
     }
 
     private static ForecastReplayChartMarker GetFallbackForecastMarker(ForecastReplayChartSeriesKind kind) => kind switch
@@ -418,6 +649,10 @@ public sealed class ScottPlotForecastReplayRenderer
     private static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string FormatCompactDate(DateOnly date) => date.ToString("MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string FormatTargetDate(DateOnly date, int width) => width <= 800
+        ? date.ToString("yyyy-\nMM-dd", System.Globalization.CultureInfo.InvariantCulture)
+        : FormatDate(date);
 
     private static string FormatNullableDate(DateOnly? date) => date.HasValue ? FormatDate(date.Value) : "unavailable";
 
@@ -605,4 +840,6 @@ public sealed class ScottPlotForecastReplayRenderer
     private static string FormatAssemblyVersion(Assembly assembly) => assembly.GetName().Version?.ToString() ?? "unavailable";
 
     private sealed record ForecastReplayChartAxisTick(int SessionOrdinal, string Label);
+
+    private readonly record struct ChartFontSizes(float Title, float AxisTitle, float TickLabels, float Legend);
 }

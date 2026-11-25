@@ -85,7 +85,7 @@ Research owns the versioned `A1ResearchExperimentSpecification` and independent 
 ## Security and scalability
 Local desktop uses trusted built-in model assemblies and SQLite; remote API later uses auth, quotas, tenant isolation, asynchronous jobs and request validation. Never execute user-supplied arbitrary C# or Python from an API request.
 
-## A2-V offline visualization boundary (A2-V.3 R2 review requested)
+## A2-V offline visualization boundary (A2-V.3 R3 final visual acceptance requested)
 - A2-V is a separate CLI-first workstream; it does not change A2.0–A2.6. A user-supplied Yahoo Finance Chart JSON file is converted offline in `Aetherion.MarketData`, emitted as A1.7.1-compatible CSV, and admitted only through the existing importer/artifact store. No HTTP client, automated download, credential, or provider acquisition service is proposed.
 - `Aetherion.Application` composes conversion, existing A1.7.1 import, existing A1.7.2 replay/evaluation, and additive replay v4. Forecasting is complete before actual outcomes are joined; model/evaluation and A1 artifact contracts remain unchanged.
 - `Aetherion.Visualization` consumes the replay result and ScottPlot 5.x core for headless PNG only. Integrated CLI and bundle publication remain A2-V.4 scope. No WPF, WinForms, Avalonia, Blazor, or web UI dependency is introduced.
