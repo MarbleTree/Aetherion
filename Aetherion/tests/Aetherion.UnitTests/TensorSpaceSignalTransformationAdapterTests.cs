@@ -48,6 +48,53 @@ public sealed class TensorSpaceSignalTransformationAdapterTests
     }
 
     [Fact]
+    public void EffectiveSignalIdentity_IsVersionedConfigurationSpecificAndIndependentOfInput()
+    {
+        SignalTransformationConfiguration identity = SignalTransformationConfiguration.Identity;
+        EffectiveSignalIdentity identityDomain = identity.CreateEffectiveSignalIdentity();
+        EffectiveSignalIdentity repeatedIdentityDomain = SignalTransformationConfiguration.Identity.CreateEffectiveSignalIdentity();
+        Assert.Equal(identityDomain, repeatedIdentityDomain);
+        Assert.Equal(EffectiveSignalIdentity.CurrentSchemaIdentifier, identityDomain.SchemaIdentifier);
+        Assert.Equal(EffectiveSignalIdentity.CurrentSchemaVersion, identityDomain.SchemaVersion);
+        Assert.Equal(identity.SignalDomainIdentifier, identityDomain.DomainFamilyIdentifier);
+        Assert.Equal(identity.ConfigurationIdentity, identityDomain.TransformationConfigurationIdentity);
+
+        string[] effectiveIdentities = new[] { 1, 2, 3, 5, 7 }
+            .Select(window => SignalTransformationConfiguration.TrailingSimpleMovingAverage(window).CreateEffectiveSignalIdentity().Value)
+            .ToArray();
+        Assert.Equal(effectiveIdentities.Length, effectiveIdentities.Distinct(StringComparer.Ordinal).Count());
+        Assert.DoesNotContain(identityDomain.Value, effectiveIdentities);
+        SignalTransformationConfiguration sma2 = SignalTransformationConfiguration.TrailingSimpleMovingAverage(2);
+        SignalTransformationConfiguration sma5 = SignalTransformationConfiguration.TrailingSimpleMovingAverage(5);
+        Assert.Equal(sma2.SignalDomainIdentifier, sma5.SignalDomainIdentifier);
+        Assert.NotEqual(sma2.CreateEffectiveSignalIdentity().Value, sma5.CreateEffectiveSignalIdentity().Value);
+
+        ObservationDomainSeries shortInput = CreateSeries([1m, 2m, 3m]);
+        ObservationDomainSeries longInput = CreateSeries([1m, 2m, 3m, 4m]);
+        EffectiveSignalIdentity shortInputIdentity = RequireSuccess(Transform(shortInput, identity)).TransformedSignal.EffectiveSignalIdentity;
+        EffectiveSignalIdentity longInputIdentity = RequireSuccess(Transform(longInput, identity)).TransformedSignal.EffectiveSignalIdentity;
+        Assert.Equal(shortInputIdentity, longInputIdentity);
+        Assert.NotEqual(shortInput.FittingValues.Length, longInput.FittingValues.Length);
+    }
+
+    [Fact]
+    public void EffectiveResidualIdentity_IsDistinctAndIncludesItsOriginatingConfiguration()
+    {
+        SignalTransformationConfiguration sma2 = SignalTransformationConfiguration.TrailingSimpleMovingAverage(2);
+        SignalTransformationConfiguration sma5 = SignalTransformationConfiguration.TrailingSimpleMovingAverage(5);
+        EffectiveSignalIdentity sma2Signal = sma2.CreateEffectiveSignalIdentity();
+        EffectiveSignalIdentity sma2Residual = sma2.CreateEffectiveResidualIdentity();
+        EffectiveSignalIdentity sma5Residual = sma5.CreateEffectiveResidualIdentity();
+
+        Assert.Equal(SignalTransformationConfiguration.EndpointResidualSignalDomainIdentifier, sma2Residual.DomainFamilyIdentifier);
+        Assert.NotEqual(sma2Signal.DomainFamilyIdentifier, sma2Residual.DomainFamilyIdentifier);
+        Assert.Equal(sma2.ConfigurationIdentity, sma2Residual.TransformationConfigurationIdentity);
+        Assert.Equal(sma2Signal.Value, sma2Residual.OriginatingSignalIdentity);
+        Assert.NotEqual(sma2Residual.Value, sma5Residual.Value);
+        Assert.NotEqual(sma2.CreateEffectiveSignalIdentity().Value, sma2Residual.Value);
+    }
+
+    [Fact]
     public void Identity_PreservesNumericalRepresentationAndCreatesZeroResidual()
     {
         decimal[] originalValues = [100.125m, 100.25m, 100.375m];
@@ -60,6 +107,9 @@ public sealed class TensorSpaceSignalTransformationAdapterTests
         Assert.All(result.ResidualSignal.Values, residual => Assert.Equal(0d, residual));
         Assert.Equal(SignalTransformationConfiguration.IdentitySignalDomainIdentifier, result.TransformedSignal.SignalDomainIdentifier);
         Assert.Equal(SignalTransformationConfiguration.EndpointResidualSignalDomainIdentifier, result.ResidualSignal.SignalDomainIdentifier);
+        Assert.Equal(SignalTransformationConfiguration.Identity.ConfigurationIdentity, result.TransformedSignal.EffectiveSignalIdentity.TransformationConfigurationIdentity);
+        Assert.Equal(result.TransformedSignal.EffectiveSignalIdentity.Value, result.ResidualSignal.EffectiveSignalIdentity.OriginatingSignalIdentity);
+        Assert.NotEqual(result.TransformedSignal.EffectiveSignalIdentity.Value, result.ResidualSignal.EffectiveSignalIdentity.Value);
         Assert.Equal("USD/normalized-adjusted-close", result.TransformedSignal.NumericalUnit);
         Assert.Equal(new[] { 0, 1, 2 }, result.TransformedSignal.LocalNumericalIndices.ToArray());
         Assert.Equal(new[] { 0, 1, 2 }, result.TransformedSignal.OriginalFittingRelativeCoordinates.ToArray());
@@ -95,6 +145,12 @@ public sealed class TensorSpaceSignalTransformationAdapterTests
             source,
             SignalTransformationConfiguration.TrailingSimpleMovingAverage(2)));
 
+        Assert.Equal(
+            SignalTransformationConfiguration.TrailingSimpleMovingAverage(2).CreateEffectiveSignalIdentity(),
+            result.TransformedSignal.EffectiveSignalIdentity);
+        Assert.Equal(
+            result.TransformedSignal.EffectiveSignalIdentity.Value,
+            result.ResidualSignal.EffectiveSignalIdentity.OriginatingSignalIdentity);
         for (int outputIndex = 0; outputIndex < result.TransformedSignal.Count; outputIndex++)
         {
             int fittingCoordinate = result.TransformedSignal.OriginalFittingRelativeCoordinates[outputIndex];
@@ -275,6 +331,114 @@ public sealed class TensorSpaceSignalTransformationAdapterTests
     }
 
     [Fact]
+    public void ApplicationCancellationIsLinkedBeforeInputConversion()
+    {
+        ObservationDomainSeries source = CreateSeries([1m, 2m, 3m, 4m]);
+        using CancellationTokenSource applicationCancellation = new();
+        using CancellationTokenSource contextCancellation = new();
+        bool observedLinkedToken = false;
+
+        OperationCanceledException exception = Assert.ThrowsAny<OperationCanceledException>(() =>
+            TensorSpaceSignalTransformationAdapter.Transform(
+                source,
+                SignalTransformationConfiguration.Identity,
+                new NumericContext(cancellationToken: contextCancellation.Token),
+                applicationCancellation.Token,
+                (checkpoint, effectiveToken) =>
+                {
+                    if (checkpoint == "input-conversion")
+                    {
+                        Assert.True(effectiveToken.CanBeCanceled);
+                        Assert.NotEqual(applicationCancellation.Token, effectiveToken);
+                        Assert.NotEqual(contextCancellation.Token, effectiveToken);
+                        observedLinkedToken = true;
+                        applicationCancellation.Cancel();
+                    }
+                }));
+
+        Assert.True(observedLinkedToken);
+        Assert.True(exception.CancellationToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void NumericContextCancellationIsObservedDuringInputConversion()
+    {
+        ObservationDomainSeries source = CreateSeries([1m, 2m, 3m, 4m]);
+        using CancellationTokenSource contextCancellation = new();
+        bool observedInputConversion = false;
+
+        OperationCanceledException exception = Assert.ThrowsAny<OperationCanceledException>(() =>
+            TensorSpaceSignalTransformationAdapter.Transform(
+                source,
+                SignalTransformationConfiguration.Identity,
+                new NumericContext(cancellationToken: contextCancellation.Token),
+                CancellationToken.None,
+                (checkpoint, _) =>
+                {
+                    if (checkpoint == "input-conversion")
+                    {
+                        observedInputConversion = true;
+                        contextCancellation.Cancel();
+                    }
+                }));
+
+        Assert.True(observedInputConversion);
+        Assert.True(exception.CancellationToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void CancellationDuringOutputMappingPreventsAdapterSuccess()
+    {
+        ObservationDomainSeries source = CreateSeries([1m, 2m, 3m, 4m]);
+        using CancellationTokenSource applicationCancellation = new();
+        bool observedOutputMapping = false;
+
+        OperationCanceledException exception = Assert.ThrowsAny<OperationCanceledException>(() =>
+            TensorSpaceSignalTransformationAdapter.Transform(
+                source,
+                SignalTransformationConfiguration.TrailingSimpleMovingAverage(2),
+                new NumericContext(),
+                applicationCancellation.Token,
+                (checkpoint, _) =>
+                {
+                    if (checkpoint == "output-mapping")
+                    {
+                        observedOutputMapping = true;
+                        applicationCancellation.Cancel();
+                    }
+                }));
+
+        Assert.True(observedOutputMapping);
+        Assert.True(exception.CancellationToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void CancellationImmediatelyBeforeAdapterPublicationPreventsSuccess()
+    {
+        ObservationDomainSeries source = CreateSeries([1m, 2m, 3m, 4m]);
+        using CancellationTokenSource contextCancellation = new();
+        bool observedPublicationCheckpoint = false;
+
+        OperationCanceledException exception = Assert.ThrowsAny<OperationCanceledException>(() =>
+            TensorSpaceSignalTransformationAdapter.Transform(
+                source,
+                SignalTransformationConfiguration.Identity,
+                new NumericContext(cancellationToken: contextCancellation.Token),
+                CancellationToken.None,
+                (checkpoint, _) =>
+                {
+                    if (checkpoint == "before-success-publication")
+                    {
+                        observedPublicationCheckpoint = true;
+                        contextCancellation.Cancel();
+                    }
+                }));
+
+        Assert.True(observedPublicationCheckpoint);
+        Assert.True(exception.CancellationToken.IsCancellationRequested);
+    }
+
+    [Fact]
     public void RepeatedExecutionIsDeterministicAndRetainsTensorSpaceDescriptorAndBudgets()
     {
         ObservationDomainSeries source = CreateSeries([1.125m, 2.25m, 3.5m, 4.875m, 6.25m]);
@@ -288,6 +452,8 @@ public sealed class TensorSpaceSignalTransformationAdapterTests
         Assert.Equal(first.ResidualSignal.Values.ToArray(), second.ResidualSignal.Values.ToArray());
         Assert.Equal(first.TransformedSignal.SourceMappings.ToArray(), second.TransformedSignal.SourceMappings.ToArray());
         Assert.Equal(first.Metadata.ConfigurationIdentity, second.Metadata.ConfigurationIdentity);
+        Assert.Equal(first.TransformedSignal.EffectiveSignalIdentity, second.TransformedSignal.EffectiveSignalIdentity);
+        Assert.Equal(first.ResidualSignal.EffectiveSignalIdentity, second.ResidualSignal.EffectiveSignalIdentity);
         Assert.Equal("tensorspace.signal.smoothing.simple-moving-average.trailing", first.Metadata.AlgorithmDescriptor.Id);
         Assert.Equal(new Version(1, 0, 0), first.Metadata.AlgorithmDescriptor.Version);
         Assert.Equal("1.0", first.Metadata.OptionsSchemaVersion);

@@ -68,6 +68,15 @@ The review findings are resolved as follows: **A2-DR-F1** distinguishes the exis
 
 The A2.1.0 R1 deferred observations remain open and are not expanded in this milestone: **R1-N1**, isolate individual missing-session rejection conditions in future test maintenance; **R1-N2**, bound exceptional-calendar-closure metadata materialization when extending that public contract. See [A2.1.1 Signal Transformation](A2_1_1_SIGNAL_TRANSFORMATION.md) for numerical semantics and dependency evidence.
 
+### A2.1.1 R1 integrity dispositions
+
+- **F1 — Cancellation integrity:** the application request token and `NumericContext.CancellationToken` are combined before preparation or numerical input conversion. The effective token flows through decimal conversion, TensorSpace execution, returned-result validation, output mapping, result construction and a final check after successful adapter/workflow result objects are constructed. Cancellation checkpoints are deterministic test seams; request/context and distinct linked-token cases, cancellation during mapping, and cancellation immediately before publication all throw `OperationCanceledException`, never success with partial output.
+- **F2 — Effective signal identity:** retain stable signal-domain family identifiers and add immutable `EffectiveSignalIdentity` schema `aetherion.effective-signal-identity.v1` version `1.0`. Identity derives only from family and transformation configuration identity. Residual identity uses the separate residual family and incorporates the originating effective signal identity/configuration. It excludes data/source identity, sample count and operational data; source/dataset provenance remains on the original series. Future consumers can compare effective domain identity with units/mapping for compatibility; no forecast/evaluation orchestration is added.
+- **F3 — Dependency verification:** add `scripts/Verify-TensorSpaceT4.ps1` to verify the exact accepted source commit and clean tree, pack into the existing feed, create an isolated restore cache, compare the actual feed/cache package hashes, and compare resolved package assembly identities/hashes with assemblies copied into Aetherion's focused test consumer. It records per-run JSON evidence and runs the focused API tests. A manual policy-respecting PowerShell sequence is documented; package version alone and historical archive hashes are not treated as sufficient evidence.
+- **N1 — Execution context:** transformation metadata retains configuration/algorithm identities, options and numerical budgets/estimates, but not every effective `NumericContext` setting. Complete execution-context identity is deferred to A2.1.2 experimental artifact design; no general serialization framework is introduced.
+
+No A1 fingerprints or persisted schemas change. No TensorSpace source/package distribution change, experiment, forecasting, or A2.1.2 work is included.
+
 ## Alternatives deferred
 
 - Automatic spectral peak selection and frequency tuning: defer until local stability is characterized, a development/selection procedure is approved, and an untouched later holdout is available.

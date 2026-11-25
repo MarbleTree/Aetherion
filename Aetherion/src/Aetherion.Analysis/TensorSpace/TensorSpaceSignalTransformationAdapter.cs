@@ -14,13 +14,26 @@ public static class TensorSpaceSignalTransformationAdapter
         ObservationDomainSeries series,
         SignalTransformationConfiguration configuration,
         NumericContext numericContext,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Transform(series, configuration, numericContext, cancellationToken, null);
+
+    internal static SignalTransformationAdapterResult Transform(
+        ObservationDomainSeries series,
+        SignalTransformationConfiguration configuration,
+        NumericContext numericContext,
+        CancellationToken cancellationToken,
+        Action<string, CancellationToken>? cancellationCheckpoint)
     {
         ArgumentNullException.ThrowIfNull(series);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(numericContext);
-        cancellationToken.ThrowIfCancellationRequested();
-        numericContext.CancellationToken.ThrowIfCancellationRequested();
+
+        using CancellationTokenSource? linkedCancellation = CreateLinkedCancellationSource(
+            cancellationToken,
+            numericContext.CancellationToken);
+        CancellationToken effectiveCancellationToken = linkedCancellation?.Token
+            ?? (cancellationToken.CanBeCanceled ? cancellationToken : numericContext.CancellationToken);
+        CheckCancellation(effectiveCancellationToken, cancellationCheckpoint, "before-input-conversion");
 
         int requiredWarmupCount = configuration.RequiredWarmupObservationCount(series.Metadata.WindowPolicy);
         if (series.WarmupValues.Length != requiredWarmupCount)
@@ -40,7 +53,12 @@ public static class TensorSpaceSignalTransformationAdapter
                 $"Combined fitting and warm-up input exceeds the Aetherion preparation limit of {ObservationDomainResourcePolicy.MaximumPreparedObservationCount} observations.");
         }
 
-        SampledSeries sampledInput = CreateCombinedSampledSeries(series, numericContext, cancellationToken);
+        SampledSeries sampledInput = CreateCombinedSampledSeries(
+            series,
+            numericContext,
+            effectiveCancellationToken,
+            cancellationCheckpoint);
+        CheckCancellation(effectiveCancellationToken, cancellationCheckpoint, "after-sampled-input-construction");
         ISignalSmoother smoother = configuration.Method switch
         {
             SignalTransformationMethod.Identity => new IdentitySmoother(),
@@ -49,11 +67,7 @@ public static class TensorSpaceSignalTransformationAdapter
             _ => throw new InvalidOperationException("The validated transformation method is unsupported."),
         };
 
-        using CancellationTokenSource? linkedCancellation = CreateLinkedCancellationSource(
-            cancellationToken,
-            numericContext.CancellationToken);
-        CancellationToken executionCancellationToken = linkedCancellation?.Token
-            ?? (cancellationToken.CanBeCanceled ? cancellationToken : numericContext.CancellationToken);
+        CheckCancellation(effectiveCancellationToken, cancellationCheckpoint, "before-tensorspace-execution");
         NumericContext executionContext = new(
             numericContext.Seed,
             numericContext.RelativeTolerance,
@@ -61,15 +75,15 @@ public static class TensorSpaceSignalTransformationAdapter
             numericContext.Budget,
             numericContext.MissingValuePolicy,
             numericContext.InfiniteValuePolicy,
-            executionCancellationToken);
+            effectiveCancellationToken);
 
         NumericResult<SmoothingResult> execution = smoother.Smooth(sampledInput, executionContext);
         if (!execution.IsSuccess)
         {
             if (string.Equals(execution.ErrorCode, SmoothingErrorCodes.CancellationRequested, StringComparison.Ordinal)
-                && executionCancellationToken.IsCancellationRequested)
+                && effectiveCancellationToken.IsCancellationRequested)
             {
-                throw new OperationCanceledException(executionCancellationToken);
+                throw new OperationCanceledException(effectiveCancellationToken);
             }
 
             return Failure(
@@ -80,7 +94,15 @@ public static class TensorSpaceSignalTransformationAdapter
 
         SmoothingResult smoothing = execution.Value;
         SmoothingDiagnostics diagnostics = smoothing.Diagnostics;
-        if (!IsConsistent(smoothing, sampledInput, series, configuration, smoother.AlgorithmDescriptor))
+        CheckCancellation(effectiveCancellationToken, cancellationCheckpoint, "before-result-validation");
+        if (!IsConsistent(
+                smoothing,
+                sampledInput,
+                series,
+                configuration,
+                smoother.AlgorithmDescriptor,
+                effectiveCancellationToken,
+                cancellationCheckpoint))
         {
             return Failure(
                 SignalTransformationStatus.InconsistentTensorSpaceResult,
@@ -103,7 +125,7 @@ public static class TensorSpaceSignalTransformationAdapter
         ImmutableArray<ObservationCoordinateMapping>.Builder sourceMappings = ImmutableArray.CreateBuilder<ObservationCoordinateMapping>();
         for (int outputIndex = 0; outputIndex < diagnostics.OutputSampleCount; outputIndex++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            CheckCancellation(effectiveCancellationToken, cancellationCheckpoint, "output-mapping");
             int combinedInputEndpointIndex = checked(outputIndex + diagnostics.OutputToInputIndexOffset);
             int fittingCoordinate = combinedInputEndpointIndex - series.WarmupValues.Length;
             if (fittingCoordinate < 0)
@@ -141,17 +163,17 @@ public static class TensorSpaceSignalTransformationAdapter
                 "TensorSpace output count or first/last fitting coordinate does not match the requested rolling or expanding transformation.");
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        CheckCancellation(effectiveCancellationToken, cancellationCheckpoint, "before-result-construction");
         ImmutableArray<int> localIndices = Enumerable.Range(0, transformedValues.Count).ToImmutableArray();
         TransformedObservationSeries transformedSignal = new(
-            configuration.SignalDomainIdentifier,
+            configuration.CreateEffectiveSignalIdentity(),
             series.Metadata.NumericalUnit,
             transformedValues,
             localIndices,
             fittingCoordinates,
             sourceMappings);
         TransformedObservationSeries residualSignal = new(
-            SignalTransformationConfiguration.EndpointResidualSignalDomainIdentifier,
+            configuration.CreateEffectiveResidualIdentity(),
             series.Metadata.NumericalUnit,
             residualValues,
             localIndices,
@@ -172,19 +194,22 @@ public static class TensorSpaceSignalTransformationAdapter
             numericContext.Budget,
             executionDiagnostics);
         SignalTransformationResult result = new(series, transformedSignal, residualSignal, metadata);
-        return SignalTransformationAdapterResult.Success(result, executionDiagnostics);
+        SignalTransformationAdapterResult success = SignalTransformationAdapterResult.Success(result, executionDiagnostics);
+        CheckCancellation(effectiveCancellationToken, cancellationCheckpoint, "before-success-publication");
+        return success;
     }
 
     private static SampledSeries CreateCombinedSampledSeries(
         ObservationDomainSeries series,
         NumericContext numericContext,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string, CancellationToken>? cancellationCheckpoint)
     {
         int sampleCount = series.WarmupValues.Length + series.FittingValues.Length;
         double[] samples = new double[sampleCount];
         for (int index = 0; index < sampleCount; index++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            CheckCancellation(cancellationToken, cancellationCheckpoint, "input-conversion");
             decimal sourceValue = index < series.WarmupValues.Length
                 ? series.WarmupValues[index]
                 : series.FittingValues[index - series.WarmupValues.Length];
@@ -208,7 +233,7 @@ public static class TensorSpaceSignalTransformationAdapter
             samples[index] = converted;
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        CheckCancellation(cancellationToken, cancellationCheckpoint, "after-input-conversion");
         return new SampledSeries(
             samples,
             TimeAxis.CreateUniform(samples.Length, 1, ObservationDomainSampledSeriesAdapter.SampleIntervalUnit),
@@ -222,7 +247,9 @@ public static class TensorSpaceSignalTransformationAdapter
         SampledSeries input,
         ObservationDomainSeries source,
         SignalTransformationConfiguration configuration,
-        AlgorithmDescriptor expectedAlgorithmDescriptor)
+        AlgorithmDescriptor expectedAlgorithmDescriptor,
+        CancellationToken cancellationToken,
+        Action<string, CancellationToken>? cancellationCheckpoint)
     {
         SmoothingDiagnostics diagnostics = result.Diagnostics;
         int expectedWindowSize = configuration.WindowSize ?? 1;
@@ -275,6 +302,7 @@ public static class TensorSpaceSignalTransformationAdapter
 
         for (int index = 0; index < result.SmoothedSeries.Count; index++)
         {
+            CheckCancellation(cancellationToken, cancellationCheckpoint, "result-validation");
             if (!double.IsFinite(result.SmoothedSeries[index])
                 || !double.IsFinite(result.ResidualSeries[index]))
             {
@@ -307,6 +335,15 @@ public static class TensorSpaceSignalTransformationAdapter
         }
 
         return null;
+    }
+
+    private static void CheckCancellation(
+        CancellationToken cancellationToken,
+        Action<string, CancellationToken>? cancellationCheckpoint,
+        string checkpoint)
+    {
+        cancellationCheckpoint?.Invoke(checkpoint, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     private static SignalTransformationAdapterResult Failure(

@@ -38,11 +38,13 @@ dotnet pack (Join-Path $tensorSpace 'src\TensorSpace.Core\TensorSpace.Core.cspro
 dotnet pack (Join-Path $tensorSpace 'src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj') --configuration Release --output $feed
 $packageCache = Join-Path $env:TEMP ('Aetherion-NuGet-' + [Guid]::NewGuid().ToString('N'))
 dotnet restore .\Aetherion\Aetherion.slnx --packages $packageCache "-p:TensorSpaceLocalPackageFeed=$feed"
-dotnet build .\Aetherion\Aetherion.slnx --configuration Release --no-restore
-dotnet test .\Aetherion\Aetherion.slnx --configuration Release --no-build --no-restore
+dotnet build .\Aetherion\Aetherion.slnx --configuration Release --no-restore "-p:RestorePackagesPath=$packageCache"
+dotnet test .\Aetherion\Aetherion.slnx --configuration Release --no-build --no-restore "-p:RestorePackagesPath=$packageCache"
 ```
 
 The accepted TensorSpace checkout is the sibling `..\TensorSpace\TensorSpace` repository at source commit `2eef2cf3e4fc28171915c58e4dd97f1a4fb03cdb`; the nested `TensorSpace` snapshot in this repository is not the T4 package source. Package IDs and versions remain `TensorSpace.SignalProcessing` 1.0.0, `TensorSpace.Core` 1.0.0, and transitive `MathNet.Numerics` 5.0.0. See [`A2_1_1_SIGNAL_TRANSFORMATION.md`](Aetherion/docs/A2_1_1_SIGNAL_TRANSFORMATION.md) for accepted T4 package and assembly SHA-256 values and the isolated restore evidence. For a different feed location, pass its absolute path as `TensorSpaceLocalPackageFeed` to restore.
+
+For source-commit, clean-working-tree, feed-package, isolated-cache, resolved-assembly hash/identity, and focused T4 API verification in one fail-closed procedure, run `scripts\Verify-TensorSpaceT4.ps1` where permitted. Do not bypass PowerShell execution policy; the A2.1.1 specification documents equivalent interactive commands when script execution is unavailable.
 
 ## Build and test
 From the repository root, after the pack and restore steps above:

@@ -276,6 +276,61 @@ public sealed class ObservationDomainPreparationIntegrationTests
     }
 
     [Fact]
+    public async Task TransformationWorkflow_LinksDistinctCancellationTokensBeforePreparation()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 100);
+        using CancellationTokenSource applicationCancellation = new();
+        using CancellationTokenSource contextCancellation = new();
+        bool observedLinkedToken = false;
+        SignalTransformationWorkflow workflow = new(
+            new ObservationDomainPreparationWorkflow(),
+            (checkpoint, effectiveToken) =>
+            {
+                if (checkpoint == "after-preparation")
+                {
+                    Assert.True(effectiveToken.CanBeCanceled);
+                    Assert.NotEqual(applicationCancellation.Token, effectiveToken);
+                    Assert.NotEqual(contextCancellation.Token, effectiveToken);
+                    observedLinkedToken = true;
+                    applicationCancellation.Cancel();
+                }
+            });
+
+        OperationCanceledException exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => workflow.ExecuteAsync(
+            new SignalTransformationRequest(CreateRequest(fixture, fixture.Sessions[80])),
+            new NumericContext(cancellationToken: contextCancellation.Token),
+            applicationCancellation.Token));
+
+        Assert.True(observedLinkedToken);
+        Assert.True(exception.CancellationToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task TransformationWorkflow_ContextCancellationAtPublicationDoesNotReturnSuccess()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 100);
+        using CancellationTokenSource contextCancellation = new();
+        bool observedPublicationCheckpoint = false;
+        SignalTransformationWorkflow workflow = new(
+            new ObservationDomainPreparationWorkflow(),
+            (checkpoint, _) =>
+            {
+                if (checkpoint == "before-success-publication")
+                {
+                    observedPublicationCheckpoint = true;
+                    contextCancellation.Cancel();
+                }
+            });
+
+        OperationCanceledException exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => workflow.ExecuteAsync(
+            new SignalTransformationRequest(CreateRequest(fixture, fixture.Sessions[80])),
+            new NumericContext(cancellationToken: contextCancellation.Token)));
+
+        Assert.True(observedPublicationCheckpoint);
+        Assert.True(exception.CancellationToken.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task ExpandingHistory_PreservesDecimalsCoordinatesAndSourceMapping_AndIsDeterministic()
     {
         using Fixture fixture = await CreateFixtureAsync(sessionCount: 100);

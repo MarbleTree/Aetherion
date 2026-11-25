@@ -1,6 +1,6 @@
 # Aetherion A2.1.1 — Configurable Signal Transformation
 
-**Status:** Implemented for architectural and source review. No experiment, forecasting behavior, new smoothing algorithm, or A2.1.2 work is included.
+**Status:** Initial architecture approved; R1 integrity/reproducibility findings F1–F3 are resolved for final source review. No experiment, forecasting behavior, new smoothing algorithm, or A2.1.2 work is included.
 
 ## Baselines and dependency identity
 
@@ -9,7 +9,7 @@
 - Aetherion continues to consume TensorSpace using its existing package-only `TensorSpace.SignalProcessing` package reference and `TensorSpaceLocalPackageFeed` property. No TensorSpace source, version identifiers, package distribution policy, release tag, or published package was changed.
 - Resolved package versions: `TensorSpace.SignalProcessing` 1.0.0, transitive `TensorSpace.Core` 1.0.0, and `MathNet.Numerics` 5.0.0. TensorSpace assembly versions are `1.0.0.0`.
 
-The accepted TensorSpace package and assembly SHA-256 values used for the verified restore are:
+The following are historical SHA-256 values from the original A2.1.1 dependency validation (not a promise that a future independent pack will produce byte-identical `.nupkg` archives):
 
 | Artifact | Version | SHA-256 |
 |---|---:|---|
@@ -17,6 +17,8 @@ The accepted TensorSpace package and assembly SHA-256 values used for the verifi
 | `TensorSpace.Core.dll` | 1.0.0.0 | `AA9CA59200D4314AC90C767F48F7BC474FD1D2E46BA862F6C19153D37C4408C2` |
 | `TensorSpace.SignalProcessing.1.0.0.nupkg` | 1.0.0 | `B556723D26718A7DBF87F0110ACD90ECE126D943A1BBCB23E3CCC590613F8365` |
 | `TensorSpace.SignalProcessing.dll` | 1.0.0.0 | `38A69380D0809469573BFE4C5ED608CE044775413A54FADED91793E706AA3FAC` |
+
+Each R1 verification records the actual source commit, package archive hashes, resolved package hashes, assembly identities and assembly hashes for that build in the verifier's evidence JSON. A rebuilt archive is compared to the package artifact produced in the same verification run, not to the historical archive hash above. The package and assembly identities remain version 1.0.0/1.0.0.0.
 
 Version `1.0.0` does not distinguish the accepted T4 package from an older package. Rebuild the feed from the exact sibling TensorSpace checkout and restore with a newly created package cache; never rely on a version-only warm global cache. From the Aetherion repository root:
 
@@ -27,11 +29,60 @@ dotnet pack (Join-Path $tensorSpace 'src\TensorSpace.Core\TensorSpace.Core.cspro
 dotnet pack (Join-Path $tensorSpace 'src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj') --configuration Release --output $feed
 $packageCache = Join-Path $env:TEMP ('Aetherion-NuGet-' + [Guid]::NewGuid().ToString('N'))
 dotnet restore .\Aetherion\Aetherion.slnx --packages $packageCache "-p:TensorSpaceLocalPackageFeed=$feed"
-dotnet build .\Aetherion\Aetherion.slnx --configuration Release --no-restore
-dotnet test .\Aetherion\Aetherion.slnx --configuration Release --no-build --no-restore
+dotnet build .\Aetherion\Aetherion.slnx --configuration Release --no-restore "-p:RestorePackagesPath=$packageCache"
+dotnet test .\Aetherion\Aetherion.slnx --configuration Release --no-build --no-restore "-p:RestorePackagesPath=$packageCache"
 ```
 
 The restored `project.assets.json` files resolve the package versions above from this feed. Aetherion Release compilation and focused runtime tests call the accepted `ISignalSmoother`, `IdentitySmoother`, `SimpleMovingAverageSmoother`, `SimpleMovingAverageOptions`, `SmoothingResult`, `SmoothingDiagnostics`, and `SmoothingErrorCodes` APIs. The TensorSpace external-consumer script and scientific sample were inspected; the script was not invoked because local PowerShell script execution is disabled. A separate temporary consumer with only a `TensorSpace.SignalProcessing` package reference restored from the existing local feed using a fresh package cache, compiled with zero warnings/errors, and executed Identity plus SMA-2 known-answer checks. This directly verifies package-only API compatibility without changing the execution policy.
+
+### Repeatable source-to-assembly verification (R1)
+
+[`scripts/Verify-TensorSpaceT4.ps1`](../../scripts/Verify-TensorSpaceT4.ps1) fails closed unless the sibling TensorSpace checkout is exactly the accepted source commit and has a clean working tree. It packs Core and SignalProcessing into the existing local feed, hashes the resulting packages, restores Aetherion into a unique isolated NuGet cache, builds Release, compares `project.assets.json` resolved identities and cached package hashes with the feed artifacts, and compares the TensorSpace assemblies in the Aetherion test consumer output with the assemblies extracted from those resolved packages. It records source/package/assembly identities and actual hashes in a temporary JSON evidence file and runs focused adapter/workflow integration tests. It does not publish packages or add generated binaries to source control. The script retains its isolated package cache and evidence JSON for inspection.
+
+To run it when the machine permits PowerShell scripts:
+
+```powershell
+.\scripts\Verify-TensorSpaceT4.ps1
+```
+
+If execution policy prohibits `.ps1` execution, do not bypass the policy. Paste/run these equivalent commands interactively from the Aetherion repository root; the checks throw on any mismatch and leave the unique cache/evidence available for inspection:
+
+```powershell
+$ts = (Resolve-Path ..\TensorSpace\TensorSpace).Path
+$expected = '2eef2cf3e4fc28171915c58e4dd97f1a4fb03cdb'
+if ((git -C $ts rev-parse HEAD).Trim() -ne $expected) { throw 'TensorSpace source commit mismatch.' }
+if (@(git -C $ts status --porcelain).Count -ne 0) { throw 'TensorSpace working tree is not clean.' }
+$feed = (Resolve-Path .\TensorSpace\artifacts\packages).Path
+dotnet pack (Join-Path $ts 'src\TensorSpace.Core\TensorSpace.Core.csproj') --configuration Release --output $feed
+if ($LASTEXITCODE -ne 0) { throw 'TensorSpace.Core pack failed.' }
+dotnet pack (Join-Path $ts 'src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj') --configuration Release --output $feed
+if ($LASTEXITCODE -ne 0) { throw 'TensorSpace.SignalProcessing pack failed.' }
+$cache = Join-Path $env:TEMP ('Aetherion-T4-' + [Guid]::NewGuid().ToString('N'))
+dotnet restore .\Aetherion\Aetherion.slnx --force --packages $cache "-p:TensorSpaceLocalPackageFeed=$feed" "-p:RestorePackagesPath=$cache"
+if ($LASTEXITCODE -ne 0) { throw 'Isolated restore failed.' }
+dotnet build .\Aetherion\Aetherion.slnx --configuration Release --no-restore "-p:RestorePackagesPath=$cache"
+if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
+$assets = Get-Content .\Aetherion\src\Aetherion.Analysis\obj\project.assets.json -Raw | ConvertFrom-Json
+foreach ($id in @('TensorSpace.Core', 'TensorSpace.SignalProcessing')) {
+	$resolved = $assets.libraries.PSObject.Properties | Where-Object { $_.Name -eq ($id + '/1.0.0') }
+	if ($null -eq $resolved -or $resolved.Value.type -ne 'package') { throw "Unexpected resolved package: $id" }
+	$dir = Join-Path $cache $resolved.Value.path.Replace('/', '\')
+	$feedPackage = Join-Path $feed ($id + '.1.0.0.nupkg')
+	$cachedPackage = Join-Path $dir ($id + '.1.0.0.nupkg')
+	if ((Get-FileHash $feedPackage -Algorithm SHA256).Hash -ne (Get-FileHash $cachedPackage -Algorithm SHA256).Hash) { throw "Resolved package hash mismatch: $id" }
+	$packageDll = Join-Path (Join-Path $dir 'lib\net10.0') ($id + '.dll')
+	$usedDll = Join-Path '.\Aetherion\tests\Aetherion.UnitTests\bin\Release\net10.0' ($id + '.dll')
+	if ((Get-FileHash $packageDll -Algorithm SHA256).Hash -ne (Get-FileHash $usedDll -Algorithm SHA256).Hash) { throw "Resolved assembly hash mismatch: $id" }
+	Write-Output "$id package SHA256 $((Get-FileHash $feedPackage -Algorithm SHA256).Hash)"
+	Write-Output "$id assembly $([Reflection.AssemblyName]::GetAssemblyName((Resolve-Path $usedDll).Path).FullName) SHA256 $((Get-FileHash $usedDll -Algorithm SHA256).Hash)"
+}
+dotnet test .\Aetherion\tests\Aetherion.UnitTests\Aetherion.UnitTests.csproj --configuration Release --no-build --no-restore --filter 'FullyQualifiedName~TensorSpaceSignalTransformationAdapterTests'
+if ($LASTEXITCODE -ne 0) { throw 'Focused TensorSpace API tests failed.' }
+dotnet test .\Aetherion\tests\Aetherion.IntegrationTests\Aetherion.IntegrationTests.csproj --configuration Release --no-build --no-restore --filter 'FullyQualifiedName~TransformationWorkflow'
+if ($LASTEXITCODE -ne 0) { throw 'Focused transformation workflow tests failed.' }
+```
+
+Record `Get-FileHash` for both feed packages and consumer DLLs with the source commit and run date in the migration log/evidence. Compare the cached package archive to the exact feed archive produced during that run; do not require a separate rebuild's `.nupkg` hash to equal a historical archive. The current R1 run's actual hash results are in the migration log.
 
 ## Ownership and callable surface
 
@@ -51,7 +102,7 @@ SignalTransformationConfiguration.TrailingSimpleMovingAverage(5)
 
 Any positive SMA window is valid, including SMA-1; unsupported enum values, an Identity window, missing/nonpositive SMA windows, and contradictory explicit warm-up are rejected. The configuration has schema `aetherion.signal-transformation-configuration.v1` version `1.0` and a deterministic identity derived from its schema, method, and effective window. It does not modify A1 fingerprints or create a persistent artifact store.
 
-TensorSpace IDs are `tensorspace.signal.identity` and `tensorspace.signal.smoothing.simple-moving-average.trailing`. Both use implementation version `1.0.0`, options schema `1.0`, and output schema `1.0`. Identity and SMA have distinct Aetherion signal-domain identifiers; the residual signal has a separate endpoint-aligned residual domain. Decimal-to-double conversion is representation only, not smoothing. Transformed values are not actual market prices, group delay does not shift causal results, and no inverse transform or raw-price forecast is implied.
+The stable Aetherion signal-domain family identifiers remain distinct for Identity and trailing SMA; window sizes share the SMA family. Each `TransformedObservationSeries` also exposes immutable `EffectiveSignalIdentity` (schema `aetherion.effective-signal-identity.v1`, version `1.0`), derived from that family and the versioned transformation configuration identity. Thus Identity, SMA-1, SMA-2, SMA-3, SMA-5 and other SMA windows have distinct effective identities even when values coincide. The identity excludes source/dataset, observation count, timestamps, paths, duration and other operational data; source and dataset provenance remain separately available through `OriginalSeries`. The separate residual family has its own effective identity incorporating the originating transform configuration and transformed-signal identity, so SMA-2 residuals are not interchangeable with SMA-5 residuals. Future forecast/evaluation contracts can compare the signal's effective identity alongside unit and coordinate mapping when checking target-domain compatibility; this milestone adds no such compatibility orchestration. Decimal-to-double conversion is representation only, not smoothing. Transformed values are not actual market prices, group delay does not shift causal results, and no inverse transform or raw-price forecast is implied.
 
 ## Preparation, alignment, and results
 
@@ -65,12 +116,16 @@ The immutable result retains original input/provenance, transformed finite doubl
 
 ## Budgets, failures, and reproducibility
 
-Aetherion validates the combined fitting/warm-up preparation cap (100,000 observations) before numerical execution. This is separate from TensorSpace's operation-specific estimated work and additional-memory bounds. The configured `NumericContext` budget, policies, tolerance, seed, and cancellation are forwarded. Request cancellation and context cancellation are linked at the application boundary and propagate; no partial result is returned. Configuration/preparation, insufficient history or warm-up, invalid numeric input, unsupported sampling, TensorSpace resource/time-budget failures, cancellation, numerical errors, and inconsistent returned metadata remain explicit. Stable TensorSpace error codes are preserved as diagnostic codes; failures never fall back to another method or successful Identity output.
+Aetherion validates the combined fitting/warm-up preparation cap (100,000 observations) before numerical execution. This is separate from TensorSpace's operation-specific estimated work and additional-memory bounds. The configured `NumericContext` budget, policies, tolerance, seed, and cancellation are forwarded. The application and numeric-context cancellation tokens are combined before preparation or numerical conversion when both are cancellable; the resulting effective token is checked through conversion, execution, result validation, mapping, construction and immediately before successful adapter/workflow publication. Cancellation observed at any checkpoint propagates as `OperationCanceledException`, and no partial result is returned. Configuration/preparation, insufficient history or warm-up, invalid numeric input, unsupported sampling, TensorSpace resource/time-budget failures, cancellation, numerical errors, and inconsistent returned metadata remain explicit. Stable TensorSpace error codes are preserved as diagnostic codes; failures never fall back to another method or successful Identity output.
 
 For identical verified input, origin, effective configuration, TensorSpace implementation, and execution policy, numerical samples and coordinate mappings are deterministic. Operational timing is diagnostic only and is not included in the configuration identity. Dependency checksums above pin the actual accepted package artifacts used for this restore.
 
 ## Validation and limitations
 
-Focused tests cover configuration/defaults and invalid combinations; Identity and SMA-1/2/3/5/custom windows; synthetic analytical signals and endpoint residuals; rolling/expanding mappings; source and target preservation; causality/eligibility; budgets, errors, cancellation, immutability, and determinism. The full existing regression suite and Release build are run as part of milestone acceptance; this milestone adds no market experiment, forecasting model, spectral orchestration, fitting method, UI, CLI command, profile system, or A2.1.2 work.
+Focused tests cover configuration/defaults and invalid combinations; Identity and SMA-1/2/3/5/custom windows; effective signal/residual identities; synthetic analytical signals and endpoint residuals; rolling/expanding mappings; source and target preservation; causality/eligibility; budgets, errors, application/context/linked-token cancellation, output-processing and final-publication cancellation, immutability, and determinism. The full existing regression suite and Release build are run as part of milestone acceptance; this milestone adds no market experiment, forecasting model, spectral orchestration, fitting method, UI, CLI command, profile system, or A2.1.2 work.
+
+**N1 (non-blocking):** Transformation metadata retains the algorithm descriptor, effective options, configuration and effective signal identities, and numerical work/memory budgets/estimates, but does not retain every effective `NumericContext` setting (for example all tolerance and value-policy settings). Complete execution-context identity may be defined with the A2.1.2 experimental artifact design; no comprehensive execution-context serialization is introduced here.
+
+**R1 dispositions:** F1 cancellation is linked before preparation/conversion and checked at all transformation stages and immediately before successful publication; deterministic checkpoint tests cover request/context tokens, distinct linked tokens, output mapping, and publication. F2 effective signal and residual identities are immutable, versioned, configuration-derived and independent of source/operational data, with stable family IDs retained. F3 the source-to-package-to-assembly verifier and policy-respecting manual alternative are documented; actual hashes for this verification are recorded in `migration-log.md`. N1 is documented and deferred.
 
 The A2.1.0 R1 deferred observations remain intentionally unresolved and are not required for this work: **R1-N1**, isolate individual missing-session rejection conditions in future test maintenance; **R1-N2**, bound exceptional-calendar-closure metadata materialization when extending that public contract. Retrospective admission limitations and the full-import revision-metadata boundary documented by A2.1.0 R1 remain in force.

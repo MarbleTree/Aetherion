@@ -80,16 +80,20 @@ public sealed class SignalTransformationWorkflowResult
 public sealed class SignalTransformationWorkflow
 {
     private readonly ObservationDomainPreparationWorkflow preparationWorkflow;
+    private readonly Action<string, CancellationToken>? cancellationCheckpoint;
 
     public SignalTransformationWorkflow()
         : this(new ObservationDomainPreparationWorkflow())
     {
     }
 
-    internal SignalTransformationWorkflow(ObservationDomainPreparationWorkflow preparationWorkflow)
+    internal SignalTransformationWorkflow(
+        ObservationDomainPreparationWorkflow preparationWorkflow,
+        Action<string, CancellationToken>? cancellationCheckpoint = null)
     {
         ArgumentNullException.ThrowIfNull(preparationWorkflow);
         this.preparationWorkflow = preparationWorkflow;
+        this.cancellationCheckpoint = cancellationCheckpoint;
     }
 
     public async Task<SignalTransformationWorkflowResult> ExecuteAsync(
@@ -99,8 +103,12 @@ public sealed class SignalTransformationWorkflow
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(numericContext);
-        cancellationToken.ThrowIfCancellationRequested();
-        numericContext.CancellationToken.ThrowIfCancellationRequested();
+        using CancellationTokenSource? linkedCancellation = CreateLinkedCancellationSource(
+            cancellationToken,
+            numericContext.CancellationToken);
+        CancellationToken effectiveCancellationToken = linkedCancellation?.Token
+            ?? (cancellationToken.CanBeCanceled ? cancellationToken : numericContext.CancellationToken);
+        CheckCancellation(effectiveCancellationToken, "before-preparation");
 
         ObservationDomainPreparationRequest preparationRequest = request.Preparation;
         int requiredWarmupCount;
@@ -135,14 +143,10 @@ public sealed class SignalTransformationWorkflow
                 $"Combined fitting and warm-up input may not exceed {ObservationDomainResourcePolicy.MaximumPreparedObservationCount} observations.");
         }
 
-        using CancellationTokenSource? linkedCancellation = CreateLinkedCancellationSource(
-            cancellationToken,
-            numericContext.CancellationToken);
-        CancellationToken executionCancellationToken = linkedCancellation?.Token
-            ?? (cancellationToken.CanBeCanceled ? cancellationToken : numericContext.CancellationToken);
         ObservationDomainPreparationResult preparation = await preparationWorkflow
-            .PrepareAsync(preparationRequest, executionCancellationToken)
+            .PrepareAsync(preparationRequest, effectiveCancellationToken)
             .ConfigureAwait(false);
+        CheckCancellation(effectiveCancellationToken, "after-preparation");
         if (!preparation.Succeeded)
         {
             SignalTransformationStatus preparationFailureStatus = preparation.Status is
@@ -179,17 +183,23 @@ public sealed class SignalTransformationWorkflow
                     SignalTransformationDiagnosticSeverity.Error)]);
         }
 
-        executionCancellationToken.ThrowIfCancellationRequested();
+        CheckCancellation(effectiveCancellationToken, "before-transformation");
         SignalTransformationAdapterResult transformation = TensorSpaceSignalTransformationAdapter.Transform(
             series,
             request.Configuration,
             numericContext,
-            executionCancellationToken);
-        return new SignalTransformationWorkflowResult(
+            effectiveCancellationToken);
+        SignalTransformationWorkflowResult workflowResult = new(
             transformation.Status,
             transformation.Result,
             preparation,
             transformation.Diagnostics);
+        if (workflowResult.Succeeded)
+        {
+            CheckCancellation(effectiveCancellationToken, "before-success-publication");
+        }
+
+        return workflowResult;
     }
 
     private static SignalTransformationWorkflowResult Failure(
@@ -214,5 +224,11 @@ public sealed class SignalTransformationWorkflow
         }
 
         return null;
+    }
+
+    private void CheckCancellation(CancellationToken cancellationToken, string checkpoint)
+    {
+        cancellationCheckpoint?.Invoke(checkpoint, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
     }
 }

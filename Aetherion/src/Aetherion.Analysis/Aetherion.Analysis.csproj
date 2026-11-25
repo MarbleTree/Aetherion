@@ -5,4 +5,8 @@
     <PackageReference Include="TensorSpace.SignalProcessing" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aetherion.UnitTests" />
+  </ItemGroup>
+
 </Project>

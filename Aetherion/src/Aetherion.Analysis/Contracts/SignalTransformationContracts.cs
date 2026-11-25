@@ -92,6 +92,15 @@ public sealed record SignalTransformationConfiguration
         _ => throw new InvalidOperationException("The validated transformation method is unsupported."),
     };
 
+    public EffectiveSignalIdentity CreateEffectiveSignalIdentity() =>
+        EffectiveSignalIdentity.CreateSignal(SignalDomainIdentifier, ConfigurationIdentity);
+
+    public EffectiveSignalIdentity CreateEffectiveResidualIdentity() =>
+        EffectiveSignalIdentity.CreateResidual(
+            EndpointResidualSignalDomainIdentifier,
+            ConfigurationIdentity,
+            CreateEffectiveSignalIdentity());
+
     public string SignalDomainIdentifier => Method switch
     {
         SignalTransformationMethod.Identity => IdentitySignalDomainIdentifier,
@@ -105,7 +114,6 @@ public sealed record SignalTransformationConfiguration
         {
             throw new ArgumentOutOfRangeException(nameof(windowPolicy));
         }
-
         return Method == SignalTransformationMethod.TrailingSimpleMovingAverage
             && windowPolicy == ObservationWindowPolicy.RollingObservationCount
                 ? WindowSize!.Value - 1
@@ -125,6 +133,61 @@ public sealed record SignalTransformationConfiguration
             windowSize?.ToString(CultureInfo.InvariantCulture) ?? "none");
         string digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
         return "aetherion.signal-transformation-configuration.v1:" + digest;
+    }
+}
+
+public sealed record EffectiveSignalIdentity
+{
+    public const string CurrentSchemaIdentifier = "aetherion.effective-signal-identity.v1";
+    public const string CurrentSchemaVersion = "1.0";
+
+    private EffectiveSignalIdentity(
+        string domainFamilyIdentifier,
+        string transformationConfigurationIdentity,
+        string? originatingSignalIdentity)
+    {
+        DomainFamilyIdentifier = domainFamilyIdentifier;
+        TransformationConfigurationIdentity = transformationConfigurationIdentity;
+        OriginatingSignalIdentity = originatingSignalIdentity;
+        SchemaIdentifier = CurrentSchemaIdentifier;
+        SchemaVersion = CurrentSchemaVersion;
+        string canonical = string.Join('\n',
+            SchemaIdentifier,
+            SchemaVersion,
+            DomainFamilyIdentifier,
+            TransformationConfigurationIdentity,
+            OriginatingSignalIdentity ?? "none");
+        string digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+        Value = SchemaIdentifier + ":" + digest;
+    }
+
+    public string SchemaIdentifier { get; }
+
+    public string SchemaVersion { get; }
+
+    public string DomainFamilyIdentifier { get; }
+
+    public string TransformationConfigurationIdentity { get; }
+
+    public string? OriginatingSignalIdentity { get; }
+
+    public string Value { get; }
+
+    internal static EffectiveSignalIdentity CreateSignal(
+        string domainFamilyIdentifier,
+        string transformationConfigurationIdentity) =>
+        new(domainFamilyIdentifier, transformationConfigurationIdentity, null);
+
+    internal static EffectiveSignalIdentity CreateResidual(
+        string residualDomainFamilyIdentifier,
+        string transformationConfigurationIdentity,
+        EffectiveSignalIdentity originatingSignalIdentity)
+    {
+        ArgumentNullException.ThrowIfNull(originatingSignalIdentity);
+        return new(
+            residualDomainFamilyIdentifier,
+            transformationConfigurationIdentity,
+            originatingSignalIdentity.Value);
     }
 }
 
@@ -170,21 +233,21 @@ public sealed record SignalTransformationDiagnostic
 public sealed class TransformedObservationSeries
 {
     internal TransformedObservationSeries(
-        string signalDomainIdentifier,
+        EffectiveSignalIdentity effectiveSignalIdentity,
         string numericalUnit,
         IEnumerable<double> values,
         IEnumerable<int> localNumericalIndices,
         IEnumerable<int> originalFittingRelativeCoordinates,
         IEnumerable<ObservationCoordinateMapping> sourceMappings)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(signalDomainIdentifier);
+        ArgumentNullException.ThrowIfNull(effectiveSignalIdentity);
         ArgumentException.ThrowIfNullOrWhiteSpace(numericalUnit);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(localNumericalIndices);
         ArgumentNullException.ThrowIfNull(originalFittingRelativeCoordinates);
         ArgumentNullException.ThrowIfNull(sourceMappings);
 
-        SignalDomainIdentifier = signalDomainIdentifier.Trim();
+        EffectiveSignalIdentity = effectiveSignalIdentity;
         NumericalUnit = numericalUnit.Trim();
         Values = ImmutableArray.CreateRange(values);
         LocalNumericalIndices = ImmutableArray.CreateRange(localNumericalIndices);
@@ -212,7 +275,9 @@ public sealed class TransformedObservationSeries
         }
     }
 
-    public string SignalDomainIdentifier { get; }
+    public string SignalDomainIdentifier => EffectiveSignalIdentity.DomainFamilyIdentifier;
+
+    public EffectiveSignalIdentity EffectiveSignalIdentity { get; }
 
     public string NumericalUnit { get; }
 
