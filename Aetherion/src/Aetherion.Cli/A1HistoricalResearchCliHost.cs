@@ -168,7 +168,7 @@ public static class A1HistoricalResearchCliHost
 
     private static async Task WriteReplaySummaryAsync(TextWriter output, A2VReplayPackageResult result)
     {
-        await output.WriteLineAsync("Integrated historical replay completed.").ConfigureAwait(false);
+        await output.WriteLineAsync("Integrated historical replay package generated.").ConfigureAwait(false);
         await output.WriteLineAsync($"Instrument: {result.Symbol} ({result.InstrumentIdentifier})").ConfigureAwait(false);
         await output.WriteLineAsync($"Input mode: {result.InputMode}{(result.ProviderId is null ? string.Empty : $"; provider={result.ProviderId}")}").ConfigureAwait(false);
         await output.WriteLineAsync($"Observations: source={result.SourceObservationCount}; admitted={result.AdmittedObservationCount}; range={result.FirstAdmittedSession:yyyy-MM-dd}..{result.LastAdmittedSession:yyyy-MM-dd}").ConfigureAwait(false);
@@ -182,7 +182,17 @@ public static class A1HistoricalResearchCliHost
 
         await output.WriteLineAsync($"Historical import: {result.HistoricalImportId}").ConfigureAwait(false);
         await output.WriteLineAsync($"Historical research run: {result.HistoricalResearchRunId}").ConfigureAwait(false);
-        await output.WriteLineAsync($"Availability: successful forecasts={result.SuccessfulForecastCount}/15; actual outcomes={result.AvailableOutcomeCount}/5").ConfigureAwait(false);
+        await output.WriteLineAsync($"Prediction counts: successful={result.SuccessfulForecastCount}; failed={result.FailedForecastCount}; total={result.TotalForecastCount}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Actual outcomes: available={result.AvailableOutcomeCount}/5").ConfigureAwait(false);
+        if (result.TotalForecastCount > 0 && result.SuccessfulForecastCount == 0)
+        {
+            await output.WriteLineAsync("FORECASTS UNAVAILABLE: no model produced a prediction; this package contains diagnostic results, not a successful forecast.").ConfigureAwait(false);
+            if (result.PrimaryTrainingRejectionDiagnostic is { } diagnostic)
+            {
+                await output.WriteLineAsync($"Primary training rejection: {diagnostic.Code}: {diagnostic.Message}").ConfigureAwait(false);
+            }
+        }
+
         await output.WriteLineAsync($"Output directory: {result.OutputDirectory}").ConfigureAwait(false);
         await output.WriteLineAsync($"Historical overview PNG: {result.OverviewPngPath}").ConfigureAwait(false);
         await output.WriteLineAsync($"Forecast detail PNG: {result.DetailPngPath}").ConfigureAwait(false);

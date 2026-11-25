@@ -122,6 +122,15 @@ Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit), `YahooFi
 
 The manifest does not recursively inventory its own checksum; its SHA-256 is listed separately above and printed by the CLI. The demo images use the accepted R3 renderer; they are synthetic. Cross-platform PNG byte equality is not asserted.
 
+## A2-V.4 R1 — Exceptional calendar closure regression
+
+- The January 9, 2025 closure remains an explicit per-import exception under `us-equity/1.0`; A1.8.1 did not change the built-in versioned calendar. A replay configuration that omits this source-specific declaration will correctly treat the date as an expected session. Conversion, import, research, and replay retain matching calendar identity/version and import exception semantics.
+- Synthetic integrated coverage uses 500 provider timestamps (495 training observations plus five held-out outcomes) spanning the declared closure, verifies the exact target schedule and all 15 model/horizon forecasts, and checks that import quality does not flag the closure as missing. A companion case omits a genuine open session and verifies the existing expanding-window rejection remains active.
+- The all-failed case checks the prominent chart notice and primary training diagnostic, explicit CLI success/failure/total counts, and retained replay diagnostics. It does not publish forecasts or weaken missing-session admission.
+- Local authorized Release SPY replay: 501 provider timestamps, 500 imported/admitted observations (one post-completion-boundary timestamp excluded), 495 training observations, five actual outcomes, and 15/15 successful forecasts with 15/15 scored evaluations. The five scheduled dates are `2026-11-17` through `2026-11-23` (sessions: 17, 18, 19, 20, 23). The declared closure is absent from imported sessions and import quality reports no missing sessions. All eleven manifest artifact paths, sizes, and SHA-256 values verified; manifest SHA-256 is `c0d6a186a9c70ee8781ec69e5826028f94bb7d879c3fe43838891b47533ffb4e`.
+- Validation: restore succeeded; Release solution build succeeded with 0 warnings/errors; both new targeted calendar/unavailable-forecast regressions passed; full Release suite passed 460/460 (189 Unit, 168 Integration, 103 Research; 0 failed/skipped), retaining the 458-test prior baseline and adding two tests.
+- The local SPY output package is `research/results/SPY/replay-2b9f481b475c4417ae1a6b682bfae7ca` for external inspection. The earlier failed package remains intact. Do not commit local market data or derived packages. Review is required before A2-V.5.
+
 ## A2-V.4 R1 Release validation and synthetic CLI demonstration
 
 - `dotnet restore .\Aetherion\Aetherion.slnx`: succeeded.

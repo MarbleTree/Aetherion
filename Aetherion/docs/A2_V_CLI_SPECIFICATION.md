@@ -90,6 +90,7 @@ Conversion-only writes only CSV, report, and configuration record. Existing A1.7
 
 - `--help` prints command syntax; unknown/duplicate options and malformed configurations fail with a nonzero argument/configuration status.
 - Cancellation propagates and returns the repository's cancellation status. File access, input size, parsing, admission, artifact verification, model failure, render, and publication failures are reported distinctly with actionable diagnostics.
+- When every prediction fails, the CLI labels the package as diagnostic-only, reports successful/failed/total prediction counts, and prints the primary training rejection code and message. The chart prominently marks forecasts unavailable and includes the primary training rejection; historical-only context is not presented as a successful forecast.
 - No broad catch converts failure to an empty chart or successful exit; no output artifact is silently overwritten.
 - No network access or external market service is required. Missing input reports the configured path and command; it never downloads/reconstructs data.
 - `inspect` of output/replay, if added, must verify its own manifest checksums and then use existing A1 artifact readers to verify referenced imports/runs; do not provide a bypass mode.

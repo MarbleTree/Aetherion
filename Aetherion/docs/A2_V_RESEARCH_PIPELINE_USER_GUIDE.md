@@ -231,6 +231,8 @@ Use the converter-generated canonical CSV, or another valid local CSV following 
 }
 ```
 
+Exceptional closures are explicit per-import calendar inputs, not implicit changes to the versioned `us-equity/1.0` calendar. If the source period includes the U.S. equity-market closure on 2025-01-09 for the National Day of Mourning, add `"2025-01-09"` to `importMetadata.exceptionalCalendarClosures` (and keep the same calendar identity/version). The declaration is fingerprinted and is used consistently for import, research scheduling, and replay. Do not add a synthetic price for the closed session or suppress validation of missing open sessions.
+
 ### Mode A — existing verified import
 
 Use the generated import ID reported by `aetherion a1 data list`. This mode reads and verifies the immutable import and its exact stored source CSV; it does not reimport or modify it. Omit `importMetadata` entirely.

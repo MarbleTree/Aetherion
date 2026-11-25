@@ -27,8 +27,11 @@ internal sealed record A2VReplayPackageResult(
     string TrainingWindowPolicy,
     string HistoricalImportId,
     string HistoricalResearchRunId,
+    int TotalForecastCount,
     int SuccessfulForecastCount,
+    int FailedForecastCount,
     int AvailableOutcomeCount,
+    HistoricalResearchDiagnostic? PrimaryTrainingRejectionDiagnostic,
     string OutputDirectory,
     string OverviewPngPath,
     string DetailPngPath,
@@ -262,7 +265,14 @@ internal sealed class A2VResearchPipelineOrchestrator
             }).ToImmutableArray();
             int successfulForecasts = content.Targets.SelectMany(target => target.Forecasts)
                 .Count(forecast => forecast.ForecastStatus == Aetherion.Research.Contracts.ForecastStatus.Success);
+            int totalForecasts = content.Targets.Sum(target => target.Forecasts.Length);
             int availableOutcomes = content.Targets.Count(target => target.ActualAdjustedClose.HasValue);
+            HistoricalResearchDiagnostic? primaryTrainingDiagnostic = successfulForecasts == 0
+                && !content.TrainingWindow.Diagnostics.IsDefaultOrEmpty
+                ? content.TrainingWindow.Diagnostics.FirstOrDefault(
+                    diagnostic => diagnostic.Code == "historical.research.training_window.incomplete")
+                    ?? content.TrainingWindow.Diagnostics[0]
+                : null;
             return new A2VReplayPackageResult(
                 importSpecification.Instrument.InstrumentId,
                 importSpecification.Instrument.Symbol,
@@ -278,8 +288,11 @@ internal sealed class A2VResearchPipelineOrchestrator
                 FormatTrainingWindow(configuration.TrainingWindow),
                 context.ImportId,
                 replay.OperationalMetadata.HistoricalResearchRunId,
+                totalForecasts,
                 successfulForecasts,
+                totalForecasts - successfulForecasts,
                 availableOutcomes,
+                primaryTrainingDiagnostic,
                 finalDirectory,
                 Path.Combine(finalDirectory, overviewName),
                 Path.Combine(finalDirectory, detailName),

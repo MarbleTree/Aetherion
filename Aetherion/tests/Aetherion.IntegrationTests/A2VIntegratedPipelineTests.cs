@@ -429,6 +429,167 @@ public sealed class A2VIntegratedPipelineTests
     }
 
     [Fact]
+    public async Task ProviderReplay_ExceptionalClosureIsConsistentAcrossImportResearchAndReplay()
+    {
+        string directory = NewDirectory();
+        try
+        {
+            DateOnly closure = new(2025, 1, 9);
+            DateOnly origin = new(2025, 1, 8);
+            DateOnly[] historicalDates = CreateSessionsEndingAt(495, origin, [closure]);
+            UsEquityTradingCalendar calendar = new("NYSEARCA", [closure]);
+            DateOnly[] targetDates = Enumerable.Range(0, 5)
+                .Aggregate(new List<DateOnly>(), (targets, _) =>
+                {
+                    DateOnly previous = targets.Count == 0 ? origin : targets[^1];
+                    targets.Add(calendar.NextTradingSession(previous));
+                    return targets;
+                })
+                .ToArray();
+            DateOnly[] sourceDates = [.. historicalDates, .. targetDates];
+            Assert.Equal(500, sourceDates.Length);
+            Assert.DoesNotContain(closure, sourceDates);
+
+            string sourcePath = (await WriteYahooSourceAsync(directory, sourceDates: sourceDates)).SourcePath;
+            string configurationPath = await WriteReplayConfigurationAsync(
+                directory,
+                "providerSource",
+                sourcePath: Path.GetFileName(sourcePath),
+                sourceDates: sourceDates,
+                forecastOriginSession: origin,
+                exceptionalCalendarClosures: [closure]);
+            ReplayPackage package = await RunReplayAsync(configurationPath);
+
+            Assert.Equal(500, package.SourceObservationCount);
+            Assert.Equal(500, package.AdmittedObservationCount);
+            Assert.Equal(15, package.SuccessfulForecastCount);
+            Assert.Equal(5, package.AvailableOutcomeCount);
+            Assert.Equal(origin, package.ForecastOrigin);
+            Assert.Equal(targetDates, package.TargetDates);
+
+            using JsonDocument replay = JsonDocument.Parse(await File.ReadAllBytesAsync(package.ReplayJsonPath));
+            JsonElement replayRoot = replay.RootElement;
+            Assert.Equal(495, replayRoot.GetProperty("trainingWindow").GetProperty("actualTrainingObservationCount").GetInt32());
+            Assert.Equal("us-equity", replayRoot.GetProperty("sourceMetadata").GetProperty("calendarIdentifier").GetString());
+            Assert.Equal("1.0", replayRoot.GetProperty("sourceMetadata").GetProperty("calendarVersion").GetString());
+            Assert.DoesNotContain(
+                replayRoot.GetProperty("trainingWindow").GetProperty("diagnostics").EnumerateArray(),
+                item => item.GetProperty("code").GetString() == "historical.research.training_window.incomplete");
+
+            using JsonDocument configuration = JsonDocument.Parse(await File.ReadAllBytesAsync(configurationPath));
+            string historicalStorePath = Path.GetFullPath(Path.Combine(directory, configuration.RootElement.GetProperty("historicalDataStore").GetString()!));
+            HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(historicalStorePath)
+                .GetAsync(package.HistoricalImportId, CancellationToken.None);
+            HistoricalDatasetImportSpecification importSpecification = imported.Result.Specification;
+            Assert.Equal(0, imported.Result.QualityReport.MissingTradingSessions);
+            Assert.Equal(closure, Assert.Single(importSpecification.ExceptionalCalendarClosures));
+            Assert.Equal("us-equity", importSpecification.CalendarIdentifier);
+            Assert.Equal("1.0", importSpecification.CalendarVersion);
+            var importCalendar = HistoricalImportCalendarResolver.Resolve(importSpecification);
+            Assert.False(importCalendar.IsTradingSession(closure));
+            Assert.Equal(new DateOnly(2025, 1, 10), importCalendar.NextTradingSession(origin));
+
+            PackageArtifact conversionArtifact = package.Artifacts.Single(item => item.Role == "market-data-conversion-report");
+            using JsonDocument conversion = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(
+                package.OutputDirectory,
+                conversionArtifact.Path.Replace('/', Path.DirectorySeparatorChar))));
+            Assert.Equal(importSpecification.CalendarIdentifier, conversion.RootElement.GetProperty("calendarIdentifier").GetString());
+            Assert.Equal(importSpecification.CalendarVersion, conversion.RootElement.GetProperty("calendarVersion").GetString());
+
+            HistoricalResearchArtifactStore researchStore = new(
+                Path.Combine(directory, "research-store"),
+                historicalStorePath);
+            HistoricalResearchRunSummary researchSummary = Assert.Single(await researchStore.ListAsync(CancellationToken.None));
+            HistoricalResearchStoredRun research = await researchStore.GetAsync(researchSummary.RunId, CancellationToken.None);
+            Assert.Equal(importSpecification.CalendarIdentifier, research.Specification.Data.CalendarIdentifier);
+            Assert.Equal(importSpecification.CalendarVersion, research.Specification.Data.CalendarVersion);
+            Assert.Equal(closure, Assert.Single(research.Specification.Data.ExceptionalCalendarClosures));
+            Assert.All(research.ForecastLedger, row => Assert.Equal(495, row.TrainingObservationCount));
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    [Fact]
+    public async Task ProviderReplay_GenuineMissingSessionKeepsTrainingFailureVisibleInChartAndCli()
+    {
+        string directory = NewDirectory();
+        try
+        {
+            DateOnly closure = new(2025, 1, 9);
+            DateOnly origin = new(2025, 1, 8);
+            DateOnly missingSession = new(2025, 1, 7);
+            DateOnly[] historicalDates = CreateSessionsEndingAt(495, origin, [closure]);
+            UsEquityTradingCalendar calendar = new("NYSEARCA", [closure]);
+            DateOnly[] targetDates = [];
+            DateOnly target = origin;
+            for (int index = 0; index < 5; index++)
+            {
+                target = calendar.NextTradingSession(target);
+                targetDates = [.. targetDates, target];
+            }
+
+            DateOnly[] sourceDates = [.. historicalDates.Where(date => date != missingSession), .. targetDates];
+            string sourcePath = (await WriteYahooSourceAsync(directory, sourceDates: sourceDates)).SourcePath;
+            string configurationPath = await WriteReplayConfigurationAsync(
+                directory,
+                "providerSource",
+                sourcePath: Path.GetFileName(sourcePath),
+                sourceDates: sourceDates,
+                forecastOriginSession: origin,
+                exceptionalCalendarClosures: [closure]);
+            string cliOutput = string.Empty;
+            ReplayPackage package = await RunReplayAsync(configurationPath, value => cliOutput = value);
+
+            Assert.Equal(499, package.SourceObservationCount);
+            Assert.Equal(499, package.AdmittedObservationCount);
+            Assert.Equal(0, package.SuccessfulForecastCount);
+            Assert.Equal(5, package.AvailableOutcomeCount);
+            Assert.Contains("FORECASTS UNAVAILABLE", cliOutput, StringComparison.Ordinal);
+            Assert.Contains("Prediction counts: successful=0; failed=15; total=15", cliOutput, StringComparison.Ordinal);
+            Assert.Contains("historical.research.training_window.incomplete", cliOutput, StringComparison.Ordinal);
+            Assert.Contains("1 expected session(s) have no observation; first missing session is 2025-01-07.", cliOutput, StringComparison.Ordinal);
+
+            using JsonDocument configuration = JsonDocument.Parse(await File.ReadAllBytesAsync(configurationPath));
+            string historicalStorePath = Path.GetFullPath(Path.Combine(directory, configuration.RootElement.GetProperty("historicalDataStore").GetString()!));
+            HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(historicalStorePath)
+                .GetAsync(package.HistoricalImportId, CancellationToken.None);
+            Assert.Equal(1, imported.Result.QualityReport.MissingTradingSessions);
+            Assert.Contains(imported.Result.QualityReport.Diagnostics, item => item.SessionDate == missingSession);
+            Assert.DoesNotContain(imported.Result.QualityReport.Diagnostics, item => item.SessionDate == closure && item.Code.Contains("missing", StringComparison.OrdinalIgnoreCase));
+
+            using JsonDocument replay = JsonDocument.Parse(await File.ReadAllBytesAsync(package.ReplayJsonPath));
+            JsonElement replayRoot = replay.RootElement;
+            Assert.Equal(targetDates.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                replayRoot.GetProperty("targets").EnumerateArray().Select(item => item.GetProperty("targetDate").GetString()));
+            JsonElement primaryDiagnostic = replayRoot.GetProperty("trainingWindow").GetProperty("diagnostics").EnumerateArray()
+                .Single(item => item.GetProperty("code").GetString() == "historical.research.training_window.incomplete");
+            Assert.Contains("first missing session is 2025-01-07", primaryDiagnostic.GetProperty("message").GetString(), StringComparison.Ordinal);
+            Assert.Equal(15, replayRoot.GetProperty("targets").EnumerateArray()
+                .SelectMany(item => item.GetProperty("forecasts").EnumerateArray()).Count());
+
+            ForecastReplayChartData chartData = BuildOverviewData(replayRoot);
+            Assert.Contains(chartData.Diagnostics, item => item.Code == "chart.forecasts_unavailable");
+            Assert.Contains(chartData.Diagnostics, item => item.Code == "chart.primary_training_rejection"
+                && item.Message.Contains("historical.research.training_window.incomplete", StringComparison.Ordinal));
+            ForecastReplayChartRenderResult chart = new ScottPlotForecastReplayRenderer().Render(
+                chartData,
+                Path.Combine(directory, "forecast-unavailable.png"));
+            Assert.Equal("Unavailable", chart.ResearchMetadata["forecast.status"]);
+            Assert.Equal("0", chart.ResearchMetadata["forecast.successfulCount"]);
+            Assert.Equal("15", chart.ResearchMetadata["forecast.failedCount"]);
+            Assert.Contains(chart.RenderingDiagnostics, item => item.Code == "chart.forecasts_unavailable");
+            Assert.Contains("2025-01-07", chart.ResearchMetadata["forecast.primaryTrainingRejection"], StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    [Fact]
     public async Task CanonicalCsvSourceCounts_FollowVerifiedImportRowsForLineEndingsAndBlankLines()
     {
         string directory = NewDirectory();
@@ -879,11 +1040,12 @@ public sealed class A2VIntegratedPipelineTests
         }
     }
 
-    private static async Task<ReplayPackage> RunReplayAsync(string configurationPath)
+    private static async Task<ReplayPackage> RunReplayAsync(string configurationPath, Action<string>? captureOutput = null)
     {
         using StringWriter output = new();
         int exitCode = await AetherionCliHost.RunAsync(["a1", "historical", "replay", "--config", configurationPath], output, CancellationToken.None);
         Assert.True(exitCode == 0, output.ToString());
+        captureOutput?.Invoke(output.ToString());
         string outputLine = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Single(line => line.StartsWith("Output directory: ", StringComparison.Ordinal));
         string outputDirectory = outputLine["Output directory: ".Length..];
@@ -1058,9 +1220,10 @@ public sealed class A2VIntegratedPipelineTests
         int observationCount = 125,
         decimal heldOutPriceDelta = 0m,
         IReadOnlySet<DateOnly>? missingAdjustedCloseSessions = null,
-        IReadOnlySet<DateOnly>? omittedSessions = null)
+        IReadOnlySet<DateOnly>? omittedSessions = null,
+        IReadOnlyList<DateOnly>? sourceDates = null)
     {
-        DateOnly[] dates = CreateSessions(observationCount)
+        DateOnly[] dates = (sourceDates?.ToArray() ?? CreateSessions(observationCount))
             .Where(date => omittedSessions is null || !omittedSessions.Contains(date))
             .ToArray();
         long[] timestamps = dates.Select(date => new DateTimeOffset(date.ToDateTime(new TimeOnly(17, 0), DateTimeKind.Utc)).ToUnixTimeSeconds()).ToArray();
@@ -1134,15 +1297,28 @@ public sealed class A2VIntegratedPipelineTests
         return path;
     }
 
-    private static DateOnly[] CreateSessions(int count)
+    private static DateOnly[] CreateSessions(int count, DateOnly? startDate = null, IEnumerable<DateOnly>? exceptionalCalendarClosures = null)
     {
-        UsEquityTradingCalendar calendar = new("NYSE");
+        UsEquityTradingCalendar calendar = new("NYSEARCA", exceptionalCalendarClosures);
         List<DateOnly> dates = [];
-        for (DateOnly date = new(2023, 1, 3); dates.Count < count; date = date.AddDays(1))
+        for (DateOnly date = startDate ?? new DateOnly(2023, 1, 3); dates.Count < count; date = date.AddDays(1))
         {
             if (calendar.IsTradingSession(date)) dates.Add(date);
         }
 
+        return dates.ToArray();
+    }
+
+    private static DateOnly[] CreateSessionsEndingAt(int count, DateOnly endDate, IEnumerable<DateOnly>? exceptionalCalendarClosures = null)
+    {
+        UsEquityTradingCalendar calendar = new("NYSEARCA", exceptionalCalendarClosures);
+        List<DateOnly> dates = [];
+        for (DateOnly date = endDate; dates.Count < count; date = date.AddDays(-1))
+        {
+            if (calendar.IsTradingSession(date)) dates.Add(date);
+        }
+
+        dates.Reverse();
         return dates.ToArray();
     }
 
@@ -1157,7 +1333,9 @@ public sealed class A2VIntegratedPipelineTests
         int historicalOverviewObservationCount = 90,
         int forecastDetailObservationCount = 10,
         int minimumObservationCount = 60,
-        DateOnly[]? sourceDates = null)
+        DateOnly[]? sourceDates = null,
+        DateOnly? forecastOriginSession = null,
+        DateOnly[]? exceptionalCalendarClosures = null)
     {
         object input = mode switch
         {
@@ -1177,7 +1355,7 @@ public sealed class A2VIntegratedPipelineTests
             "canonicalCsv" => new { mode, csvPath },
             _ => new { mode, historicalImportId }
         };
-        object? importMetadata = mode == "existingImport" ? null : ImportMetadata(mode == "providerSource");
+        object? importMetadata = mode == "existingImport" ? null : ImportMetadata(mode == "providerSource", exceptionalCalendarClosures);
         object configuration = new
         {
             schemaId = "aetherion.a2v.replay-config.v1",
@@ -1188,7 +1366,7 @@ public sealed class A2VIntegratedPipelineTests
             outputDirectory = "results",
             researchMode = strictPointInTime ? "StrictPointInTime" : "Retrospective",
             trainingWindow = new { mode = "Expanding", minimumObservationCount, maximumLookbackTradingSessions = (int?)null, missingSessionBehavior = "RejectWindow" },
-            forecastOriginSession = (string?)null,
+            forecastOriginSession = forecastOriginSession?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             evaluationAsOfUtc = strictPointInTime ? "2024-01-03T18:00:00Z" : null,
             directionalAccuracyTiePolicy = "CountAsIncorrect",
             acceptQualityWarnings = true,
@@ -1202,7 +1380,7 @@ public sealed class A2VIntegratedPipelineTests
         return path;
     }
 
-    private static object ImportMetadata(bool provider) => new
+    private static object ImportMetadata(bool provider, IEnumerable<DateOnly>? exceptionalCalendarClosures = null) => new
     {
         datasetIdentifier = $"synthetic-{Guid.NewGuid():N}",
         instrument = new { instrumentId = "US:NYSE:SYNTH", symbol = "SYNTH", exchange = "NYSE", currency = "USD", assetType = "Equity" },
@@ -1226,7 +1404,7 @@ public sealed class A2VIntegratedPipelineTests
         importAvailabilityColumn = false,
         importProviderRevisionColumn = false,
         closeEqualsAdjustedCloseDeclared = false,
-        exceptionalCalendarClosures = Array.Empty<string>()
+        exceptionalCalendarClosures = (exceptionalCalendarClosures ?? []).Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray()
     };
 
     private static object InstrumentMapping() => new

@@ -224,6 +224,24 @@ public sealed class ScottPlotForecastReplayRenderer
         plot.XLabel("Trading date");
         plot.YLabel($"{chartData.PriceBasis} ({chartData.Currency})");
         List<string> titleLines = [effectiveTitle, .. effectiveSubtitle.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries), GetCompactIntegrityWarning(chartData)];
+        ForecastReplayChartDiagnostic? unavailableNotice = chartData.Diagnostics.FirstOrDefault(
+            diagnostic => diagnostic.Code == "chart.forecasts_unavailable");
+        if (unavailableNotice is not null)
+        {
+            titleLines.Insert(1, $"FORECASTS UNAVAILABLE: 0/{GetForecastCounts(chartData).Total} predictions succeeded");
+            HistoricalResearchDiagnostic? primaryTrainingDiagnostic = chartData.TrainingWindow.Diagnostics.IsDefaultOrEmpty
+                ? null
+                : chartData.TrainingWindow.Diagnostics.FirstOrDefault(
+                    diagnostic => diagnostic.Code == "historical.research.training_window.incomplete")
+                    ?? chartData.TrainingWindow.Diagnostics[0];
+            if (primaryTrainingDiagnostic is not null)
+            {
+                titleLines.InsertRange(2, WrapText(
+                    $"Primary training rejection [{primaryTrainingDiagnostic.Code}]: {primaryTrainingDiagnostic.Message}",
+                    chartData.Options.Width <= 800 ? 56 : 160));
+            }
+        }
+
         string? availabilitySummary = BuildAvailabilitySummary(chartData);
         if (availabilitySummary is not null)
         {
@@ -588,6 +606,20 @@ public sealed class ScottPlotForecastReplayRenderer
             metadata["display.availabilitySummary"] = availabilitySummary;
         }
 
+        (int totalForecasts, int successfulForecasts) = GetForecastCounts(chartData);
+        metadata["forecast.totalCount"] = totalForecasts.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["forecast.successfulCount"] = successfulForecasts.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["forecast.failedCount"] = (totalForecasts - successfulForecasts).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["forecast.status"] = totalForecasts > 0 && successfulForecasts == 0
+            ? "Unavailable"
+            : successfulForecasts == totalForecasts ? "Available" : "Partial";
+        ForecastReplayChartDiagnostic? primaryTrainingRejection = chartData.Diagnostics.FirstOrDefault(
+            diagnostic => diagnostic.Code == "chart.primary_training_rejection");
+        if (primaryTrainingRejection is not null)
+        {
+            metadata["forecast.primaryTrainingRejection"] = primaryTrainingRejection.Message;
+        }
+
         metadata["display.originConnectors"] = System.Text.Json.JsonSerializer.Serialize(GetOriginConnectorLabels(chartData));
         metadata["replay.requestFingerprint"] = chartData.ReplayRequestFingerprint;
         metadata["historical.importFingerprint"] = chartData.HistoricalImportFingerprint;
@@ -655,6 +687,34 @@ public sealed class ScottPlotForecastReplayRenderer
         : FormatDate(date);
 
     private static string FormatNullableDate(DateOnly? date) => date.HasValue ? FormatDate(date.Value) : "unavailable";
+
+    private static (int Total, int Successful) GetForecastCounts(ForecastReplayChartData chartData)
+    {
+        ForecastReplayChartSeries[] forecasts = chartData.Series.Where(series => IsForecastSeries(series.Kind)).ToArray();
+        int total = forecasts.Sum(series => series.Points.Length);
+        int successful = forecasts.Sum(series => series.Points.Count(point =>
+            point.Status.StartsWith($"{nameof(ForecastStatus.Success)}/", StringComparison.Ordinal)));
+        return (total, successful);
+    }
+
+    private static IEnumerable<string> WrapText(string text, int maximumCharacters)
+    {
+        List<string> lines = [];
+        while (text.Length > maximumCharacters)
+        {
+            int breakAt = text.LastIndexOf(' ', maximumCharacters - 1);
+            if (breakAt <= 0)
+            {
+                breakAt = maximumCharacters;
+            }
+
+            lines.Add(text[..breakAt].TrimEnd());
+            text = text[breakAt..].TrimStart();
+        }
+
+        lines.Add(text);
+        return lines;
+    }
 
     private static float GetMarkerSize(
         ForecastReplayChartSeriesKind kind,

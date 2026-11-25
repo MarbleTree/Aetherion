@@ -131,6 +131,27 @@ public sealed class ForecastReplayChartDataBuilder
         AddForecastSeries(ForecastReplayChartSeriesKind.HistoricalDriftForecast, "baseline.drift");
         AddForecastSeries(ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast, "tensorspace.harmonic");
 
+        int totalForecastCount = content.Targets.Sum(target => target.Forecasts.Length);
+        int successfulForecastCount = content.Targets.Sum(target => target.Forecasts.Count(
+            forecast => forecast.ForecastStatus == ForecastStatus.Success));
+        if (totalForecastCount > 0 && successfulForecastCount == 0)
+        {
+            diagnostics.Add(new ForecastReplayChartDiagnostic(
+                "chart.forecasts_unavailable",
+                $"No forecast values are available (0/{totalForecastCount} predictions succeeded)."));
+            HistoricalResearchDiagnostic? primaryTrainingDiagnostic = content.TrainingWindow.Diagnostics.IsDefaultOrEmpty
+                ? null
+                : content.TrainingWindow.Diagnostics.FirstOrDefault(
+                    diagnostic => diagnostic.Code == "historical.research.training_window.incomplete")
+                    ?? content.TrainingWindow.Diagnostics[0];
+            if (primaryTrainingDiagnostic is not null)
+            {
+                diagnostics.Add(new ForecastReplayChartDiagnostic(
+                    "chart.primary_training_rejection",
+                    $"{primaryTrainingDiagnostic.Code}: {primaryTrainingDiagnostic.Message}"));
+            }
+        }
+
         if (!series.Any(item => item.IsVisible && item.Points.Any(point => point.Value.HasValue)))
         {
             throw new ForecastReplayChartDataException(
