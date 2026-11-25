@@ -1,6 +1,6 @@
 # Aetherion A2 — Modular Analysis Design
 
-**Status:** Product requirement confirmed; A2.0 architecture accepted at `713fdf9dda7a862720c4529231228100a315a700`; the minimal A2.1.0 observation-preparation foundation is implemented for review. Later transforms, fitting, forecasting, profiles, TensorSpace changes, and persisted schemas remain out of scope.
+**Status:** Product requirement confirmed; A2.0 architecture accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.0 preparation and A2.1.1 configurable Identity/trailing-SMA transformation are implemented for review. Fitting, forecasting, profiles, and persisted analysis schemas remain out of scope.
 
 ## 1. Purpose and decision status
 
@@ -111,11 +111,17 @@ TensorSpace remains a general-purpose numerical library. It may own reusable smo
 
 ### A2.1.0 ownership and boundary
 
-The implemented foundation keeps observation preparation, verified import admission, date/source mapping, eligible-observation windows, warm-up, gap policy, and scheduled target generation in `Aetherion.Application`/`Aetherion.Analysis`. `Aetherion.Analysis` owns the immutable financial-series contracts and the explicit adapter to TensorSpace's existing `SampledSeries`; TensorSpace receives only numerical samples with interval one and unit `observation`. No algorithm stage or general pipeline/profile framework is implemented. See [A2.1.0 Observation-Domain Foundation](A2_1_0_OBSERVATION_DOMAIN_FOUNDATION.md).
+The implemented foundation keeps observation preparation, verified import admission, date/source mapping, eligible-observation windows, warm-up, gap policy, and scheduled target generation in `Aetherion.Application`/`Aetherion.Analysis`. `Aetherion.Analysis` owns the immutable financial-series contracts and explicit TensorSpace adapters; TensorSpace receives only numerical samples with interval one and unit `observation`. No general pipeline/profile framework is implemented. See [A2.1.0 Observation-Domain Foundation](A2_1_0_OBSERVATION_DOMAIN_FOUNDATION.md).
+
+### A2.1.1 transformation ownership and semantics
+
+`Aetherion.Analysis.Contracts` owns the immutable transformation configuration, result, signal-domain identifiers, financial mappings and algorithm metadata. `Aetherion.Analysis.TensorSpace` converts eligible decimals at the numerical boundary, invokes the accepted T4 `ISignalSmoother` implementations, validates alignment/diagnostics and maps outputs to fitting coordinates. `Aetherion.Application.Research.Historical` owns the callable request/workflow, derives and validates warm-up against the A2.1.0 preparation request, propagates cancellation and retains source-quality evidence. TensorSpace owns numerical execution, endpoint residuals and operation-specific estimates; it receives no financial metadata.
+
+Identity is the no-smoothing default. Configurable causal trailing SMA uses one algorithm for any positive integer window; SMA-2/3/5 are initial configurations. Rolling windows derive `w-1` preceding eligible observations and retain exactly the requested fitting count when context is sufficient. Expanding history uses no external warm-up and preserves the omitted-prefix offset. Both output values and TensorSpace residuals remain endpoint-aligned to original source/date mappings; prospective scheduled targets are unchanged. See [A2.1.1 Signal Transformation](A2_1_1_SIGNAL_TRANSFORMATION.md) for APIs, failure handling and dependency evidence.
 
 The separately versioned A2 path counts eligible observations; the existing A1-model training-window sensitivity study continues to count scheduled sessions. For prospective targets, each future scheduled session is treated as one prospective observation step (`N - 1 + h`); this assumption is independent of held-out outcome availability. This is a declared model contract, not an availability guarantee.
 
-The original A2.0–A2.6 and A2-V.0–A2-V.6 identities remain unchanged. A2.0 was accepted at `713fdf9dda7a862720c4529231228100a315a700`; the minimal A2.1.0 preparation foundation is implemented for review. The proposed sequence and mapping are in [A2_ROADMAP.md](A2_ROADMAP.md). No later algorithm or experiment starts until its estimands/window/warm-up choices are approved, authorized data and holdouts are established, and the affected milestone is explicitly opened.
+The original A2.0–A2.6 and A2-V.0–A2-V.6 identities remain unchanged. A2.0 was accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.0 and A2.1.1 implementations await architectural/source review. No experiment or A2.1.2 work begins until review and its separate scope/data/holdout gates are satisfied. The proposed sequence and mapping are in [A2_ROADMAP.md](A2_ROADMAP.md).
 
 ## 9. Open decisions for review
 

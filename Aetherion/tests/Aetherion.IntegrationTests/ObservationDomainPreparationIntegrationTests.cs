@@ -12,11 +12,236 @@ using Aetherion.MarketData.Calendars;
 using Aetherion.MarketData.Historical;
 using Aetherion.MarketData.Validation;
 using TensorSpace.Core.Data;
+using TensorSpace.Core.Execution;
 
 namespace Aetherion.IntegrationTests;
 
 public sealed class ObservationDomainPreparationIntegrationTests
 {
+    [Fact]
+    public async Task TransformationRequestDefaultsToIdentityAndRetainsPreparationQualityEvidence()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 100);
+        ObservationDomainPreparationRequest preparationRequest = CreateRequest(fixture, fixture.Sessions[80]);
+
+        SignalTransformationWorkflowResult outcome = await new SignalTransformationWorkflow().ExecuteAsync(
+            new SignalTransformationRequest(preparationRequest),
+            new NumericContext());
+
+        SignalTransformationResult result = Assert.IsType<SignalTransformationResult>(outcome.Result);
+        Assert.Equal(SignalTransformationStatus.Succeeded, outcome.Status);
+        Assert.Equal("tensorspace.signal.identity", result.Metadata.AlgorithmDescriptor.Id);
+        Assert.Same(outcome.PreparationResult!.Series, result.OriginalSeries);
+        Assert.Equal(outcome.PreparationResult.SourceQualityDiagnostics.ToArray(), outcome.SourceQualityDiagnostics.ToArray());
+        Assert.Equal(preparationRequest.OriginSession, result.TransformedSignal.SourceMappings[^1].OriginalSessionDate);
+    }
+
+    [Fact]
+    public async Task TransformationWorkflow_DerivesRollingWarmupAndPreservesFittingDatesAndTargets()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 320);
+        DateOnly origin = fixture.Sessions[300];
+        SignalTransformationConfiguration[] configurations =
+        [
+            SignalTransformationConfiguration.Identity,
+            SignalTransformationConfiguration.TrailingSimpleMovingAverage(2),
+            SignalTransformationConfiguration.TrailingSimpleMovingAverage(3),
+            SignalTransformationConfiguration.TrailingSimpleMovingAverage(5),
+        ];
+        SignalTransformationWorkflowResult[] results = new SignalTransformationWorkflowResult[configurations.Length];
+
+        for (int index = 0; index < configurations.Length; index++)
+        {
+            SignalTransformationConfiguration configuration = configurations[index];
+            ObservationDomainPreparationRequest preparationRequest = CreateRequest(
+                fixture,
+                origin,
+                windowPolicy: ObservationWindowPolicy.RollingObservationCount,
+                rollingCount: 63,
+                warmupCount: configuration.RequiredWarmupObservationCount(ObservationWindowPolicy.RollingObservationCount));
+            results[index] = await new SignalTransformationWorkflow().ExecuteAsync(
+                new SignalTransformationRequest(preparationRequest, configuration),
+                new NumericContext());
+        }
+
+        ObservationCoordinateMapping[] expectedMappings = Assert.IsType<SignalTransformationResult>(results[0].Result)
+            .OriginalSeries.FittingMappings.ToArray();
+        ObservationDomainTarget[] expectedTargets = results[0].Result!.ProspectiveTargets.ToArray();
+        foreach (SignalTransformationWorkflowResult outcome in results)
+        {
+            SignalTransformationResult transformed = Assert.IsType<SignalTransformationResult>(outcome.Result);
+            Assert.Equal(SignalTransformationStatus.Succeeded, outcome.Status);
+            Assert.Equal(ObservationDomainPreparationStatus.Ready, outcome.PreparationStatus);
+            Assert.Equal(63, transformed.OriginalSeries.FittingValues.Length);
+            Assert.Equal(63, transformed.TransformedSignal.Count);
+            Assert.Equal(expectedMappings, transformed.TransformedSignal.SourceMappings.ToArray());
+            Assert.Equal(expectedTargets, transformed.ProspectiveTargets.ToArray());
+            Assert.Equal(fixture.Sessions.Skip(238).Take(63), transformed.TransformedSignal.SourceMappings.Select(item => item.OriginalSessionDate));
+            Assert.Equal(100.125m + 300, transformed.OriginalSeries.FittingValues[^1]);
+        }
+
+        Assert.Equal(0, results[0].Result!.Metadata.ExternalWarmupObservationCount);
+        Assert.Equal(1, results[1].Result!.Metadata.ExternalWarmupObservationCount);
+        Assert.Equal(2, results[2].Result!.Metadata.ExternalWarmupObservationCount);
+        Assert.Equal(4, results[3].Result!.Metadata.ExternalWarmupObservationCount);
+    }
+
+    [Fact]
+    public async Task TransformationWorkflow_RejectsContradictoryWarmupAndUsesNoExpandingPrehistory()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 100);
+        SignalTransformationConfiguration configuration = SignalTransformationConfiguration.TrailingSimpleMovingAverage(5);
+        ObservationDomainPreparationRequest rollingRequest = CreateRequest(
+            fixture,
+            fixture.Sessions[80],
+            windowPolicy: ObservationWindowPolicy.RollingObservationCount,
+            rollingCount: 63,
+            warmupCount: 0);
+        SignalTransformationWorkflow workflow = new();
+
+        SignalTransformationWorkflowResult mismatch = await workflow.ExecuteAsync(
+            new SignalTransformationRequest(rollingRequest, configuration),
+            new NumericContext());
+        ObservationDomainPreparationRequest expandingRequest = CreateRequest(fixture, fixture.Sessions[80]);
+        SignalTransformationWorkflowResult expanding = await workflow.ExecuteAsync(
+            new SignalTransformationRequest(expandingRequest, configuration),
+            new NumericContext());
+
+        Assert.Equal(SignalTransformationStatus.InvalidConfiguration, mismatch.Status);
+        Assert.Null(mismatch.Result);
+        Assert.Equal("aetherion.a2.signal_transformation.warmup_configuration_mismatch", Assert.Single(mismatch.Diagnostics).Code);
+        SignalTransformationResult expanded = Assert.IsType<SignalTransformationResult>(expanding.Result);
+        Assert.Equal(SignalTransformationStatus.Succeeded, expanding.Status);
+        Assert.Empty(expanded.OriginalSeries.WarmupValues);
+        Assert.Equal(4, expanded.OmittedFittingPrefixMappings.Length);
+        Assert.Equal(Enumerable.Range(4, expanded.OriginalSeries.FittingValues.Length - 4), expanded.TransformedSignal.OriginalFittingRelativeCoordinates);
+        Assert.Equal(fixture.Sessions[80], expanded.TransformedSignal.SourceMappings[^1].OriginalSessionDate);
+    }
+
+    [Fact]
+    public async Task TransformationWorkflow_FuturePriceAndAvailabilityMutationsDoNotChangeCausalOutputs()
+    {
+        using Fixture firstFixture = await CreateFixtureAsync(sessionCount: 140, includeAvailability: true);
+        using Fixture changedFixture = await CreateFixtureAsync(
+            sessionCount: 140,
+            includeAvailability: true,
+            alterPricesFromIndex: 81,
+            availabilityOverrideIndex: 110,
+            availabilityOverride: new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        int originIndex = 80;
+        DateTimeOffset cutoff = AvailabilityAt(firstFixture.Sessions[originIndex]);
+        SignalTransformationConfiguration configuration = SignalTransformationConfiguration.TrailingSimpleMovingAverage(3);
+
+        SignalTransformationResult first = Assert.IsType<SignalTransformationResult>((await new SignalTransformationWorkflow().ExecuteAsync(
+            new SignalTransformationRequest(
+                CreateRequest(
+                    firstFixture,
+                    firstFixture.Sessions[originIndex],
+                    HistoricalResearchMode.StrictPointInTime,
+                    cutoff,
+                    ObservationWindowPolicy.RollingObservationCount,
+                    63,
+                    warmupCount: 2),
+                configuration),
+            new NumericContext())).Result);
+        SignalTransformationResult changed = Assert.IsType<SignalTransformationResult>((await new SignalTransformationWorkflow().ExecuteAsync(
+            new SignalTransformationRequest(
+                CreateRequest(
+                    changedFixture,
+                    changedFixture.Sessions[originIndex],
+                    HistoricalResearchMode.StrictPointInTime,
+                    cutoff,
+                    ObservationWindowPolicy.RollingObservationCount,
+                    63,
+                    warmupCount: 2),
+                configuration),
+            new NumericContext())).Result);
+
+        Assert.Equal(first.TransformedSignal.Values.ToArray(), changed.TransformedSignal.Values.ToArray());
+        Assert.Equal(first.ResidualSignal.Values.ToArray(), changed.ResidualSignal.Values.ToArray());
+        Assert.Equal(first.TransformedSignal.SourceMappings.ToArray(), changed.TransformedSignal.SourceMappings.ToArray());
+        Assert.Equal(first.ProspectiveTargets.ToArray(), changed.ProspectiveTargets.ToArray());
+        Assert.All(first.TransformedSignal.SourceMappings, mapping => Assert.True(mapping.DataAvailableAtUtc <= cutoff));
+    }
+
+    [Fact]
+    public async Task TransformationWorkflow_ExcludesDelayedObservationAndRetainsGenuineGapMetadata()
+    {
+        using Fixture delayedFixture = await CreateFixtureAsync(
+            sessionCount: 320,
+            includeAvailability: true,
+            availabilityOverrideIndex: 280,
+            availabilityOverride: new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        SignalTransformationWorkflowResult delayed = await new SignalTransformationWorkflow().ExecuteAsync(
+            new SignalTransformationRequest(
+                CreateRequest(
+                    delayedFixture,
+                    delayedFixture.Sessions[300],
+                    HistoricalResearchMode.StrictPointInTime,
+                    AvailabilityAt(delayedFixture.Sessions[300]),
+                    ObservationWindowPolicy.RollingObservationCount,
+                    63,
+                    warmupCount: 2),
+                SignalTransformationConfiguration.TrailingSimpleMovingAverage(3)),
+            new NumericContext());
+        using Fixture gapFixture = await CreateFixtureAsync(sessionCount: 320, omittedSessionIndices: [280]);
+        SignalTransformationWorkflowResult gap = await new SignalTransformationWorkflow().ExecuteAsync(
+            new SignalTransformationRequest(
+                CreateRequest(
+                    gapFixture,
+                    gapFixture.Sessions[300],
+                    windowPolicy: ObservationWindowPolicy.RollingObservationCount,
+                    rollingCount: 63,
+                    warmupCount: 2,
+                    gapPolicy: ObservationGapPolicy.CompressEligibleObservations),
+                SignalTransformationConfiguration.TrailingSimpleMovingAverage(3)),
+            new NumericContext());
+
+        SignalTransformationResult delayedResult = Assert.IsType<SignalTransformationResult>(delayed.Result);
+        Assert.DoesNotContain(delayedResult.TransformedSignal.SourceMappings, item => item.OriginalSessionDate == delayedFixture.Sessions[280]);
+        Assert.Contains(delayedResult.OriginalSeries.Diagnostics, item => item.Code.EndsWith("observation_unavailable_at_cutoff", StringComparison.Ordinal)
+            && item.SessionDate == delayedFixture.Sessions[280]);
+        SignalTransformationResult gapResult = Assert.IsType<SignalTransformationResult>(gap.Result);
+        Assert.Equal(new[] { gapFixture.Sessions[280] }, gapResult.OriginalSeries.MissingExpectedSessions.ToArray());
+        Assert.DoesNotContain(gapResult.TransformedSignal.SourceMappings, item => item.OriginalSessionDate == gapFixture.Sessions[280]);
+        Assert.Equal(63, gapResult.TransformedSignal.Count);
+    }
+
+    [Fact]
+    public async Task TransformationWorkflow_PreservesTensorSpaceBudgetFailureWithoutPartialResult()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 100);
+        SignalTransformationWorkflowResult outcome = await new SignalTransformationWorkflow().ExecuteAsync(
+            new SignalTransformationRequest(
+                CreateRequest(
+                    fixture,
+                    fixture.Sessions[80],
+                    windowPolicy: ObservationWindowPolicy.RollingObservationCount,
+                    rollingCount: 63,
+                    warmupCount: 2),
+                SignalTransformationConfiguration.TrailingSimpleMovingAverage(3)),
+            new NumericContext(budget: new NumericBudget(1, 1, TimeSpan.FromMinutes(1))));
+
+        Assert.Equal(SignalTransformationStatus.ResourceBudgetFailure, outcome.Status);
+        Assert.Null(outcome.Result);
+        Assert.Equal("smoothing.resource_budget_exceeded", Assert.Single(outcome.Diagnostics).Code);
+    }
+
+    [Fact]
+    public async Task TransformationWorkflow_PropagatesCancellationAtApplicationBoundary()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 100);
+        using CancellationTokenSource cancellation = new();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new SignalTransformationWorkflow().ExecuteAsync(
+            new SignalTransformationRequest(
+                CreateRequest(fixture, fixture.Sessions[80]),
+                SignalTransformationConfiguration.Identity),
+            new NumericContext(),
+            cancellation.Token));
+    }
+
     [Fact]
     public async Task ExpandingHistory_PreservesDecimalsCoordinatesAndSourceMapping_AndIsDeterministic()
     {

@@ -1,6 +1,6 @@
 # Aetherion A2 Decision Log
 
-**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`. The following A2.1.0 decisions are approved; implementation is limited to the observation-domain foundation and is ready for review.
+**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`. A2.1.0 R1 and A2.1.1 implementations are complete and await architectural/source review; no experiment is authorized.
 
 ## Reconciliation decision classification
 
@@ -46,7 +46,7 @@ The architect accepted the A2.0 design reconciliation at `713fdf9dda7a862720c452
 
 The review findings are resolved as follows: **A2-DR-F1** distinguishes the existing A1-model scheduled-session window sensitivity study from the separately controlled E01–E04 smoothing comparison; **A2-DR-F2** records the prospective scheduled-session-as-observation-step assumption; **A2-DR-F3** limits A2.1.0 to the minimal contracts and adapter needed for preparation.
 
-**Approved sequencing:** A2-V.6 infrastructure validation may precede seasonal and irregular research. Final scientific A2.5 validation and A2.6 synthesis require completion of the relevant research tracks or an explicit documented deferral. No A2.1.1 work begins before review of A2.1.0.
+**Approved sequencing:** A2-V.6 infrastructure validation may precede seasonal and irregular research. Final scientific A2.5 validation and A2.6 synthesis require completion of the relevant research tracks or an explicit documented deferral. A2.1.1 implementation is now complete for review; do not begin A2.1.2 before architectural/source review.
 
 ### A2.1.0 R1 contract-integrity dispositions
 
@@ -55,6 +55,18 @@ The review findings are resolved as follows: **A2-DR-F1** distinguishes the exis
 - **F3:** Missing-session duplicates are rejected. Dates must be within context, not overlap prepared observations or exceptional closures, and require the compression policy. Calendar-specific validation remains in the Aetherion workflow.
 - **F4:** Full-import provider-revision validation is retained because the existing A1 admission adapter creates provenance for the entire verified import and those contracts reject control characters. Malformed future revision metadata can therefore reject an A2 request even though valid future prices/availability do not affect prepared values or targets; this boundary is tested and documented.
 - **F5:** Exact origin-availability cutoff equality is the deliberate initial strict research policy. A later user-facing analysis-time cutoff requires a separate versioned policy and remains deferred.
+
+## A2.1.1 configurable transformation decisions
+
+| ID | Decision | Implementation boundary |
+|---|---|---|
+| A2.1.1-D1 | Identity is the no-smoothing default; trailing SMA accepts any positive integer window. SMA-2/3/5 are configurations of one algorithm. | Versioned immutable Aetherion configuration; no plugin catalog, analysis-profile engine, CLI/UI, or persistent profile store. |
+| A2.1.1-D2 | Use accepted TensorSpace T4 Identity and trailing-SMA APIs through the existing package-only dependency mechanism. | Source baseline `2eef2cf3e4fc28171915c58e4dd97f1a4fb03cdb`, correction `17dc22a2a97c8c64bc5a726d143693c757f4fe85`; package identity/checksums are in [A2.1.1 specification](A2_1_1_SIGNAL_TRANSFORMATION.md). No TensorSpace source or version change. |
+| A2.1.1-D3 | Rolling SMA derives `w-1` preceding eligible warm-up samples; expanding history uses none and keeps its omitted prefix explicit. | TensorSpace's diagnostic alignment offset is authoritative; only output endpoints mapping to original fitting coordinates are retained. The original source/date and prospective-target mappings remain unchanged. |
+| A2.1.1-D4 | Preserve TensorSpace endpoint-aligned residuals, descriptors, diagnostics, options, causal/group-delay information and resource estimates. | No Aetherion residual recalculation, implicit inverse transform, future transformed target values, or forecast model. |
+| A2.1.1-D5 | Aetherion preparation limits and TensorSpace operation-specific budgets are separate controls. | Preparation cap is checked before numerical execution; TensorSpace NumericContext budget/cancellation is forwarded; failures expose stable diagnostics and never publish partial results or fall back. |
+
+The A2.1.0 R1 deferred observations remain open and are not expanded in this milestone: **R1-N1**, isolate individual missing-session rejection conditions in future test maintenance; **R1-N2**, bound exceptional-calendar-closure metadata materialization when extending that public contract. See [A2.1.1 Signal Transformation](A2_1_1_SIGNAL_TRANSFORMATION.md) for numerical semantics and dependency evidence.
 
 ## Alternatives deferred
 
@@ -76,7 +88,7 @@ The review findings are resolved as follows: **A2-DR-F1** distinguishes the exis
 
 ## Change control
 
-Resolve questions that affect future A2.1 experiment inputs/cohorts before running research. Record any approved deviation with rationale and compatibility impact. A2.0 is accepted; A2.1.0 preparation is implemented for review, and no A2.1.1 work starts before that review.
+Resolve questions that affect future A2.1 experiment inputs/cohorts before running research. Record any approved deviation with rationale and compatibility impact. A2.0 is accepted; A2.1.0 and A2.1.1 implementations await review. No experiment or A2.1.2 work begins until the required review and scope gates are complete.
 
 ## A2-V.3 R2 observation-domain decision
 

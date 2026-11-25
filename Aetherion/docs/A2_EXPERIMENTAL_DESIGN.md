@@ -1,12 +1,12 @@
 # Aetherion A2 Experimental Design
 
-**Status: A2.0 accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.0 preparation foundation implemented for review.** No experiment is run by this document. The previously inspected A1.8 SPY holdout is not a fresh A2 holdout.
+**Status: A2.0 accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.0 preparation and A2.1.1 configurable transformation implemented for review.** No experiment is run by this document. The previously inspected A1.8 SPY holdout is not a fresh A2 holdout.
 
 The product requirement permits smoothing, fitting, descriptive/spectral analysis and forecasting to be selected independently. The protocols below preserve that separation; the E02 SMA-2 choice is a hypothesis, not a default or expected winner. See [A2 modular analysis design](A2_MODULAR_ANALYSIS_DESIGN.md) for stage and target-domain contracts.
 
 ## A2.1 existing A1-model experiment: training-window sensitivity
 
-A2.1 contains distinct research tracks. This section is the existing-model A1 control study and counts scheduled trading sessions. It is not the E01–E04 transformation comparison. The new A2 observation-domain path counts eligible observations; A2.1.0 implements preparation contracts only and does not implement smoothing or run an experiment. Any later E01–E04 comparison must use its separately approved A2 configuration and report the different window semantics explicitly.
+A2.1 contains distinct research tracks. This section is the existing-model A1 control study and counts scheduled trading sessions. It is not the E01–E04 transformation comparison. The new A2 observation-domain path counts eligible observations; A2.1.1 implements selectable Identity and configurable trailing SMA, but runs no experiment or forecasting model. Any E01–E04 comparison must use its separately approved A2 configuration and report the different window semantics explicitly.
 
 **Question:** Does recent history improve 1–5-trading-session forecasting relative to a longer expanding window?
 
@@ -69,7 +69,7 @@ Compare E01 raw adjusted close, E02 trailing SMA-2, E03 SMA-3 and E04 SMA-5 on t
 
 Use the same instrument/import, origin dates, scheduled targets, horizons, model identity/configuration where compatible, held-out outcomes, eligibility, window policy and failure accounting across E01–E04. Change only the transform. A1 `tensorspace.harmonic` v1.0 remains the raw-price control and is not changed to accept transformed inputs. Transformed forecasting requires an explicitly versioned compatible model/configuration path. Compare forecasts of a transformed signal with its correspondingly transformed held-out values; assess raw-market movement separately using a declared origin reference and mapping. No transformed metric is relabeled as raw closing-price accuracy. Run one fixed training policy first; do not combine smoothing and window tuning in the same factor.
 
-The causal SMA warm-up policy must be frozen: the proposed initial policy permits up to `k-1` origin-eligible prior observations solely as warm-up immediately before the nominal fit window, reports them separately, and excludes them from model-fit counts. All output points are right-edge aligned; first `k-1` outputs remain unavailable. No held-out values may enter transform warm-up or parameter estimation. Confirm this policy and whether any alternative is needed before implementing the experiment.
+The implemented causal SMA policy uses exactly `k-1` preceding eligible observations as external warm-up for a rolling fitting window, reports them separately, and excludes them from fitting counts. Identity requires no warm-up. Outputs are right-edge/endpoint aligned, with the TensorSpace offset used to retain only outputs mapping to original fitting coordinates; no padding or recentering is permitted. Expanding history has no external warm-up and explicitly omits the first `k-1` fitting coordinates. No held-out values enter transformation input. These implementation semantics do not authorize a predictive experiment or forecast of future transformed values.
 
 For prospective A2 targets, horizon `h` maps to the next `h` scheduled-session target date and coordinate `N - 1 + h`; each future scheduled session is explicitly assumed to be one prospective observation step. This assumption does not claim that every future observation will be available. A missing held-out outcome does not move later dates or coordinates. Target dates are generated from the versioned calendar, independently of held-out actual availability.
 

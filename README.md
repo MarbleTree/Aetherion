@@ -1,7 +1,7 @@
 # Aetherion + TensorSpace
 
 ## Status
-Aetherion **A0.0–A0.5** and **A1.0–A1.7.2** are implemented in `Aetherion/Aetherion`. A1.7.2 stops at the historical-research milestone for architectural review; A2 is not started. A genuine redistributable market-data demonstration remains pending authorization. The end-to-end fixtures are synthetic test data only.
+Aetherion **A0.0–A0.5**, **A1.0–A1.8.2**, and the A2.1.0/A2.1.1 observation-domain preparation and configurable signal-transformation foundations are implemented in `Aetherion/Aetherion` and await architectural/source review. A2.1.1 adds no experiment or forecasting behavior. A genuine redistributable market-data demonstration remains pending authorization. The end-to-end fixtures are synthetic test data only.
 
 ## Solution layout
 ```text
@@ -29,16 +29,20 @@ Aetherion/
 - The local feed defaults to `TensorSpace\artifacts\packages` and is configurable with the `TensorSpaceLocalPackageFeed` MSBuild property. Package versions remain pinned in `Aetherion\Directory.Packages.props`.
 - This avoids source duplication and keeps TensorSpace consumption strictly through public package contracts.
 
-From the repository root, pack TensorSpace's package projects and restore Aetherion against that feed:
+From the Aetherion repository root, pack the accepted TensorSpace checkout into the existing local feed and restore using a fresh NuGet package cache. A fresh cache is required because T4 intentionally retains package version `1.0.0`; an older cached package with the same version must not mask the accepted T4 binaries.
 
 ```powershell
-dotnet pack TensorSpace\src\TensorSpace.Core\TensorSpace.Core.csproj --configuration Release --output TensorSpace\artifacts\packages
-dotnet pack TensorSpace\src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj --configuration Release --output TensorSpace\artifacts\packages
+$tensorSpace = (Resolve-Path ..\TensorSpace\TensorSpace).Path
 $feed = (Resolve-Path .\TensorSpace\artifacts\packages).Path
-dotnet restore Aetherion\Aetherion.slnx "-p:TensorSpaceLocalPackageFeed=$feed"
+dotnet pack (Join-Path $tensorSpace 'src\TensorSpace.Core\TensorSpace.Core.csproj') --configuration Release --output $feed
+dotnet pack (Join-Path $tensorSpace 'src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj') --configuration Release --output $feed
+$packageCache = Join-Path $env:TEMP ('Aetherion-NuGet-' + [Guid]::NewGuid().ToString('N'))
+dotnet restore .\Aetherion\Aetherion.slnx --packages $packageCache "-p:TensorSpaceLocalPackageFeed=$feed"
+dotnet build .\Aetherion\Aetherion.slnx --configuration Release --no-restore
+dotnet test .\Aetherion\Aetherion.slnx --configuration Release --no-build --no-restore
 ```
 
-For a different local feed location, pass its absolute path as `TensorSpaceLocalPackageFeed` to `dotnet restore`.
+The accepted TensorSpace checkout is the sibling `..\TensorSpace\TensorSpace` repository at source commit `2eef2cf3e4fc28171915c58e4dd97f1a4fb03cdb`; the nested `TensorSpace` snapshot in this repository is not the T4 package source. Package IDs and versions remain `TensorSpace.SignalProcessing` 1.0.0, `TensorSpace.Core` 1.0.0, and transitive `MathNet.Numerics` 5.0.0. See [`A2_1_1_SIGNAL_TRANSFORMATION.md`](Aetherion/docs/A2_1_1_SIGNAL_TRANSFORMATION.md) for accepted T4 package and assembly SHA-256 values and the isolated restore evidence. For a different feed location, pass its absolute path as `TensorSpaceLocalPackageFeed` to restore.
 
 ## Build and test
 From the repository root, after the pack and restore steps above:
