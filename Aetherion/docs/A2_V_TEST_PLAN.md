@@ -1,6 +1,6 @@
 # Aetherion A2-V — Test Plan
 
-**Status:** A2-V.0 architecture, A2-V.1 R1 conversion, A2-V.2 R1 replay, and A2-V.3 R3 chart presentation are accepted. A2-V.4 R1 validation is complete; external review is required before milestone acceptance. Use xUnit and synthetic fixtures only. No A1.8 SPY CSV, real Yahoo history, or network access is required. Conversion tests do not establish source authenticity; replay/chart tests do not establish predictive superiority.
+**Status:** A2-V.0–A2-V.4 R1 are accepted at baseline `74b213d0c109775503c6a1259e584c82e3e2af2b`; corrected SPY charts were reviewed and accepted by the project architect. Use xUnit and synthetic fixtures for regression tests. The recorded local SPY replay is authorized exploratory evidence, not a committed fixture or untouched holdout. Conversion tests do not establish source authenticity; replay/chart tests do not establish predictive superiority. A2-V.5 remains gated on the A2 architecture review.
 
 ## Conversion tests
 
@@ -160,4 +160,4 @@ Run 1 artifact inventory:
 | `config/import-config.json` | 1,712 | `720c4ecc8bc9f21a87146dda27b61d10ed8df0468e4995185fb59d47996d3f54` |
 | `config/replay-config.json` | 5,186 | `3304d64ae8633aeca89b447adc8feb3cbb97a1a3e82a4e441aaa3899486bf6ca` |
 
-The output root is outside Git for external inspection. The generator and synthetic source make no network calls. The run is retrospective and synthetic; hashes do not authenticate a real provider response. Runtime rendering was verified on Windows x64/.NET 10 only. The 10,000-observation chart limit is enforced and insufficient input is rejected; a 10,000-row rendering was not exercised. A2-V.4 R1 is not self-accepted; stop for external review before A2-V.5.
+The output root is outside Git for external inspection. The generator and synthetic source make no network calls. The run is retrospective and synthetic; hashes do not authenticate a real provider response. Runtime rendering was verified on Windows x64/.NET 10 only. The 10,000-observation chart limit is enforced and insufficient input is rejected; a 10,000-row rendering was not exercised. A2-V.4 R1 is accepted; A2-V.5 remains gated on architectural review of the modular analysis design.

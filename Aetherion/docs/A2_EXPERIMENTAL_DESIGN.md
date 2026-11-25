@@ -2,6 +2,8 @@
 
 **Status: A2.0 design proposal, pending review.** No experiment is run by this document. The previously inspected A1.8 SPY holdout is not a fresh A2 holdout.
 
+The product requirement permits smoothing, fitting, descriptive/spectral analysis and forecasting to be selected independently. The protocols below preserve that separation; the E02 SMA-2 choice is a hypothesis, not a default or expected winner. See [A2 modular analysis design](A2_MODULAR_ANALYSIS_DESIGN.md) for stage and target-domain contracts.
+
 ## A2.1 primary experiment: training-window sensitivity
 
 **Question:** Does recent history improve 1–5-trading-session forecasting relative to a longer expanding window?
@@ -54,6 +56,34 @@ Reuse A1.4/A1.7.2 wherever possible:
 - Exact within-window three-model matched cohort and exact across-window matched cohort. Never hide model-specific coverage behind common-cohort accuracy.
 
 Adjacent origins produce overlapping 1–5-session outcomes and dependent errors. A2.0 will not claim significance from independent-sample calculations. If formal inference is proposed later, predeclare dependence-aware methods (for example, block resampling at an appropriate temporal unit), block length, multiple-testing treatment, and limitations before final evaluation; otherwise report descriptive differences only.
+
+## Independent transformation and model experiments
+
+### A. Signal characteristics
+
+Compare E01 raw adjusted close, E02 trailing SMA-2, E03 SMA-3 and E04 SMA-5 on the same origin-specific eligible observations. Report spectra in the declared input units and cycles/observation, spectral energy distribution, dominant candidate frequencies, amplitude/phase, frequency stability over predeclared successive windows, turning-point preservation and residual characteristics. Freeze transform, detrending, spectral range, window/convention, normalization, resolution, peak ranking and leakage sensitivity before examining results. This is descriptive evidence; a stable peak or smoother curve is not forecast evidence.
+
+### B. Predictive transformation comparison
+
+Use the same instrument/import, origin dates, scheduled targets, horizons, model identity/configuration where compatible, held-out outcomes, eligibility, window policy and failure accounting across E01–E04. Change only the transform. A1 `tensorspace.harmonic` v1.0 remains the raw-price control and is not changed to accept transformed inputs. Transformed forecasting requires an explicitly versioned compatible model/configuration path. Compare forecasts of a transformed signal with its correspondingly transformed held-out values; assess raw-market movement separately using a declared origin reference and mapping. No transformed metric is relabeled as raw closing-price accuracy. Run one fixed training policy first; do not combine smoothing and window tuning in the same factor.
+
+The causal SMA warm-up policy must be frozen: the proposed initial policy permits up to `k-1` origin-eligible prior observations solely as warm-up immediately before the nominal fit window, reports them separately, and excludes them from model-fit counts. All output points are right-edge aligned; first `k-1` outputs remain unavailable. No held-out values may enter transform warm-up or parameter estimation. Confirm this policy and whether any alternative is needed before implementing the experiment.
+
+### C. Training-window sensitivity
+
+Retain the existing A2.1 comparison of 63-, 126-, and 252-scheduled-session rolling windows versus expanding history, with fixed raw-price A1 controls, model settings and calendar semantics. Execute this independently from the initial E01–E04 comparison, which holds the training window fixed. If a later window-by-transform factorial study is useful, predeclare all cells and a common cohort rather than selecting the best smoothing and window from one holdout.
+
+### D. Forecast continuation and endpoint behavior
+
+For each fixed fitting method/configuration, compare direct fitted-value extrapolation `f(t+h)` with a separately identified endpoint-anchored movement `P(t)+f(t+h)-f(t)`. Use identical fit samples, origin dates, target dates, horizons, outcome mapping and evaluation cohort. Report historical fitted values, `f(t)`, observed origin, origin residual, residual series, endpoint slope and future continuation. A fitted transformed signal must use a same-domain anchor or an explicit mapping. Do not assume anchoring improves performance or repair historical fitted values to create artificial visual continuity. Preserve A1 harmonic v1.0 unchanged as a control.
+
+### E. Additional curve-fitting methods
+
+Compare fitting methods on the same raw-domain training segments before combining them with smoothing. Predeclare method/version, function class, parameter count, minimum sample/rank/conditioning policy, fit objective, residual diagnostics, endpoint/slope semantics and extrapolation support. Candidate families include linear/polynomial, multi-harmonic, local, splines and LOESS; none is selected or implemented by A2.0. Use the same descriptive/predictive separation, training-only fit and future holdout rules. Only after independent comparisons may a justified fit be combined with a selected transform.
+
+### Domain-aware movement evaluation
+
+In addition to existing A1 metrics, define movement relative to an explicit origin reference. For a price-level target use `ΔP_h=P(t+h)-P(t)` and predicted `ΔP̂_h=P̂(t+h)-P(t)`; for return-based analyses predeclare simple or log return and denominator/nonpositive-value rules. Define up/down/flat classes with a flat deadband `ε` in declared units, a separate numerical comparison tolerance, class supports and absent-class behavior before evaluation. Balanced accuracy must specify macro-averaging and handling of zero-support classes. Keep movement-magnitude error and turning-point/slope metrics separate and versioned. Outcomes and transformations must map to the exact scheduled date; missing values remain unavailable. Do not choose numeric `ε` after seeing holdout results.
 
 ## Track B: local signal characterization protocol
 

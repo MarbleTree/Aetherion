@@ -1,6 +1,6 @@
 # Aetherion A2-V.0 — Research Visualization and Market Data Integration Architecture
 
-**Status: A2-V.0 architecture, A2-V.1 R1, A2-V.2 R1, and A2-V.3 R2/R3 accepted; R3 was source-reviewed and all five demonstrations visually inspected by the project architect. A2-V.4 is implemented and awaiting external review.** A2-V is an offline, CLI-first, parallel workstream. Its chart adapter separates continuous eligible observations from calendar/missing-session metadata; A1 schemas/fingerprints and prior research results remain unchanged.
+**Status: A2-V.0 architecture through A2-V.4 R1 accepted at baseline `74b213d0c109775503c6a1259e584c82e3e2af2b`; the project architect reviewed and accepted the corrected SPY charts.** A2-V is an offline, CLI-first workstream. Its chart adapter separates continuous eligible observations from calendar/missing-session metadata; A1 schemas/fingerprints and prior research results remain unchanged.
 
 ## Existing components and boundaries
 
@@ -90,4 +90,4 @@ ScottPlot 5.1.59 core renders headless PNG on the verified Windows x64/.NET 10 e
 4. Use normalized adjusted close as the sole initial replay basis and retrospective mode for Yahoo-only data without verified point-in-time evidence.
 5. Keep `Aetherion.Visualization` as an outer adapter referencing the Application replay read model; the CLI composes conversion/replay/export and rendering.
 
-The A2-V.0 architecture, A2-V.1 R1, A2-V.2 R1, and A2-V.3 R3 are accepted. A2-V.4 adds only the approved offline CLI composition and output bundle; bounded file reads and conversion report/CSV/import-configuration consistency are implemented at this boundary. Stop after A2-V.4 for external review; do not begin A2-V.5.
+The A2-V.0 architecture through A2-V.4 R1 are accepted. A2-V.4 adds offline CLI composition and a verified output bundle; bounded file reads and conversion report/CSV/import-configuration consistency are implemented at this boundary. A2-V.5 is a proposed comparative-visualization milestone and is not authorized by acceptance of A2-V.4; await the A2 design/architecture review before implementation.

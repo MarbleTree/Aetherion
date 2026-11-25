@@ -2,6 +2,8 @@
 
 **Status: Hypotheses and validation requirements only.** A2.0 does not fit an annual component or execute a seasonal experiment.
 
+Seasonal analysis remains calendar-domain research in the reconciled design sequence. Preserve actual dates, calendar years, exchange sessions and declared closures; never use compressed short-term observation-index frequency as a substitute for annual calendar periods. Seasonal work is proposed after the short-term configurable transformation, fit and validation foundation; A2.3 retains its original identity.
+
 ## Research question
 
 Do calendar-aligned seasonal effects provide reproducible information beyond short-term price history and the existing naive/drift baselines?

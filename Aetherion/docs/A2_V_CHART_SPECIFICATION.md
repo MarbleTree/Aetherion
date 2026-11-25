@@ -1,6 +1,6 @@
 # Aetherion A2-V — ScottPlot Headless Chart Specification
 
-**Status: A2-V.3 R3 accepted by the project architect after source review and visual inspection of all five demonstration PNGs; A2-V.4 integrates both views and awaits external review.** `Aetherion.Visualization` consumes a verified `HistoricalForecastReplayResult`; it does not forecast, evaluate, repair, impute, or choose model parameters. Its numerical observation sequence is continuous and independent of the calendar map. It has no desktop/web UI. See [observation-domain design](A2_OBSERVATION_DOMAIN_DESIGN.md), [architecture](A2_V0_ARCHITECTURE.md), [replay contract](A2_V_REPLAY_SPECIFICATION.md), and [test plan](A2_V_TEST_PLAN.md).
+**Status: A2-V.3 R3 and A2-V.4 R1 are accepted; the architect reviewed and accepted the corrected SPY charts.** `Aetherion.Visualization` consumes a verified `HistoricalForecastReplayResult`; it does not forecast, evaluate, repair, impute, or choose model parameters. Its numerical observation sequence is continuous and independent of the calendar map. It has no desktop/web UI. See [observation-domain design](A2_OBSERVATION_DOMAIN_DESIGN.md), [modular analysis design](A2_MODULAR_ANALYSIS_DESIGN.md), [architecture](A2_V0_ARCHITECTURE.md), [replay contract](A2_V_REPLAY_SPECIFICATION.md), and [test plan](A2_V_TEST_PLAN.md).
 
 ## Package and runtime validation
 
@@ -52,6 +52,22 @@ Decimal financial values remain decimal through data preparation. Conversion to 
 - Retrospective charts prominently state that historical availability is not point-in-time verified. Strict charts state that cutoff enforcement does not independently authenticate provider timestamps. All charts state that a single-origin replay is descriptive and is not evidence of forecast superiority or profitability.
 
 The renderer-independent chart data and render result expose replay-request, historical-import, and historical-research fingerprints; model names/versions/configurations; authoritative training metadata including eligibility and execution statuses; provenance limitations; and a deterministic chart-data fingerprint. Render metadata separately records path, PNG SHA-256, dimensions/effective display configuration, ScottPlot/native package versions, OS, runtime/RID, font configuration, and diagnostics. PNG byte equality is not required across operating systems, fonts, native libraries, or renderer versions.
+
+## Proposed future comparative-analysis layers (A2-V.5; not implemented)
+
+The accepted A2-V.4 charts remain the raw adjusted-close/replay views above. A future comparative view must expose independently selected series, with explicit domain, units, coordinates, configuration identity and status, for:
+
+| Optional layer | Display contract |
+|---|---|
+| Original observations | Preserve the exact eligible source values, dates and provenance; never replace with transformed points. |
+| Smoothed/transformed signal | Identify algorithm/version and window/warm-up; align at the declared source observation; show unavailable warm-up as gaps and retain raw data. |
+| Historical fitted curve | Label as in-sample fit, distinguish it from original observations, and expose fit window and fit diagnostics. Do not bend/anchor the curve visually to the origin unless the actual fitted values support it. |
+| Forecast continuation | Distinguish forecast domain, algorithm/version, continuation policy and target schedule; use a different visual style from historical fit and actual outcomes. Keep direct and endpoint-anchored variants explicitly separate. |
+| Held-out actual / transformed outcome | Use exact scheduled target-date joins and separate raw actual from transformed actual. No interpolation or connector may conceal a missing target or endpoint discrepancy. |
+| Residuals | Show `observed - fitted` or another explicitly defined residual in a labeled pane/axis with matching units and source-index/date map. |
+| Comparative configurations | Preserve independent colors/styles and legend entries per configuration; show their settings, target domains and cohort/coverage metadata in accompanying CSV/JSON. |
+
+Series visibility is presentation-only; it cannot change the run's source, configuration, forecasts, evaluation or fingerprints. The future CLI configuration and PNG/CSV/JSON artifacts remain the initial delivery mechanism. A2-V.5 design must avoid dual-axis/domain ambiguity and must not imply probability from agreement. Desktop UI, web, and public APIs remain deferred. Architect review of the modular analysis and artifact contracts is required before implementation.
 
 Dependency metadata distinguishes managed assembly versions, resolved NuGet package versions, active-OS native asset package versions, and native runtime versions. Resolved package versions come from the application's `.deps.json` graph. Missing package-resolution metadata and native runtime versions not exposed by the managed API are explicitly recorded as `unavailable`; managed/package versions are never inferred as native runtime versions.
 

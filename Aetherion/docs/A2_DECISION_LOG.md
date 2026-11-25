@@ -1,6 +1,16 @@
 # Aetherion A2 Decision Log
 
-**Status: Design proposals for review.** Decisions below describe the proposed A2 policy; this log does not authorize implementation or mark A2.0 accepted.
+**Status:** The owner-confirmed independent-analysis requirement is accepted product direction. The technical design and sequencing below remain proposals for architectural review; A2.0 is not yet accepted and no implementation is authorized.
+
+## Reconciliation decision classification
+
+| Classification | Recorded position |
+|---|---|
+| **Accepted product requirement** | Smoothing/transformation, descriptive/spectral analysis, curve fitting, forecasting, interpretation and evaluation must be independently selectable/configurable. Descriptive-only and explicit no-stage modes, compatible comparisons and reusable analysis profiles are required. |
+| **Existing accepted contract** | A1.7.1/A1.7.2 validation, models, target alignment, evaluation semantics, artifacts/fingerprints, TensorSpace APIs, A2-V.0–A2-V.4 R1. These remain unchanged. |
+| **Proposed design** | Modular stage descriptors, observation-domain A2 path, SMA warm-up behavior, fit continuation variants, domain-aware metrics and reconciled work-package sequence. Requires architect review. |
+| **Experimental hypothesis** | E02 trailing SMA-2 may improve useful signal characteristics or forecast performance; no superiority or default is implied. |
+| **Deferred capability** | New smoothing beyond initial SMA, frequency-selected forecasting, multi-harmonic/other curve fits, probability/calibration, and UI/API. No code change is authorized. |
 
 ## Proposed decisions
 
@@ -16,6 +26,10 @@
 | D-A2-08 | Retain structurally valid extremes and irregular observations; only documented quality rules can reject data. | Avoids outcome-driven cleanup and preserves genuine events. | Clip/remove large errors by magnitude: rejected for primary analysis; any robust transform must be secondary and fully reported. |
 | D-A2-09 | Use TensorSpace public APIs for appropriate generic numerical work; no copied algorithms or finance-specific TensorSpace feature. | Preserves library boundary and current sufficient public spectral/harmonic primitives. | Implement a duplicate FFT/change-point engine in Aetherion: rejected. A demonstrated generic library gap needs a separate TensorSpace proposal. |
 | D-A2-10 | No new providers, network access, trading behavior, UI, or database in the A2 research phase. | Keeps the milestone scientific and offline. | Productization: deferred until independent evidence and separate approval. |
+| D-A2-11 | Make smoothing, fitting, descriptive/spectral analysis and forecasting independently selectable; allow descriptive-only analysis. | Explicit owner-confirmed product requirement; avoids a fixed numerical engine requiring redesign as capabilities grow. | One mandatory end-to-end forecast pipeline: rejected as a product constraint. The implementation contract remains proposed. |
+| D-A2-12 | Keep raw and transformed signals as distinct target domains; evaluate each only against a matching target or explicit separately validated interpretation. | Prevents smoothed-price predictions from being mislabeled as raw close/movement accuracy. | Silently score a transformed prediction against raw close: rejected. |
+| D-A2-13 | Preserve existing harmonic v1.0 and compare direct versus endpoint-anchored continuation only as distinct future research variants. | Corrected SPY replay suggests an endpoint mismatch may explain a first-step jump; the exact contribution and any predictive benefit are unverified. | Modify v1 or assume anchoring improves performance: rejected. |
+| D-A2-14 | Sequence observation-domain and configurable-transform prerequisites before controlled smoothing/window experiments; keep seasonal and irregular tracks in the roadmap. | Makes coordinate, warm-up, and target-domain semantics explicit before new algorithms. | Renumber/drop A2.1–A2.6 or A2-V.5/A2-V.6: rejected. Exact A2.5/2.6 order relative to seasonal/irregular work remains open. |
 
 ## Alternatives deferred
 
@@ -60,7 +74,7 @@ The project architect accepted the A2-V.3 R3 baseline (`82e205ef7a0953ac33cf8fb5
 | Use the accepted renderer twice | Build historical-overview and forecast-detail views from the same verified replay and verify matching forecast points. | No duplicate forecasting, algorithm changes, or chart-dependent research results. |
 | Manifest outputs additively | Emit `aetherion.a2v.output-manifest.v1` with relative artifact inventory and checksums; operational identifiers/timestamps and renderer environment remain distinct from deterministic numerical content. | No A1 schema/fingerprint change; PNG byte equality is not cross-platform required. |
 
-The original A2-V.4 implementation was complete pending validation and external review. Stop before A2-V.5; this section does not approve any change to the main A2 research workstream.
+The A2-V.4 R1 integrated pipeline is accepted at baseline `74b213d0c109775503c6a1259e584c82e3e2af2b`. This does not approve A2-V.5 or any change to the main A2 research workstream; those remain gated on the A2 architecture review.
 
 ## A2-V.4 R1 refinement decisions
 
@@ -71,4 +85,4 @@ The original A2-V.4 implementation was complete pending validation and external 
 - Integration tests cover failure staging/publication, immutable artifacts, corrupted imports, incomplete outcomes/model failures, and held-out mutation isolation. Minimal internal seams permit deterministic render/publication failure injection; no orchestration framework is added.
 - Invalid JSON value types and Windows-reserved output filename components fail with the established configuration diagnostic. Future CLI file input must enforce bounded reads before allocating the entire file.
 
-These are additive CLI composition/test corrections only. They do not alter accepted A1 provenance definitions, A1 schemas/fingerprints, replay admission, model parameters, forecast/evaluation semantics, research results, or TensorSpace. A2-V.4 R1 remains pending external review; stop before A2-V.5.
+These are additive CLI composition/test corrections only. They do not alter accepted A1 provenance definitions, A1 schemas/fingerprints, replay admission, model parameters, forecast/evaluation semantics, research results, or TensorSpace. A2-V.4 R1 is accepted; stop before A2-V.5 until the modular A2 design receives architectural review.

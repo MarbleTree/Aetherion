@@ -4,7 +4,7 @@
 
 ## Purpose
 
-A2 studies whether short-term financial behavior, calendar-aligned seasonal effects, and irregular dynamics contain stable, measurable information. Its purpose is to make claims falsifiable, not to assume that observed oscillations are cycles, that cycles persist, or that more complicated models forecast better.
+A2 supports the owner-confirmed product purpose: a configurable financial market dynamics analysis and research platform for understanding direction, approximate magnitude, trends, cycles, acceleration, deceleration and turning points. Exact future closing-price prediction is useful research, but it is not the sole or primary product objective. A2 studies whether short-term behavior, calendar-aligned seasonal effects and irregular dynamics contain stable, measurable information. It makes claims falsifiable; it does not assume observed oscillations are persistent cycles or that more complex methods forecast better.
 
 Financial observations may combine regular oscillations, irregular dynamics, regime changes, and stochastic variation. A2 keeps these explanations open. It preserves negative outcomes and all valid observations, including extreme moves. A detected frequency is descriptive evidence about a sampled series; it is not evidence that the frequency persists or forecasts future prices.
 
@@ -18,6 +18,10 @@ Financial observations may combine regular oscillations, irregular dynamics, reg
 | D — Irregular dynamics | Some observed changes are persistent changes in volatility or structure rather than invalid data or disposable noise. | Describe predeclared rolling-volatility and candidate change/regime diagnostics using only origin-available data; retain all valid extremes. | Candidate regimes are unstable, not reproducible, or do not explain held-out behavior beyond a simple baseline. |
 
 Every hypothesis must have a frozen measurement, a comparison, coverage/failure accounting, and a result that can falsify it before implementation. Exploratory discovery may generate a later hypothesis but cannot be reported as confirmatory evidence on the same holdout.
+
+## Independent analysis capabilities
+
+Smoothing, descriptive/spectral analysis, curve fitting, forecasting, interpretation and evaluation are independently selectable product capabilities. The initial proposed transformation comparisons are E01 raw adjusted close, E02 trailing SMA-2 (primary hypothesis), E03 SMA-3 and E04 SMA-5. A user may select no smoothing, no fit, no forecast, or descriptive analysis only. These are configuration requirements, not implemented A2 algorithms. A prediction retains its signal domain: transformed-signal accuracy and raw-price movement accuracy are separate estimands. See [A2 modular analysis design](A2_MODULAR_ANALYSIS_DESIGN.md) for proposed contracts and compatibility rules.
 
 ## Scientific principles
 
@@ -39,6 +43,9 @@ Source retrieval time and historical availability are unknown; Yahoo adjusted-cl
 
 ## Goals
 
+- Reconcile the modular analysis architecture with the product vision without changing A1 v1 model, evaluation, artifact or fingerprint semantics.
+- Establish a versioned observation-domain mapping and signal-transformation foundation before controlled smoothing/forecast comparisons.
+- Compare E01–E04 as a predeclared transformation experiment, with common eligible origins/targets and raw-price baselines retained.
 - Specify a controlled training-window comparison with fixed 1–5-session horizons and existing naive, drift, and TensorSpace harmonic v1.0 models.
 - Characterize local signals with explicit sampling, leakage, resolution, and nonstationarity limits.
 - Specify calendar-aware annual-seasonality tests based on multiple independent annual observations and held-out years.
@@ -47,7 +54,7 @@ Source retrieval time and historical availability are unknown; Yahoo adjusted-cl
 
 ## Non-goals
 
-A2 does not implement a new forecasting model, automatic frequency selection, annual sine-wave forecaster, trading rule, recession/macro model, portfolio construction, transaction-cost simulation, provider, UI, database, or TensorSpace change. A2.0 specifically implements no production code and runs no new experiment. Product or performance claims are outside scope.
+A2.0 and the present design reconciliation implement no production code and run no new experiment. Product or performance claims are outside scope.
 
 ## Evidence ladder
 

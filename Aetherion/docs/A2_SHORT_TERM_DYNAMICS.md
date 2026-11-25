@@ -2,6 +2,8 @@
 
 **Status: Candidate research methods only.** A2.0 selects no method for implementation and makes no new signal or forecast claim.
 
+The owner-confirmed product requirement makes smoothing, descriptive/spectral analysis, curve fitting and forecasting independently selectable. The initial proposed transformation experiment set is E01 raw adjusted close (control), E02 causal trailing SMA-2 (primary hypothesis), E03 SMA-3 and E04 SMA-5. SMA-2 is not a proven winner or default. The contract, warm-up, target-domain and compatibility proposals are in [A2_MODULAR_ANALYSIS_DESIGN.md](A2_MODULAR_ANALYSIS_DESIGN.md).
+
 ## Question and hypotheses
 
 The descriptive question is whether local financial series contain measurable, stable structure over short training segments. The predictive question—kept separate—is whether any predeclared feature improves 1–5-session forecasts on later unseen outcomes.
@@ -21,6 +23,8 @@ Finding a peak is not evidence for the third hypothesis. The same observations c
 3. **Fourier spectrum and peaks:** use TensorSpace public sampled-series, spectral-estimation, windowing, and peak-detection contracts where appropriate. Freeze window type/convention, frequency range, ranking metric, and maximum candidates. Report the full diagnostic context, not only the best peak.
 4. **Windowed analysis:** repeat the same predeclared procedure on fixed trailing segments; do not center windows across the forecast origin or use future observations. Compare local peak frequency, component amplitude/phase, and residual metrics descriptively.
 5. **Fixed-frequency harmonic fits:** may characterize a predeclared component using existing TensorSpace public harmonic fitting. A fit on an in-sample segment is not a forecast test. A2.1 retains the existing 0.05 cycles/session model settings without tuning.
+
+For the SMA experiments use `SMA_k[t] = mean(P[t-k+1..t])`, aligned to the newest included eligible observation. The first `k-1` values are unavailable; do not backfill, center, shift, or interpolate. Retain raw values and residuals. The proposed comparison permits up to `k-1` eligible, pre-origin warm-up observations before the nominal model-fit interval and reports them separately; this policy must be approved/frozen before experiments. Missing sessions remain metadata and are never synthetic samples. Evaluate a forecast of the smoothed signal against the matching transformed target; actual-price movement is a separate, explicitly mapped outcome.
 
 These are candidates, not an approved production analysis pipeline. A2.0 does not add FFT code, a new estimator, preprocessing in a forecast model, or a TensorSpace API.
 

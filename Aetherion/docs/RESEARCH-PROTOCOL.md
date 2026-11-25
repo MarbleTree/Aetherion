@@ -11,8 +11,12 @@ Does a pre-specified local harmonic model improve 1/2/3/5-trading-day out-of-sam
 5. Advance to the next origin; preserve all forecasts including failures and no-signal cases.
 6. Evaluate on untouched holdout once; if models change afterward, create a new evaluation version and fresh holdout.
 
+## Independently selectable analysis capabilities
+
+Smoothing/transformation, descriptive/spectral analysis, curve fitting, forecasting, financial interpretation and evaluation are separate choices. A predeclared study may disable fitting or forecasting and remain descriptive. For every time-forward comparison, fit preprocessing/transforms and select spectral frequencies using only the permitted training data at each origin. Keep raw and transformed targets distinct: a transformed-signal prediction is scored against that transformed signal; actual-price movement requires its own reference/mapping and outcome. Record the algorithm/version, configuration schema/parameters, signal domain/units, warm-up, coordinate mapping, endpoint/causality policy, failure/coverage, cohort and reproducibility identity. See [A2 modular analysis design](A2_MODULAR_ANALYSIS_DESIGN.md).
+
 ## Metrics
-Primary: MAE/RMSE on log returns or price changes and relative improvement versus random-walk/drift baselines. Secondary: directional accuracy vs majority-class baseline, calibration and empirical interval coverage, performance by instrument/horizon/regime. Report uncertainty with block/bootstrap or dependence-aware inference; do not treat overlapping horizon forecasts as independent.
+Retain existing A1 MAE/RMSE and baseline semantics for existing A1 targets. Any new return/movement metric predeclares its formula, units, origin/reference value, eligible cohort, flat deadband, numerical tolerance, undefined/absent-class behavior, and benchmark. Direction/magnitude for a transformed target is not silently interpreted as raw-price movement. Additional balanced direction, slope, turning-point, coverage, uncertainty or calibration metrics require versioned definitions and validation before implementation. Report uncertainty with dependence-aware inference; do not treat overlapping horizon forecasts as independent. See [A2 modular analysis design](A2_MODULAR_ANALYSIS_DESIGN.md).
 
 ## Benchmark and null tests
 Random walk, drift, simple momentum; phase-randomized or otherwise suitable surrogate series as exploratory nulls. Use matched train/test windows and identical data. Investigate sensitivity to window length, frequency count and data transformations.

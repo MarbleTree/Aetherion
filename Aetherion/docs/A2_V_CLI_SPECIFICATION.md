@@ -1,6 +1,6 @@
 # Aetherion A2-V — CLI and Research Artifact Specification
 
-**Status: A2-V.4 R1 corrections implemented and validated; external review is pending.** Preserve the existing `aetherion a1 ...` command family, strict JSON configuration, cancellation/error conventions, config-relative paths, explicit store paths, and no-overwrite behavior. A2-V.4 adds conversion-only and integrated replay commands at the existing composition boundary.
+**Status: A2-V.4 R1 accepted at baseline `74b213d0c109775503c6a1259e584c82e3e2af2b`.** Preserve the existing `aetherion a1 ...` command family, strict JSON configuration, cancellation/error conventions, config-relative paths, explicit store paths, and no-overwrite behavior. A2-V.4 adds conversion-only and integrated replay commands at the existing composition boundary. A2-V.5 remains gated on architectural review.
 
 ## Command design
 

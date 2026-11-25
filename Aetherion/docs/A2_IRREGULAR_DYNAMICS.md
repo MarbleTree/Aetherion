@@ -2,6 +2,8 @@
 
 **Status: Research principles and candidate diagnostics only.** No irregular-event detector, regime classifier, recession model, or forecast is implemented in A2.0.
 
+Irregular-dynamics studies remain a separate date/provenance-aware research track in the reconciled sequence; they must not be used to silently smooth, delete, or relabel valid extremes in the short-term numerical input. A2.4 retains its identity and remains conditional on predeclared methods, authorized data and validation.
+
 ## Core principle
 
 Do not automatically treat irregular market behavior as disposable noise. Retain every structurally valid observation in the primary data, including large one-session price changes, gap-up/down moves, and volatility spikes. A missing expected session is not an observation and must not be filled. Exclude an observation only through a documented source/data-quality rule (for example, invalid OHLC relationships, a duplicate under the selected policy, a nontrading date, or an invalid price). Large magnitude alone is not an exclusion rule.
