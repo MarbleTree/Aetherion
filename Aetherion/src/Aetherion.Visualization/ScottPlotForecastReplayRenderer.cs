@@ -17,10 +17,13 @@ public sealed record ForecastReplayChartRenderResult(
     DateOnly VisibleStartSession,
     DateOnly VisibleEndSession,
     string EffectiveTitle,
+    string EffectiveSubtitle,
+    ImmutableArray<DateOnly> AxisLabelDates,
+    ImmutableDictionary<string, string> ResearchMetadata,
     ForecastReplayChartOptions EffectiveOptions,
     string ChartDataFingerprint,
     string ScottPlotVersion,
-    ImmutableDictionary<string, string> NativeDependencyVersions,
+    ForecastReplayDependencyMetadata DependencyMetadata,
     string OperatingSystem,
     string RuntimeFramework,
     string RuntimeIdentifier,
@@ -29,6 +32,12 @@ public sealed record ForecastReplayChartRenderResult(
     string HistoricalImportFingerprint,
     string HistoricalResearchFingerprint,
     ImmutableArray<ForecastReplayChartDiagnostic> RenderingDiagnostics);
+
+public sealed record ForecastReplayDependencyMetadata(
+    ImmutableDictionary<string, string> ManagedAssemblyVersions,
+    ImmutableDictionary<string, string> ResolvedNuGetPackageVersions,
+    ImmutableDictionary<string, string> NativeAssetPackageVersions,
+    ImmutableDictionary<string, string> NativeRuntimeVersions);
 
 public sealed class ScottPlotForecastReplayRenderer
 {
@@ -63,13 +72,17 @@ public sealed class ScottPlotForecastReplayRenderer
         string temporaryPath = Path.Combine(
             outputDirectory,
             $".{Path.GetFileNameWithoutExtension(fullOutputPath)}.{Guid.NewGuid():N}.tmp.png");
-        string scottPlotVersion = GetPackageVersion(typeof(Plot).Assembly);
-        ImmutableDictionary<string, string> nativeDependencyVersions = GetNativeDependencyVersions();
+        ForecastReplayDependencyMetadata dependencyMetadata = GetDependencyMetadata();
+        string scottPlotVersion = dependencyMetadata.ResolvedNuGetPackageVersions["ScottPlot"];
         string effectiveTitle = BuildTitle(chartData);
+        string effectiveSubtitle = BuildSubtitle(chartData);
+        ImmutableArray<DateOnly> axisLabelDates = GetAxisTicks(chartData)
+            .Select(item => chartData.Sessions[item.SessionOrdinal].SessionDate)
+            .ToImmutableArray();
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Plot plot = CreatePlot(chartData, effectiveTitle);
+            Plot plot = CreatePlot(chartData, effectiveTitle, effectiveSubtitle);
             plot.SavePng(temporaryPath, chartData.Options.Width, chartData.Options.Height);
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -77,8 +90,33 @@ public sealed class ScottPlotForecastReplayRenderer
             cancellationToken.ThrowIfCancellationRequested();
 
             ImmutableArray<ForecastReplayChartDiagnostic>.Builder diagnostics =
-                ImmutableArray.CreateBuilder<ForecastReplayChartDiagnostic>(chartData.Diagnostics.Length + 1);
+                ImmutableArray.CreateBuilder<ForecastReplayChartDiagnostic>(chartData.Diagnostics.Length + 6);
             diagnostics.AddRange(chartData.Diagnostics);
+            foreach (ForecastReplayChartSeries movingAverage in chartData.Series.Where(series =>
+                series.Kind is ForecastReplayChartSeriesKind.Sma10 or ForecastReplayChartSeriesKind.Sma20))
+            {
+                if (movingAverage.IsVisible
+                    && HasOriginAnchorForPostOriginSegment(movingAverage, chartData.ForecastOriginOrdinal, chartData.VisibleEndOrdinal))
+                {
+                    diagnostics.Add(new ForecastReplayChartDiagnostic(
+                        "chart.sma_origin_anchor_added",
+                        $"{movingAverage.Label} uses its available origin value as a visual anchor for the display-only post-origin segment."));
+                }
+            }
+
+            foreach (ForecastReplayChartSeries forecastSeries in chartData.Series.Where(series =>
+                series.IsVisible && series.Kind is (ForecastReplayChartSeriesKind.NaiveForecast
+                    or ForecastReplayChartSeriesKind.HistoricalDriftForecast
+                    or ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast)))
+            {
+                if (forecastSeries.Points.Count(point => point.Value.HasValue) == 1)
+                {
+                    diagnostics.Add(new ForecastReplayChartDiagnostic(
+                        "chart.forecast_singleton_marker_added",
+                        $"{forecastSeries.Label} has one available forecast; a distinct fallback marker keeps the isolated point visible."));
+                }
+            }
+
             diagnostics.Add(new ForecastReplayChartDiagnostic("chart.render_completed", "Headless PNG rendering completed and the staged image was published without overwriting an existing file."));
 
             ForecastReplayChartRenderResult result = new(
@@ -90,10 +128,13 @@ public sealed class ScottPlotForecastReplayRenderer
                 chartData.Sessions[chartData.VisibleStartOrdinal].SessionDate,
                 chartData.Sessions[chartData.VisibleEndOrdinal].SessionDate,
                 effectiveTitle,
+                effectiveSubtitle,
+                axisLabelDates,
+                BuildResearchMetadata(chartData),
                 chartData.Options,
                 chartData.ChartDataFingerprint,
                 scottPlotVersion,
-                nativeDependencyVersions,
+                dependencyMetadata,
                 RuntimeInformation.OSDescription,
                 RuntimeInformation.FrameworkDescription,
                 RuntimeInformation.RuntimeIdentifier,
@@ -114,7 +155,7 @@ public sealed class ScottPlotForecastReplayRenderer
         }
     }
 
-    private static Plot CreatePlot(ForecastReplayChartData chartData, string effectiveTitle)
+    private static Plot CreatePlot(ForecastReplayChartData chartData, string effectiveTitle, string effectiveSubtitle)
     {
         Plot plot = new();
         double evaluationStart = chartData.ForecastOriginOrdinal + 0.5;
@@ -144,11 +185,14 @@ public sealed class ScottPlotForecastReplayRenderer
         double visibleLeft = chartData.VisibleStartOrdinal - 0.5;
         double visibleRight = chartData.VisibleEndOrdinal + 0.5;
         plot.Axes.SetLimits(visibleLeft, visibleRight);
-        plot.Axes.Bottom.SetTicks(GetTickPositions(chartData), GetTickLabels(chartData));
+        ImmutableArray<ForecastReplayChartAxisTick> axisTicks = GetAxisTicks(chartData);
+        plot.Axes.Bottom.SetTicks(
+            axisTicks.Select(item => (double)item.SessionOrdinal).ToArray(),
+            axisTicks.Select(item => item.Label).ToArray());
         plot.XLabel("Scheduled trading session");
-        plot.YLabel($"Normalized adjusted close ({chartData.Currency})");
-        plot.Title(effectiveTitle);
-        plot.ShowLegend(Edge.Bottom);
+        plot.YLabel($"{chartData.PriceBasis} ({chartData.Currency})");
+        plot.Title($"{effectiveTitle}\n{effectiveSubtitle}\n{chartData.ResearchIntegrityWarning}");
+        plot.ShowLegend(Alignment.UpperRight);
         return plot;
     }
 
@@ -166,14 +210,21 @@ public sealed class ScottPlotForecastReplayRenderer
             .ToArray();
         if (heldOutPoints.Length > 0 && series.PostOriginStyle is not null)
         {
+            ForecastReplayChartPoint? originAnchor = series.Points.SingleOrDefault(
+                point => point.SessionOrdinal == chartData.ForecastOriginOrdinal && point.Value.HasValue);
+            bool firstPostOriginIsAvailable = heldOutPoints[0].SessionOrdinal == chartData.ForecastOriginOrdinal + 1
+                && heldOutPoints[0].Value.HasValue;
+            ForecastReplayChartPoint[] displayPoints = originAnchor is not null && firstPostOriginIsAvailable
+                ? [originAnchor, .. heldOutPoints]
+                : heldOutPoints;
             ForecastReplayChartSeries displayOnlySeries = series with
             {
                 Label = $"{series.Label} post-origin (display-only)",
                 Style = series.PostOriginStyle,
                 PostOriginStyle = null,
-                Points = heldOutPoints.ToImmutableArray()
+                Points = displayPoints.ToImmutableArray()
             };
-            AddSeries(plot, displayOnlySeries, heldOutPoints, series.PostOriginStyle, chartData.Options);
+            AddSeries(plot, displayOnlySeries, displayPoints, series.PostOriginStyle, chartData.Options);
         }
     }
 
@@ -204,64 +255,133 @@ public sealed class ScottPlotForecastReplayRenderer
         scatter.Color = new Color(style.ColorHex);
         scatter.LineWidth = options.LineWidth;
         scatter.LinePattern = ToScottPlotLinePattern(style.LinePattern);
-        scatter.MarkerSize = GetMarkerSize(series.Kind, style.Marker, options);
-        scatter.MarkerShape = ToScottPlotMarker(style.Marker);
+        bool hasSingleForecastObservation = points.Count(point => point.Value.HasValue) == 1
+            && series.Kind is ForecastReplayChartSeriesKind.NaiveForecast
+                or ForecastReplayChartSeriesKind.HistoricalDriftForecast
+                or ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast;
+        scatter.MarkerSize = hasSingleForecastObservation
+            ? Math.Max(options.ForecastMarkerSize, 5)
+            : GetMarkerSize(series.Kind, style.Marker, options);
+        scatter.MarkerShape = hasSingleForecastObservation && style.Marker == ForecastReplayChartMarker.None
+            ? ToScottPlotMarker(GetFallbackForecastMarker(series.Kind))
+            : ToScottPlotMarker(style.Marker);
         scatter.LegendText = includeLegend ? series.Label : string.Empty;
     }
 
     private static string BuildTitle(ForecastReplayChartData chartData)
     {
-        string title = chartData.Options.Title ?? $"Historical forecast replay: {chartData.InstrumentSymbol}";
-        string identity = $"{chartData.InstrumentSymbol} ({chartData.InstrumentIdentifier}; {chartData.Exchange})";
-        string instrumentDetails = $"{identity} | Origin {FormatDate(chartData.ForecastOriginDate)} | {chartData.PriceBasis}; {chartData.PriceAdjustmentPolicy}; {chartData.Currency}";
-        string trainingPolicy = DescribeTrainingWindow(chartData.TrainingWindow);
-        string trainingData = chartData.TrainingWindow.ActualTrainingObservationCount.HasValue
-            ? $"Actual model input: {chartData.TrainingWindow.ActualTrainingObservationCount.Value} observations, "
-                + $"{FormatNullableDate(chartData.TrainingWindow.ActualTrainingStartSession)} through {FormatNullableDate(chartData.TrainingWindow.ActualTrainingEndSession)}"
-            : "Actual model input: no model invocation supplied training observations";
-        string source = $"Source {chartData.SourceMetadata.SourceIdentifier ?? "unspecified"}; retrieved {FormatTimestamp(chartData.SourceMetadata.SourceRetrievedAtUtc)}; availability {chartData.SourceMetadata.AvailabilityPolicy}; calendar {chartData.SourceMetadata.CalendarIdentifier}/{chartData.SourceMetadata.CalendarVersion}";
-        string evidenceLimitation = "Single-origin results are descriptive and are not evidence of forecast superiority or profitability.";
-        return string.Join('\n', title, instrumentDetails, $"{chartData.ResearchMode} | Training policy: {trainingPolicy}", trainingData, source, evidenceLimitation, chartData.ResearchIntegrityWarning);
+        return chartData.Options.Title ?? $"Historical forecast comparison - {chartData.InstrumentSymbol}";
     }
 
-    private static string DescribeTrainingWindow(HistoricalForecastReplayTrainingWindow window)
+    private static string BuildSubtitle(ForecastReplayChartData chartData)
     {
-        string mode = window.RequestedPolicy.Mode.ToString();
-        string limit = window.RequestedPolicy.MaximumLookbackTradingSessions.HasValue
-            ? $"{window.RequestedPolicy.MaximumLookbackTradingSessions.Value} scheduled sessions"
-            : "unbounded lookback";
-        return $"{mode}, minimum {window.RequestedPolicy.MinimumObservationCount}, {limit}, missing sessions {window.RequestedPolicy.MissingSessionBehavior}";
+        HistoricalForecastReplayTrainingWindow window = chartData.TrainingWindow;
+        string training = window.ActualTrainingObservationCount.HasValue
+            ? $"{window.RequestedPolicy.Mode}, {window.ActualTrainingObservationCount.Value} observations"
+            : $"{window.RequestedPolicy.Mode}, no model training input";
+        return $"{chartData.InstrumentSymbol} ({chartData.Exchange}) | Origin {FormatDate(chartData.ForecastOriginDate)} | "
+            + $"{chartData.PriceBasis}, {chartData.PriceAdjustmentPolicy}, {chartData.Currency} | Training: {training}";
     }
 
-    private static double[] GetTickPositions(ForecastReplayChartData chartData)
+    private static ImmutableArray<ForecastReplayChartAxisTick> GetAxisTicks(ForecastReplayChartData chartData)
     {
-        SortedSet<int> ordinals = [];
-        for (int ordinal = chartData.VisibleStartOrdinal; ordinal <= chartData.ForecastOriginOrdinal; ordinal += 10)
+        int visibleSessionSpan = chartData.VisibleEndOrdinal - chartData.VisibleStartOrdinal + 1;
+        double plotWidth = chartData.Options.Width * 0.72;
+        int sessionsBetweenLabels = Math.Max(1, (int)Math.Ceiling(88 * visibleSessionSpan / plotWidth));
+        List<int> ordinals = [];
+        int lastHistoricalLabelOrdinal = chartData.ForecastOriginOrdinal - sessionsBetweenLabels;
+        for (int ordinal = chartData.VisibleStartOrdinal; ordinal <= lastHistoricalLabelOrdinal; ordinal += sessionsBetweenLabels)
         {
             ordinals.Add(ordinal);
         }
 
-        ordinals.Add(chartData.ForecastOriginOrdinal);
-        for (int ordinal = chartData.ForecastOriginOrdinal + 1; ordinal <= chartData.VisibleEndOrdinal; ordinal++)
+        if (ordinals.Count == 0 || ordinals[^1] != chartData.ForecastOriginOrdinal)
         {
-            ordinals.Add(ordinal);
+            ordinals.Add(chartData.ForecastOriginOrdinal);
         }
 
-        return ordinals.Select(ordinal => (double)ordinal).ToArray();
+        double evaluationLabelSeparation = (chartData.VisibleEndOrdinal - chartData.ForecastOriginOrdinal) * plotWidth / visibleSessionSpan;
+        if (evaluationLabelSeparation >= 88 && chartData.VisibleEndOrdinal > chartData.ForecastOriginOrdinal)
+        {
+            ordinals.Add(chartData.VisibleEndOrdinal);
+        }
+
+        return ordinals.Distinct().Order()
+            .Select(ordinal => new ForecastReplayChartAxisTick(
+                ordinal,
+                FormatDate(chartData.Sessions[ordinal].SessionDate)))
+            .ToImmutableArray();
     }
 
-    private static string[] GetTickLabels(ForecastReplayChartData chartData)
+    private static bool HasOriginAnchorForPostOriginSegment(
+        ForecastReplayChartSeries series,
+        int originOrdinal,
+        int visibleEndOrdinal)
     {
-        return GetTickPositions(chartData)
-            .Select(position => FormatDate(chartData.Sessions[(int)position].SessionDate))
-            .ToArray();
+        return series.Points.Any(point => point.SessionOrdinal == originOrdinal && point.Value.HasValue)
+            && series.Points.Any(point => point.SessionOrdinal == originOrdinal + 1 && point.Value.HasValue)
+            && originOrdinal < visibleEndOrdinal;
     }
+
+    private static ImmutableDictionary<string, string> BuildResearchMetadata(ForecastReplayChartData chartData)
+    {
+        ImmutableDictionary<string, string>.Builder metadata = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        metadata["instrument.id"] = chartData.InstrumentIdentifier;
+        metadata["instrument.symbol"] = chartData.InstrumentSymbol;
+        metadata["instrument.exchange"] = chartData.Exchange;
+        metadata["instrument.currency"] = chartData.Currency;
+        metadata["origin.date"] = FormatDate(chartData.ForecastOriginDate);
+        metadata["price.basis"] = chartData.PriceBasis;
+        metadata["price.adjustmentPolicy"] = chartData.PriceAdjustmentPolicy;
+        metadata["research.mode"] = chartData.ResearchMode.ToString();
+        metadata["research.integrityWarning"] = chartData.ResearchIntegrityWarning;
+        metadata["research.interpretation"] = "A single-origin replay is descriptive and is not evidence of forecast superiority or profitability.";
+        metadata["research.provenanceLimitations"] = string.Join(Environment.NewLine, chartData.ProvenanceLimitations);
+        metadata["training.requestedPolicy"] = System.Text.Json.JsonSerializer.Serialize(chartData.TrainingWindow.RequestedPolicy);
+        metadata["training.expectedStart"] = FormatNullableDate(chartData.TrainingWindow.ExpectedStartSession);
+        metadata["training.expectedEnd"] = FormatDate(chartData.TrainingWindow.ExpectedEndSession);
+        metadata["training.expectedScheduledSessions"] = chartData.TrainingWindow.ExpectedScheduledSessionCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["training.availableEligibleObservations"] = chartData.TrainingWindow.AvailableEligibleObservationCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["training.originAvailable"] = chartData.TrainingWindow.OriginAvailable.ToString();
+        metadata["training.originStatus"] = chartData.TrainingWindow.OriginStatus.ToString();
+        metadata["training.windowEligible"] = chartData.TrainingWindow.TrainingWindowEligible.ToString();
+        metadata["training.actualObservationCount"] = chartData.TrainingWindow.ActualTrainingObservationCount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unavailable";
+        metadata["training.actualStart"] = FormatNullableDate(chartData.TrainingWindow.ActualTrainingStartSession);
+        metadata["training.actualEnd"] = FormatNullableDate(chartData.TrainingWindow.ActualTrainingEndSession);
+        metadata["training.modelExecutions"] = System.Text.Json.JsonSerializer.Serialize(chartData.TrainingWindow.ModelExecutions);
+        metadata["training.diagnostics"] = System.Text.Json.JsonSerializer.Serialize(chartData.TrainingWindow.Diagnostics);
+        metadata["source.metadata"] = System.Text.Json.JsonSerializer.Serialize(chartData.SourceMetadata);
+        metadata["display.requestedStart"] = FormatDate(chartData.RequestedDisplayStartSession);
+        metadata["display.requestedWarmupStart"] = FormatDate(chartData.RequestedWarmupStartSession);
+        metadata["display.firstAvailableEligibleObservation"] = FormatNullableDate(chartData.FirstAvailableEligibleHistoricalSession);
+        metadata["display.visibleHistoricalSessionCount"] = chartData.VisibleHistoricalSessionCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["display.axisLabelDates"] = System.Text.Json.JsonSerializer.Serialize(GetAxisTicks(chartData).Select(item => chartData.Sessions[item.SessionOrdinal].SessionDate));
+        metadata["display.scheduledTargetDates"] = System.Text.Json.JsonSerializer.Serialize(chartData.Sessions
+            .Where(session => session.IsEvaluationTarget)
+            .Select(session => session.SessionDate));
+        metadata["replay.requestFingerprint"] = chartData.ReplayRequestFingerprint;
+        metadata["historical.importFingerprint"] = chartData.HistoricalImportFingerprint;
+        metadata["historical.researchFingerprint"] = chartData.HistoricalResearchFingerprint;
+        foreach (ForecastReplayChartModelMetadata model in chartData.Models)
+        {
+            metadata[$"model.{model.ModelIdentifier}.version"] = model.ModelVersion;
+            metadata[$"model.{model.ModelIdentifier}.configuration"] = model.CanonicalConfiguration;
+        }
+
+        return metadata.ToImmutable();
+    }
+
+    private static ForecastReplayChartMarker GetFallbackForecastMarker(ForecastReplayChartSeriesKind kind) => kind switch
+    {
+        ForecastReplayChartSeriesKind.NaiveForecast => ForecastReplayChartMarker.Circle,
+        ForecastReplayChartSeriesKind.HistoricalDriftForecast => ForecastReplayChartMarker.Square,
+        ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast => ForecastReplayChartMarker.Diamond,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Only forecast series have fallback markers.")
+    };
 
     private static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string FormatNullableDate(DateOnly? date) => date.HasValue ? FormatDate(date.Value) : "unavailable";
-
-    private static string FormatTimestamp(DateTimeOffset? timestamp) => timestamp?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown";
 
     private static float GetMarkerSize(
         ForecastReplayChartSeriesKind kind,
@@ -309,50 +429,142 @@ public sealed class ScottPlotForecastReplayRenderer
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
-    private static ImmutableDictionary<string, string> GetNativeDependencyVersions()
+    private static ForecastReplayDependencyMetadata GetDependencyMetadata()
     {
-        ImmutableDictionary<string, string>.Builder versions = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        ImmutableDictionary<string, string>.Builder managedVersions = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        Assembly scottPlot = typeof(Plot).Assembly;
         Assembly skiaSharp = Assembly.Load(new AssemblyName("SkiaSharp"));
         Assembly skiaSharpHarfBuzz = Assembly.Load(new AssemblyName("SkiaSharp.HarfBuzz"));
         Assembly harfBuzzSharp = Assembly.Load(new AssemblyName("HarfBuzzSharp"));
-        string skiaSharpVersion = GetPackageVersion(skiaSharp);
-        string skiaSharpHarfBuzzVersion = GetPackageVersion(skiaSharpHarfBuzz);
-        string harfBuzzSharpVersion = GetPackageVersion(harfBuzzSharp);
-        versions.Add("SkiaSharp", skiaSharpVersion);
-        versions.Add("SkiaSharp.HarfBuzz", skiaSharpHarfBuzzVersion);
-        versions.Add("HarfBuzzSharp", harfBuzzSharpVersion);
+        managedVersions.Add("ScottPlot", FormatAssemblyVersion(scottPlot));
+        managedVersions.Add("SkiaSharp", FormatAssemblyVersion(skiaSharp));
+        managedVersions.Add("SkiaSharp.HarfBuzz", FormatAssemblyVersion(skiaSharpHarfBuzz));
+        managedVersions.Add("HarfBuzzSharp", FormatAssemblyVersion(harfBuzzSharp));
 
+        string? skiaNativePackage;
+        string? harfBuzzNativePackage;
         if (OperatingSystem.IsWindows())
         {
-            versions.Add("SkiaSharp.NativeAssets.Win32", skiaSharpVersion);
-            versions.Add("HarfBuzzSharp.NativeAssets.Win32", harfBuzzSharpVersion);
+            skiaNativePackage = "SkiaSharp.NativeAssets.Win32";
+            harfBuzzNativePackage = "HarfBuzzSharp.NativeAssets.Win32";
         }
         else if (OperatingSystem.IsMacOS())
         {
-            versions.Add("SkiaSharp.NativeAssets.macOS", skiaSharpVersion);
-            versions.Add("HarfBuzzSharp.NativeAssets.macOS", harfBuzzSharpVersion);
+            skiaNativePackage = "SkiaSharp.NativeAssets.macOS";
+            harfBuzzNativePackage = "HarfBuzzSharp.NativeAssets.macOS";
         }
         else if (OperatingSystem.IsLinux())
         {
-            versions.Add("SkiaSharp.NativeAssets.Linux.NoDependencies", skiaSharpVersion);
-            versions.Add("HarfBuzzSharp.NativeAssets.Linux", harfBuzzSharpVersion);
+            skiaNativePackage = "SkiaSharp.NativeAssets.Linux.NoDependencies";
+            harfBuzzNativePackage = "HarfBuzzSharp.NativeAssets.Linux";
         }
         else
         {
-            throw new PlatformNotSupportedException("The active operating system has no declared SkiaSharp/HarfBuzz native package mapping.");
+            skiaNativePackage = null;
+            harfBuzzNativePackage = null;
         }
 
-        return versions.ToImmutable();
-    }
-
-    private static string GetPackageVersion(Assembly assembly)
-    {
-        string? informationalVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (string.IsNullOrWhiteSpace(informationalVersion))
+        HashSet<string> expectedPackageNames = new(StringComparer.Ordinal)
         {
-            throw new InvalidOperationException($"Assembly '{assembly.GetName().Name}' does not expose its package version.");
+            "ScottPlot",
+            "SkiaSharp",
+            "SkiaSharp.HarfBuzz",
+            "HarfBuzzSharp"
+        };
+        if (skiaNativePackage is not null && harfBuzzNativePackage is not null)
+        {
+            expectedPackageNames.Add(skiaNativePackage);
+            expectedPackageNames.Add(harfBuzzNativePackage);
         }
 
-        return informationalVersion.Split('+', 2)[0];
+        ImmutableDictionary<string, string>.Builder resolvedPackages = ReadResolvedPackageVersions(expectedPackageNames);
+        ImmutableDictionary<string, string>.Builder nativeAssets = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        if (skiaNativePackage is not null && harfBuzzNativePackage is not null)
+        {
+            nativeAssets.Add(skiaNativePackage, resolvedPackages[skiaNativePackage]);
+            nativeAssets.Add(harfBuzzNativePackage, resolvedPackages[harfBuzzNativePackage]);
+        }
+
+        ImmutableDictionary<string, string> nativeRuntimeVersions = ImmutableDictionary<string, string>.Empty
+            .Add("SkiaSharp", "unavailable: native runtime version is not exposed by the managed API")
+            .Add("HarfBuzzSharp", "unavailable: native runtime version is not exposed by the managed API");
+
+        return new ForecastReplayDependencyMetadata(
+            managedVersions.ToImmutable(),
+            resolvedPackages.ToImmutable(),
+            nativeAssets.ToImmutable(),
+            nativeRuntimeVersions);
     }
+
+    private static ImmutableDictionary<string, string>.Builder ReadResolvedPackageVersions(HashSet<string> expectedPackageNames)
+    {
+        ImmutableDictionary<string, string>.Builder versions = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        foreach (string depsPath in GetDependencyFiles())
+        {
+            if (!File.Exists(depsPath))
+            {
+                continue;
+            }
+
+            using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(depsPath));
+            if (!document.RootElement.TryGetProperty("libraries", out System.Text.Json.JsonElement libraries))
+            {
+                continue;
+            }
+
+            foreach (System.Text.Json.JsonProperty library in libraries.EnumerateObject())
+            {
+                int separator = library.Name.LastIndexOf('/');
+                if (separator <= 0)
+                {
+                    continue;
+                }
+
+                string packageName = library.Name[..separator];
+                if (expectedPackageNames.Contains(packageName))
+                {
+                    versions[packageName] = library.Name[(separator + 1)..];
+                }
+            }
+        }
+
+        foreach (string packageName in expectedPackageNames)
+        {
+            if (!versions.ContainsKey(packageName))
+            {
+                versions.Add(packageName, "unavailable");
+            }
+        }
+
+        return versions;
+    }
+
+    private static IEnumerable<string> GetDependencyFiles()
+    {
+        object? configuredFiles = AppContext.GetData("APP_CONTEXT_DEPS_FILES");
+        if (configuredFiles is string configuredPathList)
+        {
+            foreach (string path in configuredPathList.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                yield return path;
+            }
+        }
+        else if (configuredFiles is string[] configuredPaths)
+        {
+            foreach (string path in configuredPaths)
+            {
+                yield return path;
+            }
+        }
+
+        Assembly? entryAssembly = Assembly.GetEntryAssembly();
+        if (!string.IsNullOrWhiteSpace(entryAssembly?.Location))
+        {
+            yield return Path.ChangeExtension(entryAssembly.Location, ".deps.json");
+        }
+    }
+
+    private static string FormatAssemblyVersion(Assembly assembly) => assembly.GetName().Version?.ToString() ?? "unavailable";
+
+    private sealed record ForecastReplayChartAxisTick(int SessionOrdinal, string Label);
 }

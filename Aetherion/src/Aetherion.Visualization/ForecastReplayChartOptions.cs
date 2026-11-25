@@ -35,12 +35,15 @@ public sealed record ForecastReplayChartSeriesStyle(
 
 public sealed class ForecastReplayChartOptions
 {
+    public const int MinimumWidth = 640;
+    public const int MinimumHeight = 480;
     public const int DefaultWidth = 1600;
     public const int DefaultHeight = 900;
     public const int MaximumWidth = 4096;
     public const int MaximumHeight = 2160;
     public const long MaximumPixelCount = 8_000_000;
     public const int MaximumVisibleHistoricalSessions = 10_000;
+    public const int MaximumTitleLength = 80;
 
     private static readonly ImmutableHashSet<string> SupportedModels = ImmutableHashSet.Create(
         StringComparer.Ordinal,
@@ -74,14 +77,14 @@ public sealed class ForecastReplayChartOptions
         float actualMarkerSize = 5,
         float forecastMarkerSize = 9)
     {
-        if (width is < 320 or > MaximumWidth)
+        if (width is < MinimumWidth or > MaximumWidth)
         {
-            throw new ArgumentOutOfRangeException(nameof(width), $"Chart width must be between 320 and {MaximumWidth} pixels.");
+            throw new ArgumentOutOfRangeException(nameof(width), $"Chart width must be between {MinimumWidth} and {MaximumWidth} pixels.");
         }
 
-        if (height is < 240 or > MaximumHeight)
+        if (height is < MinimumHeight or > MaximumHeight)
         {
-            throw new ArgumentOutOfRangeException(nameof(height), $"Chart height must be between 240 and {MaximumHeight} pixels.");
+            throw new ArgumentOutOfRangeException(nameof(height), $"Chart height must be between {MinimumHeight} and {MaximumHeight} pixels.");
         }
 
         if ((long)width * height > MaximumPixelCount)
@@ -96,9 +99,9 @@ public sealed class ForecastReplayChartOptions
                 $"Visible history must be between 1 and {MaximumVisibleHistoricalSessions} scheduled sessions.");
         }
 
-        if (title is not null && (string.IsNullOrWhiteSpace(title) || title.Length > 200 || title.Any(char.IsControl)))
+        if (title is not null && (string.IsNullOrWhiteSpace(title) || title.Length > MaximumTitleLength || title.Any(char.IsControl)))
         {
-            throw new ArgumentException("Chart title must be non-empty, at most 200 characters, and contain no control characters.", nameof(title));
+            throw new ArgumentException($"Chart title must be non-empty, at most {MaximumTitleLength} characters, and contain no control characters.", nameof(title));
         }
 
         if (!Enum.IsDefined(postOriginMovingAverageLinePattern))
@@ -126,7 +129,9 @@ public sealed class ForecastReplayChartOptions
         ActualMarkerSize = actualMarkerSize;
         ForecastMarkerSize = forecastMarkerSize;
         SeriesStyles = MergeStyles(seriesStyles);
-        EnsureForecastStylesAreDistinct(SeriesStyles);
+        EnsureNumericalSeriesVisible();
+        EnsureForecastStylesAreDistinct(SeriesStyles, ForecastMarkerSize);
+        EnsureMovingAverageStylesAreDistinct(SeriesStyles, PostOriginMovingAverageLinePattern);
     }
 
     public int Width { get; }
@@ -218,21 +223,54 @@ public sealed class ForecastReplayChartOptions
         return colorHex.ToUpperInvariant();
     }
 
-    private static void EnsureForecastStylesAreDistinct(
-        ImmutableDictionary<ForecastReplayChartSeriesKind, ForecastReplayChartSeriesStyle> styles)
+    private void EnsureNumericalSeriesVisible()
     {
-        ForecastReplayChartSeriesKind[] forecastKinds =
-        [
-            ForecastReplayChartSeriesKind.NaiveForecast,
-            ForecastReplayChartSeriesKind.HistoricalDriftForecast,
-            ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast
-        ];
-        string[] styleKeys = forecastKinds
-            .Select(kind => $"{styles[kind].ColorHex}|{styles[kind].LinePattern}|{styles[kind].Marker}")
-            .ToArray();
-        if (styleKeys.Distinct(StringComparer.Ordinal).Count() != forecastKinds.Length)
+        if (!ShowActualAdjustedClose && !ShowSma10 && !ShowSma20 && VisibleModels.Count == 0)
         {
-            throw new ArgumentException("Each supported forecast model must have a distinct color, line pattern, and marker combination.", nameof(styles));
+            throw new ArgumentException("At least one numerical chart series must be visible.");
+        }
+    }
+
+    private void EnsureForecastStylesAreDistinct(
+        ImmutableDictionary<ForecastReplayChartSeriesKind, ForecastReplayChartSeriesStyle> styles,
+        float forecastMarkerSize)
+    {
+        (ForecastReplayChartSeriesKind Kind, string Model)[] forecastSeries =
+        [
+            (ForecastReplayChartSeriesKind.NaiveForecast, "baseline.naive"),
+            (ForecastReplayChartSeriesKind.HistoricalDriftForecast, "baseline.drift"),
+            (ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast, "tensorspace.harmonic")
+        ];
+        ForecastReplayChartSeriesStyle[] forecastStyles = forecastSeries
+            .Where(item => VisibleModels.Contains(item.Model))
+            .Select(item => styles[item.Kind])
+            .ToArray();
+        bool markersVisible = forecastMarkerSize > 0
+            && forecastStyles.All(style => style.Marker != ForecastReplayChartMarker.None);
+        for (int first = 0; first < forecastStyles.Length; first++)
+        {
+            for (int second = first + 1; second < forecastStyles.Length; second++)
+            {
+                bool linePatternDiffers = forecastStyles[first].LinePattern != forecastStyles[second].LinePattern;
+                bool markerDiffers = markersVisible && forecastStyles[first].Marker != forecastStyles[second].Marker;
+                if (!linePatternDiffers && !markerDiffers)
+                {
+                    throw new ArgumentException(
+                        "Visible forecast models must differ by line pattern, or by marker shape when all forecast markers are enabled.",
+                        nameof(styles));
+                }
+            }
+        }
+    }
+
+    private void EnsureMovingAverageStylesAreDistinct(
+        ImmutableDictionary<ForecastReplayChartSeriesKind, ForecastReplayChartSeriesStyle> styles,
+        ForecastReplayChartLinePattern postOriginPattern)
+    {
+        if ((ShowSma10 && styles[ForecastReplayChartSeriesKind.Sma10].LinePattern == postOriginPattern)
+            || (ShowSma20 && styles[ForecastReplayChartSeriesKind.Sma20].LinePattern == postOriginPattern))
+        {
+            throw new ArgumentException("Visible post-origin moving averages must use a different line pattern from their historical segments.", "postOriginMovingAverageLinePattern");
         }
     }
 }

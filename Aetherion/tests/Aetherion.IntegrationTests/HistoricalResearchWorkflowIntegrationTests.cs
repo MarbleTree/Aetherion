@@ -213,6 +213,14 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.NotEqual(data.ChartDataFingerprint, shortDisplay.ChartDataFingerprint);
             Assert.Equal(replay.Content.ReplayRequestFingerprint, shortDisplay.ReplayRequestFingerprint);
             Assert.Equal(replay.Content.Reproducibility.HistoricalResearchFingerprint, shortDisplay.HistoricalResearchFingerprint);
+            ForecastReplayChartSeries[] shortDisplayForecasts = shortDisplay.Series.Where(series => series.Kind is ForecastReplayChartSeriesKind.NaiveForecast
+                or ForecastReplayChartSeriesKind.HistoricalDriftForecast
+                or ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast).ToArray();
+            for (int modelIndex = 0; modelIndex < forecastSeries.Length; modelIndex++)
+            {
+                Assert.Equal(forecastSeries[modelIndex].Points.Select(point => point.Value),
+                    shortDisplayForecasts.Single(series => series.Kind == forecastSeries[modelIndex].Kind).Points.Select(point => point.Value));
+            }
 
             string runDirectory = Path.Combine(root, "research-store", "historical-research", "runs", replay.OperationalMetadata.HistoricalResearchRunId);
             Dictionary<string, string> artifactHashesBefore = GetFileHashes(runDirectory);
@@ -229,20 +237,124 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.Equal(replay.Content.ReplayRequestFingerprint, rendered.ReplayRequestFingerprint);
             Assert.Equal(replay.Content.Reproducibility.HistoricalImportFingerprint, rendered.HistoricalImportFingerprint);
             Assert.Equal(replay.Content.Reproducibility.HistoricalResearchFingerprint, rendered.HistoricalResearchFingerprint);
-            Assert.Contains("DEMO (US:NYSE:DEMO; NYSE)", rendered.EffectiveTitle, StringComparison.Ordinal);
-            Assert.Contains("Training policy", rendered.EffectiveTitle, StringComparison.Ordinal);
-            Assert.Contains("Source synthetic-integration-fixture-not-market-data", rendered.EffectiveTitle, StringComparison.Ordinal);
-            Assert.Contains("Single-origin results are descriptive", rendered.EffectiveTitle, StringComparison.Ordinal);
-            Assert.Contains("WARNING: Retrospective; historical availability is not point-in-time verified", rendered.EffectiveTitle, StringComparison.Ordinal);
+            Assert.Equal("Historical forecast comparison - DEMO", rendered.EffectiveTitle);
+            Assert.Contains("DEMO (NYSE)", rendered.EffectiveSubtitle, StringComparison.Ordinal);
+            Assert.Contains("Origin ", rendered.EffectiveSubtitle, StringComparison.Ordinal);
+            Assert.Contains("Training: Expanding", rendered.EffectiveSubtitle, StringComparison.Ordinal);
+            Assert.Contains("synthetic-integration-fixture-not-market-data", rendered.ResearchMetadata["source.metadata"], StringComparison.Ordinal);
+            Assert.Contains("single-origin replay is descriptive", rendered.ResearchMetadata["research.interpretation"], StringComparison.Ordinal);
+            Assert.Contains("WARNING: Retrospective; historical availability is not point-in-time verified", rendered.ResearchMetadata["research.integrityWarning"], StringComparison.Ordinal);
+            Assert.Equal("NormalizedAdjustedClose", rendered.ResearchMetadata["price.basis"]);
+            Assert.Equal("USD", rendered.ResearchMetadata["instrument.currency"]);
+            Assert.Equal(replay.Content.TrainingWindow.ActualTrainingObservationCount?.ToString(CultureInfo.InvariantCulture),
+                rendered.ResearchMetadata["training.actualObservationCount"]);
+            Assert.Equal(replay.Content.DisplayContext.RequestedWarmupStartSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                rendered.ResearchMetadata["display.requestedWarmupStart"]);
+            Assert.Contains("model.tensorspace.harmonic.version", rendered.ResearchMetadata.Keys);
+            Assert.Contains("model.tensorspace.harmonic.configuration", rendered.ResearchMetadata.Keys);
+            Assert.Equal(replay.Content.ScheduledTargetDates, data.Sessions.Skip(data.ForecastOriginOrdinal + 1).Select(session => session.SessionDate));
+            Assert.All(rendered.AxisLabelDates, date => Assert.Contains(data.Sessions, session => session.SessionDate == date));
+            Assert.Contains(rendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.sma_origin_anchor_added");
             Assert.All(forecastSeries, series => Assert.Contains("v1.0", series.Label, StringComparison.Ordinal));
             Assert.StartsWith("5.1.59", rendered.ScottPlotVersion, StringComparison.Ordinal);
-            Assert.Equal("3.119.0", rendered.NativeDependencyVersions["SkiaSharp"]);
-            Assert.Equal("3.119.0", rendered.NativeDependencyVersions["SkiaSharp.HarfBuzz"]);
-            Assert.Equal("8.3.1.1", rendered.NativeDependencyVersions["HarfBuzzSharp"]);
-            Assert.Equal("3.119.0", rendered.NativeDependencyVersions["SkiaSharp.NativeAssets.Win32"]);
-            Assert.Equal("8.3.1.1", rendered.NativeDependencyVersions["HarfBuzzSharp.NativeAssets.Win32"]);
+            Assert.NotEqual("unavailable", rendered.DependencyMetadata.ResolvedNuGetPackageVersions["ScottPlot"]);
+            Assert.Equal("3.119.0", rendered.DependencyMetadata.ResolvedNuGetPackageVersions["SkiaSharp"]);
+            Assert.Equal("3.119.0", rendered.DependencyMetadata.ResolvedNuGetPackageVersions["SkiaSharp.HarfBuzz"]);
+            Assert.Equal("8.3.1.1", rendered.DependencyMetadata.ResolvedNuGetPackageVersions["HarfBuzzSharp"]);
+            Assert.Equal("3.119.0", rendered.DependencyMetadata.NativeAssetPackageVersions["SkiaSharp.NativeAssets.Win32"]);
+            Assert.Equal("8.3.1.1", rendered.DependencyMetadata.NativeAssetPackageVersions["HarfBuzzSharp.NativeAssets.Win32"]);
+            Assert.Contains("unavailable:", rendered.DependencyMetadata.NativeRuntimeVersions["SkiaSharp"], StringComparison.Ordinal);
+            Assert.Contains("ScottPlot", rendered.DependencyMetadata.ManagedAssemblyVersions.Keys);
+            Assert.Contains("HarfBuzzSharp", rendered.DependencyMetadata.ManagedAssemblyVersions.Keys);
             Assert.False(string.IsNullOrWhiteSpace(rendered.RuntimeIdentifier));
             Assert.Equal(artifactHashesBefore, GetFileHashes(runDirectory));
+
+            ForecastReplayChartData minimumChartData = builder.Build(
+                replay,
+                new ForecastReplayChartOptions(
+                    width: ForecastReplayChartOptions.MinimumWidth,
+                    height: ForecastReplayChartOptions.MinimumHeight));
+            ForecastReplayChartRenderResult minimumRendered = new ScottPlotForecastReplayRenderer().Render(
+                minimumChartData,
+                Path.Combine(root, "minimum-size.png"));
+            Assert.Equal(640, minimumRendered.Width);
+            Assert.Equal(480, minimumRendered.Height);
+            Assert.True(minimumRendered.AxisLabelDates.Length < rendered.AxisLabelDates.Length);
+            Assert.Contains(minimumRendered.AxisLabelDates, date => date == replay.Content.ForecastOrigin);
+            int[] visibleLabelOrdinals = rendered.AxisLabelDates
+                .Select(date => data.Sessions.Single(session => session.SessionDate == date).SessionOrdinal)
+                .ToArray();
+            double pixelsPerSession = rendered.Width * 0.72 / (data.VisibleEndOrdinal - data.VisibleStartOrdinal + 1);
+            Assert.All(visibleLabelOrdinals.Zip(visibleLabelOrdinals.Skip(1)), pair =>
+                Assert.True((pair.Second - pair.First) * pixelsPerSession >= 88));
+
+            HistoricalForecastReplayContent missingFirstEvaluationContent = replay.Content with
+            {
+                Targets = replay.Content.Targets.SetItem(0, replay.Content.Targets[0] with { ActualAdjustedClose = null })
+            };
+            ForecastReplayChartData missingFirstEvaluationData = builder.Build(replay with { Content = missingFirstEvaluationContent });
+            ForecastReplayChartRenderResult missingFirstEvaluationRender = new ScottPlotForecastReplayRenderer().Render(
+                missingFirstEvaluationData,
+                Path.Combine(root, "missing-first-evaluation.png"));
+            Assert.DoesNotContain(missingFirstEvaluationRender.RenderingDiagnostics,
+                diagnostic => diagnostic.Code == "chart.sma_origin_anchor_added");
+
+            HistoricalForecastReplayContent failedForecastContent = replay.Content with
+            {
+                Targets = replay.Content.Targets.Select((target, targetIndex) => target with
+                {
+                    Forecasts = target.Forecasts.Select(forecast => forecast.ModelIdentifier == "tensorspace.harmonic"
+                        || (forecast.ModelIdentifier == "baseline.naive" && targetIndex > 0)
+                        ? forecast with { ForecastStatus = ForecastStatus.ModelFailure, PredictedAdjustedClose = null }
+                        : forecast).ToImmutableArray()
+                }).ToImmutableArray()
+            };
+            ForecastReplayChartData singletonForecastData = builder.Build(
+                replay with { Content = failedForecastContent },
+                new ForecastReplayChartOptions(
+                    visibleModels: ["baseline.naive"],
+                    showActualAdjustedClose: false,
+                    showSma10: false,
+                    showSma20: false,
+                    forecastMarkerSize: 0,
+                    seriesStyles: new Dictionary<ForecastReplayChartSeriesKind, ForecastReplayChartSeriesStyle>
+                    {
+                        [ForecastReplayChartSeriesKind.NaiveForecast] = new("#6A1B9A", ForecastReplayChartLinePattern.Dashed, ForecastReplayChartMarker.None)
+                    }));
+            ForecastReplayChartSeries singletonForecast = Assert.Single(singletonForecastData.Series,
+                series => series.Kind == ForecastReplayChartSeriesKind.NaiveForecast);
+            Assert.Equal(5, singletonForecast.Points.Length);
+            Assert.Single(singletonForecast.Points, point => point.Value.HasValue);
+            Assert.Contains(singletonForecastData.Series, series => series.Kind == ForecastReplayChartSeriesKind.HistoricalDriftForecast && !series.IsVisible);
+            Assert.Contains(singletonForecastData.Series, series => series.Kind == ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast && !series.IsVisible);
+            Assert.All(Assert.Single(singletonForecastData.Series, series => series.Kind == ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast).Points,
+                point => Assert.Null(point.Value));
+
+            HistoricalForecastReplayContent allFailedContent = replay.Content with
+            {
+                Targets = replay.Content.Targets.Select(target => target with
+                {
+                    Forecasts = target.Forecasts.Select(forecast => forecast with
+                    {
+                        ForecastStatus = ForecastStatus.ModelFailure,
+                        PredictedAdjustedClose = null
+                    }).ToImmutableArray()
+                }).ToImmutableArray()
+            };
+            Assert.Throws<ForecastReplayChartDataException>(() => builder.Build(
+                replay with { Content = allFailedContent },
+                new ForecastReplayChartOptions(
+                    visibleModels: ["baseline.naive"],
+                    showActualAdjustedClose: false,
+                    showSma10: false,
+                    showSma20: false)));
+
+            ForecastReplayChartRenderResult singletonRendered = new ScottPlotForecastReplayRenderer().Render(
+                singletonForecastData,
+                Path.Combine(root, "singleton-forecast.png"));
+            Assert.Contains(singletonRendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.forecast_singleton_marker_added");
+
+            SaveOptionalDemonstrationPngs(replay, data);
 
             await Assert.ThrowsAsync<IOException>(() => Task.Run(() => new ScottPlotForecastReplayRenderer().Render(data, pngPath)));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Run(() => new ScottPlotForecastReplayRenderer().Render(
@@ -1384,6 +1496,48 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         finally
         {
             DeleteDirectory(root);
+        }
+    }
+
+    private static void SaveOptionalDemonstrationPngs(
+        HistoricalForecastReplayResult replay,
+        ForecastReplayChartData defaultChartData)
+    {
+        string? outputDirectory = Environment.GetEnvironmentVariable("AETHERION_A2V3R1_DEMO_DIR");
+        if (string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(outputDirectory);
+        string token = Guid.NewGuid().ToString("N");
+        ScottPlotForecastReplayRenderer renderer = new();
+        List<(string Name, ForecastReplayChartData Data)> demonstrations =
+        [
+            ("default-1600x900", defaultChartData),
+            ("minimum-640x480", new ForecastReplayChartDataBuilder().Build(
+                replay,
+                new ForecastReplayChartOptions(width: ForecastReplayChartOptions.MinimumWidth, height: ForecastReplayChartOptions.MinimumHeight)))
+        ];
+
+        HistoricalForecastReplayContent failedContent = replay.Content with
+        {
+            Targets = replay.Content.Targets.Select((target, targetIndex) => target with
+            {
+                Forecasts = target.Forecasts.Select(forecast => forecast.ModelIdentifier == "tensorspace.harmonic"
+                    || (forecast.ModelIdentifier == "baseline.naive" && targetIndex > 0)
+                    ? forecast with { ForecastStatus = ForecastStatus.ModelFailure, PredictedAdjustedClose = null }
+                    : forecast).ToImmutableArray()
+            }).ToImmutableArray()
+        };
+        demonstrations.Add(("gaps-and-failed-forecast", new ForecastReplayChartDataBuilder().Build(
+            replay with { Content = failedContent })));
+
+        foreach ((string name, ForecastReplayChartData data) in demonstrations)
+        {
+            string path = Path.Combine(outputDirectory, $"a2v3-r1-{name}-{token}.png");
+            ForecastReplayChartRenderResult result = renderer.Render(data, path);
+            Console.WriteLine($"A2-V.3 R1 demo: {result.OutputPath} | {result.Width}x{result.Height} | SHA-256 {result.PngSha256}");
         }
     }
 

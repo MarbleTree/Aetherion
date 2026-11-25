@@ -136,6 +136,13 @@ public sealed class ForecastReplayChartDataBuilder
         AddForecastSeries(ForecastReplayChartSeriesKind.HistoricalDriftForecast, "baseline.drift");
         AddForecastSeries(ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast, "tensorspace.harmonic");
 
+        if (!series.Any(item => item.IsVisible && item.Points.Any(point => point.Value.HasValue)))
+        {
+            throw new ForecastReplayChartDataException(
+                "chart.visible_series_without_values",
+                "At least one visible chart series must contain a numerical observation or forecast.");
+        }
+
         int forecastOriginOrdinal = historicalSessions.Length - 1;
         ImmutableArray<ForecastReplayChartSession> chartSessions = sessionArray.ToImmutableArray();
         ImmutableArray<ForecastReplayChartSeries> chartSeries = series.ToImmutableArray();
