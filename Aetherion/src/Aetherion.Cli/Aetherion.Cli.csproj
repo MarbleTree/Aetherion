@@ -6,6 +6,10 @@
     <ProjectReference Include="..\Aetherion.Visualization\Aetherion.Visualization.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aetherion.IntegrationTests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>

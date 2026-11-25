@@ -60,4 +60,15 @@ The project architect accepted the A2-V.3 R3 baseline (`82e205ef7a0953ac33cf8fb5
 | Use the accepted renderer twice | Build historical-overview and forecast-detail views from the same verified replay and verify matching forecast points. | No duplicate forecasting, algorithm changes, or chart-dependent research results. |
 | Manifest outputs additively | Emit `aetherion.a2v.output-manifest.v1` with relative artifact inventory and checksums; operational identifiers/timestamps and renderer environment remain distinct from deterministic numerical content. | No A1 schema/fingerprint change; PNG byte equality is not cross-platform required. |
 
-A2-V.4 implementation is complete pending validation and external review. Stop before A2-V.5; this section does not approve any change to the main A2 research workstream.
+The original A2-V.4 implementation was complete pending validation and external review. Stop before A2-V.5; this section does not approve any change to the main A2 research workstream.
+
+## A2-V.4 R1 refinement decisions
+
+- Integration assertions derive source/admitted observation counts from verified conversion/import artifacts and forecast/outcome availability from replay results; fixture constants are not used as pipeline outputs.
+- Yahoo conversion/import consistency rejects caller declarations that assert unsupported provider facts, while canonical CSV input retains the existing A1 metadata contract. The verified import source checksum must equal the exact canonical CSV bytes used by the pipeline.
+- Replay display context requests the maximum independently configured overview/detail history count. Insufficient history is an explicit configuration failure rather than a silent chart truncation.
+- Canonical CSV source-row counts come from the verified import quality report; provider counts come from the converter's source timestamp count. Metrics export uses existing model-horizon undefined reasons and leaves absent reasons blank.
+- Integration tests cover failure staging/publication, immutable artifacts, corrupted imports, incomplete outcomes/model failures, and held-out mutation isolation. Minimal internal seams permit deterministic render/publication failure injection; no orchestration framework is added.
+- Invalid JSON value types and Windows-reserved output filename components fail with the established configuration diagnostic. Future CLI file input must enforce bounded reads before allocating the entire file.
+
+These are additive CLI composition/test corrections only. They do not alter accepted A1 provenance definitions, A1 schemas/fingerprints, replay admission, model parameters, forecast/evaluation semantics, research results, or TensorSpace. A2-V.4 R1 remains pending external review; stop before A2-V.5.

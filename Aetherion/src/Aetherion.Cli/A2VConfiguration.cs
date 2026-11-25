@@ -636,7 +636,8 @@ internal static class A2VConfigurationLoader
     }
 
     private static int GetInt32(JsonElement parent, string name) =>
-        GetRequired(parent, name).TryGetInt32(out int value)
+        GetRequired(parent, name).ValueKind == JsonValueKind.Number
+            && GetRequired(parent, name).TryGetInt32(out int value)
             ? value
             : throw new A2VConfigurationException($"'{name}' must be a 32-bit integer.");
 
@@ -648,7 +649,7 @@ internal static class A2VConfigurationLoader
             return null;
         }
 
-        return element.TryGetInt32(out int value)
+        return element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out int value)
             ? value
             : throw new A2VConfigurationException($"'{name}' must be null or a 32-bit integer.");
     }
@@ -660,7 +661,7 @@ internal static class A2VConfigurationLoader
             return defaultValue;
         }
 
-        return element.TryGetInt32(out int value)
+        return element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out int value)
             ? value
             : throw new A2VConfigurationException($"'chart.{name}' must be an integer.");
     }

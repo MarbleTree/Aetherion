@@ -38,11 +38,26 @@ internal sealed record A2VReplayPackageResult(
 
 internal sealed record A2VOutputArtifact(string Path, string Role, long SizeBytes, string Sha256);
 
+internal sealed record A2VPipelineTestHooks(
+    Func<string>? ExecutionIdFactory = null,
+    Action<string>? AfterStagingCreated = null,
+    Action<ForecastReplayChartData>? BeforeRendering = null,
+    Action? BeforeManifestConstruction = null,
+    Action<string>? BeforeArtifactVerification = null,
+    Action<string>? BeforePublication = null,
+    Func<string, Exception?>? StagingCleanupFailure = null);
+
 internal sealed class A2VResearchPipelineOrchestrator
 {
     private const string ManifestSchemaId = "aetherion.a2v.output-manifest.v1";
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
+    private readonly A2VPipelineTestHooks? testHooks;
+
+    internal A2VResearchPipelineOrchestrator(A2VPipelineTestHooks? testHooks = null)
+    {
+        this.testHooks = testHooks;
+    }
 
     public async Task<A2VReplayPackageResult> ExecuteAsync(
         A2VReplayConfiguration configuration,
@@ -70,7 +85,7 @@ internal sealed class A2VResearchPipelineOrchestrator
         string safeName = A2VOutputNames.SanitizeInstrumentName(symbol);
         string instrumentDirectory = Path.Combine(configuration.OutputDirectory, safeName);
         Directory.CreateDirectory(instrumentDirectory);
-        string executionId = $"replay-{Guid.NewGuid():N}";
+        string executionId = testHooks?.ExecutionIdFactory?.Invoke() ?? $"replay-{Guid.NewGuid():N}";
         string stagingDirectory = Path.Combine(instrumentDirectory, $".{executionId}.staging");
         string finalDirectory = Path.Combine(instrumentDirectory, executionId);
         if (Directory.Exists(finalDirectory) || File.Exists(finalDirectory))
@@ -81,6 +96,7 @@ internal sealed class A2VResearchPipelineOrchestrator
         Directory.CreateDirectory(stagingDirectory);
         try
         {
+            testHooks?.AfterStagingCreated?.Invoke(stagingDirectory);
             A2VPipelineContext context = await ResolveAndImportAsync(configuration, stagingDirectory, safeName, cancellationToken)
                 .ConfigureAwait(false);
             HistoricalDatasetStoredImport verifiedImport = await new HistoricalDatasetArtifactStore(configuration.HistoricalDataStore)
@@ -102,7 +118,7 @@ internal sealed class A2VResearchPipelineOrchestrator
                 configuration.EvaluationAsOfUtc,
                 configuration.DirectionalAccuracyTiePolicy,
                 configuration.AcceptQualityWarnings,
-                configuration.HistoricalOverviewObservationCount);
+                Math.Max(configuration.HistoricalOverviewObservationCount, configuration.ForecastDetailObservationCount));
 
             HistoricalForecastReplayResult replay;
             try
@@ -115,6 +131,15 @@ internal sealed class A2VResearchPipelineOrchestrator
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            int requestedChartHistory = Math.Max(configuration.HistoricalOverviewObservationCount, configuration.ForecastDetailObservationCount);
+            int availableChartHistory = replay.Content.DisplayContext.HistoricalDisplayObservationCount;
+            if (availableChartHistory < requestedChartHistory)
+            {
+                throw new A2VPipelineStageException(
+                    "render",
+                    $"Configured charts require {requestedChartHistory} eligible historical observations, but only {availableChartHistory} are available before the forecast origin.");
+            }
+
             string marketCsvName = $"{safeName}_market_data.csv";
             string replayJsonName = $"{safeName}_forecast_replay.json";
             string comparisonCsvName = $"{safeName}_forecast_comparison.csv";
@@ -170,7 +195,9 @@ internal sealed class A2VResearchPipelineOrchestrator
             ForecastReplayChartRenderResult detail;
             try
             {
+                testHooks?.BeforeRendering?.Invoke(overviewData);
                 overview = renderer.Render(overviewData, Path.Combine(stagingDirectory, overviewName), cancellationToken);
+                testHooks?.BeforeRendering?.Invoke(detailData);
                 detail = renderer.Render(detailData, Path.Combine(stagingDirectory, detailName), cancellationToken);
             }
             catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException)
@@ -205,6 +232,7 @@ internal sealed class A2VResearchPipelineOrchestrator
                 .ConfigureAwait(false);
             HistoricalForecastReplayContent content = replay.Content;
             DateTimeOffset executedAtUtc = DateTimeOffset.UtcNow;
+            testHooks?.BeforeManifestConstruction?.Invoke();
             A2VOutputManifest manifest = CreateManifest(
                 executionId,
                 executedAtUtc,
@@ -221,8 +249,10 @@ internal sealed class A2VResearchPipelineOrchestrator
             string manifestName = $"{safeName}_manifest.json";
             string stagedManifestPath = Path.Combine(stagingDirectory, manifestName);
             await WriteNewFileAsync(stagedManifestPath, manifestBytes, cancellationToken).ConfigureAwait(false);
+            testHooks?.BeforeArtifactVerification?.Invoke(stagingDirectory);
             await VerifyArtifactInventoryAsync(stagingDirectory, artifacts, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
+            testHooks?.BeforePublication?.Invoke(stagingDirectory);
             Directory.Move(stagingDirectory, finalDirectory);
 
             string finalManifestPath = Path.Combine(finalDirectory, manifestName);
@@ -257,11 +287,24 @@ internal sealed class A2VResearchPipelineOrchestrator
                 Hash(manifestBytes),
                 finalArtifacts);
         }
-        catch
+        catch (Exception exception)
         {
             if (Directory.Exists(stagingDirectory))
             {
-                Directory.Delete(stagingDirectory, recursive: true);
+                try
+                {
+                    Exception? injectedCleanupFailure = testHooks?.StagingCleanupFailure?.Invoke(stagingDirectory);
+                    if (injectedCleanupFailure is not null)
+                    {
+                        throw injectedCleanupFailure;
+                    }
+
+                    Directory.Delete(stagingDirectory, recursive: true);
+                }
+                catch (Exception cleanupException) when (cleanupException is IOException or UnauthorizedAccessException)
+                {
+                    exception.Data["A2V.StagingCleanupFailure"] = cleanupException.Message;
+                }
             }
 
             throw;
@@ -326,7 +369,6 @@ internal sealed class A2VResearchPipelineOrchestrator
                 CsvHistoricalMarketDataImporter.MaximumSourceBytes,
                 cancellationToken).ConfigureAwait(false);
             sourceSha256 = Hash(csvBytes);
-            sourceObservationCount = CountCsvDataRows(csvBytes);
             sourceFormatId = "csv";
             sourceFormatVersion = configuration.ImportMetadata!.SourceFormatVersion!;
             sourceFilename = Path.GetFileName(configuration.CanonicalCsvPath!);
@@ -430,6 +472,20 @@ internal sealed class A2VResearchPipelineOrchestrator
             Directory.CreateDirectory(configDirectory);
             importConfigBytes = SerializeImportConfiguration(csvName, stagingDirectory, configuration.HistoricalDataStore,
                 await ReadImportSpecificationAsync(configuration.HistoricalDataStore, importId, cancellationToken).ConfigureAwait(false));
+        }
+
+        HistoricalDatasetStoredImport verifiedImport = await new HistoricalDatasetArtifactStore(configuration.HistoricalDataStore)
+            .GetAsync(importId, cancellationToken)
+            .ConfigureAwait(false);
+        string canonicalCsvSha256 = Hash(csvBytes);
+        if (!string.Equals(verifiedImport.Result.SourceSha256, canonicalCsvSha256, StringComparison.Ordinal))
+        {
+            throw new A2VPipelineStageException("consistency", "Verified historical import source checksum does not match the exact canonical CSV bytes used by the pipeline.");
+        }
+
+        if (configuration.InputMode != A2VReplayInputMode.ProviderSource)
+        {
+            sourceObservationCount = verifiedImport.Result.QualityReport.TotalInputRows;
         }
 
         return new A2VPipelineContext(
@@ -575,6 +631,8 @@ internal sealed class A2VResearchPipelineOrchestrator
                 && !string.Equals(report.CsvSchemaIdentifier, metadata.SourceFormatVersion, StringComparison.Ordinal)
             || !metadata.ImportAdjustedCloseColumn
             || metadata.ProviderRevisionIdentifier is not null
+            || metadata.ProviderVolumeAdjustmentMethodology is not null
+            || metadata.CloseEqualsAdjustedCloseDeclared
             || metadata.ImportAvailabilityColumn
             || metadata.ImportProviderRevisionColumn
             || metadata.SourceIdentifier is not null && !string.Equals(metadata.SourceIdentifier, report.ProviderId, StringComparison.Ordinal))
@@ -848,6 +906,8 @@ internal sealed class A2VResearchPipelineOrchestrator
         {
             foreach (HistoricalResearchMetric metric in result.Metrics.OrderBy(item => item.Metric))
             {
+                string? undefinedReason = result.UndefinedReasons.FirstOrDefault(reason =>
+                    reason.StartsWith($"{metric.Metric}: ", StringComparison.Ordinal));
                 AppendCsvRow(csv,
                     content.Instrument.InstrumentId,
                     content.PriceBasis.ToString(),
@@ -869,7 +929,7 @@ internal sealed class A2VResearchPipelineOrchestrator
                     Decimal(metric.ExactPriceValue),
                     metric.Numerator?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                     metric.Denominator.ToString(CultureInfo.InvariantCulture),
-                    string.Empty);
+                    undefinedReason is null ? string.Empty : undefinedReason[(undefinedReason.IndexOf(": ", StringComparison.Ordinal) + 2)..]);
             }
         }
 
@@ -992,21 +1052,6 @@ internal sealed class A2VResearchPipelineOrchestrator
         return "unclassified-output";
     }
 
-    private static int CountCsvDataRows(byte[] bytes)
-    {
-        string text;
-        try
-        {
-            text = new UTF8Encoding(false, true).GetString(bytes);
-        }
-        catch (DecoderFallbackException exception)
-        {
-            throw new A2VPipelineStageException("input", "Canonical CSV must be valid UTF-8.", exception);
-        }
-
-        return Math.Max(0, text.Count(character => character == '\n') - 1);
-    }
-
     private static void AppendCsvRow(StringBuilder csv, params string[] cells)
     {
         for (int index = 0; index < cells.Length; index++)
@@ -1117,6 +1162,19 @@ internal static class A2VOutputNames
         if (name.Length == 0 || name is "." or "..")
         {
             throw new A2VConfigurationException("Instrument identity cannot be sanitized into a safe output name.");
+        }
+
+        string deviceName = name.Split('.')[0];
+        if (deviceName.Equals("CON", StringComparison.OrdinalIgnoreCase)
+            || deviceName.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+            || deviceName.Equals("AUX", StringComparison.OrdinalIgnoreCase)
+            || deviceName.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+            || deviceName.Length == 4
+                && (deviceName.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
+                    || deviceName.StartsWith("LPT", StringComparison.OrdinalIgnoreCase))
+                && deviceName[3] is >= '1' and <= '9')
+        {
+            name = $"_{name}";
         }
 
         return name;

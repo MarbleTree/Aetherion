@@ -265,8 +265,9 @@ Each successful replay creates a unique `<outputDirectory>/<sanitized-symbol>/<e
 
 - **Historical overview PNG:** adjusted close, MA-10/MA-20, forecast origin, five scheduled targets, all three models, held-out actuals, and evaluation shading.
 - **Forecast detail PNG:** ten historical observations by default and the same five targets/models/actuals. Origin connectors are presentation-only, not scored horizon-zero forecasts.
+- The two views have independent history-count settings. Replay requests enough observations for the larger view and its available moving-average warm-up; if the actual pre-origin history is insufficient, it reports an explicit error instead of silently shortening either view.
 - **Forecast comparison CSV:** one row per model and target; a complete result has 3 × 5 = 15 rows. Empty values remain empty, and statuses explain unavailable forecasts/outcomes/evaluation.
-- **Forecast metrics CSV:** existing per-model/per-horizon evaluation results, coverage, counts, and supported metrics. This is single-origin diagnostic evaluation, not statistically validated performance; no pooled horizon score is implied.
+- **Forecast metrics CSV:** existing per-model/per-horizon evaluation results, coverage, counts, supported metrics, and the matching A1.7.2 undefined reason when present. Reasons are copied from the model-horizon report; none are invented. This is single-origin diagnostic evaluation, not statistically validated performance; no pooled horizon score is implied.
 - **Replay JSON:** accepted replay-v4 content. **Manifest:** relative file paths, sizes and checksums, source/conversion/import/research identities, effective config hashes, forecast origin/targets, models/training settings, and renderer environment. The manifest does not recursively hash itself.
 
 Verify any listed artifact on Windows with:

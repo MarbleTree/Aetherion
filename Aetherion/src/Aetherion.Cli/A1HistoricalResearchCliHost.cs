@@ -4,7 +4,14 @@ using Aetherion.Application.Research.Historical;
 
 public static class A1HistoricalResearchCliHost
 {
-    public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellationToken)
+    public static Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellationToken) =>
+        RunAsync(args, output, cancellationToken, null);
+
+    internal static async Task<int> RunAsync(
+        string[] args,
+        TextWriter output,
+        CancellationToken cancellationToken,
+        A2VResearchPipelineOrchestrator? pipelineOrchestrator)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
@@ -25,7 +32,7 @@ public static class A1HistoricalResearchCliHost
                     A2VReplayConfiguration configuration = await A2VConfigurationLoader
                         .LoadReplayAsync(Require(options, "--config"), cancellationToken)
                         .ConfigureAwait(false);
-                    A2VReplayPackageResult result = await new A2VResearchPipelineOrchestrator()
+                    A2VReplayPackageResult result = await (pipelineOrchestrator ?? new A2VResearchPipelineOrchestrator())
                         .ExecuteAsync(configuration, cancellationToken)
                         .ConfigureAwait(false);
                     await WriteReplaySummaryAsync(output, result).ConfigureAwait(false);
@@ -89,9 +96,9 @@ public static class A1HistoricalResearchCliHost
                     throw new HistoricalResearchCliArgumentException($"Unknown historical research command '{args[0]}'.");
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
         {
-            await output.WriteLineAsync("Historical research operation canceled.").ConfigureAwait(false);
+            await output.WriteLineAsync($"Historical research operation canceled. {FormatPipelineFailure(exception)}").ConfigureAwait(false);
             return 130;
         }
         catch (HistoricalResearchCliArgumentException exception)
@@ -117,7 +124,7 @@ public static class A1HistoricalResearchCliHost
         }
         catch (A2VPipelineStageException exception)
         {
-            await output.WriteLineAsync(exception.Message).ConfigureAwait(false);
+            await output.WriteLineAsync(FormatPipelineFailure(exception)).ConfigureAwait(false);
             return exception.Stage is "input" or "conversion" or "consistency" or "import" or "admission" or "replay" ? 3 : 4;
         }
         catch (Exception exception) when (exception is HistoricalResearchAdmissionException
@@ -131,7 +138,7 @@ public static class A1HistoricalResearchCliHost
 
         catch (IOException exception)
         {
-            await output.WriteLineAsync($"Historical research I/O error: {exception.Message}").ConfigureAwait(false);
+            await output.WriteLineAsync($"Historical research I/O error: {FormatPipelineFailure(exception)}").ConfigureAwait(false);
             return 4;
         }
         catch (NotSupportedException exception)
@@ -149,6 +156,14 @@ public static class A1HistoricalResearchCliHost
             await output.WriteLineAsync($"Invalid historical research input: {exception.Message}").ConfigureAwait(false);
             return 2;
         }
+    }
+
+    private static string FormatPipelineFailure(Exception exception)
+    {
+        string message = exception.Message;
+        return exception.Data["A2V.StagingCleanupFailure"] is string cleanupFailure
+            ? $"{message} Staging cleanup also failed: {cleanupFailure}"
+            : message;
     }
 
     private static async Task WriteReplaySummaryAsync(TextWriter output, A2VReplayPackageResult result)
