@@ -17,6 +17,11 @@ public enum HistoricalForecastReplayPriceBasis
     NormalizedAdjustedClose = 0
 }
 
+public enum HistoricalForecastReplayDisplayMissingSessionBehavior
+{
+    PreserveGapsWithoutImputation = 0
+}
+
 public enum HistoricalForecastReplayEvaluationStatus
 {
     Scored = 0,
@@ -176,8 +181,17 @@ public sealed class HistoricalForecastReplayRequest
 
     public int DisplayContextLengthTradingSessions { get; }
 
-    internal string CreateRequestFingerprint(string importFingerprint, DateOnly resolvedOrigin)
+    internal string CreateRequestFingerprint(
+        string importFingerprint,
+        DateOnly resolvedOrigin,
+        ImmutableArray<HistoricalResearchModelSpecification> effectiveModels)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(importFingerprint);
+        if (effectiveModels.IsDefaultOrEmpty)
+        {
+            throw new ArgumentException("Effective A1.7.2 model configurations are required for the replay fingerprint.", nameof(effectiveModels));
+        }
+
         object identity = new
         {
             schemaIdentifier = HistoricalForecastReplayContent.CurrentSchemaIdentifier,
@@ -202,15 +216,16 @@ public sealed class HistoricalForecastReplayRequest
             AcceptQualityWarnings,
             DisplayContextLengthTradingSessions,
             horizons = Horizons.Select(horizon => horizon.TradingDays).ToArray(),
-            models = ModelIdentities.Select(model => new
+            models = effectiveModels.Select(model => new
             {
                 model.ModelIdentifier,
                 model.ModelVersion,
-                implementationMetadata = model.ImplementationMetadata?.CanonicalJson
+                model.ImplementationMetadata,
+                model.CanonicalConfiguration
             }).ToArray()
         };
         byte[] canonicalBytes = JsonSerializer.SerializeToUtf8Bytes(identity);
-        return "aetherion.a2-v.historical-forecast-replay.v1:"
+        return "aetherion.a2-v.historical-forecast-replay.v2:"
             + Convert.ToHexString(SHA256.HashData(canonicalBytes)).ToLowerInvariant();
     }
 
@@ -245,23 +260,40 @@ public sealed record HistoricalForecastReplayPricePoint(
     bool IsWithinDisplayContext);
 
 public sealed record HistoricalForecastReplayTrainingWindow(
-    TrainingWindowMode Mode,
-    DateOnly? StartSession,
-    DateOnly EndSession,
-    int ExpectedSessionCount,
-    int ObservationCount,
-    int MinimumObservationCount,
-    int? MaximumLookbackTradingSessions,
-    MissingSessionBehavior MissingSessionBehavior,
-    bool Eligible,
+    TrainingWindowSpecification RequestedPolicy,
+    DateOnly? ExpectedStartSession,
+    DateOnly ExpectedEndSession,
+    int ExpectedScheduledSessionCount,
+    int AvailableEligibleObservationCount,
+    DateOnly? ActualTrainingStartSession,
+    DateOnly? ActualTrainingEndSession,
+    int? ActualTrainingObservationCount,
+    bool OriginAvailable,
+    WalkForwardOriginStatus OriginStatus,
+    bool TrainingWindowEligible,
+    ImmutableArray<HistoricalForecastReplayModelExecution> ModelExecutions,
     ImmutableArray<HistoricalResearchDiagnostic> Diagnostics);
 
 public sealed record HistoricalForecastReplayDisplayContext(
     int HistoricalDisplaySessionCount,
-    DateOnly DisplayStartSession,
+    DateOnly RequestedDisplayStartSession,
     DateOnly DisplayEndSession,
-    DateOnly AvailableHistoryStartSession,
-    int EvaluationSessionCount);
+    DateOnly RequestedWarmupStartSession,
+    DateOnly? FirstAvailableEligibleHistoricalSession,
+    int ExpectedHistoricalSessionCount,
+    int AvailableEligibleHistoricalObservationCount,
+    int MissingScheduledSessionCount,
+    int EvaluationSessionCount,
+    HistoricalForecastReplayDisplayMissingSessionBehavior MissingSessionBehavior);
+
+public sealed record HistoricalForecastReplayModelExecution(
+    string ModelIdentifier,
+    WalkForwardModelExecutionStatus ExecutionStatus,
+    bool ForecastAttempted,
+    DateOnly? TrainingStartSession,
+    DateOnly? TrainingEndSession,
+    int? TrainingObservationCount,
+    ImmutableArray<HistoricalResearchDiagnostic> Diagnostics);
 
 public sealed record HistoricalForecastReplaySourceMetadata(
     string? SourceIdentifier,
@@ -330,9 +362,9 @@ public sealed record HistoricalForecastReplayContent(
     ImmutableArray<HistoricalResearchDiagnostic> Diagnostics,
     HistoricalForecastReplayReproducibilityMetadata Reproducibility)
 {
-    public const string CurrentSchemaIdentifier = "aetherion.a2-v.historical-forecast-replay.v1";
+    public const string CurrentSchemaIdentifier = "aetherion.a2-v.historical-forecast-replay.v2";
 
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 }
 
 public sealed record HistoricalForecastReplayOperationalMetadata(

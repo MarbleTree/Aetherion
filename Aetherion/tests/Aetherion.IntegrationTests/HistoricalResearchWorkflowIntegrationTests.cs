@@ -1,9 +1,11 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aetherion.Application.HistoricalData;
+using Aetherion.Application.Research;
 using Aetherion.Application.Research.Historical;
 using Aetherion.Domain.Research;
 using Aetherion.MarketData.Calendars;
@@ -106,6 +108,63 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
     }
 
     [Fact]
+    public async Task ResearchRunWorkflow_RejectsDatasetFromDifferentConfiguredImportBeforePublishingArtifacts()
+    {
+        string root = CreateDirectory();
+        try
+        {
+            string firstImportId = await ImportFixtureAsync(root, includeAvailability: false, sessionCount: 130);
+            string secondImportId = await ImportFixtureAsync(
+                root,
+                includeAvailability: false,
+                alterPricesFromIndex: 100,
+                sessionCount: 130);
+            HistoricalResearchRunConfiguration firstConfiguration = await HistoricalResearchRunConfiguration.LoadAsync(
+                await WriteResearchConfigurationAsync(root, firstImportId, HistoricalResearchMode.Retrospective),
+                CancellationToken.None);
+            HistoricalResearchRunConfiguration secondConfiguration = await HistoricalResearchRunConfiguration.LoadAsync(
+                await WriteResearchConfigurationAsync(root, secondImportId, HistoricalResearchMode.Retrospective),
+                CancellationToken.None);
+            HistoricalDatasetArtifactStore importStore = new(Path.Combine(root, "historical-store"));
+            HistoricalResearchDatasetAdapter adapter = new();
+            HistoricalResearchDataset firstDataset = adapter.Adapt(
+                await importStore.GetAsync(firstImportId, CancellationToken.None),
+                firstConfiguration);
+            HistoricalResearchDataset secondDataset = adapter.Adapt(
+                await importStore.GetAsync(secondImportId, CancellationToken.None),
+                secondConfiguration);
+
+            await Assert.ThrowsAsync<HistoricalResearchAdmissionException>(
+                () => new HistoricalResearchRunWorkflow().RunAsync(firstConfiguration, secondDataset, CancellationToken.None));
+
+            Assert.False(Directory.Exists(Path.Combine(root, "research-store", "historical-research", "runs")));
+
+            string strictImportId = await ImportFixtureAsync(root, includeAvailability: true, sessionCount: 130);
+            HistoricalResearchRunConfiguration strictConfiguration = await HistoricalResearchRunConfiguration.LoadAsync(
+                await WriteResearchConfigurationAsync(root, strictImportId, HistoricalResearchMode.StrictPointInTime),
+                CancellationToken.None);
+            HistoricalResearchRunConfiguration retrospectiveConfiguration = await HistoricalResearchRunConfiguration.LoadAsync(
+                await WriteResearchConfigurationAsync(root, strictImportId, HistoricalResearchMode.Retrospective),
+                CancellationToken.None);
+            HistoricalDatasetStoredImport strictImport = await importStore.GetAsync(strictImportId, CancellationToken.None);
+            HistoricalResearchDataset strictDataset = adapter.Adapt(strictImport, strictConfiguration);
+            HistoricalResearchDataset retrospectiveDataset = adapter.Adapt(strictImport, retrospectiveConfiguration);
+            await Assert.ThrowsAsync<HistoricalResearchAdmissionException>(
+                () => new HistoricalResearchRunWorkflow().RunAsync(strictConfiguration, retrospectiveDataset, CancellationToken.None));
+            Assert.False(Directory.Exists(Path.Combine(root, "research-store", "historical-research", "runs")));
+
+            HistoricalResearchRunOutcome accepted = await new HistoricalResearchRunWorkflow()
+                .RunAsync(firstConfiguration, firstDataset, CancellationToken.None);
+            Assert.NotEmpty(accepted.RunId);
+            Assert.True(Directory.Exists(Path.Combine(root, "research-store", "historical-research", "runs", accepted.RunId)));
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
     public async Task Replay_UsesNormalizedAdjustedCloseWithoutRawCloseSubstitution()
     {
         string root = CreateDirectory();
@@ -181,7 +240,16 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.Equal("America/New_York", content.SourceMetadata.DeclaredTimeZoneId);
             Assert.Equal("UnknownHistoricalAvailability", content.SourceMetadata.AvailabilityPolicy);
             Assert.NotNull(content.SourceMetadata.SourceRetrievedAtUtc);
-            Assert.Equal(495, content.TrainingWindow.ObservationCount);
+            Assert.Equal(495, content.TrainingWindow.ActualTrainingObservationCount);
+            Assert.Equal(495, content.TrainingWindow.AvailableEligibleObservationCount);
+            Assert.Equal(495, content.TrainingWindow.ExpectedScheduledSessionCount);
+            Assert.True(content.TrainingWindow.TrainingWindowEligible);
+            Assert.All(content.TrainingWindow.ModelExecutions, model =>
+            {
+                Assert.True(model.ForecastAttempted);
+                Assert.Equal(WalkForwardModelExecutionStatus.Completed, model.ExecutionStatus);
+                Assert.Equal(content.TrainingWindow.ActualTrainingObservationCount, model.TrainingObservationCount);
+            });
             Assert.Equal(90, content.DisplayContext.HistoricalDisplaySessionCount);
             Assert.Equal(5, content.DisplayContext.EvaluationSessionCount);
             Assert.Contains(content.ProvenanceLimitations, item => item.Contains("single-origin replay", StringComparison.OrdinalIgnoreCase));
@@ -202,6 +270,26 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 CreateReplayRequest(root, importId),
                 CancellationToken.None);
             Assert.Equal(content.ReplayRequestFingerprint, repeated.Content.ReplayRequestFingerprint);
+            Assert.StartsWith("aetherion.a2-v.historical-forecast-replay.v2:", content.ReplayRequestFingerprint, StringComparison.Ordinal);
+            Assert.Equal(
+                content.ReplayRequestFingerprint,
+                CreateReplayRequest(root, importId).CreateRequestFingerprint(
+                    content.Reproducibility.HistoricalImportFingerprint,
+                    content.ForecastOrigin,
+                    content.Reproducibility.Models));
+            HistoricalResearchModelSpecification harmonic = Assert.Single(
+                content.Reproducibility.Models,
+                model => model.ModelIdentifier == "tensorspace.harmonic");
+            ImmutableArray<HistoricalResearchModelSpecification> changedModels = content.Reproducibility.Models
+                .SetItem(
+                    content.Reproducibility.Models.IndexOf(harmonic),
+                    harmonic with { CanonicalConfiguration = harmonic.CanonicalConfiguration.Replace("0.05", "0.06", StringComparison.Ordinal) });
+            Assert.NotEqual(
+                content.ReplayRequestFingerprint,
+                CreateReplayRequest(root, importId).CreateRequestFingerprint(
+                    content.Reproducibility.HistoricalImportFingerprint,
+                    content.ForecastOrigin,
+                    changedModels));
             Assert.Equal(GetNumericalForecasts(content), GetNumericalForecasts(repeated.Content));
             Assert.Equal(
                 content.ModelHorizonMetrics.SelectMany(result => result.Metrics.Select(metric =>
@@ -221,6 +309,12 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                     Path.Combine(root, "research-store"),
                     Path.Combine(root, "historical-store"))
                 .GetAsync(directA1Run.RunId, CancellationToken.None);
+            Assert.Equal(
+                directA1.ForecastLedger[0].TrainingWindowStartSession,
+                content.TrainingWindow.ModelExecutions.Single(model => model.ModelIdentifier == directA1.ForecastLedger[0].ModelIdentifier).TrainingStartSession);
+            Assert.Equal(
+                directA1.ForecastLedger[0].TrainingObservationCount,
+                content.TrainingWindow.ModelExecutions.Single(model => model.ModelIdentifier == directA1.ForecastLedger[0].ModelIdentifier).TrainingObservationCount);
             Assert.Equal(
                 directA1.ForecastLedger
                     .OrderBy(row => row.ModelIdentifier, StringComparer.Ordinal)
@@ -398,22 +492,40 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 CreateReplayRequest(root, importId, origin: origin, displayContextLength: 30),
                 CancellationToken.None);
 
-            Assert.Equal(401, expanding.Content.TrainingWindow.ObservationCount);
-            Assert.Equal(252, rolling.Content.TrainingWindow.ObservationCount);
-            Assert.Equal(63, rolling63.Content.TrainingWindow.ObservationCount);
-            Assert.Equal(126, rolling126.Content.TrainingWindow.ObservationCount);
+            Assert.Equal(401, expanding.Content.TrainingWindow.ActualTrainingObservationCount);
+            Assert.Equal(252, rolling.Content.TrainingWindow.ActualTrainingObservationCount);
+            Assert.Equal(63, rolling63.Content.TrainingWindow.ActualTrainingObservationCount);
+            Assert.Equal(126, rolling126.Content.TrainingWindow.ActualTrainingObservationCount);
             Assert.Equal(30, shortDisplay.Content.DisplayContext.HistoricalDisplaySessionCount);
             Assert.Equal(90, expanding.Content.DisplayContext.HistoricalDisplaySessionCount);
+            Assert.Equal(49, shortDisplay.Content.DisplayContext.ExpectedHistoricalSessionCount);
+            Assert.Equal(49, shortDisplay.Content.DisplayContext.AvailableEligibleHistoricalObservationCount);
+            Assert.Equal(0, shortDisplay.Content.DisplayContext.MissingScheduledSessionCount);
+            Assert.Equal(109, expanding.Content.DisplayContext.ExpectedHistoricalSessionCount);
+            Assert.Equal(109, expanding.Content.DisplayContext.AvailableEligibleHistoricalObservationCount);
+            Assert.Equal(0, expanding.Content.DisplayContext.MissingScheduledSessionCount);
+            Assert.Equal(
+                MoveBackwardSessions(
+                    new UsEquityTradingCalendar("NYSE"),
+                    expanding.Content.DisplayContext.RequestedDisplayStartSession,
+                    19),
+                expanding.Content.DisplayContext.RequestedWarmupStartSession);
             Assert.Equal(
                 GetNumericalForecasts(expanding.Content),
                 GetNumericalForecasts(shortDisplay.Content));
-            Assert.Equal(expanding.Content.TrainingWindow.StartSession, shortDisplay.Content.TrainingWindow.StartSession);
-            Assert.Equal(expanding.Content.TrainingWindow.ObservationCount, shortDisplay.Content.TrainingWindow.ObservationCount);
+            Assert.Equal(
+                expanding.Content.Reproducibility.HistoricalResearchFingerprint,
+                shortDisplay.Content.Reproducibility.HistoricalResearchFingerprint);
+            Assert.NotEqual(expanding.Content.ReplayRequestFingerprint, shortDisplay.Content.ReplayRequestFingerprint);
+            Assert.Equal(expanding.Content.TrainingWindow.ExpectedStartSession, shortDisplay.Content.TrainingWindow.ExpectedStartSession);
+            Assert.Equal(expanding.Content.TrainingWindow.ActualTrainingObservationCount, shortDisplay.Content.TrainingWindow.ActualTrainingObservationCount);
             Assert.Equal(90, expanding.Content.HistoricalPriceSeries.Count(point => point.IsWithinDisplayContext));
             Assert.Equal(30, shortDisplay.Content.HistoricalPriceSeries.Count(point => point.IsWithinDisplayContext));
+            Assert.True(shortDisplay.Content.DisplayContext.RequestedWarmupStartSession
+                < shortDisplay.Content.DisplayContext.RequestedDisplayStartSession);
             Assert.True(expanding.Content.HistoricalPriceSeries.Any(point =>
-                point.SessionDate < expanding.Content.DisplayContext.DisplayStartSession
-                && point.SessionDate >= expanding.Content.DisplayContext.AvailableHistoryStartSession));
+                point.SessionDate < expanding.Content.DisplayContext.RequestedDisplayStartSession
+                && point.SessionDate >= expanding.Content.DisplayContext.RequestedWarmupStartSession));
 
             string missingTrainingImport = await ImportFixtureAsync(
                 root,
@@ -430,10 +542,18 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                     null,
                     MissingSessionBehavior.AllowGapsWithoutImputation)),
                 CancellationToken.None);
-            Assert.False(rejectedGap.Content.TrainingWindow.Eligible);
-            Assert.Equal(401, rejectedGap.Content.TrainingWindow.ExpectedSessionCount);
-            Assert.Equal(400, preservedGap.Content.TrainingWindow.ObservationCount);
-            Assert.True(preservedGap.Content.TrainingWindow.Eligible);
+            Assert.False(rejectedGap.Content.TrainingWindow.TrainingWindowEligible);
+            Assert.Equal(401, rejectedGap.Content.TrainingWindow.ExpectedScheduledSessionCount);
+            Assert.Equal(400, rejectedGap.Content.TrainingWindow.AvailableEligibleObservationCount);
+            Assert.Null(rejectedGap.Content.TrainingWindow.ActualTrainingObservationCount);
+            Assert.All(rejectedGap.Content.TrainingWindow.ModelExecutions, model =>
+            {
+                Assert.False(model.ForecastAttempted);
+                Assert.Equal(WalkForwardModelExecutionStatus.NotInvoked, model.ExecutionStatus);
+                Assert.Null(model.TrainingObservationCount);
+            });
+            Assert.Equal(400, preservedGap.Content.TrainingWindow.ActualTrainingObservationCount);
+            Assert.True(preservedGap.Content.TrainingWindow.TrainingWindowEligible);
             Assert.All(preservedGap.Content.Targets, target =>
             {
                 Assert.All(target.Forecasts.Where(forecast => forecast.ModelIdentifier == "baseline.naive"), forecast =>
@@ -498,6 +618,112 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 Assert.All(target.Forecasts, forecast =>
                     Assert.Equal(HistoricalForecastReplayEvaluationStatus.OutcomeNotYetAvailable, forecast.EvaluationStatus));
             });
+
+            int delayedAvailabilityIndex = 292;
+            DateOnly explicitOrigin = sessions[400];
+            DateTimeOffset originCutoff = new(explicitOrigin.ToDateTime(new TimeOnly(22, 0), DateTimeKind.Utc));
+            string delayedTrainingImportId = await ImportFixtureAsync(
+                root,
+                includeAvailability: true,
+                availabilityDelayIndex: delayedAvailabilityIndex,
+                delayedAvailabilityAtUtc: originCutoff.AddHours(1),
+                sessionCount: sessionCount);
+            HistoricalForecastReplayResult delayedTraining = await workflow.ReplayAsync(
+                CreateReplayRequest(
+                    root,
+                    delayedTrainingImportId,
+                    mode: HistoricalResearchMode.StrictPointInTime,
+                    origin: explicitOrigin,
+                    evaluationAsOfUtc: originCutoff),
+                CancellationToken.None);
+            Assert.Equal(originCutoff, delayedTraining.Content.OriginInformationCutoffUtc);
+            HistoricalDatasetStoredImport delayedStored = await new HistoricalDatasetArtifactStore(Path.Combine(root, "historical-store"))
+                .GetAsync(delayedTrainingImportId, CancellationToken.None);
+            Assert.Equal(
+                originCutoff.AddHours(1),
+                delayedStored.Result.Observations.Single(item => item.SessionDate == sessions[delayedAvailabilityIndex]).DataAvailableAtUtc);
+            HistoricalForecastReplayRequest delayedRequest = CreateReplayRequest(
+                root,
+                delayedTrainingImportId,
+                mode: HistoricalResearchMode.StrictPointInTime,
+                origin: explicitOrigin,
+                evaluationAsOfUtc: originCutoff);
+            HistoricalResearchRunConfiguration delayedConfiguration = HistoricalResearchRunConfiguration.CreateForReplay(
+                delayedRequest,
+                explicitOrigin,
+                sessions.Skip(401).Take(5).ToImmutableArray());
+            HistoricalResearchDataset delayedDataset = new HistoricalResearchDatasetAdapter().Adapt(delayedStored, delayedConfiguration);
+            Assert.Equal(
+                originCutoff.AddHours(1),
+                delayedDataset.Snapshot.Bars.Single(bar => bar.SessionDate == sessions[delayedAvailabilityIndex]).Provenance?.DataAvailableAtUtc);
+            PointInTimeTrainingWindowBuilder pointInTimeBuilder = new();
+            Assert.True(pointInTimeBuilder.TryResolveStartSession(
+                delayedDataset.Snapshot,
+                explicitOrigin,
+                originCutoff,
+                delayedRequest.TrainingWindow,
+                delayedDataset.Calendar,
+                CancellationToken.None,
+                out DateOnly delayedStart,
+                out _));
+            PointInTimeTrainingWindow reconstructed = pointInTimeBuilder.Build(
+                delayedDataset.Snapshot,
+                explicitOrigin,
+                originCutoff,
+                delayedStart,
+                delayedRequest.TrainingWindow,
+                delayedDataset.Calendar,
+                delayedConfiguration.CalendarIdentifier,
+                delayedConfiguration.CalendarVersion,
+                delayedDataset.Snapshot.Bars.ToDictionary(bar => bar.SessionDate),
+                CancellationToken.None);
+            Assert.Equal(400, reconstructed.Observations.Length);
+            Assert.True(delayedTraining.Content.TrainingWindow.OriginAvailable);
+            Assert.False(delayedTraining.Content.TrainingWindow.TrainingWindowEligible);
+            Assert.Equal(401, delayedTraining.Content.TrainingWindow.ExpectedScheduledSessionCount);
+            Assert.Equal(400, delayedTraining.Content.TrainingWindow.AvailableEligibleObservationCount);
+            Assert.Null(delayedTraining.Content.TrainingWindow.ActualTrainingObservationCount);
+            Assert.All(delayedTraining.Content.TrainingWindow.ModelExecutions, model =>
+            {
+                Assert.False(model.ForecastAttempted);
+                Assert.Equal(WalkForwardModelExecutionStatus.NotInvoked, model.ExecutionStatus);
+                Assert.Null(model.TrainingObservationCount);
+            });
+            Assert.Equal(109, delayedTraining.Content.DisplayContext.ExpectedHistoricalSessionCount);
+            Assert.Equal(108, delayedTraining.Content.DisplayContext.AvailableEligibleHistoricalObservationCount);
+            Assert.Equal(1, delayedTraining.Content.DisplayContext.MissingScheduledSessionCount);
+            Assert.Equal(sessions[293], delayedTraining.Content.DisplayContext.FirstAvailableEligibleHistoricalSession);
+            Assert.DoesNotContain(delayedTraining.Content.HistoricalPriceSeries, point => point.SessionDate == sessions[delayedAvailabilityIndex]);
+
+            string delayedRollingImportId = await ImportFixtureAsync(
+                root,
+                includeAvailability: true,
+                availabilityDelayIndex: 350,
+                delayedAvailabilityAtUtc: originCutoff.AddHours(1),
+                sessionCount: sessionCount);
+            HistoricalForecastReplayResult delayedRolling = await workflow.ReplayAsync(
+                CreateReplayRequest(
+                    root,
+                    delayedRollingImportId,
+                    mode: HistoricalResearchMode.StrictPointInTime,
+                    origin: explicitOrigin,
+                    trainingWindow: new TrainingWindowSpecification(
+                        TrainingWindowMode.Rolling,
+                        60,
+                        63,
+                        MissingSessionBehavior.RejectWindow),
+                    evaluationAsOfUtc: originCutoff),
+                CancellationToken.None);
+            Assert.False(delayedRolling.Content.TrainingWindow.TrainingWindowEligible);
+            Assert.Equal(63, delayedRolling.Content.TrainingWindow.ExpectedScheduledSessionCount);
+            Assert.Equal(62, delayedRolling.Content.TrainingWindow.AvailableEligibleObservationCount);
+            Assert.Null(delayedRolling.Content.TrainingWindow.ActualTrainingObservationCount);
+            Assert.All(delayedRolling.Content.TrainingWindow.ModelExecutions, model =>
+            {
+                Assert.False(model.ForecastAttempted);
+                Assert.Equal(WalkForwardModelExecutionStatus.NotInvoked, model.ExecutionStatus);
+                Assert.Null(model.TrainingObservationCount);
+            });
         }
         finally
         {
@@ -512,10 +738,16 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         try
         {
             string shortImportId = await ImportFixtureAsync(root, includeAvailability: false, sessionCount: 60);
+            List<DateOnly> sessions = CreateSessions(60);
             HistoricalForecastReplayResult insufficient = await new HistoricalForecastReplayWorkflow().ReplayAsync(
                 CreateReplayRequest(root, shortImportId),
                 CancellationToken.None);
-            Assert.False(insufficient.Content.TrainingWindow.Eligible);
+            Assert.False(insufficient.Content.TrainingWindow.TrainingWindowEligible);
+            Assert.Equal(109, insufficient.Content.DisplayContext.ExpectedHistoricalSessionCount);
+            Assert.Equal(55, insufficient.Content.DisplayContext.AvailableEligibleHistoricalObservationCount);
+            Assert.Equal(54, insufficient.Content.DisplayContext.MissingScheduledSessionCount);
+            Assert.Equal(sessions[0], insufficient.Content.DisplayContext.FirstAvailableEligibleHistoricalSession);
+            Assert.Equal(sessions[0], insufficient.Content.HistoricalPriceSeries[0].SessionDate);
             Assert.All(insufficient.Content.Targets.SelectMany(target => target.Forecasts), forecast =>
                 Assert.Equal(ForecastStatus.InsufficientHistory, forecast.ForecastStatus));
             Assert.Contains(insufficient.Content.Diagnostics, item => item.Code == "historical.research.training_window.insufficient_history");
@@ -938,6 +1170,8 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         bool includeAvailability,
         int? alterPricesFromIndex = null,
         int? omitSessionIndex = null,
+        int? availabilityDelayIndex = null,
+        DateTimeOffset? delayedAvailabilityAtUtc = null,
         bool includeSourceRetrievedAt = true,
         bool invalidOhlc = false,
         string priceAdjustmentPolicy = "SplitAdjusted",
@@ -988,7 +1222,9 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             csv.Append(date).Append(',').Append(openValue).Append(',').Append(value).Append(',').Append(value).Append(',').Append(value).Append(',').Append(adjustedValue).Append(",1000");
             if (includeAvailability)
             {
-                DateTimeOffset availability = new(sessions[index].ToDateTime(new TimeOnly(22, 0), DateTimeKind.Utc));
+                DateTimeOffset availability = index == availabilityDelayIndex && delayedAvailabilityAtUtc.HasValue
+                    ? delayedAvailabilityAtUtc.Value
+                    : new DateTimeOffset(sessions[index].ToDateTime(new TimeOnly(22, 0), DateTimeKind.Utc));
                 csv.Append(',').Append(availability.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)).Append(",rev-").Append(index.ToString(CultureInfo.InvariantCulture));
             }
 
@@ -1126,6 +1362,17 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         }
 
         return sessions;
+    }
+
+    private static DateOnly MoveBackwardSessions(UsEquityTradingCalendar calendar, DateOnly date, int count)
+    {
+        DateOnly current = date;
+        for (int index = 0; index < count; index++)
+        {
+            current = calendar.PreviousTradingSession(current);
+        }
+
+        return current;
     }
 
     private static IEnumerable<(string ModelIdentifier, int Horizon, ForecastStatus Status, decimal? Prediction)> GetNumericalForecasts(

@@ -170,7 +170,7 @@ public sealed class HistoricalResearchDatasetAdapter
             snapshotProvenance,
             imported.ImportedAtUtc,
             result.ResearchFingerprint.Value);
-        return new HistoricalResearchDataset(imported, snapshot, calendar);
+        return new HistoricalResearchDataset(imported, snapshot, calendar, configuration.Mode);
     }
 
     private static bool IsCompatibleWithUnknownRetrievalTime(
@@ -190,7 +190,8 @@ public sealed class HistoricalResearchDatasetAdapter
 public sealed record HistoricalResearchDataset(
     HistoricalDatasetStoredImport Imported,
     MarketDataSnapshot Snapshot,
-    ITradingCalendar Calendar);
+    ITradingCalendar Calendar,
+    HistoricalResearchMode ResearchMode);
 
 public sealed class HistoricalResearchAdmissionException(string message, Exception? innerException = null)
     : Exception(message, innerException);

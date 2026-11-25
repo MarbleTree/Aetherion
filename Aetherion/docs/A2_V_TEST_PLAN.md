@@ -1,6 +1,6 @@
 # Aetherion A2-V — Test Plan
 
-**Status:** A2-V.0 architecture, A2-V.1 R1 conversion, and A2-V.2 replay implementation/tests are present. Use current xUnit projects and synthetic fixtures only. Do not require the A1.8 SPY CSV, original Yahoo history, network access, or a full market-data export. Conversion tests establish parsing/serialization/import compatibility, not source authenticity; replay tests establish workflow correctness, not predictive superiority. Renderer and integrated CLI rows remain future milestone tests.
+**Status:** A2-V.0 architecture, A2-V.1 R1 conversion, and A2-V.2 R1 replay implementation/tests are present. Use current xUnit projects and synthetic fixtures only. Do not require the A1.8 SPY CSV, original Yahoo history, network access, or a full market-data export. Conversion tests establish parsing/serialization/import compatibility, not source authenticity; replay tests establish workflow correctness, not predictive superiority. Renderer and integrated CLI rows remain future milestone tests.
 
 ## Conversion tests
 
@@ -26,13 +26,14 @@ Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit), `YahooFi
 | 2 | Leakage isolation | Implemented: mutate only five held-out prices; each model/horizon prediction/status stays equal while actuals/errors change. Fingerprints are compared separately and may change. |
 | 3 | Calendar semantics | Implemented: weekend, exchange holiday, exceptional closure, and missing expected target session preserve exact target dates; no shift/interpolation occurs. |
 | 4 | Explicit/ineligible origins | Implemented: explicit historical origin succeeds; weekend and missing-observation origins fail with actionable replay codes. |
-| 5 | Training requirements | Implemented: expanding and rolling (63-, 126-, and 252-session) counts are asserted; gap rejection and allow-gaps-without-imputation are preserved; 60-observation dataset produces the existing insufficient-history status. |
-| 6 | Display independence | Implemented: 90- and 30-session display contexts leave forecasts/training counts unchanged and preserve pre-display history for SMA warm-up. SMA calculations remain future A2-V.3 work. |
+| 5 | Training requirements and authoritative metadata | Implemented: expanding and rolling (63-, 126-, and 252-session) policies are asserted; expected, available, and actual training counts are distinguished; rejected/uninvoked models report no actual training data; missing retrospective and delayed strict availability are verified against actual execution metadata and shared point-in-time window construction; insufficient history and gap policies remain explicit. |
+| 6 | Display boundaries and independence | Implemented: 90- and 30-session display contexts leave forecasts, A1 research fingerprints, and training counts unchanged; requested display/warm-up start, actual first eligible observation, expected/available/missing sessions are asserted for full, short, gapped, and strict-filtered history. SMA calculations remain future A2-V.3 work. |
 | 7 | Price basis | Implemented: normalized adjusted close is required; unknown adjustment semantics fail explicitly and raw close is never a fallback. |
 | 8 | Evaluator equivalence | Implemented: replay forecast tuples match a separate single-origin A1.7.2 run; outcomes, error projection, existing per-horizon metrics/cohorts, tie policy, and verified artifact references are retained. |
 | 9 | Provenance and mode | Implemented: strict cutoffs and declared availability are preserved; retrospective limitations remain visible; independent source verification is not claimed. Existing strict missing-evidence rejection remains covered by A1 tests. |
-| 10 | Determinism/cancellation | Implemented: numerical forecasts are compared across repeatable replay inputs/display changes; pre-cancelled replay throws `OperationCanceledException`. Replay resource handling is delegated to the verified A1.7.1 store; no raw provider file is read here. |
+| 10 | Determinism/fingerprint/cancellation | Implemented: numerical forecasts and replay fingerprints repeat deterministically; changing effective canonical model configuration changes the new A2-V replay fingerprint; display settings change only replay identity and do not change the A1 research fingerprint; pre-cancelled replay throws `OperationCanceledException`. |
 | 11 | Fixed model set | Implemented: replay DTO contains the fixed naive/drift/harmonic trio for each horizon and preserves explicit forecast/evaluation statuses. No model or parameter is added. |
+| 12 | Workflow admission boundary | Implemented: the config-plus-adapted-dataset overload is internal; mismatched verified import and mismatched research mode are rejected before A1 research artifacts are published; public configuration-file execution remains covered. |
 
 ## Chart, CLI, and bundle tests
 
@@ -49,7 +50,7 @@ Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit), `YahooFi
 ## Test layers and regression gate
 
 1. **Unit:** A2-V.1 JSON validation/conversion/serialization/report and completion tests are implemented.
-2. **Application/integration:** A2-V.1 synthetic conversion through A1.7.1 and A2-V.2 replay through verified A1.7.2 artifacts, strict/retrospective mode, calendar targets, missing outcomes, window behavior, forecast isolation, equivalence, and cancellation are implemented. Rendering, replay bundle publication, model-failure injection, and integrated CLI remain future/out-of-scope tests.
+2. **Application/integration:** A2-V.1 synthetic conversion through A1.7.1 and A2-V.2 R1 replay through verified A1.7.2 artifacts, internal workflow admission boundary, effective-config fingerprinting, strict/retrospective mode, calendar targets, missing outcomes, authoritative window/display metadata, forecast isolation, equivalence, and cancellation are implemented. Rendering, replay bundle publication, and integrated CLI remain future/out-of-scope tests.
 3. **Renderer/CLI:** headless smoke test for supported target runtimes, synthetic chart semantics, help/config/error/no-overwrite/offline behavior. The future CLI must perform bounded file reads before allocating an entire input file.
 4. **Regression:** targeted A0/A1/A2 suites and then full suite before implementation milestone completion; no baselines/fixtures altered and no historic artifact rewritten.
 

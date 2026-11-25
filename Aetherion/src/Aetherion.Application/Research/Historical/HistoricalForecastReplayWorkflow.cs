@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using Aetherion.Application.Research;
 using Aetherion.Application.HistoricalData;
 using Aetherion.Domain.Entities;
 using Aetherion.Domain.MarketData;
@@ -336,12 +337,16 @@ public sealed class HistoricalForecastReplayWorkflow
             request.DisplayContextLengthTradingSessions,
             origin,
             calendar,
+            dataset.Snapshot.Bars,
+            request.ResearchMode,
+            originCutoff,
             cancellationToken);
         ImmutableArray<HistoricalForecastReplayPricePoint>.Builder historicalPrices = ImmutableArray.CreateBuilder<HistoricalForecastReplayPricePoint>();
         foreach (MarketBar bar in dataset.Snapshot.Bars)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (bar.SessionDate > origin
+            if (bar.SessionDate < displayContext.RequestedWarmupStartSession
+                || bar.SessionDate > origin
                 || (request.ResearchMode == HistoricalResearchMode.StrictPointInTime
                     && (bar.Provenance ?? dataset.Snapshot.Provenance).DataAvailableAtUtc > originCutoff))
             {
@@ -351,7 +356,7 @@ public sealed class HistoricalForecastReplayWorkflow
             historicalPrices.Add(new HistoricalForecastReplayPricePoint(
                 bar.SessionDate,
                 bar.AdjustedClose!.Value,
-                bar.SessionDate >= displayContext.DisplayStartSession));
+                bar.SessionDate >= displayContext.RequestedDisplayStartSession));
         }
         ImmutableArray<HistoricalResearchDiagnostic> diagnostics = BuildDiagnostics(
             storedRun.Report,
@@ -360,10 +365,11 @@ public sealed class HistoricalForecastReplayWorkflow
             cancellationToken);
         ImmutableArray<string> provenanceLimitations = storedRun.Report.MethodologicalLimitations.Add(
             "A single-origin replay contains at most one outcome per model and horizon; its metrics are descriptive and are not evidence of predictive superiority.");
-        string requestFingerprint = request.CreateRequestFingerprint(
-            storedRun.Specification.Data.HistoricalImportFingerprint,
-            origin);
         HistoricalResearchExperimentSpecificationData specification = storedRun.Specification.Data;
+        string requestFingerprint = request.CreateRequestFingerprint(
+            specification.HistoricalImportFingerprint,
+            origin,
+            specification.Models);
         HistoricalDatasetImportSpecification importSpecification = dataset.Imported.Result.Specification;
         HistoricalForecastReplaySourceMetadata sourceMetadata = new(
             importSpecification.SourceIdentifier,
@@ -417,109 +423,306 @@ public sealed class HistoricalForecastReplayWorkflow
         ITradingCalendar calendar,
         CancellationToken cancellationToken)
     {
-        DateOnly? start = null;
-        if (request.TrainingWindow.Mode == TrainingWindowMode.Expanding)
+        WalkForwardOriginStatus[] originStatuses = forecastRows
+            .Select(row => Enum.Parse<WalkForwardOriginStatus>(row.OriginStatus, ignoreCase: false))
+            .Distinct()
+            .ToArray();
+        if (originStatuses.Length != 1)
         {
-            start = request.ResearchMode == HistoricalResearchMode.Retrospective
-                ? dataset.Snapshot.Bars[0].SessionDate
-                : dataset.Snapshot.Bars
-                    .Where(bar => bar.SessionDate <= origin
-                        && (bar.Provenance ?? dataset.Snapshot.Provenance).DataAvailableAtUtc <= originCutoff)
-                    .Select(bar => (DateOnly?)bar.SessionDate)
-                    .FirstOrDefault();
+            throw new InvalidOperationException("Forecast ledger rows disagree on the replay origin status.");
         }
-        else
+
+        WalkForwardOriginStatus originStatus = originStatuses[0];
+        bool originAvailable = originStatus != WalkForwardOriginStatus.OriginUnavailable;
+        bool trainingWindowEligible = originStatus == WalkForwardOriginStatus.Completed;
+        DateOnly? expectedStart = null;
+        int expectedCount = 0;
+        int availableCount = 0;
+        PointInTimeTrainingWindow? pointInTimeWindow = null;
+        WalkForwardOriginStatus reconstructedStatus = originStatus;
+        if (originAvailable)
         {
-            DateOnly rollingStart = origin;
-            try
+            if (request.ResearchMode == HistoricalResearchMode.StrictPointInTime)
             {
-                for (int session = 1; session < request.TrainingWindow.MaximumLookbackTradingSessions; session++)
+                PointInTimeTrainingWindowBuilder builder = new();
+                if (originCutoff.HasValue
+                    && builder.TryResolveStartSession(
+                        dataset.Snapshot,
+                        origin,
+                        originCutoff.Value,
+                        request.TrainingWindow,
+                        calendar,
+                        cancellationToken,
+                        out DateOnly start,
+                        out _))
+                {
+                    expectedStart = start;
+                    Dictionary<DateOnly, MarketBar> barsBySession = dataset.Snapshot.Bars.ToDictionary(bar => bar.SessionDate);
+                    pointInTimeWindow = builder.Build(
+                        dataset.Snapshot,
+                        origin,
+                        originCutoff.Value,
+                        start,
+                        request.TrainingWindow,
+                        calendar,
+                        dataset.Imported.Result.Specification.CalendarIdentifier,
+                        dataset.Imported.Result.Specification.CalendarVersion,
+                        barsBySession,
+                        cancellationToken);
+                    reconstructedStatus = pointInTimeWindow.Status switch
+                    {
+                        PointInTimeTrainingWindowStatus.Ready => WalkForwardOriginStatus.Completed,
+                        PointInTimeTrainingWindowStatus.RejectedForMissingSessions => WalkForwardOriginStatus.TrainingWindowRejected,
+                        PointInTimeTrainingWindowStatus.InsufficientHistory => WalkForwardOriginStatus.InsufficientHistory,
+                        _ => throw new ArgumentOutOfRangeException(nameof(pointInTimeWindow), "Unsupported point-in-time window status.")
+                    };
+                    expectedCount = calendar.CountTradingSessions(start, origin);
+                    availableCount = pointInTimeWindow.Observations.Length;
+                }
+                else
+                {
+                    reconstructedStatus = WalkForwardOriginStatus.InsufficientHistory;
+                }
+            }
+            else if (TryGetExpectedStartSession(request.TrainingWindow, dataset, origin, calendar, cancellationToken, out DateOnly start))
+            {
+                expectedStart = start;
+                expectedCount = calendar.CountTradingSessions(start, origin);
+                HashSet<DateOnly> expectedDates = GetScheduledSessions(start, origin, calendar, cancellationToken);
+                foreach (MarketBar bar in dataset.Snapshot.Bars)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    rollingStart = calendar.PreviousTradingSession(rollingStart);
+                    if (expectedDates.Contains(bar.SessionDate))
+                    {
+                        availableCount++;
+                    }
                 }
-
-                start = rollingStart;
+                bool hasMissingSessions = availableCount < expectedCount;
+                reconstructedStatus = hasMissingSessions && request.TrainingWindow.MissingSessionBehavior == MissingSessionBehavior.RejectWindow
+                    ? WalkForwardOriginStatus.TrainingWindowRejected
+                    : availableCount < request.TrainingWindow.MinimumObservationCount
+                        ? WalkForwardOriginStatus.InsufficientHistory
+                        : WalkForwardOriginStatus.Completed;
             }
-            catch (NotSupportedException)
+            else
             {
-                start = null;
+                reconstructedStatus = WalkForwardOriginStatus.InsufficientHistory;
             }
+        }
+
+        if (reconstructedStatus != originStatus)
+        {
+            throw new InvalidOperationException(
+                $"Reconstructed training-window status '{reconstructedStatus}' disagrees with the verified forecast ledger status '{originStatus}'.");
         }
 
         ImmutableArray<HistoricalResearchDiagnostic> diagnostics = forecastRows
             .SelectMany(row => row.Diagnostics)
             .DistinctBy(item => (item.Code, item.Message))
             .ToImmutableArray();
-        if (!start.HasValue)
+
+        ImmutableArray<HistoricalForecastReplayModelExecution>.Builder modelExecutions = ImmutableArray.CreateBuilder<HistoricalForecastReplayModelExecution>();
+        foreach (IGrouping<string, HistoricalResearchForecastLedgerRow> modelRows in forecastRows.GroupBy(row => row.ModelIdentifier, StringComparer.Ordinal))
         {
-            return new HistoricalForecastReplayTrainingWindow(
-                request.TrainingWindow.Mode,
-                null,
-                origin,
-                0,
-                0,
-                request.TrainingWindow.MinimumObservationCount,
-                request.TrainingWindow.MaximumLookbackTradingSessions,
-                request.TrainingWindow.MissingSessionBehavior,
-                false,
-                diagnostics);
+            cancellationToken.ThrowIfCancellationRequested();
+            HistoricalResearchForecastLedgerRow[] rows = modelRows.ToArray();
+            bool[] attempts = rows.Select(row => row.ForecastAttempted).Distinct().ToArray();
+            if (attempts.Length != 1)
+            {
+                throw new InvalidOperationException($"Forecast ledger rows disagree on whether model '{modelRows.Key}' was invoked.");
+            }
+
+            bool attempted = attempts[0];
+            if (attempted != trainingWindowEligible)
+            {
+                throw new InvalidOperationException($"Model '{modelRows.Key}' invocation does not agree with the recorded training-window eligibility.");
+            }
+
+            WalkForwardModelExecutionStatus executionStatus = !attempted
+                ? WalkForwardModelExecutionStatus.NotInvoked
+                : rows.All(row => row.ForecastStatus == ForecastStatus.ModelFailure)
+                    ? WalkForwardModelExecutionStatus.ModelFailure
+                    : WalkForwardModelExecutionStatus.Completed;
+            DateOnly? actualStart = null;
+            DateOnly? actualEnd = null;
+            int? actualCount = null;
+            if (attempted)
+            {
+                if (request.ResearchMode == HistoricalResearchMode.Retrospective)
+                {
+                    (actualStart, actualEnd, actualCount) = ReadRetrospectiveTrainingMetadata(rows, modelRows.Key);
+                }
+                else
+                {
+                    if (pointInTimeWindow is null || pointInTimeWindow.Status != PointInTimeTrainingWindowStatus.Ready)
+                    {
+                        throw new InvalidOperationException("A strict forecast was attempted without an eligible point-in-time training window.");
+                    }
+
+                    actualCount = pointInTimeWindow.Observations.Length;
+                    actualStart = pointInTimeWindow.Observations[0].Bar.SessionDate;
+                    actualEnd = pointInTimeWindow.Observations[^1].Bar.SessionDate;
+                }
+            }
+
+            modelExecutions.Add(new HistoricalForecastReplayModelExecution(
+                modelRows.Key,
+                executionStatus,
+                attempted,
+                actualStart,
+                actualEnd,
+                actualCount,
+                rows.SelectMany(row => row.Diagnostics)
+                    .DistinctBy(item => (item.Code, item.Message))
+                    .ToImmutableArray()));
         }
 
-        int expectedCount = calendar.CountTradingSessions(start.Value, origin);
-        HashSet<DateOnly> expectedDates = [];
-        DateOnly current = start.Value;
+        HistoricalForecastReplayModelExecution[] invokedModels = modelExecutions.Where(model => model.ForecastAttempted).ToArray();
+        DateOnly? actualTrainingStart = invokedModels.Select(model => model.TrainingStartSession).Distinct().SingleOrDefault();
+        DateOnly? actualTrainingEnd = invokedModels.Select(model => model.TrainingEndSession).Distinct().SingleOrDefault();
+        int? actualTrainingCount = invokedModels.Select(model => model.TrainingObservationCount).Distinct().SingleOrDefault();
+        if (invokedModels.Length > 0
+            && (actualTrainingStart is null || actualTrainingEnd is null || actualTrainingCount is null))
+        {
+            throw new InvalidOperationException("Invoked models do not expose a complete consistent training interval and observation count.");
+        }
+
+        return new HistoricalForecastReplayTrainingWindow(
+            request.TrainingWindow,
+            expectedStart,
+            origin,
+            expectedCount,
+            availableCount,
+            actualTrainingStart,
+            actualTrainingEnd,
+            actualTrainingCount,
+            originAvailable,
+            originStatus,
+            trainingWindowEligible,
+            modelExecutions.ToImmutable(),
+            diagnostics);
+    }
+
+    private static bool TryGetExpectedStartSession(
+        TrainingWindowSpecification specification,
+        HistoricalResearchDataset dataset,
+        DateOnly origin,
+        ITradingCalendar calendar,
+        CancellationToken cancellationToken,
+        out DateOnly startSession)
+    {
+        if (specification.Mode == TrainingWindowMode.Expanding)
+        {
+            startSession = dataset.Snapshot.Bars[0].SessionDate;
+            return startSession <= origin;
+        }
+
+        startSession = origin;
+        try
+        {
+            for (int index = 1; index < specification.MaximumLookbackTradingSessions; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (startSession == calendar.FirstSupportedTradingSession)
+                {
+                    return false;
+                }
+
+                startSession = calendar.PreviousTradingSession(startSession);
+            }
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static HashSet<DateOnly> GetScheduledSessions(
+        DateOnly start,
+        DateOnly end,
+        ITradingCalendar calendar,
+        CancellationToken cancellationToken)
+    {
+        HashSet<DateOnly> sessions = [];
+        DateOnly current = start;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            expectedDates.Add(current);
-            if (current == origin)
+            sessions.Add(current);
+            if (current == end)
             {
-                break;
+                return sessions;
             }
 
             current = calendar.NextTradingSession(current);
-        }
-
-        int observationCount = 0;
-        foreach (MarketBar bar in dataset.Snapshot.Bars)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (expectedDates.Contains(bar.SessionDate)
-                && (request.ResearchMode != HistoricalResearchMode.StrictPointInTime
-                    || (bar.Provenance ?? dataset.Snapshot.Provenance).DataAvailableAtUtc <= originCutoff))
+            if (current > end)
             {
-                observationCount++;
+                throw new InvalidOperationException("The configured calendar did not enumerate the requested training window.");
             }
         }
-        bool eligible = forecastRows.All(row => row.OriginEligible);
-        return new HistoricalForecastReplayTrainingWindow(
-            request.TrainingWindow.Mode,
-            start,
-            origin,
-            expectedCount,
-            observationCount,
-            request.TrainingWindow.MinimumObservationCount,
-            request.TrainingWindow.MaximumLookbackTradingSessions,
-            request.TrainingWindow.MissingSessionBehavior,
-            eligible,
-            diagnostics);
+    }
+
+    private static (DateOnly? Start, DateOnly? End, int? Count) ReadRetrospectiveTrainingMetadata(
+        HistoricalResearchForecastLedgerRow[] rows,
+        string modelIdentifier)
+    {
+        (DateOnly? Start, DateOnly? End, int? Count)[] metadata = rows
+            .Select(row => (row.TrainingWindowStartSession, row.TrainingWindowEndSession, row.TrainingObservationCount))
+            .Distinct()
+            .ToArray();
+        if (metadata.Length != 1 || metadata[0].Start is null || metadata[0].End is null || metadata[0].Count is null)
+        {
+            throw new InvalidOperationException($"Retrospective ledger lacks consistent actual training metadata for invoked model '{modelIdentifier}'.");
+        }
+
+        return metadata[0];
     }
 
     private static HistoricalForecastReplayDisplayContext BuildDisplayContext(
         int displayContextLength,
         DateOnly origin,
         ITradingCalendar calendar,
+        ImmutableArray<MarketBar> bars,
+        HistoricalResearchMode researchMode,
+        DateTimeOffset? originCutoff,
         CancellationToken cancellationToken)
     {
         DateOnly displayStart = MoveBackward(calendar, origin, displayContextLength - 1, cancellationToken);
-        DateOnly availableStart = MoveBackward(calendar, displayStart, MovingAverageWarmupSessions, cancellationToken);
+        DateOnly warmupStart = MoveBackward(calendar, displayStart, MovingAverageWarmupSessions, cancellationToken);
+        int expectedCount = calendar.CountTradingSessions(warmupStart, origin);
+        HashSet<DateOnly> expectedSessions = GetScheduledSessions(warmupStart, origin, calendar, cancellationToken);
+        HashSet<DateOnly> availableSessions = [];
+        DateOnly? firstAvailable = null;
+        foreach (MarketBar bar in bars)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!expectedSessions.Contains(bar.SessionDate)
+                || (researchMode == HistoricalResearchMode.StrictPointInTime
+                    && (bar.Provenance ?? throw new InvalidOperationException("Historical bar provenance is required."))
+                        .DataAvailableAtUtc > originCutoff))
+            {
+                continue;
+            }
+
+            if (availableSessions.Add(bar.SessionDate))
+            {
+                firstAvailable ??= bar.SessionDate;
+            }
+        }
+
         return new HistoricalForecastReplayDisplayContext(
             displayContextLength,
             displayStart,
             origin,
-            availableStart,
-            5);
+            warmupStart,
+            firstAvailable,
+            expectedCount,
+            availableSessions.Count,
+            expectedCount - availableSessions.Count,
+            5,
+            HistoricalForecastReplayDisplayMissingSessionBehavior.PreserveGapsWithoutImputation);
     }
 
     private static HistoricalForecastReplayEvaluationStatus GetEvaluationStatus(
