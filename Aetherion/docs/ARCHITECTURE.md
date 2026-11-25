@@ -1,7 +1,7 @@
 # Aetherion — Architecture
 
 ## Dependency boundaries
-`Aetherion.Analysis` defines numerical/financial model boundaries and adapters to TensorSpace. `Aetherion.Research` owns experiment specifications, canonical fingerprints, manifests, and execution lifecycle records. `Aetherion.Application` coordinates use cases and owns the local JSON execution-store adapter.
+`Aetherion.Analysis` defines numerical/financial model boundaries and adapters to TensorSpace. `Aetherion.Research` owns experiment specifications, canonical fingerprints, manifests, and execution lifecycle records. `Aetherion.Application` coordinates use cases and owns the local JSON execution-store adapter; it may depend on `Aetherion.Analysis` contracts/adapters, while Analysis remains independent of Application. TensorSpace remains a generic numerical dependency and receives no financial metadata.
 
 ## Target project map
 ```text

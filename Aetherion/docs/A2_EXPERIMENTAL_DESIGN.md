@@ -1,10 +1,12 @@
 # Aetherion A2 Experimental Design
 
-**Status: A2.0 design proposal, pending review.** No experiment is run by this document. The previously inspected A1.8 SPY holdout is not a fresh A2 holdout.
+**Status: A2.0 accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.0 preparation foundation implemented for review.** No experiment is run by this document. The previously inspected A1.8 SPY holdout is not a fresh A2 holdout.
 
 The product requirement permits smoothing, fitting, descriptive/spectral analysis and forecasting to be selected independently. The protocols below preserve that separation; the E02 SMA-2 choice is a hypothesis, not a default or expected winner. See [A2 modular analysis design](A2_MODULAR_ANALYSIS_DESIGN.md) for stage and target-domain contracts.
 
-## A2.1 primary experiment: training-window sensitivity
+## A2.1 existing A1-model experiment: training-window sensitivity
+
+A2.1 contains distinct research tracks. This section is the existing-model A1 control study and counts scheduled trading sessions. It is not the E01–E04 transformation comparison. The new A2 observation-domain path counts eligible observations; A2.1.0 implements preparation contracts only and does not implement smoothing or run an experiment. Any later E01–E04 comparison must use its separately approved A2 configuration and report the different window semantics explicitly.
 
 **Question:** Does recent history improve 1–5-trading-session forecasting relative to a longer expanding window?
 
@@ -24,7 +26,7 @@ The product requirement permits smoothing, fitting, descriptive/spectral analysi
 | Directional ties | Use the existing `CountAsIncorrect` tie policy for the initial comparison and report numerator/denominator; a flat naive forecast can consequently have zero directional accuracy without being a failed forecast. |
 | Training/evaluation | Expanding or rolling training uses no session after the origin. Outcomes are read/scored only after forecast completion. |
 
-Window lengths count **scheduled trading sessions**, not calendar days and not merely the number of surviving CSV rows. The selected calendar defines sessions; weekends, holidays, and declared exceptional closures are not sessions. A scheduled session absent from the source stays a gap and is not imputed. Use the same calendar and window/gap policy in each run.
+Window lengths in this A1 study count **scheduled trading sessions**, not calendar days and not merely the number of surviving CSV rows. The selected calendar defines sessions; weekends, holidays, and declared exceptional closures are not sessions. A scheduled session absent from the source stays a gap and is not imputed. Use the same calendar and window/gap policy in each run. This does not change A1 semantics or prescribe the count policy for the separate A2 observation-domain comparison.
 
 ### Origin schedule and cohorts
 
@@ -69,9 +71,11 @@ Use the same instrument/import, origin dates, scheduled targets, horizons, model
 
 The causal SMA warm-up policy must be frozen: the proposed initial policy permits up to `k-1` origin-eligible prior observations solely as warm-up immediately before the nominal fit window, reports them separately, and excludes them from model-fit counts. All output points are right-edge aligned; first `k-1` outputs remain unavailable. No held-out values may enter transform warm-up or parameter estimation. Confirm this policy and whether any alternative is needed before implementing the experiment.
 
-### C. Training-window sensitivity
+For prospective A2 targets, horizon `h` maps to the next `h` scheduled-session target date and coordinate `N - 1 + h`; each future scheduled session is explicitly assumed to be one prospective observation step. This assumption does not claim that every future observation will be available. A missing held-out outcome does not move later dates or coordinates. Target dates are generated from the versioned calendar, independently of held-out actual availability.
 
-Retain the existing A2.1 comparison of 63-, 126-, and 252-scheduled-session rolling windows versus expanding history, with fixed raw-price A1 controls, model settings and calendar semantics. Execute this independently from the initial E01–E04 comparison, which holds the training window fixed. If a later window-by-transform factorial study is useful, predeclare all cells and a common cohort rather than selecting the best smoothing and window from one holdout.
+### C. Existing A1 training-window sensitivity
+
+Retain the existing A2.1 comparison of 63-, 126-, and 252-scheduled-session rolling windows versus expanding history, with fixed raw-price A1 controls, model settings and calendar semantics. Execute this independently from the initial E01–E04 comparison, which holds the A2 eligible-observation window policy fixed. If a later window-by-transform factorial study is useful, predeclare all cells and a common cohort rather than selecting the best smoothing and window from one holdout.
 
 ### D. Forecast continuation and endpoint behavior
 

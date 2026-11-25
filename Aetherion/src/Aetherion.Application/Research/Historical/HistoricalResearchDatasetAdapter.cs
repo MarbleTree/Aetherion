@@ -27,13 +27,52 @@ public sealed class HistoricalResearchDatasetAdapter
     {
         ArgumentNullException.ThrowIfNull(imported);
         ArgumentNullException.ThrowIfNull(configuration);
+        return AdaptCore(
+            imported,
+            configuration.HistoricalImportId,
+            configuration.ExpectedInstrumentId,
+            configuration.CalendarIdentifier,
+            configuration.CalendarVersion,
+            configuration.Mode,
+            configuration.AcceptQualityWarnings,
+            cancellationToken);
+    }
+
+    internal HistoricalResearchDataset AdaptForObservationDomain(
+        HistoricalDatasetStoredImport imported,
+        ObservationDomainPreparationRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return AdaptCore(
+            imported,
+            request.HistoricalImportId,
+            request.ExpectedInstrumentId,
+            request.CalendarIdentifier,
+            request.CalendarVersion,
+            request.ResearchMode,
+            request.AcceptQualityWarnings,
+            cancellationToken);
+    }
+
+    private static HistoricalResearchDataset AdaptCore(
+        HistoricalDatasetStoredImport imported,
+        string expectedImportId,
+        string expectedInstrumentId,
+        string calendarIdentifier,
+        string calendarVersion,
+        HistoricalResearchMode researchMode,
+        bool acceptQualityWarnings,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(imported);
         cancellationToken.ThrowIfCancellationRequested();
 
         HistoricalDatasetImportResult result = imported.Result;
         HistoricalDatasetImportSpecification source = result.Specification;
         HistoricalResearchReadinessAssessment readiness = result.ReadinessAssessment;
         HistoricalDataQualityReport quality = result.QualityReport;
-        if (!string.Equals(imported.ImportId, configuration.HistoricalImportId, StringComparison.Ordinal))
+        if (!string.Equals(imported.ImportId, expectedImportId, StringComparison.Ordinal))
         {
             throw new HistoricalResearchAdmissionException("Verified import ID differs from the requested historical import.");
         }
@@ -43,13 +82,13 @@ public sealed class HistoricalResearchDatasetAdapter
             throw new HistoricalResearchAdmissionException("Historical import is rejected or structurally invalid and cannot enter research.");
         }
 
-        if (!string.Equals(source.Instrument.InstrumentId, configuration.ExpectedInstrumentId, StringComparison.Ordinal))
+        if (!string.Equals(source.Instrument.InstrumentId, expectedInstrumentId, StringComparison.Ordinal))
         {
             throw new HistoricalResearchAdmissionException("Configured instrument identity does not match the verified historical import.");
         }
 
-        if (!string.Equals(source.CalendarIdentifier, configuration.CalendarIdentifier, StringComparison.Ordinal)
-            || !string.Equals(source.CalendarVersion, configuration.CalendarVersion, StringComparison.Ordinal))
+        if (!string.Equals(source.CalendarIdentifier, calendarIdentifier, StringComparison.Ordinal)
+            || !string.Equals(source.CalendarVersion, calendarVersion, StringComparison.Ordinal))
         {
             throw new HistoricalResearchAdmissionException("Configured calendar identity does not match the verified historical import.");
         }
@@ -62,7 +101,7 @@ public sealed class HistoricalResearchDatasetAdapter
             throw new HistoricalResearchAdmissionException("Every research observation must have a semantically usable normalized adjusted close.");
         }
 
-        if (configuration.Mode == HistoricalResearchMode.StrictPointInTime
+        if (researchMode == HistoricalResearchMode.StrictPointInTime
             && (source.AvailabilityPolicy != HistoricalAvailabilityPolicy.ExplicitPerObservation
                 || !readiness.AvailabilityMetadataComplete
                 || !readiness.ForecastingCompatible
@@ -73,14 +112,14 @@ public sealed class HistoricalResearchDatasetAdapter
                 "StrictPointInTime mode requires source retrieval time, complete explicit availability metadata, and compatible forecast inputs.");
         }
 
-        if (configuration.Mode == HistoricalResearchMode.Retrospective
+        if (researchMode == HistoricalResearchMode.Retrospective
             && !readiness.RetrospectiveResearchCompatible
             && !IsCompatibleWithUnknownRetrievalTime(source, readiness))
         {
             throw new HistoricalResearchAdmissionException("Retrospective mode requires a compatible dataset; unknown source retrieval time is permitted only when it is the sole missing provenance field.");
         }
 
-        if ((quality.WarningCount > 0 || quality.MissingTradingSessions > 0) && !configuration.AcceptQualityWarnings)
+        if ((quality.WarningCount > 0 || quality.MissingTradingSessions > 0) && !acceptQualityWarnings)
         {
             throw new HistoricalResearchAdmissionException(
                 "The import has data-quality warnings or missing sessions; set acceptQualityWarnings=true to explicitly include them.");
@@ -112,7 +151,7 @@ public sealed class HistoricalResearchDatasetAdapter
             source.PriceAdjustmentPolicy,
             datasetId: source.DatasetIdentifier,
             providerAdjustmentDescription: source.ProviderAdjustmentMethodology,
-            allowUnknownRetrievedAtForRetrospectiveResearch: configuration.Mode == HistoricalResearchMode.Retrospective);
+            allowUnknownRetrievedAtForRetrospectiveResearch: researchMode == HistoricalResearchMode.Retrospective);
         ImmutableArray<MarketBar>.Builder bars = ImmutableArray.CreateBuilder<MarketBar>(result.Observations.Length);
         DateOnly? previousSession = null;
         foreach (HistoricalDatasetObservation observation in result.Observations)
@@ -137,7 +176,7 @@ public sealed class HistoricalResearchDatasetAdapter
                 source.DatasetIdentifier,
                 observation.ProviderRevisionId,
                 source.ProviderAdjustmentMethodology,
-                allowUnknownRetrievedAtForRetrospectiveResearch: configuration.Mode == HistoricalResearchMode.Retrospective);
+                allowUnknownRetrievedAtForRetrospectiveResearch: researchMode == HistoricalResearchMode.Retrospective);
             try
             {
                 bars.Add(new MarketBar(
@@ -170,7 +209,7 @@ public sealed class HistoricalResearchDatasetAdapter
             snapshotProvenance,
             imported.ImportedAtUtc,
             result.ResearchFingerprint.Value);
-        return new HistoricalResearchDataset(imported, snapshot, calendar, configuration.Mode);
+        return new HistoricalResearchDataset(imported, snapshot, calendar, researchMode);
     }
 
     private static bool IsCompatibleWithUnknownRetrievalTime(

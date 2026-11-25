@@ -1,6 +1,6 @@
 # Aetherion A2 Decision Log
 
-**Status:** The owner-confirmed independent-analysis requirement is accepted product direction. The technical design and sequencing below remain proposals for architectural review; A2.0 is not yet accepted and no implementation is authorized.
+**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`. The following A2.1.0 decisions are approved; implementation is limited to the observation-domain foundation and is ready for review.
 
 ## Reconciliation decision classification
 
@@ -31,6 +31,23 @@
 | D-A2-13 | Preserve existing harmonic v1.0 and compare direct versus endpoint-anchored continuation only as distinct future research variants. | Corrected SPY replay suggests an endpoint mismatch may explain a first-step jump; the exact contribution and any predictive benefit are unverified. | Modify v1 or assume anchoring improves performance: rejected. |
 | D-A2-14 | Sequence observation-domain and configurable-transform prerequisites before controlled smoothing/window experiments; keep seasonal and irregular tracks in the roadmap. | Makes coordinate, warm-up, and target-domain semantics explicit before new algorithms. | Renumber/drop A2.1–A2.6 or A2-V.5/A2-V.6: rejected. Exact A2.5/2.6 order relative to seasonal/irregular work remains open. |
 
+## A2.0 acceptance and A2.1.0 approved decisions
+
+The architect accepted the A2.0 design reconciliation at `713fdf9dda7a862720c4529231228100a315a700`. A2.1.0 implements only immutable financial-observation preparation and its existing TensorSpace sampled-series adapter. It does not authorize smoothing, FFT/spectral analysis, new curve fitting, forecast generation, or a generalized pipeline.
+
+| ID | Approved decision | Implementation consequence |
+|---|---|---|
+| D1 — Observation-count windows | New A2 numerical windows count eligible observations; support rolling observation-count and expanding-history policies. Existing A1 windows remain scheduled-session based. | A2.1.0 uses an independent observation-domain window policy and does not alter A1 training selection. |
+| D2 — Warm-up context | Eligible observations immediately before the declared fitting window may be supplied separately; they satisfy the same cutoff rules and do not increase fitting count. | Fitting coordinates are local `0..N-1`; warm-up coordinates are `-K..-1`; insufficient context fails explicitly. |
+| D3 — Coordinates and targets | Use contiguous eligible-observation coordinates. Initially retain the next five scheduled targets; each future scheduled session is one prospective observation step. Missing held-out outcomes do not shift dates or coordinates. | Target horizon `h` maps to coordinate `N - 1 + h` under `scheduled-session-as-prospective-observation-step-v1`. This is an assumption, not a future-availability claim. |
+| D4 — Signal domains | Raw observations and transformed signals are distinct domains; future transforms preserve the raw values and source map. | No implicit conversion between transformed and raw-price predictions is introduced. |
+| D5 — Configuration | Contracts remain minimal and separately versioned; do not introduce a plugin system, workflow engine, profile database, or speculative abstraction. | A2.1.0 adds only series, mapping, preparation request/result, target, diagnostic, and adapter contracts. |
+| D6 — Compatibility | Preserve A1 models, scheduled-session training behavior, schemas, fingerprints, metrics, and artifacts. | New eligible-observation behavior is identifiable by `observation-domain-v1`; no A1 artifact changes. |
+
+The review findings are resolved as follows: **A2-DR-F1** distinguishes the existing A1-model scheduled-session window sensitivity study from the separately controlled E01–E04 smoothing comparison; **A2-DR-F2** records the prospective scheduled-session-as-observation-step assumption; **A2-DR-F3** limits A2.1.0 to the minimal contracts and adapter needed for preparation.
+
+**Approved sequencing:** A2-V.6 infrastructure validation may precede seasonal and irregular research. Final scientific A2.5 validation and A2.6 synthesis require completion of the relevant research tracks or an explicit documented deferral. No A2.1.1 work begins before review of A2.1.0.
+
 ## Alternatives deferred
 
 - Automatic spectral peak selection and frequency tuning: defer until local stability is characterized, a development/selection procedure is approved, and an untouched later holdout is available.
@@ -51,7 +68,7 @@
 
 ## Change control
 
-Resolve questions that affect A2.1 inputs/cohorts before writing code. Record any approved deviation with rationale and compatibility impact. A2.0 remains pending review; no A2.1 work starts without explicit approval.
+Resolve questions that affect future A2.1 experiment inputs/cohorts before running research. Record any approved deviation with rationale and compatibility impact. A2.0 is accepted; A2.1.0 preparation is implemented for review, and no A2.1.1 work starts before that review.
 
 ## A2-V.3 R2 observation-domain decision
 

@@ -1,7 +1,7 @@
 # Aetherion — Product and Research Vision
 
 
-**Status:** Owner-endorsed product direction. A2-V.4 R1 is accepted at baseline `74b213d0c109775503c6a1259e584c82e3e2af2b`; this A2 design reconciliation is proposed for architectural review. No A2 implementation is authorized by this update.
+**Status:** Owner-endorsed product direction. A2.0 is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2-V.4 R1 is accepted at `74b213d0c109775503c6a1259e584c82e3e2af2b`; the A2.1.0 observation-preparation foundation is implemented for review. Later algorithms and experiments remain gated.
 
 ## 1. Mission
 
@@ -34,7 +34,7 @@ Each stage should declare its input/output domain, units, parameters, algorithm 
 
 ### Numerical coordinates
 
-Use x = 0, 1, …, N−1 for eligible observations. FFT frequency is then cycles per observation, not automatically cycles per calendar day or scheduled session. Missing observations compress observation time; this assumption must be explicit. Keep date mapping and quality diagnostics, and retain calendar-based forecast target alignment until a separately specified change is validated. Calendar dates are essential for seasonal research and point-in-time eligibility even when not used as numerical coordinates. Distinguish actual exchange closures from genuine missing data. Never fabricate observations to fill gaps.
+Use x = 0, 1, …, N−1 for eligible observations. FFT frequency is then cycles per observation, not automatically cycles per calendar day or scheduled session. Missing observations compress observation time; this assumption must be explicit. Keep date mapping and quality diagnostics, and retain calendar-based forecast target alignment until a separately specified change is validated. For prospective targets, each next scheduled exchange session is assumed to represent one prospective observation step (`N - 1 + h`); missing held-out outcomes do not shift later target dates. This is not a guarantee of future availability. Calendar dates are essential for seasonal research and point-in-time eligibility even when not used as numerical coordinates. Distinguish actual exchange closures from genuine missing data. Never fabricate observations to fill gaps. The separately versioned A2 path counts eligible observations; existing A1 training windows remain scheduled-session based.
 
 ### Transformation and fitting options
 
@@ -72,9 +72,9 @@ TensorSpace owns reusable numerical primitives and algorithms: smoothing, FFT, s
 ## 7. Development sequence (proposed reconciliation)
 
 1. Complete this A2 design reconciliation and obtain architectural review.
-2. Establish the versioned observation-domain numerical-analysis contract, preserving date/source/eligibility mapping and calendar-based target dates.
+2. A2.1.0 establishes the minimal versioned observation-domain preparation contract, preserving date/source/eligibility mapping and prospective target coordinates; implementation is complete for review, not an experiment.
 3. Design a minimal configurable signal-transformation foundation, including explicit identity and causal trailing SMA options.
-4. Run controlled E01–E04 smoothing comparisons alongside the existing training-window sensitivity controls, with common origins, targets, outcomes, and cohorts.
+4. Run the existing A1-model scheduled-session training-window sensitivity study separately from controlled E01–E04 smoothing comparisons on the A2 eligible-observation path; do not combine factors until each contrast is complete.
 5. Add harmonic fit diagnostics and separately versioned direct-versus-endpoint-anchored continuation research; retain harmonic v1.0 as an unchanged control.
 6. Conduct train-only FFT-derived frequency discovery and, only after separate approval, frequency-selected forecasting research.
 7. Evaluate additional curve-fitting methods independently of smoothing before combining capabilities.
@@ -94,3 +94,4 @@ Suggested cross-references: VISION-AND-REQUIREMENTS.md, ARCHITECTURE.md, ROADMAP
 
 - 1.0 (2026-11-24): Recorded owner-endorsed product direction and the MA-2 research hypothesis following the integrated SPY replay.
 - 1.1 (2026-11-24): Recorded the owner's explicit requirement for independent transformation, fitting, spectral/descriptive analysis, and forecasting selection; updated operational status to the accepted A2-V.4 R1 baseline; corrected the stale SPY closure diagnosis; and aligned the proposed A2 execution order without renumbering accepted milestones. Detailed contracts remain subject to architectural review.
+- 1.2 (2026-11-24): Recorded A2.0 acceptance at `713fdf9dda7a862720c4529231228100a315a700`, the A2.1.0 preparation-only implementation boundary, and the prospective observation-step assumption; distinguished the existing A1 scheduled-session window study from future A2 eligible-observation transformation research.

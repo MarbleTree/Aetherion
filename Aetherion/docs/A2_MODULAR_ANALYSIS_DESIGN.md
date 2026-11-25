@@ -1,6 +1,6 @@
 # Aetherion A2 — Modular Analysis Design
 
-**Status:** Product requirement confirmed by the owner; architecture, contracts, and experiment order are proposed for review. No production code, A1 behavior, TensorSpace API, or persisted schema is changed by this document.
+**Status:** Product requirement confirmed; A2.0 architecture accepted at `713fdf9dda7a862720c4529231228100a315a700`; the minimal A2.1.0 observation-preparation foundation is implemented for review. Later transforms, fitting, forecasting, profiles, TensorSpace changes, and persisted schemas remain out of scope.
 
 ## 1. Purpose and decision status
 
@@ -109,7 +109,13 @@ Profiles and study artifacts include exact input/import identity, coordinate map
 
 TensorSpace remains a general-purpose numerical library. It may own reusable smoothing, transforms, FFT/spectral algorithms, regression/fitting, and statistics. Aetherion owns financial observations, calendar/eligibility/provenance, profile composition, forecast target mapping, financial interpretation, historical validation and visualization. The inspected capability inventory and gaps are in [A2_TENSORSPACE_CAPABILITY_GAPS.md](A2_TENSORSPACE_CAPABILITY_GAPS.md); no TensorSpace change is authorized by this design.
 
-The original A2.0–A2.6 and A2-V.0–A2-V.6 identities remain unchanged. The proposed sequence and mapping are in [A2_ROADMAP.md](A2_ROADMAP.md). No implementation starts until this design is reviewed, experimental estimands/window/warm-up choices are approved, authorized data and holdouts are established, and the affected milestone is explicitly opened.
+### A2.1.0 ownership and boundary
+
+The implemented foundation keeps observation preparation, verified import admission, date/source mapping, eligible-observation windows, warm-up, gap policy, and scheduled target generation in `Aetherion.Application`/`Aetherion.Analysis`. `Aetherion.Analysis` owns the immutable financial-series contracts and the explicit adapter to TensorSpace's existing `SampledSeries`; TensorSpace receives only numerical samples with interval one and unit `observation`. No algorithm stage or general pipeline/profile framework is implemented. See [A2.1.0 Observation-Domain Foundation](A2_1_0_OBSERVATION_DOMAIN_FOUNDATION.md).
+
+The separately versioned A2 path counts eligible observations; the existing A1-model training-window sensitivity study continues to count scheduled sessions. For prospective targets, each future scheduled session is treated as one prospective observation step (`N - 1 + h`); this assumption is independent of held-out outcome availability. This is a declared model contract, not an availability guarantee.
+
+The original A2.0–A2.6 and A2-V.0–A2-V.6 identities remain unchanged. A2.0 was accepted at `713fdf9dda7a862720c4529231228100a315a700`; the minimal A2.1.0 preparation foundation is implemented for review. The proposed sequence and mapping are in [A2_ROADMAP.md](A2_ROADMAP.md). No later algorithm or experiment starts until its estimands/window/warm-up choices are approved, authorized data and holdouts are established, and the affected milestone is explicitly opened.
 
 ## 9. Open decisions for review
 

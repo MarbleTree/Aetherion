@@ -14,7 +14,7 @@ public sealed class ArchitectureAndCliIntegrationTests
             ["Aetherion.Domain"] = [],
             ["Aetherion.Analysis"] = ["Aetherion.Domain"],
             ["Aetherion.Research"] = ["Aetherion.Domain", "Aetherion.Analysis"],
-            ["Aetherion.Application"] = ["Aetherion.Domain", "Aetherion.Research", "Aetherion.MarketData"],
+            ["Aetherion.Application"] = ["Aetherion.Domain", "Aetherion.Research", "Aetherion.MarketData", "Aetherion.Analysis"],
             ["Aetherion.MarketData"] = ["Aetherion.Domain"],
             ["Aetherion.Cli"] = ["Aetherion.Application", "Aetherion.MarketData", "Aetherion.Visualization"],
         };

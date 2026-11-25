@@ -1,6 +1,12 @@
 # Aetherion Observation-Domain Design
 
-**Status: A2-V.3 R2 visualization contract implemented; observation-domain forecasting proposal only.** This document records the project owner's decision to separate numerical observation sequences from calendar information. It does not authorize or implement new A1 forecasting behavior.
+**Status: A2-V.3 R2 visualization contract implemented; A2.1.0 observation-preparation foundation implemented for review; no new forecasting behavior.** A2.0 design reconciliation was accepted at `713fdf9dda7a862720c4529231228100a315a700`.
+
+## A2.1.0 implemented foundation
+
+The immutable Aetherion contracts and preparation workflow are specified in [A2.1.0 Observation-Domain Foundation](A2_1_0_OBSERVATION_DOMAIN_FOUNDATION.md). They reuse the verified A1 import store, historical research admission, and versioned market calendar; provide explicit expanding/rolling eligible-observation windows, separate warm-up context, missing-session policies, source mapping, and prospective target coordinates; and adapt fitting values to TensorSpace's existing sampled-series API. The only numerical conversion is the explicit decimal-to-double TensorSpace boundary. This milestone adds no transformation, spectral, curve-fitting, or forecasting algorithm and does not alter A0/A1 schemas, fingerprints, or scheduled-session semantics.
+
+Future target coordinate `N - 1 + h` uses the explicit assumption that each next scheduled exchange session represents one prospective observation step. A missing held-out outcome does not shift later target dates. A2.1.0 is implementation-ready for review; A2.1.1 has not started.
 
 ## Decision and domain boundary
 
@@ -62,7 +68,7 @@ Any future forecasting change needs an explicit new policy and model/configurati
 
 The owner-confirmed product requirement allows analysis to stop after preparation, transformation, descriptive/spectral work, or fitting; forecasting is optional. For any new short-term numerical path, eligible observations map to contiguous `t=0..N-1` indices while original dates, source identity, calendar version/closures, availability, cutoff eligibility, adjustment basis, provenance and expected-session gaps remain attached metadata. The index compresses the elapsed time between neighboring valid observations when a session is missing. Therefore frequency is cycles/eligible observation, not automatically cycles/scheduled session or calendar day. Report the date gaps and do not infer a time period from compressed coordinates.
 
-This proposal does not change A1 v1: A1.7.2 continues to enumerate scheduled trading sessions, reject or explicitly preserve gaps under its existing policy, and map horizons to exact calendar-session targets. Existing naive/drift/harmonic models retain their training-continuity and coordinate semantics. A future observation-domain model must receive a separately versioned request/model identity, observation-count window policy, and exact observation-index-to-session target map; evaluation still joins actuals on scheduled dates. Compare with A1 only through declared common origins/targets and keep missing-session diagnostics visible. No implementation is authorized until the modular design and compatibility policy are reviewed.
+This proposal does not change A1 v1: A1.7.2 continues to enumerate scheduled trading sessions, reject or explicitly preserve gaps under its existing policy, and map horizons to exact calendar-session targets. Existing naive/drift/harmonic models retain their training-continuity and coordinate semantics. A2.1.0 implements only the separately versioned preparation request, observation-count windows, and exact observation-index-to-session target map; any future observation-domain model or transformation remains gated by its own reviewed milestone. Evaluation continues to join actuals on scheduled dates. Compare with A1 only through declared common origins/targets and keep missing-session diagnostics visible.
 
 Signal transformation, spectral analysis, fitting, forecasting and evaluation contracts are independent of this preparation adapter. Transforms preserve raw values and align outputs on the same map; missing/warm-up outputs are status-bearing, not fabricated observations. See [A2 modular analysis design](A2_MODULAR_ANALYSIS_DESIGN.md).
 
