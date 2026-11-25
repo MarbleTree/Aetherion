@@ -165,6 +165,39 @@ public sealed class ObservationDomainPreparationIntegrationTests
     }
 
     [Fact]
+    public async Task TransformationWorkflow_AppendingEligibleObservationsPreservesPriorCausalOutputs()
+    {
+        using Fixture initialFixture = await CreateFixtureAsync(sessionCount: 100);
+        using Fixture extendedFixture = await CreateFixtureAsync(sessionCount: 110);
+        SignalTransformationConfiguration configuration = SignalTransformationConfiguration.TrailingSimpleMovingAverage(3);
+
+        SignalTransformationResult initial = Assert.IsType<SignalTransformationResult>((await new SignalTransformationWorkflow().ExecuteAsync(
+            new SignalTransformationRequest(
+                CreateRequest(initialFixture, initialFixture.Sessions[80]),
+                configuration),
+            new NumericContext())).Result);
+        SignalTransformationResult extended = Assert.IsType<SignalTransformationResult>((await new SignalTransformationWorkflow().ExecuteAsync(
+            new SignalTransformationRequest(
+                CreateRequest(extendedFixture, extendedFixture.Sessions[90]),
+                configuration),
+            new NumericContext())).Result);
+
+        Assert.True(extended.TransformedSignal.Count > initial.TransformedSignal.Count);
+        Assert.Equal(
+            initial.TransformedSignal.Values.ToArray(),
+            extended.TransformedSignal.Values.Take(initial.TransformedSignal.Count).ToArray());
+        Assert.Equal(
+            initial.ResidualSignal.Values.ToArray(),
+            extended.ResidualSignal.Values.Take(initial.ResidualSignal.Count).ToArray());
+        Assert.Equal(
+            initial.TransformedSignal.OriginalFittingRelativeCoordinates.ToArray(),
+            extended.TransformedSignal.OriginalFittingRelativeCoordinates.Take(initial.TransformedSignal.Count).ToArray());
+        Assert.Equal(
+            initial.TransformedSignal.SourceMappings.Select(item => item.OriginalSessionDate),
+            extended.TransformedSignal.SourceMappings.Take(initial.TransformedSignal.Count).Select(item => item.OriginalSessionDate));
+    }
+
+    [Fact]
     public async Task TransformationWorkflow_ExcludesDelayedObservationAndRetainsGenuineGapMetadata()
     {
         using Fixture delayedFixture = await CreateFixtureAsync(
