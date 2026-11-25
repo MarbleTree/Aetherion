@@ -1,6 +1,6 @@
 # Aetherion A2-V — Test Plan
 
-**Status:** A2-V.0 architecture accepted; A2-V.1 conversion implementation and tests are present. Use current xUnit projects and synthetic provider-format fixtures. Do not require the A1.8 SPY CSV, original Yahoo history, network access, or a full market-data export. Conversion tests establish parsing/serialization/import compatibility, not source authenticity or predictive superiority. Replay, renderer, and integrated CLI rows remain future milestone tests.
+**Status:** A2-V.0 architecture, A2-V.1 R1 conversion, and A2-V.2 replay implementation/tests are present. Use current xUnit projects and synthetic fixtures only. Do not require the A1.8 SPY CSV, original Yahoo history, network access, or a full market-data export. Conversion tests establish parsing/serialization/import compatibility, not source authenticity; replay tests establish workflow correctness, not predictive superiority. Renderer and integrated CLI rows remain future milestone tests.
 
 ## Conversion tests
 
@@ -16,23 +16,23 @@
 | Diagnostic limits | At most 1,000 diagnostics are retained; source-derived messages have no control characters and are at most 512 characters; total count and explicit truncation state are asserted. A fatal error remains in the retained diagnostics after truncation. Fatal conversion returns empty CSV and null CSV hash. |
 | Offline boundary | Synthetic in-memory/local fixtures; no HTTP/acquisition dependency, hidden downloader, or external market-data call. |
 
-Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit) and `YahooFinanceConversionImportIntegrationTests` (actual importer workflow/store). All fixtures are synthetic.
+Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit), `YahooFinanceConversionImportIntegrationTests` (actual importer workflow/store), and `HistoricalResearchWorkflowIntegrationTests` (verified import/replay, calendar, training, isolation, provenance, and artifact verification). Replay fixtures are generated synthetic CSVs; no provider data is committed.
 
 ## Replay and evaluation tests
 
 | # | Behavior | Test and measurable assertion |
 |---:|---|---|
-| 1 | Default origin and targets | For complete synthetic calendar history, preserve the approved five-session replay behavior and horizons 1–5. Also test the accepted V0-R4 calendar-based default origin when the imported history does not extend through the latest expected session; `N <= 5` produces explicit insufficient-data failure. |
-| 2 | Leakage isolation | Recording model receives no training observation/feature/normalization input after origin; one origin only; future actuals and post-origin indicators absent. |
-| 3 | Holdout mutation | Keep origin-available data/config fixed, mutate only target actuals. Each model/horizon forecast value/status remains identical; applicable actual/error changes. Import/research fingerprints may change. |
-| 4 | Calendar semantics | Weekend, holiday, exceptional closure and a missing expected session do not shift or compress targets; exact missing date remains unscored. |
-| 5 | Training requirements | Short prefix/window below existing minimum returns existing explicit insufficient-history status; no silent shorter window or imputation. |
-| 6 | Moving averages | Compare SMA-10/20 to hand-calculated trailing means; require full consecutive valid windows; gap-crossing/short-history values null; changing later values does not change earlier points. |
-| 7 | Price basis | Synthetic raw close differs from adjusted close; origin/history/indicators/actuals use consistent normalized adjusted close and policy. Unsupported basis fails. |
-| 8 | Evaluator equivalence | Compare replay forecast and metric content to existing A1.7.2 ledgers for equivalent import/origin/model/window/calendar/horizons, including status, exact dates, errors, tie/missing policies and coverage. |
-| 9 | Provenance | Retrospective null evidence stays null and yields warning; strict mode missing evidence is rejected by existing rules and never falls back. No run/import time is substituted for retrieval/availability. |
-| 10 | Determinism | Repeat with same verified import/config/software and compare numerical research content. Run IDs/timestamps can differ; existing fingerprint semantics remain unchanged. |
-| 11 | Fixed model set | A1.7.2 v1 executes required naive/drift/harmonic set; visibility filters chart only. Unsupported arbitrary or single-model v1 configuration fails. |
+| 1 | Default origin and targets | Implemented: complete synthetic 500-session history uses calendar origin N−5 and exact target horizons 1–5; all five forecasts have one shared origin. |
+| 2 | Leakage isolation | Implemented: mutate only five held-out prices; each model/horizon prediction/status stays equal while actuals/errors change. Fingerprints are compared separately and may change. |
+| 3 | Calendar semantics | Implemented: weekend, exchange holiday, exceptional closure, and missing expected target session preserve exact target dates; no shift/interpolation occurs. |
+| 4 | Explicit/ineligible origins | Implemented: explicit historical origin succeeds; weekend and missing-observation origins fail with actionable replay codes. |
+| 5 | Training requirements | Implemented: expanding and rolling (63-, 126-, and 252-session) counts are asserted; gap rejection and allow-gaps-without-imputation are preserved; 60-observation dataset produces the existing insufficient-history status. |
+| 6 | Display independence | Implemented: 90- and 30-session display contexts leave forecasts/training counts unchanged and preserve pre-display history for SMA warm-up. SMA calculations remain future A2-V.3 work. |
+| 7 | Price basis | Implemented: normalized adjusted close is required; unknown adjustment semantics fail explicitly and raw close is never a fallback. |
+| 8 | Evaluator equivalence | Implemented: replay forecast tuples match a separate single-origin A1.7.2 run; outcomes, error projection, existing per-horizon metrics/cohorts, tie policy, and verified artifact references are retained. |
+| 9 | Provenance and mode | Implemented: strict cutoffs and declared availability are preserved; retrospective limitations remain visible; independent source verification is not claimed. Existing strict missing-evidence rejection remains covered by A1 tests. |
+| 10 | Determinism/cancellation | Implemented: numerical forecasts are compared across repeatable replay inputs/display changes; pre-cancelled replay throws `OperationCanceledException`. Replay resource handling is delegated to the verified A1.7.1 store; no raw provider file is read here. |
+| 11 | Fixed model set | Implemented: replay DTO contains the fixed naive/drift/harmonic trio for each horizon and preserves explicit forecast/evaluation statuses. No model or parameter is added. |
 
 ## Chart, CLI, and bundle tests
 
@@ -48,9 +48,9 @@ Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit) and `Yaho
 
 ## Test layers and regression gate
 
-1. **Unit:** A2-V.1 JSON validation/conversion/serialization/report and completion tests are implemented; future layers cover origin/calendar target planning, SMA, error projection, chart coordinate/model mapping and config validation.
-2. **Application/integration:** A2-V.1 synthetic conversion through actual A1.7.1 importer and artifact store is implemented; future layers cover verified A1.7.2 path, strict/retrospective mode, missing outcomes, manifest tamper checks and integrated output publication.
+1. **Unit:** A2-V.1 JSON validation/conversion/serialization/report and completion tests are implemented.
+2. **Application/integration:** A2-V.1 synthetic conversion through A1.7.1 and A2-V.2 replay through verified A1.7.2 artifacts, strict/retrospective mode, calendar targets, missing outcomes, window behavior, forecast isolation, equivalence, and cancellation are implemented. Rendering, replay bundle publication, model-failure injection, and integrated CLI remain future/out-of-scope tests.
 3. **Renderer/CLI:** headless smoke test for supported target runtimes, synthetic chart semantics, help/config/error/no-overwrite/offline behavior. The future CLI must perform bounded file reads before allocating an entire input file.
 4. **Regression:** targeted A0/A1/A2 suites and then full suite before implementation milestone completion; no baselines/fixtures altered and no historic artifact rewritten.
 
-A five-session replay and visual chart are correctness demonstrations only. They are not validation of general model quality, independence across horizons, investment performance, or historical point-in-time validity. Accepted V0-R5 additionally calls for a default chart range of 90 historical sessions plus five evaluation sessions; the rendering tests must keep display range independent from training-window selection. Accepted V0-R6 requires deterministic research content to be separated from operational metadata and existing immutable A1 artifacts to remain intact if later rendering fails.
+A five-session replay and visual chart are correctness demonstrations only. They are not validation of general model quality, independence across horizons, investment performance, or historical point-in-time validity. A2-V.2 implements V0-R4 calendar-based origin resolution and V0-R5's 90-history/five-evaluation renderer-independent context. Deterministic content is separated from operational run metadata; preserving immutable A1 artifacts if later rendering fails remains deferred V0-R6 work for A2-V.3.

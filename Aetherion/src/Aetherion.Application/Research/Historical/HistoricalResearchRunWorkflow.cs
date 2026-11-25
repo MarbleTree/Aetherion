@@ -8,6 +8,17 @@ public sealed class HistoricalResearchRunWorkflow
     {
         HistoricalResearchRunConfiguration configuration = await HistoricalResearchRunConfiguration.LoadAsync(configurationPath, cancellationToken).ConfigureAwait(false);
         HistoricalResearchDataset dataset = await new HistoricalResearchDatasetAdapter().LoadAsync(configuration, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(configuration, dataset, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<HistoricalResearchRunOutcome> RunAsync(
+        HistoricalResearchRunConfiguration configuration,
+        HistoricalResearchDataset dataset,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(dataset);
+        cancellationToken.ThrowIfCancellationRequested();
         HistoricalResearchExecution execution = await new HistoricalResearchExecutor()
             .ExecuteAsync(configuration, dataset, cancellationToken)
             .ConfigureAwait(false);

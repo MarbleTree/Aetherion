@@ -94,6 +94,58 @@ public sealed class HistoricalResearchRunConfiguration
     public bool AcceptQualityWarnings { get; }
     public ImmutableArray<HistoricalResearchModelConfiguration> Models { get; }
 
+    internal static HistoricalResearchRunConfiguration CreateForReplay(
+        HistoricalForecastReplayRequest request,
+        DateOnly originSession,
+        ImmutableArray<DateOnly> targetSessions)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (targetSessions.Length != 5 || targetSessions.IsDefaultOrEmpty)
+        {
+            throw new ArgumentException("A replay configuration requires exactly five scheduled target sessions.", nameof(targetSessions));
+        }
+
+        ImmutableArray<HistoricalResearchModelConfiguration>.Builder models = ImmutableArray.CreateBuilder<HistoricalResearchModelConfiguration>(request.ModelIdentities.Length);
+        foreach (ForecastModelIdentity identity in request.ModelIdentities)
+        {
+            IForecastModel model = A1ResearchRunConfiguration.CreateModel(identity.ModelIdentifier, identity.ModelVersion);
+            CanonicalJsonConfiguration modelConfiguration = identity.ModelIdentifier == TensorSpaceHarmonicForecastModel.ModelIdentifier
+                ? TensorSpaceHarmonicForecastConfiguration.Default.ToCanonicalConfiguration()
+                : CanonicalJsonConfiguration.Empty;
+            models.Add(new HistoricalResearchModelConfiguration(model.Identity, modelConfiguration));
+        }
+
+        ForecastEvaluationSpecification evaluation = new(
+            targetSessions[0],
+            targetSessions[^1],
+            Enum.GetValues<ForecastMetric>(),
+            MissingOutcomePolicy.RetainAsUnscored,
+            request.DirectionalAccuracyTiePolicy,
+            RelativeMetricDenominatorPolicy.MarkUndefinedWhenNaiveMaeIsZero);
+        return new HistoricalResearchRunConfiguration(
+            request.HistoricalDataStoreDirectory,
+            request.HistoricalImportId,
+            request.ResearchStoreDirectory,
+            request.ExpectedInstrumentId,
+            request.CalendarIdentifier,
+            request.CalendarVersion,
+            request.ResearchMode,
+            originSession,
+            originSession,
+            1,
+            targetSessions[0],
+            targetSessions[^1],
+            request.Horizons,
+            request.TrainingWindow,
+            evaluation,
+            request.EvaluationAsOfUtc,
+            request.ResearchMode == HistoricalResearchMode.StrictPointInTime
+                ? "ExplicitUtcTimestamp"
+                : "RetrospectiveImportedSnapshot",
+            request.AcceptQualityWarnings,
+            models.ToImmutable());
+    }
+
     public static async Task<HistoricalResearchRunConfiguration> LoadAsync(string path, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

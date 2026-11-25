@@ -1,6 +1,6 @@
 # Aetherion A2-V — Historical Forecast Replay Specification
 
-**Status: Architecture accepted; proposed for future A2-V.2 and not implemented.** Future behavior only; this design does not change A1.7.2 configuration, model, evaluator, artifact schema, or stored results. See [architecture](A2_V0_ARCHITECTURE.md), [conversion](A2_V_DATA_CONVERSION_SPECIFICATION.md), [chart](A2_V_CHART_SPECIFICATION.md), and [CLI](A2_V_CLI_SPECIFICATION.md). Accepted V0-R4 requires a calendar-based default replay origin when imported data is incomplete; the default must not simply assume that the last observation is the latest complete session.
+**Status: A2-V.2 implemented; review requested.** Historical replay is an additive Application workflow and renderer-independent DTO. It reuses verified A1.7.1 imports, A1.7.2 model execution, evaluation, reports, and immutable artifacts without changing A1 schemas, fingerprints, model algorithms, or parameters. See [architecture](A2_V0_ARCHITECTURE.md), [conversion](A2_V_DATA_CONVERSION_SPECIFICATION.md), [chart](A2_V_CHART_SPECIFICATION.md), and [CLI](A2_V_CLI_SPECIFICATION.md). A2-V.1 R1 acceptance was the implementation authorization baseline.
 
 ## Purpose and limit
 
@@ -16,7 +16,7 @@ Use an additive Application request/read model wrapping existing identities and 
 |---|---|
 | Import ID/fingerprint and artifact store | Required; resolve, verify, and admit through existing A1.7.1 store/adapter. CSV is not passed directly to model code. |
 | Instrument and calendar ID/version | Must match imported data exactly; no silent calendar selection. |
-| Origin | Default is the one-based N−5 completed, admitted session. Explicit origin is future-capable only when A1.7.2 can represent it and target sessions are within dataset coverage. |
+| Origin | Default is the fifth configured-calendar session before the final admitted observation (one-based N−5 for complete data). Explicit origin must be an admitted calendar session with normalized adjusted close, and all five targets must fit within imported history. |
 | Models | Existing A1.7.2 v1 requires `baseline.naive`, `baseline.drift`, `tensorspace.harmonic`. Execute the fixed trio; model visibility filters the chart only. Do not weaken v1 for one-model execution. |
 | Model configuration | Use existing canonical model identity/version/configuration and validation; no parameter tuning. |
 | Training window | Existing A1 `TrainingWindowSpecification`; apply its expanding/rolling policy, minimums, lookback and missing-session behavior. Independent of chart range. |
@@ -28,21 +28,21 @@ Use an additive Application request/read model wrapping existing identities and 
 
 ## Default origin and targets
 
-`N` counts the ordered, completed, admitted observations usable under the selected canonical dataset and price-basis policy. Do not sort, repair, interpolate, or invent rows. For `N > 5`, origin is observation `N−5` (one-based), and the forecast-eligible prefix ends at the origin. In the complete 500-session example, origin is observation 495, prefix is 1–495, and intended outcomes are observations 496–500.
+The default finds the final admitted observation, then walks backward five scheduled sessions using the imported exchange calendar. For complete data with `N > 5`, this is observation `N−5` (one-based); in a complete 500-session dataset, the origin is observation 495 and the five targets are observations 496–500. The forecast-eligible prefix ends at the origin. Do not sort, repair, interpolate, or invent rows.
 
-Resolve target dates from the declared calendar at horizons 1–5 after origin, and join actual observations by exact session date. Missing expected sessions remain missing/unscored; later rows never shift to fill a target. If imported final five observations do not equal those expected target dates, preserve the expected dates and outcomes/statuses. Calendar gaps, exceptional closures, unsupported calendar range, or insufficient sessions are explicit diagnostics, not silent compression. `N <= 5` fails with insufficient-data status. Existing model/window minimums still apply; do not silently shorten the requested training window.
+Resolve exactly five target dates from the same declared calendar at horizons 1–5 after origin, and join actual observations by exact session date. Missing expected sessions remain missing/unscored; later rows never shift to fill a target. If a target is outside imported historical coverage, reject the replay rather than use later data. An unavailable explicit origin, a non-session date, unsupported calendar range, or insufficient history produces an actionable failure. Missing observations in an otherwise covered target window remain explicit. Exceptional closures are honored by the configured calendar. `N <= 5` fails with insufficient-data status. Existing model/window minimums apply; do not silently shorten the requested training window.
 
 The most recent Yahoo daily observation requires the explicit completion rule in the conversion specification (user-supplied last-completed-session date or explicit terminal-row exclusion). Completion does not establish historical availability.
 
 ## Leakage boundary and order
 
-1. Verify/import the complete source through A1.7.1 and resolve the selected calendar, completed-session set, origin, and target dates.
-2. Construct existing A1.7.2 request/configuration and invoke the existing workflow/executor. Each model receives only observations allowed through the origin by training-window and availability rules, plus targets/configuration; it never receives held-out actuals or post-origin-derived features.
-3. Generate all five forecasts from that origin. Do not update model state with an evaluation-period actual or retune/normalize/select windows using held-out values.
-4. Persist the existing research run, then reload/verify it with the existing A1.7.2 artifact reader.
-5. Only after prediction and artifact verification, join forecast and outcomes by exact instrument/model/origin/horizon/target-date identity. Preserve missing outcomes and statuses.
-6. Compute SMA-10/20 for display only, from the consistent adjusted-close history; a post-origin value is retrospective and never a model input.
-7. Build the A2-V read model/chart/exports. Do not include chart visibility or viewport settings in the A1 research fingerprint.
+1. Load and verify the import using `HistoricalDatasetArtifactStore.GetAsync`, then apply `HistoricalResearchDatasetAdapter` admission and resolve calendar, origin, and five targets.
+2. Build an in-memory A1.7.2 run configuration for this one origin and pass the already-adapted dataset to the existing research workflow. No competing forecast engine or configuration schema is introduced.
+3. Generate the complete forecast ledger before joining any actual outcomes. All three models and all five horizons share the origin; training, normalization, fitting, and forecasting use only existing mode/window admission rules and data available through that origin. Held-out actuals and post-origin indicators are not model inputs.
+4. The retrospective executor joins actuals only after all forecasts are recorded. Strict execution continues through the existing walk-forward/evaluation path. Existing A1.4 missing, tie, relative-MAE, and coverage policies remain authoritative.
+5. Persist the existing A1.7.2 run, reload/verify it with the existing artifact reader, and project the verified ledgers/report into the replay DTO. Preserve missing outcomes, model statuses, diagnostics, and provenance limitations.
+6. Expose historical prices through the origin plus display-range flags and 19 scheduled warm-up sessions before the displayed interval where available. This supports future trailing SMA-10/20 preparation; no indicator is a model input. Target actuals are marked display-only.
+7. Keep chart settings outside the A1 research fingerprint. A2-V.3 owns rendering; A2-V.4 owns CLI composition/publication.
 
 The A1.7.2 retrospective executor may operate over a dataset container; tests must prove future actuals are excluded from model requests. If only held-out values change while origin-available data/configuration remain constant, prediction content/status must remain identical while corresponding actuals/errors may change. Source/import/research fingerprints may change and should not be asserted equal.
 
@@ -53,12 +53,12 @@ The immutable replay projection includes:
 - Verified A1 import and research-run IDs/fingerprints, source/conversion references and hashes, instrument/calendar identity/version, provider and provenance/readiness metadata.
 - Price basis and adjustment policy; origin date/value; actual eligible training interval/count and training-window policy; model ID/version/configuration.
 - Horizons 1–5 with exact calendar target date, prediction value/status/diagnostic, actual value/status, signed error `predicted − actual`, absolute error and percentage error only when defined (`100 × signed error / actual`). Undefined values remain null with a reason.
-- Chart-only SMA-10 and SMA-20 values; unavailable/gap-crossing values are null.
+- Renderer-independent historical price series through origin, 90-session default display range, five evaluation sessions, and 19 pre-display SMA-20 warm-up sessions where available. SMA calculation remains renderer/display-only and is not implemented in A2-V.2.
 - Existing A1.7.2 per-model/per-horizon metrics, coverage, failures, missing outcome reasons, and methodological/provenance warnings.
 
 Report each horizon separately using stored A1.7.2 evaluation results. Preserve A1.4 directional accuracy/tie and relative-MAE denominator policies; compare models on matched eligible observations and disclose incomplete coverage. Do not silently pool horizons or rank unequal cohorts. A single origin produces at most one target per horizon, so metrics are highly sample-limited and descriptive.
 
-This is an additive projection, not an A1 artifact. If JSON persistence is approved, use a versioned A2-V envelope referring to immutable A1 artifacts; do not add fields to or rewrite A1.7.2 v1 artifacts.
+The additive `HistoricalForecastReplayContent` DTO uses replay schema `aetherion.a2-v.historical-forecast-replay.v1`; operational research run ID and execution timestamps are separated from deterministic replay content. It includes the request identity, import/run fingerprints, training summary, historical price points, five targets, model forecasts/errors, A1 per-horizon metrics/cohorts, and provenance/diagnostics. This is not a new persisted A1 artifact and does not add fields to or rewrite A1.7.2 v1 artifacts.
 
 ## Provenance, failure, and reproducibility
 
@@ -67,6 +67,8 @@ This is an additive projection, not an A1 artifact. If JSON persistence is appro
 - Yahoo historical adjusted prices without verified historical availability and revision evidence remain retrospective. No mode authenticates source claims, adjustment vintages, survivorship, or completeness.
 - Corrupt/unavailable artifacts, identity/calendar/basis mismatch, missing required adjusted values, invalid target mapping, insufficient history, and model/render failures must be surfaced explicitly; never return a success-shaped empty chart.
 - For identical research inputs and software/configuration, numerical/research content must be deterministic under existing A1 semantics. Run IDs/timestamps may differ. Rendering-environment differences may affect PNG bytes; chart configuration is recorded separately.
+- Resource bounds are inherited from the verified A1.7.1 import path; replay does not read raw provider files. A2-V.4 must perform bounded file reads before allocating an entire CLI input and verify conversion-report, exact CSV checksum, and import-configuration consistency.
+- A2-V.3 must preserve immutable A1 artifacts and their references if rendering fails (deferred V0-R6 publication requirement).
 
 ## Non-goals
 

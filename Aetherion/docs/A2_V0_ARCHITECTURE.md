@@ -1,6 +1,6 @@
 # Aetherion A2-V.0 — Research Visualization and Market Data Integration Architecture
 
-**Status: A2-V.0 architecture accepted.** A2-V is an offline, CLI-first, parallel workstream. The architecture and other [A2-V specifications](A2_V_ROADMAP.md#required-a2-v0-documents) define boundaries; A2-V.1 implementation is recorded in the conversion specification and does not add packages, schemas, datasets, or research results.
+**Status: A2-V.0 architecture accepted; A2-V.1 R1 accepted; A2-V.2 implemented.** A2-V is an offline, CLI-first, parallel workstream. A2-V.2 adds an Application replay DTO schema without changing A1 schemas/fingerprints, adding packages/datasets, or producing market research results.
 
 ## Existing components and boundaries
 
@@ -54,8 +54,8 @@ Existing CSV/import ID ───────────────────
 1. **Source boundary:** Accept a bounded local file/stream and explicit provider/format; no URL, network, download, authentication or credential handling. Hash exact source bytes before conversion.
 2. **Conversion:** A small explicit provider/format registry selects Yahoo Chart JSON converter. Parse source metadata and aligned arrays, apply an explicit completed-session policy, and produce deterministic normalized CSV plus a versioned report. Do not forecast, persist a Domain snapshot, or implement another validation pipeline here.
 3. **Canonical import:** Run generated CSV through the existing A1.7.1 `sourceFormat: csv` workflow and artifact store with a caller-reviewed import configuration. Existing importer owns financial row validation and fingerprint. Conversion does not make strict point-in-time data from Yahoo timestamps.
-4. **Research:** Load/verify the import, use existing A1.7.2 config, calendar mapping, model implementations, evaluator, artifact store, and report. The initial workflow uses the fixed three-model run. Default horizon is five; one origin, targets 1–5, forecast generation before outcome join.
-5. **Projection:** After run persistence and verification, create an additive A2-V replay read model. Join predictions to outcomes by exact origin/model/horizon/session; compute only chart-display trailing SMA-10/SMA-20. Indicators never become model features.
+4. **Research:** Load/verify the import, adapt with existing admission rules, construct an in-memory single-origin A1.7.2 configuration, and reuse its calendar, model implementations, evaluator, artifact store, and report. The fixed three-model forecast ledger is generated before outcome join; strict execution retains the existing point-in-time path.
+5. **Projection:** Persist and reload/verify the existing A1 run, then project its report and ledgers into an additive A2-V replay DTO. Actual prices are exact-date joined and marked display-only; historical prices include default 90-session display context plus available SMA warm-up history. Indicators never become model features.
 6. **Outputs:** ScottPlot creates headless PNG from the read model. CLI writes deterministic comparison/metrics CSV and replay JSON plus conversion report and manifest. A2-V manifest references hashes and immutable A1 import/run identifiers; A0/A1 schemas and fingerprints do not change.
 
 ## Conversion and data-contract boundary
@@ -66,7 +66,7 @@ The existing importer requires `Date,Open,High,Low,Close,Volume`; `AdjustedClose
 
 ## Replay and research integrity
 
-Use the existing normalized adjusted-close basis and explicit adjustment policy. For N admitted completed sessions, the default forecast origin is one-based observation N−5, with a five-session calendar-mapped horizon. Training gets only data available through origin; all five forecasts share that origin and are generated before actual evaluation values are joined. Do not compress missing exchange sessions. Fixed A1.7.2 v1 trio remains naive, drift, and harmonic. Existing training-window minimums, mode, strict/retrospective admission, model versions, evaluation metrics, and artifact readers remain authoritative.
+The default forecast origin is five configured-calendar sessions before the final admitted observation (equivalent to one-based observation N−5 for complete data), with exactly five scheduled target dates. Training gets only data admitted through the origin; all five forecasts share that origin and are generated before retrospective actual evaluation values are joined. Do not compress missing exchange sessions or replace target dates. Fixed A1.7.2 v1 trio remains naive, drift, and harmonic. Existing training-window minimums/policies, strict/retrospective admission, model versions, evaluation metrics, and artifact readers remain authoritative.
 
 Strict point-in-time and retrospective modes are not interchangeable. Yahoo adjusted historical prices without verified historical availability and revision evidence are retrospective; excluding future rows does not establish point-in-time validity. Keep unknown evidence unknown and make warnings prominent. A five-session replay is a diagnostic visualization, not a model-quality claim. See [replay](A2_V_REPLAY_SPECIFICATION.md) and [research-integrity test plan](A2_V_TEST_PLAN.md).
 
@@ -89,4 +89,4 @@ Use the ScottPlot 5.x core package for static headless PNG rendering. The first 
 4. Accept normalized adjusted close as the sole initial replay basis and default retrospective mode for Yahoo-only data?
 5. Accept a new `Aetherion.Visualization` project referencing the Application replay read model, with the CLI composing conversion/replay/export?
 
-The A2-V.0 architecture was accepted for implementation with refinements V0-R1 through R3 recorded in the conversion specification and roadmap. Replay, rendering, and CLI milestones remain proposals and require their own review before implementation.
+The A2-V.0 architecture was accepted for implementation with refinements V0-R1 through R3 recorded in the conversion specification and roadmap. A2-V.1 R1 is accepted; A2-V.2 is implemented and awaiting review. Rendering and CLI milestones require separate review before implementation.

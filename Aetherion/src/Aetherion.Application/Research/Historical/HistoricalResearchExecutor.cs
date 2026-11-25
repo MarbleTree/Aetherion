@@ -159,7 +159,7 @@ public sealed class HistoricalResearchExecutor
                 model.Configuration))
             .ToArray();
         ImmutableArray<HistoricalResearchForecastLedgerRow>.Builder forecastRows = ImmutableArray.CreateBuilder<HistoricalResearchForecastLedgerRow>();
-        ImmutableArray<HistoricalResearchEvaluationLedgerRow>.Builder evaluationRows = ImmutableArray.CreateBuilder<HistoricalResearchEvaluationLedgerRow>();
+        ImmutableArray<PendingRetrospectiveEvaluation>.Builder pendingEvaluations = ImmutableArray.CreateBuilder<PendingRetrospectiveEvaluation>();
         foreach (PlannedOrigin plan in origins)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -234,50 +234,58 @@ public sealed class HistoricalResearchExecutor
                         forecast.PredictedAdjustedClose,
                         diagnostics);
                     forecastRows.Add(forecastRow);
-                    ForecastOutcomeStatus outcomeStatus = barsBySession.TryGetValue(forecast.TargetSession, out MarketBar? targetBar)
-                        && targetBar?.AdjustedClose is > 0
-                            ? ForecastOutcomeStatus.RetrospectiveValue
-                            : ForecastOutcomeStatus.Missing;
-                    decimal? outcome = outcomeStatus == ForecastOutcomeStatus.RetrospectiveValue ? targetBar!.AdjustedClose : null;
                     ForecastEvaluationDisposition disposition = forecast.TargetSession >= configuration.EvaluationStartSession
                         && forecast.TargetSession <= configuration.EvaluationEndSession
                             ? ForecastEvaluationDisposition.IncludedInEvaluationWindow
                             : ForecastEvaluationDisposition.ExcludedFromEvaluationWindow;
-                    ImmutableArray<HistoricalResearchDiagnostic> evaluationDiagnostics = diagnostics;
-                    if (outcomeStatus == ForecastOutcomeStatus.Missing)
-                    {
-                        evaluationDiagnostics = evaluationDiagnostics.Add(new HistoricalResearchDiagnostic(
-                            "historical.research.outcome.missing",
-                            "The imported dataset has no normalized adjusted-close value for the target session."));
-                    }
-
-                    if (disposition == ForecastEvaluationDisposition.ExcludedFromEvaluationWindow)
-                    {
-                        evaluationDiagnostics = evaluationDiagnostics.Add(new HistoricalResearchDiagnostic(
-                            "historical.research.target.outside_evaluation_window",
-                            "Forecast target session is outside the inclusive evaluation target window."));
-                    }
-
-                    evaluationRows.Add(new HistoricalResearchEvaluationLedgerRow(
-                        dataset.Snapshot.Instrument.InstrumentId,
-                        model.Identity.ModelIdentifier,
-                        model.Identity.ModelVersion,
-                        model.Identity.ImplementationMetadata?.CanonicalJson,
-                        model.Configuration.CanonicalJson,
-                        plan.Session,
-                        null,
-                        forecast.TargetSession,
-                        forecast.Horizon.TradingDays,
-                        forecast.Status,
-                        forecast.PredictedAdjustedClose,
-                        originClose,
-                        outcomeStatus,
-                        outcome,
-                        null,
-                        disposition,
-                        evaluationDiagnostics));
+                    pendingEvaluations.Add(new PendingRetrospectiveEvaluation(forecastRow, disposition));
                 }
             }
+        }
+
+        ImmutableArray<HistoricalResearchEvaluationLedgerRow>.Builder evaluationRows = ImmutableArray.CreateBuilder<HistoricalResearchEvaluationLedgerRow>(pendingEvaluations.Count);
+        foreach (PendingRetrospectiveEvaluation pending in pendingEvaluations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            HistoricalResearchForecastLedgerRow forecast = pending.Forecast;
+            ForecastOutcomeStatus outcomeStatus = barsBySession.TryGetValue(forecast.TargetSession, out MarketBar? targetBar)
+                && targetBar?.AdjustedClose is > 0
+                    ? ForecastOutcomeStatus.RetrospectiveValue
+                    : ForecastOutcomeStatus.Missing;
+            decimal? outcome = outcomeStatus == ForecastOutcomeStatus.RetrospectiveValue ? targetBar!.AdjustedClose : null;
+            ImmutableArray<HistoricalResearchDiagnostic> evaluationDiagnostics = forecast.Diagnostics;
+            if (outcomeStatus == ForecastOutcomeStatus.Missing)
+            {
+                evaluationDiagnostics = evaluationDiagnostics.Add(new HistoricalResearchDiagnostic(
+                    "historical.research.outcome.missing",
+                    "The imported dataset has no normalized adjusted-close value for the target session."));
+            }
+
+            if (pending.Disposition == ForecastEvaluationDisposition.ExcludedFromEvaluationWindow)
+            {
+                evaluationDiagnostics = evaluationDiagnostics.Add(new HistoricalResearchDiagnostic(
+                    "historical.research.target.outside_evaluation_window",
+                    "Forecast target session is outside the inclusive evaluation target window."));
+            }
+
+            evaluationRows.Add(new HistoricalResearchEvaluationLedgerRow(
+                dataset.Snapshot.Instrument.InstrumentId,
+                forecast.ModelIdentifier,
+                forecast.ModelVersion,
+                forecast.ModelImplementationMetadata,
+                forecast.ModelConfiguration,
+                forecast.OriginSession,
+                null,
+                forecast.TargetSession,
+                forecast.HorizonTradingSessions,
+                forecast.ForecastStatus,
+                forecast.PredictedAdjustedClose,
+                forecast.OriginAdjustedClose,
+                outcomeStatus,
+                outcome,
+                null,
+                pending.Disposition,
+                evaluationDiagnostics));
         }
 
         return (forecastRows.ToImmutable(), evaluationRows.ToImmutable());
@@ -478,6 +486,10 @@ public sealed class HistoricalResearchExecutor
         exception is OutOfMemoryException or StackOverflowException or AccessViolationException or SEHException;
 
     private sealed record PlannedOrigin(DateOnly Session, ImmutableArray<ForecastTarget> Targets);
+
+    private sealed record PendingRetrospectiveEvaluation(
+        HistoricalResearchForecastLedgerRow Forecast,
+        ForecastEvaluationDisposition Disposition);
 
     private sealed record TrainingWindowResult(
         WalkForwardOriginStatus Status,
