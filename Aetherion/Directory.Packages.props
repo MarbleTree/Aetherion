@@ -4,6 +4,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+		<PackageVersion Include="ScottPlot" Version="5.1.59" />
 	<PackageVersion Include="TensorSpace.SignalProcessing" Version="1.0.0" />
 	<PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
 	<PackageVersion Include="xunit" Version="2.9.3" />

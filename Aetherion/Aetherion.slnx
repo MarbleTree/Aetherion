@@ -12,4 +12,7 @@
     <Project Path="tests/Aetherion.ResearchTests/Aetherion.ResearchTests.csproj" />
     <Project Path="tests/Aetherion.UnitTests/Aetherion.UnitTests.csproj" />
   </Folder>
+  <Folder Name="/Visualization/">
+    <Project Path="src/Aetherion.Visualization/Aetherion.Visualization.csproj" />
+  </Folder>
 </Solution>

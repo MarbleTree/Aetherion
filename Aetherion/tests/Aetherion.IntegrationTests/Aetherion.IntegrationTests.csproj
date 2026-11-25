@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\Aetherion.Domain\Aetherion.Domain.csproj" />
     <ProjectReference Include="..\..\src\Aetherion.MarketData\Aetherion.MarketData.csproj" />
     <ProjectReference Include="..\..\src\Aetherion.Research\Aetherion.Research.csproj" />
+    <ProjectReference Include="..\..\src\Aetherion.Visualization\Aetherion.Visualization.csproj" />
   </ItemGroup>
 
 </Project>

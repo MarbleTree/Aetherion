@@ -1,6 +1,6 @@
 # Aetherion A2-V — Test Plan
 
-**Status:** A2-V.0 architecture, A2-V.1 R1 conversion, and A2-V.2 R1 replay implementation/tests are present. Use current xUnit projects and synthetic fixtures only. Do not require the A1.8 SPY CSV, original Yahoo history, network access, or a full market-data export. Conversion tests establish parsing/serialization/import compatibility, not source authenticity; replay tests establish workflow correctness, not predictive superiority. Renderer and integrated CLI rows remain future milestone tests.
+**Status:** A2-V.0 architecture, A2-V.1 R1 conversion, A2-V.2 R1 replay, and A2-V.3 headless rendering/tests are implemented. Use xUnit and synthetic fixtures only. No A1.8 SPY CSV, Yahoo history, network access, or full market-data export is required. Conversion tests do not establish source authenticity; replay/chart tests do not establish predictive superiority. Integrated CLI and bundle-publication tests remain A2-V.4.
 
 ## Conversion tests
 
@@ -27,7 +27,7 @@ Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit), `YahooFi
 | 3 | Calendar semantics | Implemented: weekend, exchange holiday, exceptional closure, and missing expected target session preserve exact target dates; no shift/interpolation occurs. |
 | 4 | Explicit/ineligible origins | Implemented: explicit historical origin succeeds; weekend and missing-observation origins fail with actionable replay codes. |
 | 5 | Training requirements and authoritative metadata | Implemented: expanding and rolling (63-, 126-, and 252-session) policies are asserted; expected, available, and actual training counts are distinguished; rejected/uninvoked models report no actual training data; missing retrospective and delayed strict availability are verified against actual execution metadata and shared point-in-time window construction; insufficient history and gap policies remain explicit. |
-| 6 | Display boundaries and independence | Implemented: 90- and 30-session display contexts leave forecasts, A1 research fingerprints, and training counts unchanged; requested display/warm-up start, actual first eligible observation, expected/available/missing sessions are asserted for full, short, gapped, and strict-filtered history. SMA calculations remain future A2-V.3 work. |
+| 6 | Display boundaries and independence | Implemented: 90- and 30-session replay contexts preserve forecasts, A1 research fingerprints, and training counts; requested display/warm-up start, actual first eligible observation, and expected/available/missing sessions are distinct. A2-V.3 verifies exact scheduled ordinals and strict-availability gaps. |
 | 7 | Price basis | Implemented: normalized adjusted close is required; unknown adjustment semantics fail explicitly and raw close is never a fallback. |
 | 8 | Evaluator equivalence | Implemented: replay forecast tuples match a separate single-origin A1.7.2 run; outcomes, error projection, existing per-horizon metrics/cohorts, tie policy, and verified artifact references are retained. |
 | 9 | Provenance and mode | Implemented: strict cutoffs and declared availability are preserved; retrospective limitations remain visible; independent source verification is not claimed. Existing strict missing-evidence rejection remains covered by A1 tests. |
@@ -37,10 +37,11 @@ Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit), `YahooFi
 
 ## Chart, CLI, and bundle tests
 
-- Assert chart coordinate map uses trading-session positions and exact calendar dates; defaults are 1600×900, 90-session display, horizon 5, MA-10/MA-20; training window is independent from chart range.
-- Assert actuals, all visible forecast points, no scored h=0 anchor, origin marker, shaded evaluation window, missing target visibility, model line styles, adjusted-price/currency labels, and post-origin SMA retrospective marking in the renderer input/configuration.
-- Assert decimal model/evaluation/export values are unchanged by renderer conversion to ScottPlot floating-point coordinates; no metrics are computed from chart coordinates.
-- Smoke-test headless PNG creation in supported RID(s); validate dimensions/nonempty image and semantic series/configuration. Do not require cross-platform byte-identical PNG or brittle pixel snapshots unless fonts/native/runtime are pinned.
+- Implemented: exact scheduled history and target ordinals use the replay calendar schedule, including weekends, holiday and exceptional closure exclusions; missing history/outcomes remain gaps. Default chart uses 90 scheduled historical sessions plus five targets; no horizon-zero forecast point is present.
+- Implemented: SMA-10/20 complete windows, 19-session warm-up, missing-session invalidation, checked-decimal overflow diagnostics, no future leakage, and held-out mutation affecting only applicable post-origin SMA values.
+- Implemented: fixed three-model styles/statuses, origin/evaluation display mapping, adjusted-close/currency/provenance warnings, uninvoked-model metadata, presentation independence, invalid options and allocation bounds.
+- Implemented: Windows headless PNG smoke test checks signature, exact dimensions, checksum, package/runtime metadata, no-overwrite, cancellation, and immutable A1 artifact hashes after publication failures. No cross-platform byte equality or pixel snapshots are required.
+- Decimal model/evaluation values remain unchanged; decimal-to-double conversion occurs only at the ScottPlot boundary. No metrics are reconstructed from chart coordinates.
 - Exercise conversion-only and integrated replay through the existing CLI routing with synthetic fixture. `--help`, malformed config, unknown/duplicate properties, cancellation, missing input, size limits, import/model/render/publication errors return nonzero/actionable diagnostics; no network fallback.
 - Assert manifest hashes and references bind source JSON -> conversion report/CSV -> A1 import -> A1 run -> output artifacts. Tampering fails verification. Existing import/run artifacts remain immutable.
 - Assert output collision fails without modifying existing results; failed pipeline does not publish a success-shaped partial bundle. Staging cleanup is bounded to the task's output path.
@@ -49,9 +50,11 @@ Implemented test classes: `YahooFinanceChartJsonConverterTests` (unit), `YahooFi
 
 ## Test layers and regression gate
 
-1. **Unit:** A2-V.1 JSON validation/conversion/serialization/report and completion tests are implemented.
-2. **Application/integration:** A2-V.1 synthetic conversion through A1.7.1 and A2-V.2 R1 replay through verified A1.7.2 artifacts, internal workflow admission boundary, effective-config fingerprinting, strict/retrospective mode, calendar targets, missing outcomes, authoritative window/display metadata, forecast isolation, equivalence, and cancellation are implemented. Rendering, replay bundle publication, and integrated CLI remain future/out-of-scope tests.
-3. **Renderer/CLI:** headless smoke test for supported target runtimes, synthetic chart semantics, help/config/error/no-overwrite/offline behavior. The future CLI must perform bounded file reads before allocating an entire input file.
+1. **Unit:** A2-V.1 conversion robustness and A2-V.3 SMA/options tests are implemented.
+2. **Application/integration:** A2-V.1 synthetic conversion through A1.7.1; A2-V.2 replay through verified A1.7.2 artifacts; and A2-V.3 synthetic replay-to-PNG, strict availability, renderer semantics, and artifact preservation are implemented.
+3. **Renderer/CLI:** Windows x64/.NET 10 headless PNG is verified. Other RIDs are unverified. Integrated CLI, bounded input reading, conversion-report/CSV/import-configuration consistency, and complete bundle publication remain A2-V.4.
 4. **Regression:** targeted A0/A1/A2 suites and then full suite before implementation milestone completion; no baselines/fixtures altered and no historic artifact rewritten.
 
-A five-session replay and visual chart are correctness demonstrations only. They are not validation of general model quality, independence across horizons, investment performance, or historical point-in-time validity. A2-V.2 implements V0-R4 calendar-based origin resolution and V0-R5's 90-history/five-evaluation renderer-independent context. Deterministic content is separated from operational run metadata; preserving immutable A1 artifacts if later rendering fails remains deferred V0-R6 work for A2-V.3.
+- Completed A2-V.3 validation: restore succeeded; Release solution build succeeded with 0 warnings/errors; chart/SMA/options tests passed 18/18; historical replay/importer integration tests passed 32/32; full Release suite passed 434/434 (189 Unit, 142 Integration, 103 Research; 0 failed/skipped). Headless PNG was tested on Windows x64/.NET 10 only.
+
+A five-session replay and visual chart are correctness demonstrations only. They are not validation of general model quality, independence across horizons, investment performance, or historical point-in-time validity. A2-V.3 implements headless rendering and stages PNG output without modifying A1 artifacts; A2-V.4 still owns the integrated publication bundle and manifest.

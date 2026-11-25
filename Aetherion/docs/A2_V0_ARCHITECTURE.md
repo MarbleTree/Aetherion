@@ -1,6 +1,6 @@
 # Aetherion A2-V.0 — Research Visualization and Market Data Integration Architecture
 
-**Status: A2-V.0 architecture accepted; A2-V.1 R1 accepted; A2-V.2 implemented.** A2-V is an offline, CLI-first, parallel workstream. A2-V.2 adds an Application replay DTO schema without changing A1 schemas/fingerprints, adding packages/datasets, or producing market research results.
+**Status: A2-V.0 architecture accepted; A2-V.1 R1 and A2-V.2 R1 accepted; A2-V.3 implemented and review requested.** A2-V is an offline, CLI-first, parallel workstream. A2-V.3 adds the visualization adapter and ScottPlot only there; A1 schemas/fingerprints and prior research results remain unchanged.
 
 ## Existing components and boundaries
 
@@ -20,7 +20,7 @@ Existing dependency direction (confirmed by project references): `Application ->
 
 ## Proposed project map and dependency graph
 
-Add only one production project when the chart milestone is accepted: `Aetherion.Visualization`. Keep source projects independently testable and chart-library-free except for this renderer.
+`Aetherion.Visualization` is the renderer adapter and references Application's replay read model plus ScottPlot 5 core. Keep Domain, MarketData, Research, Analysis, TensorSpace, and Application free of ScottPlot and its native dependencies.
 
 ```text
 Aetherion.Cli -> Aetherion.Application -> Aetherion.Domain
@@ -55,8 +55,9 @@ Existing CSV/import ID ───────────────────
 2. **Conversion:** A small explicit provider/format registry selects Yahoo Chart JSON converter. Parse source metadata and aligned arrays, apply an explicit completed-session policy, and produce deterministic normalized CSV plus a versioned report. Do not forecast, persist a Domain snapshot, or implement another validation pipeline here.
 3. **Canonical import:** Run generated CSV through the existing A1.7.1 `sourceFormat: csv` workflow and artifact store with a caller-reviewed import configuration. Existing importer owns financial row validation and fingerprint. Conversion does not make strict point-in-time data from Yahoo timestamps.
 4. **Research:** Load/verify the import, adapt with existing admission rules, construct an in-memory single-origin A1.7.2 configuration, and reuse its calendar, model implementations, evaluator, artifact store, and report. The fixed three-model forecast ledger is generated before outcome join; strict execution retains the existing point-in-time path.
-5. **Projection:** Persist and reload/verify the existing A1 run, then project its report and ledgers into an additive A2-V replay DTO. Actual prices are exact-date joined and marked display-only; historical prices include default 90-session display context plus available SMA warm-up history. Indicators never become model features.
-6. **Outputs:** ScottPlot creates headless PNG from the read model. CLI writes deterministic comparison/metrics CSV and replay JSON plus conversion report and manifest. A2-V manifest references hashes and immutable A1 import/run identifiers; A0/A1 schemas and fingerprints do not change.
+5. **Projection:** Persist and reload/verify the existing A1 run, then project its report and ledgers into an additive A2-V replay DTO. The v3 display context includes the exact ordered scheduled historical dates so the renderer can preserve missing-session gaps and exceptional closures without calendar reconstruction. Actual held-out prices remain display-only; indicators never become model features.
+6. **Visualization:** Renderer-independent builder maps replay sessions, actuals, forecasts, statuses, training metadata, and decimal SMA-10/20. ScottPlot converts values to double only when plotting and writes a staged headless PNG. Render output carries image hash, effective display config, package/runtime/font information, and diagnostics.
+7. **Outputs:** A2-V.4 CLI will write deterministic comparison/metrics CSV, replay JSON, conversion report, and manifest. Its manifest references hashes and immutable A1 import/run identifiers; A0/A1 schemas and fingerprints do not change.
 
 ## Conversion and data-contract boundary
 
@@ -72,7 +73,7 @@ Strict point-in-time and retrospective modes are not interchangeable. Yahoo adju
 
 ## Visualization boundary
 
-Use the ScottPlot 5.x core package for static headless PNG rendering. The first chart shows actual adjusted close, forecast at horizons 1–5, trailing MA-10/MA-20, forecast origin, shaded evaluation window, readable trading dates, currency/basis, model/version/training window, research mode, and provenance warning. Default rendering: 1600×900, last 90 sessions; horizon 5; MA-10/20. Display range and indicator visibility never affect research inputs or fingerprints. PNG pixels may vary with platform/font/runtime; numerical CSV/JSON and forecast/research content remain deterministic. Package and native licensing/runtime requirements are tracked in [roadmap](A2_V_ROADMAP.md).
+ScottPlot 5.1.59 core renders headless PNG on the verified Windows x64/.NET 10 environment. The chart shows actual normalized adjusted close, exactly five forecast targets per visible model, trailing decimal SMA-10/20, origin marker, evaluation shading, exact session-date ticks, currency/basis, model/version/training policy, research mode, and provenance limitations. Defaults are 1600×900, 90 scheduled historical sessions plus five evaluation sessions, and SMA-10/20. Requested display/warm-up starts remain distinct from the first eligible observation; missing sessions are visible gaps. Options do not affect forecasts or A1 research fingerprints. PNG bytes may vary with OS/font/runtime. Only Windows has been runtime-tested; other RID requirements and license/notice obligations are documented in the [chart specification](A2_V_CHART_SPECIFICATION.md).
 
 ## A1/A2 compatibility and non-goals
 
@@ -89,4 +90,4 @@ Use the ScottPlot 5.x core package for static headless PNG rendering. The first 
 4. Accept normalized adjusted close as the sole initial replay basis and default retrospective mode for Yahoo-only data?
 5. Accept a new `Aetherion.Visualization` project referencing the Application replay read model, with the CLI composing conversion/replay/export?
 
-The A2-V.0 architecture was accepted for implementation with refinements V0-R1 through R3 recorded in the conversion specification and roadmap. A2-V.1 R1 is accepted; A2-V.2 is implemented and awaiting review. Rendering and CLI milestones require separate review before implementation.
+The A2-V.0 architecture and A2-V.1 R1/A2-V.2 R1 are accepted. A2-V.3 is implemented and awaits review; stop before A2-V.4. Bounded CLI file reads and conversion report/CSV/import-configuration consistency remain A2-V.4 requirements.

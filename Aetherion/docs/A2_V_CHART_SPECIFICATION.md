@@ -1,61 +1,59 @@
 # Aetherion A2-V — ScottPlot Headless Chart Specification
 
-**Status: Architecture accepted; proposed for future A2-V.3 and not implemented.** This is a specification for `Aetherion.Visualization`, not a desktop/web UI. It consumes a completed, verified replay view and does not forecast, evaluate, repair, impute, or choose model parameters. See [architecture](A2_V0_ARCHITECTURE.md) and [replay contract](A2_V_REPLAY_SPECIFICATION.md). Accepted V0-R5 sets the default chart range to 90 historical sessions plus five evaluation sessions.
+**Status: A2-V.3 implemented; review requested.** `Aetherion.Visualization` consumes a verified `HistoricalForecastReplayResult`; it does not forecast, evaluate, repair, impute, or choose model parameters. It has no desktop/web UI. See [architecture](A2_V0_ARCHITECTURE.md), [replay contract](A2_V_REPLAY_SPECIFICATION.md), and [test plan](A2_V_TEST_PLAN.md).
 
-## Rendering technology and defaults
+## Package and runtime validation
 
-Use the ScottPlot 5.x **core** package for headless PNG generation. Proposed initial central pin: `ScottPlot 5.1.59`, subject to package/license/native asset validation before implementation. Use `ScottPlot.Plot` and save a PNG without creating a WPF/WinForms/Avalonia control, display server, or window. Do not add UI packages or references outside `Aetherion.Visualization`.
+The centrally managed dependency is ScottPlot `5.1.59`. NuGet metadata provides a `net10.0` asset and MIT licensing. The restored package graph is ScottPlot `5.1.59`, SkiaSharp `3.119.0`, SkiaSharp.HarfBuzz `3.119.0`, HarfBuzzSharp `8.3.1.1`, SkiaSharp.NativeAssets.Linux.NoDependencies/macOS/Win32 `3.119.0`, and HarfBuzzSharp.NativeAssets.Linux/macOS/Win32 `8.3.1.1`. NuGet metadata for the selected managed and native packages declares MIT; the inspected ScottPlot package notices include third-party attribution. Distributed binaries must preserve applicable license and notice files. ScottPlot and its dependencies are referenced only by `Aetherion.Visualization`.
 
-| Setting | Initial default |
-|---|---:|
-| Output | PNG |
-| Dimensions | 1600 × 900 pixels |
-| Visible historical range | Most recent 90 admitted trading sessions, independently of training history |
-| Forecast horizon | Five trading sessions (horizons 1–5) |
-| Moving averages | SMA-10 and SMA-20 |
-| Model lines | All existing models produced by the verified A1.7.2 fixed-trio run, unless an explicit visibility list is supplied |
+Headless rendering was restored, built, and smoke-tested on Windows x64 under .NET 10 using ScottPlot `Plot.SavePng`; no window, display server, or UI package is required. Linux, macOS, other RIDs, and published/container deployments have **not** been runtime-verified. In particular, SkiaSharp's Linux no-dependencies asset still requires platform C runtime/loader libraries, and system fonts are not pinned. Do not claim compatibility outside the verified Windows environment until a RID-specific smoke test is added.
 
-Make chart title, output path, width/height, display window, visible models, series visibility, MA periods, and colors/styles configurable. Chart options are presentation state: they cannot change training input, origin, indicators' underlying values, evaluation, or research fingerprint. Reject invalid dimensions/windows rather than silently defaulting.
+## Defaults and supported options
 
-## Required visual content
+| Setting | Default | Validation |
+|---|---:|---|
+| Output | PNG | `.png` extension; existing paths are rejected |
+| Dimensions | 1600 × 900 | Width 320–4096; height 240–2160; at most 8,000,000 pixels |
+| Visible historical interval | 90 scheduled sessions through origin | May be shortened; cannot extend beyond replay's requested display interval |
+| Evaluation interval | Exactly five scheduled sessions | Coordinates remain fixed even when outcomes are missing |
+| Moving averages | SMA-10 and SMA-20 | Fixed supported periods; visibility is configurable |
+| Forecasts | Naive, historical drift, TensorSpace harmonic | Fixed A1.7.2 trio; visibility is configurable without re-running research |
 
-Title/subtitle or adjacent report information includes instrument symbol and stable identity, selected model identity/version/configuration, training-window policy and count, origin, exact price basis/currency/adjustment policy, research mode, and provenance warning. Legend distinguishes:
+Options validate dimensions and total pixel allocation, title text, model identifiers, colors (`#RRGGBB`), line patterns, markers, and sizes. The three forecast styles must remain distinguishable. Unsupported/custom MA periods are rejected; there is no silent expansion past history supplied for display. Options only change presentation and never alter replay forecasts, outcomes, evaluation, A1 artifacts, or A1 research fingerprints.
 
-| Series/overlay | Default appearance | Semantics |
-|---|---|---|
-| Actual adjusted close | Blue solid line with actual markers | Verified imported normalized adjusted close on the model's exact basis; never label simply “close” when adjusted. |
-| MA-10 | Orange solid pre-origin; lighter/dotted after origin | Trailing actual-data SMA. Post-origin segment uses held-out actuals and is clearly marked retrospective/display-only. |
-| MA-20 | Green solid pre-origin; lighter/dotted after origin | Same trailing-only and post-origin retrospective semantics. |
-| Forecast price | Purple dashed line and distinct markers; one distinguishable palette/style per visible model | Horizons 1–5 from the same origin. May connect to the actual origin price as a visual anchor, but h=0 is not a prediction, result row, or score. |
-| Forecast origin | Vertical dashed marker | Divides origin-available history and evaluation interval; include origin date/history count. |
-| Evaluation period | Light shaded region from target 1 through target 5 | Marks the evaluation interval; not a claim that data was known at origin. Missing target outcomes remain visibly missing. |
+## Session coordinates and gaps
 
-Use color and line/marker/annotation style together. Do not rely on hue alone; preserve readability in monochrome/high contrast and use accessible contrast/line weight. With multiple forecasts, ensure all three models remain distinguishable while actual, indicators, origin and targets remain legible.
+Horizontal coordinates are integer ordinals over the exact ordered scheduled sessions in the replay's declared calendar identity/version. The renderer does not derive a calendar or allocate coordinates to weekends, holidays, or exceptional closures. Replay schema v3 adds the ordered `ScheduledHistoricalSessions` list because the previous v2 counts and observations alone could not reproduce missing-session coordinates or exceptional closures without guessing; this is additive to the A2-V replay contract and does not change A0/A1 schemas or fingerprints.
 
-## Session coordinates, display range, and indicator values
+The default view is 90 scheduled historical sessions through origin plus the five target sessions. Replay supplies 19 scheduled pre-display warm-up sessions for SMA-20 when available. The renderer separately retains the requested display start, requested warm-up start, and first eligible observation; a requested boundary is not evidence that a price exists there. Missing expected history and target outcomes remain `null` at their scheduled coordinates. No interpolation, carry-forward, or compression occurs. Axis tick labels use exact session dates (ISO `yyyy-MM-dd`); unscheduled days have no coordinate.
 
-Use trading-session-based horizontal coordinates, not elapsed calendar-day spacing: an integer/ordinal session coordinate with human-readable date ticks is the initial design. Weekends/holidays consume no positions. Use the same calendar identity/version that mapped research targets. A genuinely absent expected session is a visible gap; never interpolate, carry forward, or compress it to look observed. Forecast target coordinates come from the expected calendar sessions even when actual outcomes are missing.
+## Trailing moving averages
 
-Display range defaults to the last 90 admitted sessions and may include the forecast period. It affects only visible x-range and labels. Compute/obtain SMA values from the full required admitted series before clipping to the display window; do not restart an MA at the left edge. SMA-k at session i is the mean of current and previous k−1 consecutive valid adjusted-close observations, with k=10 or 20. Require a complete valid window; return unavailable where there is not one. Never center, fill, or use future values for a historical point. Mark every post-origin moving-average point as retrospective because it consumes held-out actuals. Indicators are not model inputs.
+SMA-10 and SMA-20 are calculated with checked decimal arithmetic on the ordered actual adjusted-close series before clipping to the visible range. A value requires the current and preceding `k−1` consecutive scheduled sessions to have valid prices. Warm-up, missing-session, and decimal-overflow values remain explicitly unavailable; overflow adds a diagnostic. There is no partial or centered average, no raw-close substitution, and no bridging over missing sessions. Post-origin averages may use held-out actuals, are marked display-only, and are rendered in a lighter/dotted style with a separate legend entry. Mutating held-out prices cannot change pre-origin/origin SMA values. Indicators are not model inputs.
 
-ScottPlot coordinates are floating point. Convert validated decimal financial values to `double` only at the rendering boundary; preserve canonical decimals for all computation, CSV/JSON, labels, and evaluation. Do not derive a metric, source value, or precision-sensitive tooltip from chart coordinates. Rendering may be visually approximate at sub-pixel scale; numerical outputs may not be.
+Decimal financial values remain decimal through data preparation. Conversion to `double` occurs only when ScottPlot series are submitted. Rendered coordinates are never used to derive numerical results.
 
-## Labels, provenance, and outputs
+## Chart content and research integrity
 
-Trading dates appear on the x-axis and in point details. Price axis labels include currency when known and exact basis/adjustment policy. A comparison table/CSV holds exact decimal prediction, actual, errors, horizon, session date, model/version, and outcome status; a plotted visual point is not a replacement for that table. Missing outcome is explicit, never zero. Summary reports use existing A1.7.2 per-model/per-horizon MAE, RMSE, directional accuracy, relative MAE, coverage, failures, and undefined reasons; do not pool horizons or imply superiority from one origin.
+- Actual normalized adjusted close: blue solid line with markers; held-out actual outcomes are display-only.
+- SMA-10: orange; SMA-20: green. Post-origin segments are lighter/dotted and separately labeled.
+- Forecasts: exactly five target coordinates per model; distinct model colors, patterns, and marker shapes. Failed or unavailable forecasts remain gaps; no zero is substituted. No horizon-zero forecast point/score is added.
+- Origin: dashed vertical line with exact origin date. Evaluation interval: light shade across target session cells, independent of outcome availability.
+- Title/labels: symbol, stable instrument ID, exchange, currency, normalized adjusted-close basis, adjustment policy, origin date, research mode, training policy, actual invoked training interval/count when available, source retrieval/availability/calendar metadata, and the limitations below.
+- Retrospective charts prominently state that historical availability is not point-in-time verified. Strict charts state that cutoff enforcement does not independently authenticate provider timestamps. All charts state that a single-origin replay is descriptive and is not evidence of forecast superiority or profitability.
 
-Retrospective mode displays a prominent persistent warning: historical availability/retrieval may be unknown; this replay is not point-in-time verified. Strict mode may state that existing cutoff enforcement passed but must not claim external authentication of timestamps. Show A1 import/run identifiers and fingerprints or include them in the adjacent report/manifest. Never display conversion/import/run time as source retrieval time.
+The renderer-independent chart data and render result expose replay-request, historical-import, and historical-research fingerprints; model names/versions/configurations; authoritative training metadata including eligibility and execution statuses; provenance limitations; and a deterministic chart-data fingerprint. Render metadata separately records path, PNG SHA-256, dimensions/effective display configuration, ScottPlot/native package versions, OS, runtime/RID, font configuration, and diagnostics. PNG byte equality is not required across operating systems, fonts, native libraries, or renderer versions.
 
-The renderer writes PNG only. Numerical outputs are produced by application/export components, not reconstructed from chart values. The output bundle, no-overwrite publication, and manifest are defined in the [CLI specification](A2_V_CLI_SPECIFICATION.md).
+## Publication behavior and example
 
-## Headless/runtime and determinism requirements
+The destination directory must already exist. Rendering stages to a unique temporary PNG in that directory, validates the PNG signature and dimensions, hashes the staged bytes, then uses a no-overwrite move. Cancellation before publication and render/validation errors leave no destination PNG; staged files are cleaned. The renderer does not modify existing A1 imports or research artifacts. The full A2-V output bundle, manifest, and CLI publication workflow remain A2-V.4 scope.
 
-No desktop, windowing, web, or interactive control dependency is required. ScottPlot's core package uses SkiaSharp/HarfBuzz/native assets. Verify native runtime dependencies and fonts for every published RID/container before release; the package's Linux no-dependencies variant still depends on standard system runtime libraries. Record ScottPlot and relevant native-package versions, OS/RID, runtime, font/render configuration, dimensions and chart settings in the manifest.
+```csharp
+HistoricalForecastReplayResult replay = await replayWorkflow.ReplayAsync(request, cancellationToken);
+ForecastReplayChartData chartData = new ForecastReplayChartDataBuilder().Build(replay);
+ForecastReplayChartRenderResult rendered = new ScottPlotForecastReplayRenderer()
+    .Render(chartData, outputPngPath, cancellationToken);
+Console.WriteLine($"{rendered.OutputPath} {rendered.PngSha256}");
+```
 
-Equivalent inputs/configuration must produce equivalent chart series/data mapping and deterministic numerical artifacts. Do not require byte-identical PNGs across OSes, native versions, fonts, or renderer versions. Tests assert chart data/configuration/semantic annotations; use a limited image smoke test rather than brittle pixel-perfect golden baselines unless the environment is fully pinned.
-
-## Verification criteria and future work
-
-Synthetic deterministic fixture should verify: correct 90-session display default; correct exact calendar target coordinates; five forecast points and no scored origin anchor; three-model style distinction; origin marker and five-session shading; adjusted-price/currency labels; gaps/no interpolation; SMA periods, start-up gaps, and visibly distinct retrospective tails; missing outcomes; persistent retrospective warning; and output dimensions/path. No restricted real Yahoo dataset in fixtures.
-
-Candlesticks, FFT/local spectra, harmonic decomposition, seasonality, residuals, rolling accuracy, regime/irregularity plots, interactive controls, desktop, and web output are future work and are not implemented or specified as acceptance gates here.
+The generated demonstration uses only synthetic CSV fixtures; no Yahoo market data is used. It is an implementation smoke test, not evidence of model quality or profitability.

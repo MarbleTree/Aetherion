@@ -693,6 +693,12 @@ public sealed class HistoricalForecastReplayWorkflow
         DateOnly warmupStart = MoveBackward(calendar, displayStart, MovingAverageWarmupSessions, cancellationToken);
         int expectedCount = calendar.CountTradingSessions(warmupStart, origin);
         HashSet<DateOnly> expectedSessions = GetScheduledSessions(warmupStart, origin, calendar, cancellationToken);
+        ImmutableArray<DateOnly> scheduledSessions = expectedSessions.Order().ToImmutableArray();
+        if (scheduledSessions.Length != expectedCount)
+        {
+            throw new InvalidOperationException("The configured calendar returned an inconsistent historical display session count.");
+        }
+
         HashSet<DateOnly> availableSessions = [];
         DateOnly? firstAvailable = null;
         foreach (MarketBar bar in bars)
@@ -716,6 +722,7 @@ public sealed class HistoricalForecastReplayWorkflow
             displayContextLength,
             displayStart,
             origin,
+            scheduledSessions,
             warmupStart,
             firstAvailable,
             expectedCount,

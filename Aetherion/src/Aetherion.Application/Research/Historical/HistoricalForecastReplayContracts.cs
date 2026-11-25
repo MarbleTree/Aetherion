@@ -225,7 +225,7 @@ public sealed class HistoricalForecastReplayRequest
             }).ToArray()
         };
         byte[] canonicalBytes = JsonSerializer.SerializeToUtf8Bytes(identity);
-        return "aetherion.a2-v.historical-forecast-replay.v2:"
+        return "aetherion.a2-v.historical-forecast-replay.v3:"
             + Convert.ToHexString(SHA256.HashData(canonicalBytes)).ToLowerInvariant();
     }
 
@@ -278,6 +278,7 @@ public sealed record HistoricalForecastReplayDisplayContext(
     int HistoricalDisplaySessionCount,
     DateOnly RequestedDisplayStartSession,
     DateOnly DisplayEndSession,
+    ImmutableArray<DateOnly> ScheduledHistoricalSessions,
     DateOnly RequestedWarmupStartSession,
     DateOnly? FirstAvailableEligibleHistoricalSession,
     int ExpectedHistoricalSessionCount,
@@ -362,9 +363,9 @@ public sealed record HistoricalForecastReplayContent(
     ImmutableArray<HistoricalResearchDiagnostic> Diagnostics,
     HistoricalForecastReplayReproducibilityMetadata Reproducibility)
 {
-    public const string CurrentSchemaIdentifier = "aetherion.a2-v.historical-forecast-replay.v2";
+    public const string CurrentSchemaIdentifier = "aetherion.a2-v.historical-forecast-replay.v3";
 
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 }
 
 public sealed record HistoricalForecastReplayOperationalMetadata(
