@@ -48,6 +48,14 @@ The review findings are resolved as follows: **A2-DR-F1** distinguishes the exis
 
 **Approved sequencing:** A2-V.6 infrastructure validation may precede seasonal and irregular research. Final scientific A2.5 validation and A2.6 synthesis require completion of the relevant research tracks or an explicit documented deferral. No A2.1.1 work begins before review of A2.1.0.
 
+### A2.1.0 R1 contract-integrity dispositions
+
+- **F1:** Public `ObservationDomainSeries` construction caps fitting plus warm-up at 100,000 and bounds materialization of caller-provided collections. Oversized values/mappings fail without retaining an unbounded tail.
+- **F2:** Availability evidence and timestamp presence must agree. Strict series additionally require `AvailableByCutoff`, timestamps no later than cutoff, and exact equality between cutoff and origin availability. Retrospective known/unknown evidence remains distinct; independent historical verification remains a separate metadata flag.
+- **F3:** Missing-session duplicates are rejected. Dates must be within context, not overlap prepared observations or exceptional closures, and require the compression policy. Calendar-specific validation remains in the Aetherion workflow.
+- **F4:** Full-import provider-revision validation is retained because the existing A1 admission adapter creates provenance for the entire verified import and those contracts reject control characters. Malformed future revision metadata can therefore reject an A2 request even though valid future prices/availability do not affect prepared values or targets; this boundary is tested and documented.
+- **F5:** Exact origin-availability cutoff equality is the deliberate initial strict research policy. A later user-facing analysis-time cutoff requires a separate versioned policy and remains deferred.
+
 ## Alternatives deferred
 
 - Automatic spectral peak selection and frequency tuning: defer until local stability is characterized, a development/selection procedure is approved, and an untouched later holdout is available.

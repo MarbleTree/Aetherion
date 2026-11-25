@@ -65,8 +65,17 @@ public sealed class ObservationDomainPreparationWorkflow
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        HistoricalDatasetObservation? invalidRevision = imported.Result.Observations
-            .FirstOrDefault(observation => observation.ProviderRevisionId?.Any(char.IsControl) == true);
+        HistoricalDatasetObservation? invalidRevision = null;
+        foreach (HistoricalDatasetObservation observation in imported.Result.Observations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (observation.ProviderRevisionId?.Any(char.IsControl) == true)
+            {
+                invalidRevision = observation;
+                break;
+            }
+        }
+
         if (invalidRevision is not null)
         {
             return ObservationDomainPreparationResult.Failure(

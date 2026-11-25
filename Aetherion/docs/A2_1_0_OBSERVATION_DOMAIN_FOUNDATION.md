@@ -34,6 +34,10 @@ The origin must be a scheduled exchange session and have an admitted observation
 
 Preparation preserves the verified import's source quality diagnostics. Genuine missing expected sessions remain separate from numerical samples. The explicit `Reject` gap policy fails without a partial series; `CompressEligibleObservations` permits contiguous indexing and records the missing dates. The existing verified calendar distinguishes ordinary non-trading dates, exceptional closures, and expected sessions. A delayed/ineligible source observation is diagnosed separately and is not reclassified as a missing source session. No zero, null, interpolation, or carried-forward sample is created.
 
+Strict mode deliberately requires the information cutoff to equal the origin observation's adjusted-close availability timestamp. This is the initial research policy for an origin snapshot, not a general user-facing "analysis as of a later time" policy. A later analysis-time cutoff is deferred and would require a separately specified policy; it is not implemented here.
+
+The provider-revision control-character check intentionally covers the entire verified import, including rows after the selected origin. This is required by reuse of the existing A1 historical admission adapter, which builds a validated `MarketBar`/`MarketDataProvenance` snapshot for every imported observation before A2 window selection; those provenance contracts reject control characters. Therefore a malformed revision field after the origin can reject preparation even though valid future prices and availability timestamps cannot change fitted/warm-up values or targets. This limitation is tested and is distinct from held-out value leakage. Verified import integrity and all existing A1 admission checks remain in force.
+
 ### Windows and warm-up
 
 - **Expanding history:** all eligible observations at or before the origin are fitted. A positive warm-up request fails explicitly because there is no preceding eligible history outside the expanding fit.
@@ -50,6 +54,8 @@ The workflow creates the existing next one-to-five scheduled-session target date
 ## Diagnostics and failure behavior
 
 Preparation returns explicit statuses for invalid configuration, unavailable/rejected/corrupt import, unsupported calendar, invalid or unavailable origin, insufficient fitting history, insufficient warm-up, disallowed gaps, resource-limit violations, and invalid source. Failure results contain no series. Cancellation is propagated; no broad exception catch converts cancellation or programming errors into a success-shaped result.
+
+Public contract constructors enforce a maximum of 100,000 combined fit/warm-up values and mappings, bounded materialization of caller enumerables, and bounded target/diagnostic/missing-date collections. Missing-session duplicates are **rejected** rather than silently canonicalized; dates must be non-default, inside the warm-up/fitting context, absent from prepared observations, outside declared exceptional closures, and compatible with the selected gap policy. Calendar-specific classification remains in the Aetherion preparation workflow; no calendar dependency is added to TensorSpace.
 
 Diagnostic messages replace control characters, are bounded to 512 characters, and use a nonempty safe placeholder if the source text contains only controls. Diagnostic codes and optional source date/row remain available. No persistent numerical fingerprint or A2 artifact schema is added; the verified A1 import fingerprint and source checksum are retained as input provenance only.
 
@@ -69,9 +75,11 @@ Synthetic integration tests cover:
 - five scheduled targets with correct observation coordinates;
 - TensorSpace uniform interval and observation unit;
 - malformed provider-revision provenance with source location, resource-limit handling, invalid configuration, cancellation, and diagnostic sanitation/bounds.
+- direct construction of public contracts for evidence/timestamp combinations, cutoff eligibility, duplicate source rows, coordinate alignment, fit/warm-up overlap, inconsistent targets/missing-session metadata, defensive copying, immutable results, maximum collection bounds, and bounded lazy-enumerable rejection.
+- malformed provider-revision metadata in fitting, warm-up, and post-origin rows; valid future price/availability mutations with unchanged prepared values and target mappings; corruption and existing inadmissible-import rejection.
 
 Full Release build and complete regression suite results are recorded in the migration log and completion report for the implementation commit.
 
 ## Limitations and deferred work
 
-A2.1.0 does not calculate SMA/EMA or other transforms, FFT/spectra, curve fits, forecast values, evaluation scores, profiles, or persistent A2 artifacts. It does not modify TensorSpace. Availability quality remains limited by the existing import evidence; retrospective mode does not imply point-in-time verification. The existing calendar's supported range remains authoritative. No real-market experiment is part of this milestone. A2-V.6 infrastructure validation may precede seasonal/irregular research; final scientific A2.5 validation and A2.6 synthesis require completion of relevant research tracks or an explicit documented deferral for each.
+A2.1.0 does not calculate SMA/EMA or other transforms, FFT/spectra, curve fits, forecast values, evaluation scores, profiles, or persistent A2 artifacts. It does not modify TensorSpace. Availability quality remains limited by the existing import evidence; retrospective mode does not imply point-in-time verification. Full-import revision validation means malformed post-origin revision metadata is not origin-isolated. The existing calendar's supported range remains authoritative. No real-market experiment is part of this milestone. A2-V.6 infrastructure validation may precede seasonal/irregular research; final scientific A2.5 validation and A2.6 synthesis require completion of relevant research tracks or an explicit documented deferral for each.

@@ -126,16 +126,26 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Null(result.Series);
     }
 
-    [Fact]
-    public async Task UnsupportedSourceRevision_ReturnsStructuredFailureWithSourceLocation()
+    [Theory]
+    [InlineData(40, 0, 80)]
+    [InlineData(16, 4, 80)]
+    [InlineData(90, 0, 80)]
+    public async Task UnsupportedSourceRevision_ReturnsStructuredFailureWithSourceLocation(
+        int invalidRevisionIndex,
+        int warmupCount,
+        int originIndex)
     {
-        int invalidRevisionIndex = 40;
         using Fixture fixture = await CreateFixtureAsync(
             sessionCount: 100,
             includeAvailability: true,
             providerRevisionOverrideIndex: invalidRevisionIndex,
             providerRevisionOverride: "provider\rrevision");
-        ObservationDomainPreparationResult result = await PrepareAsync(fixture, fixture.Sessions[80]);
+        ObservationDomainPreparationResult result = await PrepareAsync(
+            fixture,
+            fixture.Sessions[originIndex],
+            windowPolicy: ObservationWindowPolicy.RollingObservationCount,
+            rollingCount: 63,
+            warmupCount: warmupCount);
 
         Assert.Equal(ObservationDomainPreparationStatus.InvalidSource, result.Status);
         Assert.Null(result.Series);
@@ -143,6 +153,26 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(fixture.Sessions[invalidRevisionIndex], diagnostic.SessionDate);
         Assert.Equal(invalidRevisionIndex + 2, diagnostic.SourceRowNumber);
         Assert.Equal("aetherion.a2.observation_domain.provider_revision_invalid", diagnostic.Code);
+    }
+
+    [Fact]
+    public async Task CorruptedVerifiedImport_IsRejectedBeforeObservationPreparation()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 100);
+        string sourcePath = Path.Combine(
+            fixture.StorePath,
+            "historical-data",
+            "imports",
+            fixture.ImportId,
+            "source.csv");
+        await File.AppendAllTextAsync(sourcePath, "tampered");
+
+        ObservationDomainPreparationResult result = await new ObservationDomainPreparationWorkflow()
+            .PrepareAsync(CreateRequest(fixture, fixture.Sessions[80]));
+
+        Assert.Equal(ObservationDomainPreparationStatus.InvalidSource, result.Status);
+        Assert.Null(result.Series);
+        Assert.Contains(result.Diagnostics, item => item.Code.EndsWith("import_corrupt", StringComparison.Ordinal));
     }
 
     [Fact]

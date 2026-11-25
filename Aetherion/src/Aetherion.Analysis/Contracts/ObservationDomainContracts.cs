@@ -42,6 +42,31 @@ public static class ObservationDomainResourcePolicy
     public const int MaximumPreparedObservationCount = 100_000;
 }
 
+internal static class ObservationDomainContractMaterializer
+{
+    public static ImmutableArray<T> Materialize<T>(IEnumerable<T> values, int maximumCount, string parameterName)
+    {
+        ArgumentNullException.ThrowIfNull(values, parameterName);
+        ImmutableArray<T>.Builder result = ImmutableArray.CreateBuilder<T>(Math.Min(maximumCount, 256));
+        foreach (T value in values)
+        {
+            if (result.Count == maximumCount)
+            {
+                throw new ArgumentException($"Collection exceeds the maximum supported count of {maximumCount}.", parameterName);
+            }
+
+            if (value is null)
+            {
+                throw new ArgumentException("Collection must not contain null entries.", parameterName);
+            }
+
+            result.Add(value);
+        }
+
+        return result.ToImmutable();
+    }
+}
+
 public sealed record ObservationCoordinateMapping
 {
     public ObservationCoordinateMapping(
@@ -71,6 +96,15 @@ public sealed record ObservationCoordinateMapping
         if (!Enum.IsDefined(availabilityEvidence))
         {
             throw new ArgumentOutOfRangeException(nameof(availabilityEvidence));
+        }
+
+        bool availabilityTimestampRequired = availabilityEvidence is ObservationAvailabilityEvidence.AvailableByCutoff
+            or ObservationAvailabilityEvidence.RetrospectiveAvailabilityKnown;
+        if (availabilityTimestampRequired != dataAvailableAtUtc.HasValue)
+        {
+            throw new ArgumentException(
+                "Availability evidence must agree with whether an availability timestamp is present.",
+                nameof(dataAvailableAtUtc));
         }
 
         NumericalCoordinate = numericalCoordinate;
@@ -236,7 +270,10 @@ public sealed record ObservationDomainSeriesMetadata
         AvailabilityPolicyIdentifier = NormalizeRequired(availabilityPolicyIdentifier, nameof(availabilityPolicyIdentifier));
         CalendarIdentifier = NormalizeRequired(calendarIdentifier, nameof(calendarIdentifier));
         CalendarVersion = NormalizeRequired(calendarVersion, nameof(calendarVersion));
-        ExceptionalCalendarClosures = exceptionalCalendarClosures.Order().ToImmutableArray();
+        ExceptionalCalendarClosures = ObservationDomainContractMaterializer
+            .Materialize(exceptionalCalendarClosures, ObservationDomainResourcePolicy.MaximumPreparedObservationCount, nameof(exceptionalCalendarClosures))
+            .Order()
+            .ToImmutableArray();
         if (ExceptionalCalendarClosures.Any(date => date == default)
             || ExceptionalCalendarClosures.Distinct().Count() != ExceptionalCalendarClosures.Length)
         {
@@ -283,7 +320,8 @@ public sealed record ObservationDomainSeriesMetadata
 
         if (effectiveFittingObservationCount <= 0
             || (requestedFittingObservationCount.HasValue && effectiveFittingObservationCount != requestedFittingObservationCount.Value)
-            || requestedWarmupObservationCount < 0)
+            || requestedWarmupObservationCount < 0
+            || (long)effectiveFittingObservationCount + requestedWarmupObservationCount > ObservationDomainResourcePolicy.MaximumPreparedObservationCount)
         {
             throw new ArgumentOutOfRangeException(nameof(effectiveFittingObservationCount));
         }
@@ -486,20 +524,44 @@ public sealed class ObservationDomainSeries
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(metadata);
 
-        FittingValues = fittingValues.ToImmutableArray();
-        FittingMappings = fittingMappings.ToImmutableArray();
-        WarmupValues = warmupValues.ToImmutableArray();
-        WarmupMappings = warmupMappings.ToImmutableArray();
-        ProspectiveTargets = prospectiveTargets.ToImmutableArray();
-        MissingExpectedSessions = missingExpectedSessions.Distinct().Order().ToImmutableArray();
-        Diagnostics = diagnostics
+        int maximumPreparedCount = ObservationDomainResourcePolicy.MaximumPreparedObservationCount;
+        FittingValues = ObservationDomainContractMaterializer.Materialize(fittingValues, maximumPreparedCount, nameof(fittingValues));
+        if (FittingValues.Length >= maximumPreparedCount)
+        {
+            WarmupValues = ObservationDomainContractMaterializer.Materialize(warmupValues, 0, nameof(warmupValues));
+        }
+        else
+        {
+            WarmupValues = ObservationDomainContractMaterializer.Materialize(
+                warmupValues,
+                maximumPreparedCount - FittingValues.Length,
+                nameof(warmupValues));
+        }
+
+        int combinedCount = FittingValues.Length + WarmupValues.Length;
+        FittingMappings = ObservationDomainContractMaterializer.Materialize(fittingMappings, FittingValues.Length, nameof(fittingMappings));
+        WarmupMappings = ObservationDomainContractMaterializer.Materialize(warmupMappings, WarmupValues.Length, nameof(warmupMappings));
+        ProspectiveTargets = ObservationDomainContractMaterializer.Materialize(prospectiveTargets, 5, nameof(prospectiveTargets));
+        ImmutableArray<DateOnly> missingSessions = ObservationDomainContractMaterializer.Materialize(
+            missingExpectedSessions,
+            maximumPreparedCount,
+            nameof(missingExpectedSessions));
+        if (missingSessions.Distinct().Count() != missingSessions.Length)
+        {
+            throw new ArgumentException("Missing expected-session dates must be unique; duplicate entries are rejected.", nameof(missingExpectedSessions));
+        }
+
+        MissingExpectedSessions = missingSessions.Order().ToImmutableArray();
+        Diagnostics = ObservationDomainContractMaterializer.Materialize(diagnostics, maximumPreparedCount, nameof(diagnostics))
             .OrderBy(item => item.SessionDate ?? DateOnly.MinValue)
             .ThenBy(item => item.SourceRowNumber ?? 0)
             .ThenBy(item => item.Code, StringComparer.Ordinal)
             .ToImmutableArray();
         Metadata = metadata;
 
-        if (FittingValues.Length != FittingMappings.Length || WarmupValues.Length != WarmupMappings.Length)
+        if (FittingValues.Length != FittingMappings.Length
+            || WarmupValues.Length != WarmupMappings.Length
+            || combinedCount > maximumPreparedCount)
         {
             throw new ArgumentException("Each observation value must have exactly one original-observation mapping.");
         }
@@ -517,6 +579,25 @@ public sealed class ObservationDomainSeries
             || (metadata.GapPolicy == ObservationGapPolicy.Reject && !MissingExpectedSessions.IsEmpty))
         {
             throw new ArgumentException("Observation values, mappings, windows, diagnostics, and targets are inconsistent.");
+        }
+
+        HashSet<DateOnly> preparedDates = FittingMappings.Concat(WarmupMappings)
+            .Select(mapping => mapping.OriginalSessionDate)
+            .ToHashSet();
+        HashSet<DateOnly> exceptionalClosures = metadata.ExceptionalCalendarClosures.ToHashSet();
+        DateOnly contextStart = metadata.WarmupStartSession ?? metadata.FittingStartSession;
+        foreach (DateOnly missingSession in MissingExpectedSessions)
+        {
+            if (missingSession == default
+                || missingSession < contextStart
+                || missingSession > metadata.OriginSession
+                || preparedDates.Contains(missingSession)
+                || exceptionalClosures.Contains(missingSession))
+            {
+                throw new ArgumentException(
+                    "Missing expected-session dates must be valid, within the prepared context, absent from observations, and not declared closures.",
+                    nameof(missingExpectedSessions));
+            }
         }
 
         if ((!WarmupMappings.IsEmpty
