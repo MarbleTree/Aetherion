@@ -116,7 +116,7 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         {
             DateOnly exceptionalClosure = new(2023, 1, 4);
             DateOnly ordinaryHoliday = new(2023, 1, 16);
-            int[] omittedSessionIndices = [140, 159];
+            int[] omittedSessionIndices = [100, 159];
             string importId = await ImportFixtureAsync(
                 root,
                 includeAvailability: false,
@@ -135,24 +135,50 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             ForecastReplayChartDataBuilder builder = new();
             ForecastReplayChartData data = builder.Build(replay);
 
-            Assert.Equal(90, data.VisibleHistoricalSessionCount);
+            Assert.Equal(90, data.VisibleHistoricalObservationCount);
             Assert.Equal(19, data.VisibleStartOrdinal);
-            Assert.Equal(replay.Content.DisplayContext.RequestedWarmupStartSession, data.Sessions[0].SessionDate);
-            Assert.Equal(replay.Content.DisplayContext.RequestedDisplayStartSession, data.Sessions[data.VisibleStartOrdinal].SessionDate);
+            Assert.Equal(replay.Content.DisplayContext.RequestedWarmupStartSession, data.ObservationSequence.Observations[0].SessionDate);
+            Assert.Equal(replay.Content.DisplayContext.RequestedDisplayStartSession, data.ObservationSequence.Observations[data.VisibleStartOrdinal].SessionDate);
             Assert.Equal(replay.Content.ForecastOrigin, data.Sessions[data.ForecastOriginOrdinal].SessionDate);
             Assert.Equal(replay.Content.ScheduledTargetDates, data.Sessions.Skip(data.ForecastOriginOrdinal + 1).Select(session => session.SessionDate));
             Assert.Equal(114, data.Sessions.Length);
             Assert.DoesNotContain(data.Sessions, session => session.SessionDate == exceptionalClosure);
             Assert.DoesNotContain(data.Sessions, session => session.SessionDate == ordinaryHoliday);
             Assert.DoesNotContain(data.Sessions, session => session.SessionDate.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday);
+            Assert.Equal(Enumerable.Range(0, data.ObservationSequence.Observations.Length), data.ObservationSequence.Observations.Select(item => item.ObservationIndex));
+            Assert.Equal(data.ObservationSequence.Observations.Select(item => item.Value), data.ObservationSequence.Values);
+            Assert.Equal(data.ObservationSequence.Observations.Select(item => item.SessionDate), data.ObservationSequence.OriginalSessionDates);
+            Assert.Equal("NormalizedAdjustedClose", data.ObservationSequence.PriceBasis);
+            Assert.All(data.ObservationSequence.Observations, observation =>
+            {
+                Assert.True(observation.EligibleAtResearchCutoff);
+                Assert.Equal(observation.SessionDate, replay.Content.HistoricalPriceSeries[observation.ObservationIndex].SessionDate);
+                Assert.NotEmpty(observation.SourceObservationIdentity);
+                Assert.Equal("synthetic-integration-fixture-not-market-data", observation.SourceIdentifier);
+            });
 
             ForecastReplayChartSeries actual = Assert.Single(data.Series, series => series.Kind == ForecastReplayChartSeriesKind.ActualAdjustedClose);
             DateOnly missingHistoricalDate = replay.Content.DisplayContext.ScheduledHistoricalSessions
                 .First(date => !replay.Content.HistoricalPriceSeries.Any(point => point.SessionDate == date));
-            Assert.Equal(CreateSessions(161, [exceptionalClosure])[140], missingHistoricalDate);
-            Assert.Null(actual.Points.Single(point => point.SessionDate == missingHistoricalDate).Value);
-            Assert.Null(actual.Points.Single(point => point.SessionDate == replay.Content.ScheduledTargetDates[^2]).Value);
-            Assert.All(actual.Points.Skip(data.ForecastOriginOrdinal + 1), point => Assert.True(point.IsDisplayOnly));
+            Assert.Equal(CreateSessions(161, [exceptionalClosure])[100], missingHistoricalDate);
+            Assert.DoesNotContain(actual.Points, point => point.SessionDate == missingHistoricalDate);
+            Assert.Contains(data.MissingExpectedSessions, item => item.SessionDate == missingHistoricalDate
+                && item.Reason == HistoricalForecastReplayMissingSessionReason.NoSourceObservation);
+            int observationAfterGap = data.ObservationSequence.Observations
+                .Select((observation, index) => (observation, index))
+                .First(item => item.observation.SessionDate > missingHistoricalDate).index;
+            int observationBeforeGap = observationAfterGap - 1;
+            int scheduledBeforeGap = replay.Content.DisplayContext.ScheduledHistoricalSessions.IndexOf(
+                data.ObservationSequence.Observations[observationBeforeGap].SessionDate);
+            int scheduledAfterGap = replay.Content.DisplayContext.ScheduledHistoricalSessions.IndexOf(
+                data.ObservationSequence.Observations[observationAfterGap].SessionDate);
+            Assert.Equal(2, scheduledAfterGap - scheduledBeforeGap);
+            Assert.Equal(1, data.ObservationSequence.Observations[observationAfterGap].ObservationIndex
+                - data.ObservationSequence.Observations[observationBeforeGap].ObservationIndex);
+            Assert.All(actual.Points, point => Assert.True(point.Value.HasValue));
+            ForecastReplayChartSeries heldOutActual = Assert.Single(data.Series, item => item.Kind == ForecastReplayChartSeriesKind.ActualHeldOutAdjustedClose);
+            Assert.Null(heldOutActual.Points.Single(point => point.SessionDate == replay.Content.ScheduledTargetDates[^2]).Value);
+            Assert.All(heldOutActual.Points, point => Assert.True(point.IsDisplayOnly));
             Assert.Equal("NormalizedAdjustedClose", data.PriceBasis);
             Assert.Equal("SplitAdjusted", data.PriceAdjustmentPolicy);
             Assert.Equal("USD", data.Currency);
@@ -160,15 +186,17 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
 
             ForecastReplayChartSeries sma10 = Assert.Single(data.Series, series => series.Kind == ForecastReplayChartSeriesKind.Sma10);
             ForecastReplayChartSeries sma20 = Assert.Single(data.Series, series => series.Kind == ForecastReplayChartSeriesKind.Sma20);
-            Dictionary<DateOnly, decimal> observed = replay.Content.HistoricalPriceSeries.ToDictionary(point => point.SessionDate, point => point.NormalizedAdjustedClose);
-            decimal expectedFirstVisibleSma20 = replay.Content.DisplayContext.ScheduledHistoricalSessions
+            decimal expectedFirstVisibleSma20 = data.ObservationSequence.Values
                 .Skip(data.VisibleStartOrdinal - 19)
                 .Take(20)
-                .Select(date => observed[date])
                 .Average();
             Assert.Equal(expectedFirstVisibleSma20, sma20.Points[data.VisibleStartOrdinal].Value);
             Assert.NotNull(sma10.Points[data.ForecastOriginOrdinal].Value);
-            Assert.Null(sma20.Points[data.ForecastOriginOrdinal].Value);
+            Assert.NotNull(sma20.Points[data.ForecastOriginOrdinal].Value);
+            int checkedMa10Index = observationAfterGap + 9;
+            Assert.Equal(data.ObservationSequence.Values.Skip(checkedMa10Index - 9).Take(10).Average(), sma10.Points[checkedMa10Index].Value);
+            int checkedMaIndex = observationAfterGap + 19;
+            Assert.Equal(data.ObservationSequence.Values.Skip(checkedMaIndex - 19).Take(20).Average(), sma20.Points[checkedMaIndex].Value);
             Assert.All(sma10.Points.Skip(data.ForecastOriginOrdinal + 1), point => Assert.True(point.IsDisplayOnly));
             Assert.All(sma20.Points.Skip(data.ForecastOriginOrdinal + 1), point => Assert.True(point.IsDisplayOnly));
 
@@ -237,15 +265,19 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.Equal(replay.Content.ReplayRequestFingerprint, rendered.ReplayRequestFingerprint);
             Assert.Equal(replay.Content.Reproducibility.HistoricalImportFingerprint, rendered.HistoricalImportFingerprint);
             Assert.Equal(replay.Content.Reproducibility.HistoricalResearchFingerprint, rendered.HistoricalResearchFingerprint);
-            Assert.Equal("Historical forecast comparison - DEMO", rendered.EffectiveTitle);
-            Assert.Contains("DEMO (NYSE)", rendered.EffectiveSubtitle, StringComparison.Ordinal);
-            Assert.Contains("Origin ", rendered.EffectiveSubtitle, StringComparison.Ordinal);
-            Assert.Contains("Training: Expanding", rendered.EffectiveSubtitle, StringComparison.Ordinal);
+            Assert.Equal("Historical overview - DEMO", rendered.EffectiveTitle);
+            Assert.Contains("NYSE", rendered.EffectiveSubtitle, StringComparison.Ordinal);
+            Assert.Contains("Normalized adj. close (USD; SplitAdjusted)", rendered.EffectiveSubtitle, StringComparison.Ordinal);
+            Assert.Contains("Expanding, n=", rendered.EffectiveSubtitle, StringComparison.Ordinal);
             Assert.Contains("synthetic-integration-fixture-not-market-data", rendered.ResearchMetadata["source.metadata"], StringComparison.Ordinal);
             Assert.Contains("single-origin replay is descriptive", rendered.ResearchMetadata["research.interpretation"], StringComparison.Ordinal);
             Assert.Contains("WARNING: Retrospective; historical availability is not point-in-time verified", rendered.ResearchMetadata["research.integrityWarning"], StringComparison.Ordinal);
             Assert.Equal("NormalizedAdjustedClose", rendered.ResearchMetadata["price.basis"]);
             Assert.Equal("USD", rendered.ResearchMetadata["instrument.currency"]);
+            Assert.Equal("Vertical band over horizontal target coordinates", rendered.ResearchMetadata["display.evaluationRegionOrientation"]);
+            Assert.Equal("Right edge panel outside data area", rendered.ResearchMetadata["display.legendPlacement"]);
+            Assert.Contains(rendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.evaluation_region_vertical_x_span");
+            Assert.Contains(rendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.legend_external_panel");
             Assert.Equal(replay.Content.TrainingWindow.ActualTrainingObservationCount?.ToString(CultureInfo.InvariantCulture),
                 rendered.ResearchMetadata["training.actualObservationCount"]);
             Assert.Equal(replay.Content.DisplayContext.RequestedWarmupStartSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -284,9 +316,9 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             int[] visibleLabelOrdinals = rendered.AxisLabelDates
                 .Select(date => data.Sessions.Single(session => session.SessionDate == date).SessionOrdinal)
                 .ToArray();
-            double pixelsPerSession = rendered.Width * 0.72 / (data.VisibleEndOrdinal - data.VisibleStartOrdinal + 1);
+            double pixelsPerSession = rendered.Width * 0.66 / (data.VisibleEndOrdinal - data.VisibleStartOrdinal + 1);
             Assert.All(visibleLabelOrdinals.Zip(visibleLabelOrdinals.Skip(1)), pair =>
-                Assert.True((pair.Second - pair.First) * pixelsPerSession >= 88));
+                Assert.True((pair.Second - pair.First) * pixelsPerSession >= 76));
 
             HistoricalForecastReplayContent missingFirstEvaluationContent = replay.Content with
             {
@@ -298,6 +330,25 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 Path.Combine(root, "missing-first-evaluation.png"));
             Assert.DoesNotContain(missingFirstEvaluationRender.RenderingDiagnostics,
                 diagnostic => diagnostic.Code == "chart.sma_origin_anchor_added");
+
+            ForecastReplayChartData detailData = builder.Build(
+                replay,
+                new ForecastReplayChartOptions(view: ForecastReplayChartView.ForecastDetail));
+            Assert.Equal(10, detailData.VisibleHistoricalObservationCount);
+            Assert.False(detailData.Series.Single(item => item.Kind == ForecastReplayChartSeriesKind.Sma10).IsVisible);
+            Assert.False(detailData.Series.Single(item => item.Kind == ForecastReplayChartSeriesKind.Sma20).IsVisible);
+            foreach (ForecastReplayChartSeries overviewForecast in forecastSeries)
+            {
+                ForecastReplayChartSeries detailForecast = Assert.Single(detailData.Series, item => item.Kind == overviewForecast.Kind);
+                Assert.Equal(overviewForecast.Points.Select(point => (point.SessionDate, point.SessionOrdinal, point.Value, point.Status)),
+                    detailForecast.Points.Select(point => (point.SessionDate, point.SessionOrdinal, point.Value, point.Status)));
+            }
+
+            ForecastReplayChartRenderResult detailRendered = new ScottPlotForecastReplayRenderer().Render(
+                detailData,
+                Path.Combine(root, "forecast-detail.png"));
+            Assert.Equal(replay.Content.ScheduledTargetDates, detailRendered.AxisLabelDates.Where(date => date > replay.Content.ForecastOrigin));
+            Assert.Equal("ForecastDetail", detailRendered.ResearchMetadata["display.view"]);
 
             HistoricalForecastReplayContent failedForecastContent = replay.Content with
             {
@@ -347,14 +398,15 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                     visibleModels: ["baseline.naive"],
                     showActualAdjustedClose: false,
                     showSma10: false,
-                    showSma20: false)));
+                    showSma20: false,
+                    showActualHeldOutAdjustedClose: false)));
 
             ForecastReplayChartRenderResult singletonRendered = new ScottPlotForecastReplayRenderer().Render(
                 singletonForecastData,
                 Path.Combine(root, "singleton-forecast.png"));
             Assert.Contains(singletonRendered.RenderingDiagnostics, diagnostic => diagnostic.Code == "chart.forecast_singleton_marker_added");
 
-            SaveOptionalDemonstrationPngs(replay, data);
+            await SaveOptionalDemonstrationPngs(root, replay, data);
 
             await Assert.ThrowsAsync<IOException>(() => Task.Run(() => new ScottPlotForecastReplayRenderer().Render(data, pngPath)));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Run(() => new ScottPlotForecastReplayRenderer().Render(
@@ -399,9 +451,17 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.Equal(HistoricalResearchMode.StrictPointInTime, data.ResearchMode);
             Assert.Contains("not independently authenticated", data.ResearchIntegrityWarning, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(replay.Content.HistoricalPriceSeries, point => point.SessionDate == sessions[delayedIndex]);
-            ForecastReplayChartSeries actual = Assert.Single(data.Series, series => series.Kind == ForecastReplayChartSeriesKind.ActualAdjustedClose);
-            Assert.Null(actual.Points.Single(point => point.SessionDate == sessions[delayedIndex]).Value);
-            Assert.Contains(data.Sessions, session => session.SessionDate == sessions[delayedIndex]);
+            Assert.DoesNotContain(data.ObservationSequence.Observations, point => point.SessionDate == sessions[delayedIndex]);
+            Assert.Contains(data.MissingExpectedSessions, item => item.SessionDate == sessions[delayedIndex]
+                && item.Reason == HistoricalForecastReplayMissingSessionReason.NotEligibleAtResearchCutoff);
+            Assert.Contains(replay.Content.DisplayContext.ScheduledHistoricalSessions, date => date == sessions[delayedIndex]);
+            DateTimeOffset originCutoff = Assert.IsType<DateTimeOffset>(replay.Content.OriginInformationCutoffUtc);
+            Assert.All(data.ObservationSequence.Observations, observation =>
+            {
+                Assert.True(observation.EligibleAtResearchCutoff);
+                Assert.True(observation.DataAvailableAtUtc.HasValue && observation.DataAvailableAtUtc.Value <= originCutoff);
+                Assert.Equal(originCutoff, observation.ResearchCutoffUtc);
+            });
         }
         finally
         {
@@ -604,7 +664,7 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 CreateReplayRequest(root, importId),
                 CancellationToken.None);
             Assert.Equal(content.ReplayRequestFingerprint, repeated.Content.ReplayRequestFingerprint);
-            Assert.StartsWith("aetherion.a2-v.historical-forecast-replay.v3:", content.ReplayRequestFingerprint, StringComparison.Ordinal);
+            Assert.StartsWith("aetherion.a2-v.historical-forecast-replay.v4:", content.ReplayRequestFingerprint, StringComparison.Ordinal);
             Assert.Equal(
                 content.ReplayRequestFingerprint,
                 CreateReplayRequest(root, importId).CreateRequestFingerprint(
@@ -1023,10 +1083,14 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 Assert.Equal(WalkForwardModelExecutionStatus.NotInvoked, model.ExecutionStatus);
                 Assert.Null(model.TrainingObservationCount);
             });
-            Assert.Equal(109, delayedTraining.Content.DisplayContext.ExpectedHistoricalSessionCount);
-            Assert.Equal(108, delayedTraining.Content.DisplayContext.AvailableEligibleHistoricalObservationCount);
+            Assert.Equal(110, delayedTraining.Content.DisplayContext.ExpectedHistoricalSessionCount);
+            Assert.Equal(109, delayedTraining.Content.DisplayContext.AvailableEligibleHistoricalObservationCount);
             Assert.Equal(1, delayedTraining.Content.DisplayContext.MissingScheduledSessionCount);
-            Assert.Equal(sessions[293], delayedTraining.Content.DisplayContext.FirstAvailableEligibleHistoricalSession);
+            Assert.Equal(delayedTraining.Content.HistoricalPriceSeries[0].SessionDate,
+                delayedTraining.Content.DisplayContext.FirstAvailableEligibleHistoricalSession);
+            Assert.Equal(19, delayedTraining.Content.HistoricalPriceSeries.Count(point =>
+                point.SessionDate < delayedTraining.Content.DisplayContext.RequestedDisplayStartSession));
+            Assert.Equal(90, delayedTraining.Content.DisplayContext.HistoricalDisplayObservationCount);
             Assert.DoesNotContain(delayedTraining.Content.HistoricalPriceSeries, point => point.SessionDate == sessions[delayedAvailabilityIndex]);
 
             string delayedRollingImportId = await ImportFixtureAsync(
@@ -1077,9 +1141,10 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 CreateReplayRequest(root, shortImportId),
                 CancellationToken.None);
             Assert.False(insufficient.Content.TrainingWindow.TrainingWindowEligible);
-            Assert.Equal(109, insufficient.Content.DisplayContext.ExpectedHistoricalSessionCount);
+            Assert.Equal(55, insufficient.Content.DisplayContext.ExpectedHistoricalSessionCount);
             Assert.Equal(55, insufficient.Content.DisplayContext.AvailableEligibleHistoricalObservationCount);
-            Assert.Equal(54, insufficient.Content.DisplayContext.MissingScheduledSessionCount);
+            Assert.Equal(0, insufficient.Content.DisplayContext.MissingScheduledSessionCount);
+            Assert.Equal(55, insufficient.Content.DisplayContext.HistoricalDisplayObservationCount);
             Assert.Equal(sessions[0], insufficient.Content.DisplayContext.FirstAvailableEligibleHistoricalSession);
             Assert.Equal(sessions[0], insufficient.Content.HistoricalPriceSeries[0].SessionDate);
             Assert.All(insufficient.Content.Targets.SelectMany(target => target.Forecasts), forecast =>
@@ -1499,11 +1564,12 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         }
     }
 
-    private static void SaveOptionalDemonstrationPngs(
+    private static async Task SaveOptionalDemonstrationPngs(
+        string root,
         HistoricalForecastReplayResult replay,
         ForecastReplayChartData defaultChartData)
     {
-        string? outputDirectory = Environment.GetEnvironmentVariable("AETHERION_A2V3R1_DEMO_DIR");
+        string? outputDirectory = Environment.GetEnvironmentVariable("AETHERION_A2V3R2_DEMO_DIR");
         if (string.IsNullOrWhiteSpace(outputDirectory))
         {
             return;
@@ -1512,11 +1578,21 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         Directory.CreateDirectory(outputDirectory);
         string token = Guid.NewGuid().ToString("N");
         ScottPlotForecastReplayRenderer renderer = new();
+        ForecastReplayChartDataBuilder builder = new();
+        string completeImportId = await ImportFixtureAsync(root, includeAvailability: false, sessionCount: 161);
+        HistoricalForecastReplayResult completeReplay = await new HistoricalForecastReplayWorkflow().ReplayAsync(
+            CreateReplayRequest(root, completeImportId));
+        ForecastReplayChartData completeOverview = builder.Build(completeReplay);
+        ForecastReplayChartData completeDetail = builder.Build(
+            completeReplay,
+            new ForecastReplayChartOptions(view: ForecastReplayChartView.ForecastDetail));
         List<(string Name, ForecastReplayChartData Data)> demonstrations =
         [
-            ("default-1600x900", defaultChartData),
-            ("minimum-640x480", new ForecastReplayChartDataBuilder().Build(
-                replay,
+            ("historical-overview-complete-1600x900", completeOverview),
+            ("forecast-detail-complete-1600x900", completeDetail),
+            ("historical-overview-missing-observations-1600x900", defaultChartData),
+            ("minimum-supported-640x480", builder.Build(
+                completeReplay,
                 new ForecastReplayChartOptions(width: ForecastReplayChartOptions.MinimumWidth, height: ForecastReplayChartOptions.MinimumHeight)))
         ];
 
@@ -1524,20 +1600,22 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         {
             Targets = replay.Content.Targets.Select((target, targetIndex) => target with
             {
+                ActualAdjustedClose = targetIndex == 2 ? null : target.ActualAdjustedClose,
                 Forecasts = target.Forecasts.Select(forecast => forecast.ModelIdentifier == "tensorspace.harmonic"
                     || (forecast.ModelIdentifier == "baseline.naive" && targetIndex > 0)
                     ? forecast with { ForecastStatus = ForecastStatus.ModelFailure, PredictedAdjustedClose = null }
                     : forecast).ToImmutableArray()
             }).ToImmutableArray()
         };
-        demonstrations.Add(("gaps-and-failed-forecast", new ForecastReplayChartDataBuilder().Build(
-            replay with { Content = failedContent })));
+        demonstrations.Add(("forecast-detail-missing-outcomes-failed-forecasts-1600x900", builder.Build(
+            replay with { Content = failedContent },
+            new ForecastReplayChartOptions(view: ForecastReplayChartView.ForecastDetail))));
 
         foreach ((string name, ForecastReplayChartData data) in demonstrations)
         {
-            string path = Path.Combine(outputDirectory, $"a2v3-r1-{name}-{token}.png");
+            string path = Path.Combine(outputDirectory, $"a2v3-r2-{name}-{token}.png");
             ForecastReplayChartRenderResult result = renderer.Render(data, path);
-            Console.WriteLine($"A2-V.3 R1 demo: {result.OutputPath} | {result.Width}x{result.Height} | SHA-256 {result.PngSha256}");
+            Console.WriteLine($"A2-V.3 R2 demo: {result.OutputPath} | {result.Width}x{result.Height} | SHA-256 {result.PngSha256}");
         }
     }
 
@@ -1733,7 +1811,7 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
                 : null,
             DirectionalAccuracyTiePolicy.CountAsIncorrect,
             acceptQualityWarnings: true,
-            displayContextLengthTradingSessions: displayContextLength);
+            displayContextObservationCount: displayContextLength);
 
     private static List<DateOnly> CreateSessions(int count, IEnumerable<DateOnly>? exceptionalClosures = null)
     {

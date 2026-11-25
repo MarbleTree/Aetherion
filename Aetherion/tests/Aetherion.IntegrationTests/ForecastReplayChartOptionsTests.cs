@@ -61,6 +61,7 @@ public sealed class ForecastReplayChartOptionsTests
         Assert.Throws<ArgumentException>(() => new ForecastReplayChartOptions(
             visibleModels: [],
             showActualAdjustedClose: false,
+            showActualHeldOutAdjustedClose: false,
             showSma10: false,
             showSma20: false));
 
@@ -111,5 +112,23 @@ public sealed class ForecastReplayChartOptionsTests
 
         Assert.Equal(640, options.Width);
         Assert.Equal(480, options.Height);
+    }
+
+    [Fact]
+    public void Constructor_ForecastDetailDefaultsToObservationFocusedSeries()
+    {
+        ForecastReplayChartOptions options = new(view: ForecastReplayChartView.ForecastDetail);
+
+        Assert.Equal(ForecastReplayChartView.ForecastDetail, options.View);
+        Assert.False(options.ShowSma10);
+        Assert.False(options.ShowSma20);
+        Assert.True(options.ShowActualAdjustedClose);
+        Assert.True(options.ShowActualHeldOutAdjustedClose);
+    }
+
+    [Fact]
+    public void Constructor_RejectsUnsupportedChartView()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ForecastReplayChartOptions(view: (ForecastReplayChartView)int.MaxValue));
     }
 }

@@ -9,7 +9,8 @@ public enum ForecastReplayChartSeriesKind
     Sma20 = 2,
     NaiveForecast = 3,
     HistoricalDriftForecast = 4,
-    TensorSpaceHarmonicForecast = 5
+    TensorSpaceHarmonicForecast = 5,
+    ActualHeldOutAdjustedClose = 6
 }
 
 public enum ForecastReplayChartLinePattern
@@ -28,6 +29,12 @@ public enum ForecastReplayChartMarker
     Diamond = 3
 }
 
+public enum ForecastReplayChartView
+{
+    HistoricalOverview = 0,
+    ForecastDetail = 1
+}
+
 public sealed record ForecastReplayChartSeriesStyle(
     string ColorHex,
     ForecastReplayChartLinePattern LinePattern,
@@ -42,7 +49,8 @@ public sealed class ForecastReplayChartOptions
     public const int MaximumWidth = 4096;
     public const int MaximumHeight = 2160;
     public const long MaximumPixelCount = 8_000_000;
-    public const int MaximumVisibleHistoricalSessions = 10_000;
+    public const int MaximumVisibleHistoricalObservations = 10_000;
+    public const int MaximumVisibleHistoricalSessions = MaximumVisibleHistoricalObservations;
     public const int MaximumTitleLength = 80;
 
     private static readonly ImmutableHashSet<string> SupportedModels = ImmutableHashSet.Create(
@@ -59,7 +67,8 @@ public sealed class ForecastReplayChartOptions
             [ForecastReplayChartSeriesKind.Sma20] = new("#2E7D32", ForecastReplayChartLinePattern.Solid, ForecastReplayChartMarker.None),
             [ForecastReplayChartSeriesKind.NaiveForecast] = new("#6A1B9A", ForecastReplayChartLinePattern.Dashed, ForecastReplayChartMarker.Circle),
             [ForecastReplayChartSeriesKind.HistoricalDriftForecast] = new("#C62828", ForecastReplayChartLinePattern.DenselyDashed, ForecastReplayChartMarker.Square),
-            [ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast] = new("#00838F", ForecastReplayChartLinePattern.Dotted, ForecastReplayChartMarker.Diamond)
+            [ForecastReplayChartSeriesKind.TensorSpaceHarmonicForecast] = new("#00838F", ForecastReplayChartLinePattern.Dotted, ForecastReplayChartMarker.Diamond),
+            [ForecastReplayChartSeriesKind.ActualHeldOutAdjustedClose] = new("#1565C0", ForecastReplayChartLinePattern.Dotted, ForecastReplayChartMarker.Square)
         }.ToImmutableDictionary();
 
     public ForecastReplayChartOptions(
@@ -69,13 +78,16 @@ public sealed class ForecastReplayChartOptions
         string? title = null,
         IEnumerable<string>? visibleModels = null,
         bool showActualAdjustedClose = true,
-        bool showSma10 = true,
-        bool showSma20 = true,
+        bool? showSma10 = null,
+        bool? showSma20 = null,
         IReadOnlyDictionary<ForecastReplayChartSeriesKind, ForecastReplayChartSeriesStyle>? seriesStyles = null,
         ForecastReplayChartLinePattern postOriginMovingAverageLinePattern = ForecastReplayChartLinePattern.Dotted,
         float lineWidth = 2.5f,
         float actualMarkerSize = 5,
-        float forecastMarkerSize = 9)
+        float forecastMarkerSize = 9,
+        ForecastReplayChartView view = ForecastReplayChartView.HistoricalOverview,
+        bool showActualHeldOutAdjustedClose = true,
+        int? historicalDisplayObservationCount = null)
     {
         if (width is < MinimumWidth or > MaximumWidth)
         {
@@ -92,11 +104,17 @@ public sealed class ForecastReplayChartOptions
             throw new ArgumentOutOfRangeException(nameof(width), $"Chart allocation must not exceed {MaximumPixelCount:N0} pixels.");
         }
 
-        if (historicalDisplaySessionCount is < 1 or > MaximumVisibleHistoricalSessions)
+        if (historicalDisplaySessionCount.HasValue && historicalDisplayObservationCount.HasValue)
+        {
+            throw new ArgumentException("Specify the visible history range once, using observation-count semantics.", nameof(historicalDisplayObservationCount));
+        }
+
+        int? requestedObservationCount = historicalDisplayObservationCount ?? historicalDisplaySessionCount;
+        if (requestedObservationCount is < 1 or > MaximumVisibleHistoricalObservations)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(historicalDisplaySessionCount),
-                $"Visible history must be between 1 and {MaximumVisibleHistoricalSessions} scheduled sessions.");
+                historicalDisplayObservationCount.HasValue ? nameof(historicalDisplayObservationCount) : nameof(historicalDisplaySessionCount),
+                $"Visible history must be between 1 and {MaximumVisibleHistoricalObservations} eligible observations.");
         }
 
         if (title is not null && (string.IsNullOrWhiteSpace(title) || title.Length > MaximumTitleLength || title.Any(char.IsControl)))
@@ -109,6 +127,11 @@ public sealed class ForecastReplayChartOptions
             throw new ArgumentOutOfRangeException(nameof(postOriginMovingAverageLinePattern));
         }
 
+        if (!Enum.IsDefined(view))
+        {
+            throw new ArgumentOutOfRangeException(nameof(view));
+        }
+
         if (!float.IsFinite(lineWidth) || lineWidth is < 0.5f or > 8f
             || !float.IsFinite(actualMarkerSize) || actualMarkerSize is < 0 or > 20
             || !float.IsFinite(forecastMarkerSize) || forecastMarkerSize is < 0 or > 24)
@@ -118,12 +141,14 @@ public sealed class ForecastReplayChartOptions
 
         Width = width;
         Height = height;
-        HistoricalDisplaySessionCount = historicalDisplaySessionCount;
+        HistoricalDisplayObservationCount = requestedObservationCount;
         Title = title;
+        View = view;
         VisibleModels = NormalizeVisibleModels(visibleModels);
         ShowActualAdjustedClose = showActualAdjustedClose;
-        ShowSma10 = showSma10;
-        ShowSma20 = showSma20;
+        ShowActualHeldOutAdjustedClose = showActualHeldOutAdjustedClose;
+        ShowSma10 = showSma10 ?? view == ForecastReplayChartView.HistoricalOverview;
+        ShowSma20 = showSma20 ?? view == ForecastReplayChartView.HistoricalOverview;
         PostOriginMovingAverageLinePattern = postOriginMovingAverageLinePattern;
         LineWidth = lineWidth;
         ActualMarkerSize = actualMarkerSize;
@@ -138,13 +163,19 @@ public sealed class ForecastReplayChartOptions
 
     public int Height { get; }
 
-    public int? HistoricalDisplaySessionCount { get; }
+    public int? HistoricalDisplayObservationCount { get; }
+
+    public int? HistoricalDisplaySessionCount => HistoricalDisplayObservationCount;
 
     public string? Title { get; }
+
+    public ForecastReplayChartView View { get; }
 
     public ImmutableHashSet<string> VisibleModels { get; }
 
     public bool ShowActualAdjustedClose { get; }
+
+    public bool ShowActualHeldOutAdjustedClose { get; }
 
     public bool ShowSma10 { get; }
 
@@ -225,7 +256,7 @@ public sealed class ForecastReplayChartOptions
 
     private void EnsureNumericalSeriesVisible()
     {
-        if (!ShowActualAdjustedClose && !ShowSma10 && !ShowSma20 && VisibleModels.Count == 0)
+        if (!ShowActualAdjustedClose && !ShowActualHeldOutAdjustedClose && !ShowSma10 && !ShowSma20 && VisibleModels.Count == 0)
         {
             throw new ArgumentException("At least one numerical chart series must be visible.");
         }

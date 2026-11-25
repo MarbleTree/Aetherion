@@ -13,7 +13,7 @@ namespace Aetherion.Application.Research.Historical;
 
 public sealed class HistoricalForecastReplayWorkflow
 {
-    private const int MovingAverageWarmupSessions = 19;
+    private const int MovingAverageWarmupObservations = 19;
     private readonly TimeProvider timeProvider;
 
     public HistoricalForecastReplayWorkflow(TimeProvider? timeProvider = null)
@@ -333,30 +333,37 @@ public sealed class HistoricalForecastReplayWorkflow
             forecastRows,
             calendar,
             cancellationToken);
-        HistoricalForecastReplayDisplayContext displayContext = BuildDisplayContext(
-            request.DisplayContextLengthTradingSessions,
+        DisplayContextBuildResult displayContextBuild = BuildDisplayContext(
+            request.DisplayContextObservationCount,
             origin,
             calendar,
             dataset.Snapshot.Bars,
+            dataset.Snapshot.Provenance,
             request.ResearchMode,
             originCutoff,
             cancellationToken);
+        HistoricalForecastReplayDisplayContext displayContext = displayContextBuild.Context;
         ImmutableArray<HistoricalForecastReplayPricePoint>.Builder historicalPrices = ImmutableArray.CreateBuilder<HistoricalForecastReplayPricePoint>();
-        foreach (MarketBar bar in dataset.Snapshot.Bars)
+        foreach (MarketBar bar in displayContextBuild.EligibleBars)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (bar.SessionDate < displayContext.RequestedWarmupStartSession
-                || bar.SessionDate > origin
-                || (request.ResearchMode == HistoricalResearchMode.StrictPointInTime
-                    && (bar.Provenance ?? dataset.Snapshot.Provenance).DataAvailableAtUtc > originCutoff))
+            if (!displayContext.ScheduledHistoricalSessions.Contains(bar.SessionDate))
             {
                 continue;
             }
 
+            Aetherion.Domain.MarketData.MarketDataProvenance provenance = bar.Provenance ?? dataset.Snapshot.Provenance;
             historicalPrices.Add(new HistoricalForecastReplayPricePoint(
                 bar.SessionDate,
                 bar.AdjustedClose!.Value,
-                bar.SessionDate >= displayContext.RequestedDisplayStartSession));
+                bar.SessionDate >= displayContext.RequestedDisplayStartSession,
+                new HistoricalForecastReplayObservationSourceMetadata(
+                    CreateSourceObservationIdentity(provenance, bar.SessionDate),
+                    provenance.SourceId,
+                    provenance.DatasetId,
+                    provenance.ProviderRevisionId,
+                    provenance.RetrievedAtUtc,
+                    provenance.DataAvailableAtUtc)));
         }
         ImmutableArray<HistoricalResearchDiagnostic> diagnostics = BuildDiagnostics(
             storedRun.Report,
@@ -680,17 +687,47 @@ public sealed class HistoricalForecastReplayWorkflow
         return metadata[0];
     }
 
-    private static HistoricalForecastReplayDisplayContext BuildDisplayContext(
+    private static DisplayContextBuildResult BuildDisplayContext(
         int displayContextLength,
         DateOnly origin,
         ITradingCalendar calendar,
         ImmutableArray<MarketBar> bars,
+        Aetherion.Domain.MarketData.MarketDataProvenance snapshotProvenance,
         HistoricalResearchMode researchMode,
         DateTimeOffset? originCutoff,
         CancellationToken cancellationToken)
     {
-        DateOnly displayStart = MoveBackward(calendar, origin, displayContextLength - 1, cancellationToken);
-        DateOnly warmupStart = MoveBackward(calendar, displayStart, MovingAverageWarmupSessions, cancellationToken);
+        Dictionary<DateOnly, MarketBar> barsByDate = [];
+        List<MarketBar> eligibleBars = [];
+        foreach (MarketBar bar in bars)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!barsByDate.TryAdd(bar.SessionDate, bar))
+            {
+                throw new InvalidOperationException("Historical display input contains duplicate source sessions.");
+            }
+
+            if (bar.SessionDate <= origin
+                && bar.AdjustedClose is > 0
+                && IsEligibleAtOrigin(bar, snapshotProvenance, researchMode, originCutoff))
+            {
+                eligibleBars.Add(bar);
+            }
+        }
+
+        eligibleBars.Sort(static (left, right) => left.SessionDate.CompareTo(right.SessionDate));
+        int displayStartIndex = Math.Max(0, eligibleBars.Count - displayContextLength);
+        DateOnly displayStart = eligibleBars.Count > 0
+            ? eligibleBars[displayStartIndex].SessionDate
+            : MoveBackward(calendar, origin, displayContextLength - 1, cancellationToken);
+        List<MarketBar> warmupBars = [];
+        for (int index = displayStartIndex - 1; index >= 0 && warmupBars.Count < MovingAverageWarmupObservations; index--)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            warmupBars.Add(eligibleBars[index]);
+        }
+
+        DateOnly warmupStart = warmupBars.Count > 0 ? warmupBars[^1].SessionDate : displayStart;
         int expectedCount = calendar.CountTradingSessions(warmupStart, origin);
         HashSet<DateOnly> expectedSessions = GetScheduledSessions(warmupStart, origin, calendar, cancellationToken);
         ImmutableArray<DateOnly> scheduledSessions = expectedSessions.Order().ToImmutableArray();
@@ -700,26 +737,43 @@ public sealed class HistoricalForecastReplayWorkflow
         }
 
         HashSet<DateOnly> availableSessions = [];
-        DateOnly? firstAvailable = null;
-        foreach (MarketBar bar in bars)
+        foreach (MarketBar bar in eligibleBars)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!expectedSessions.Contains(bar.SessionDate)
-                || (researchMode == HistoricalResearchMode.StrictPointInTime
-                    && (bar.Provenance ?? throw new InvalidOperationException("Historical bar provenance is required."))
-                        .DataAvailableAtUtc > originCutoff))
+            if (expectedSessions.Contains(bar.SessionDate))
+            {
+                availableSessions.Add(bar.SessionDate);
+            }
+        }
+        DateOnly? firstAvailable = availableSessions.Count > 0 ? availableSessions.Min() : null;
+        ImmutableArray<HistoricalForecastReplayMissingSession>.Builder missingSessions = ImmutableArray.CreateBuilder<HistoricalForecastReplayMissingSession>();
+        foreach (DateOnly session in scheduledSessions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (availableSessions.Contains(session))
             {
                 continue;
             }
 
-            if (availableSessions.Add(bar.SessionDate))
+            HistoricalForecastReplayMissingSessionReason reason;
+            if (!barsByDate.TryGetValue(session, out MarketBar? bar))
             {
-                firstAvailable ??= bar.SessionDate;
+                reason = HistoricalForecastReplayMissingSessionReason.NoSourceObservation;
             }
+            else if (!IsEligibleAtOrigin(bar, snapshotProvenance, researchMode, originCutoff))
+            {
+                reason = HistoricalForecastReplayMissingSessionReason.NotEligibleAtResearchCutoff;
+            }
+            else
+            {
+                reason = HistoricalForecastReplayMissingSessionReason.NoNormalizedAdjustedClose;
+            }
+
+            missingSessions.Add(new HistoricalForecastReplayMissingSession(session, reason));
         }
 
-        return new HistoricalForecastReplayDisplayContext(
-            displayContextLength,
+        HistoricalForecastReplayDisplayContext context = new(
+            eligibleBars.Count - displayStartIndex,
             displayStart,
             origin,
             scheduledSessions,
@@ -729,8 +783,53 @@ public sealed class HistoricalForecastReplayWorkflow
             availableSessions.Count,
             expectedCount - availableSessions.Count,
             5,
-            HistoricalForecastReplayDisplayMissingSessionBehavior.PreserveGapsWithoutImputation);
+            HistoricalForecastReplayDisplayMissingSessionBehavior.PreserveGapsWithoutImputation,
+            missingSessions.ToImmutable());
+        ImmutableArray<MarketBar>.Builder selectedBars = ImmutableArray.CreateBuilder<MarketBar>(availableSessions.Count);
+        foreach (MarketBar bar in eligibleBars)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (expectedSessions.Contains(bar.SessionDate))
+            {
+                selectedBars.Add(bar);
+            }
+        }
+
+        return new DisplayContextBuildResult(context, selectedBars.ToImmutable());
     }
+
+    private static bool IsEligibleAtOrigin(
+        MarketBar bar,
+        Aetherion.Domain.MarketData.MarketDataProvenance snapshotProvenance,
+        HistoricalResearchMode researchMode,
+        DateTimeOffset? originCutoff)
+    {
+        if (researchMode != HistoricalResearchMode.StrictPointInTime)
+        {
+            return true;
+        }
+
+        DateTimeOffset? availableAtUtc = (bar.Provenance ?? snapshotProvenance).DataAvailableAtUtc;
+        return originCutoff.HasValue && availableAtUtc.HasValue && availableAtUtc.Value <= originCutoff.Value;
+    }
+
+    private static string CreateSourceObservationIdentity(
+        Aetherion.Domain.MarketData.MarketDataProvenance provenance,
+        DateOnly sessionDate)
+    {
+        byte[] identity = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            provenance.SourceId,
+            provenance.DatasetId,
+            sessionDate = sessionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            provenance.ProviderRevisionId
+        });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(identity)).ToLowerInvariant();
+    }
+
+    private sealed record DisplayContextBuildResult(
+        HistoricalForecastReplayDisplayContext Context,
+        ImmutableArray<MarketBar> EligibleBars);
 
     private static HistoricalForecastReplayEvaluationStatus GetEvaluationStatus(
         HistoricalResearchForecastLedgerRow forecast,

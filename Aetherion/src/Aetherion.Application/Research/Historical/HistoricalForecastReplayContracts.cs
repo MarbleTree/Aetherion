@@ -39,7 +39,7 @@ public enum HistoricalForecastReplayEvaluationStatus
 public sealed class HistoricalForecastReplayRequest
 {
     private const int MinimumHarmonicObservations = 60;
-    private const int MaximumDisplayContextSessions = 10_000;
+    private const int MaximumDisplayContextObservations = 10_000;
     private static readonly ImmutableArray<ForecastHorizon> FixedHorizons =
     [
         new(1),
@@ -63,7 +63,7 @@ public sealed class HistoricalForecastReplayRequest
         DateTimeOffset? evaluationAsOfUtc,
         DirectionalAccuracyTiePolicy directionalAccuracyTiePolicy,
         bool acceptQualityWarnings,
-        int displayContextLengthTradingSessions = 90,
+        int displayContextObservationCount = 90,
         HistoricalForecastReplayPriceBasis priceBasis = HistoricalForecastReplayPriceBasis.NormalizedAdjustedClose,
         IEnumerable<ForecastModelIdentity>? modelIdentities = null)
     {
@@ -93,11 +93,11 @@ public sealed class HistoricalForecastReplayRequest
                 nameof(trainingWindow));
         }
 
-        if (displayContextLengthTradingSessions is < 1 or > MaximumDisplayContextSessions)
+        if (displayContextObservationCount is < 1 or > MaximumDisplayContextObservations)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(displayContextLengthTradingSessions),
-                $"Display context must be between 1 and {MaximumDisplayContextSessions} scheduled sessions.");
+                nameof(displayContextObservationCount),
+                $"Display context must be between 1 and {MaximumDisplayContextObservations} eligible observations.");
         }
 
         if (forecastOriginSession.HasValue && forecastOriginSession.Value == default)
@@ -143,7 +143,7 @@ public sealed class HistoricalForecastReplayRequest
         EvaluationAsOfUtc = evaluationAsOfUtc;
         DirectionalAccuracyTiePolicy = directionalAccuracyTiePolicy;
         AcceptQualityWarnings = acceptQualityWarnings;
-        DisplayContextLengthTradingSessions = displayContextLengthTradingSessions;
+        DisplayContextObservationCount = displayContextObservationCount;
         PriceBasis = priceBasis;
         ModelIdentities = suppliedModels.OrderBy(model => model.ModelIdentifier, StringComparer.Ordinal).ToImmutableArray();
         Horizons = FixedHorizons;
@@ -179,7 +179,9 @@ public sealed class HistoricalForecastReplayRequest
 
     public bool AcceptQualityWarnings { get; }
 
-    public int DisplayContextLengthTradingSessions { get; }
+    public int DisplayContextObservationCount { get; }
+
+    public int DisplayContextLengthTradingSessions => DisplayContextObservationCount;
 
     internal string CreateRequestFingerprint(
         string importFingerprint,
@@ -214,7 +216,7 @@ public sealed class HistoricalForecastReplayRequest
             },
             directionalAccuracyTiePolicy = DirectionalAccuracyTiePolicy.ToString(),
             AcceptQualityWarnings,
-            DisplayContextLengthTradingSessions,
+            DisplayContextObservationCount,
             horizons = Horizons.Select(horizon => horizon.TradingDays).ToArray(),
             models = effectiveModels.Select(model => new
             {
@@ -225,7 +227,7 @@ public sealed class HistoricalForecastReplayRequest
             }).ToArray()
         };
         byte[] canonicalBytes = JsonSerializer.SerializeToUtf8Bytes(identity);
-        return "aetherion.a2-v.historical-forecast-replay.v3:"
+        return "aetherion.a2-v.historical-forecast-replay.v4:"
             + Convert.ToHexString(SHA256.HashData(canonicalBytes)).ToLowerInvariant();
     }
 
@@ -257,7 +259,27 @@ public sealed class HistoricalForecastReplayRequest
 public sealed record HistoricalForecastReplayPricePoint(
     DateOnly SessionDate,
     decimal NormalizedAdjustedClose,
-    bool IsWithinDisplayContext);
+    bool IsWithinDisplayContext,
+    HistoricalForecastReplayObservationSourceMetadata? SourceMetadata = null);
+
+public sealed record HistoricalForecastReplayObservationSourceMetadata(
+    string SourceObservationIdentity,
+    string SourceIdentifier,
+    string? DatasetIdentifier,
+    string? ProviderRevisionIdentifier,
+    DateTimeOffset? SourceRetrievedAtUtc,
+    DateTimeOffset? DataAvailableAtUtc);
+
+public enum HistoricalForecastReplayMissingSessionReason
+{
+    NoSourceObservation = 0,
+    NotEligibleAtResearchCutoff = 1,
+    NoNormalizedAdjustedClose = 2
+}
+
+public sealed record HistoricalForecastReplayMissingSession(
+    DateOnly SessionDate,
+    HistoricalForecastReplayMissingSessionReason Reason);
 
 public sealed record HistoricalForecastReplayTrainingWindow(
     TrainingWindowSpecification RequestedPolicy,
@@ -275,7 +297,7 @@ public sealed record HistoricalForecastReplayTrainingWindow(
     ImmutableArray<HistoricalResearchDiagnostic> Diagnostics);
 
 public sealed record HistoricalForecastReplayDisplayContext(
-    int HistoricalDisplaySessionCount,
+    int HistoricalDisplayObservationCount,
     DateOnly RequestedDisplayStartSession,
     DateOnly DisplayEndSession,
     ImmutableArray<DateOnly> ScheduledHistoricalSessions,
@@ -285,7 +307,11 @@ public sealed record HistoricalForecastReplayDisplayContext(
     int AvailableEligibleHistoricalObservationCount,
     int MissingScheduledSessionCount,
     int EvaluationSessionCount,
-    HistoricalForecastReplayDisplayMissingSessionBehavior MissingSessionBehavior);
+    HistoricalForecastReplayDisplayMissingSessionBehavior MissingSessionBehavior,
+    ImmutableArray<HistoricalForecastReplayMissingSession> MissingHistoricalSessions = default)
+{
+    public int HistoricalDisplaySessionCount => HistoricalDisplayObservationCount;
+}
 
 public sealed record HistoricalForecastReplayModelExecution(
     string ModelIdentifier,
@@ -363,9 +389,9 @@ public sealed record HistoricalForecastReplayContent(
     ImmutableArray<HistoricalResearchDiagnostic> Diagnostics,
     HistoricalForecastReplayReproducibilityMetadata Reproducibility)
 {
-    public const string CurrentSchemaIdentifier = "aetherion.a2-v.historical-forecast-replay.v3";
+    public const string CurrentSchemaIdentifier = "aetherion.a2-v.historical-forecast-replay.v4";
 
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 }
 
 public sealed record HistoricalForecastReplayOperationalMetadata(

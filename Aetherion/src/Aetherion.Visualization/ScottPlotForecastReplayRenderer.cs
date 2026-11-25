@@ -90,8 +90,14 @@ public sealed class ScottPlotForecastReplayRenderer
             cancellationToken.ThrowIfCancellationRequested();
 
             ImmutableArray<ForecastReplayChartDiagnostic>.Builder diagnostics =
-                ImmutableArray.CreateBuilder<ForecastReplayChartDiagnostic>(chartData.Diagnostics.Length + 6);
+                ImmutableArray.CreateBuilder<ForecastReplayChartDiagnostic>(chartData.Diagnostics.Length + 8);
             diagnostics.AddRange(chartData.Diagnostics);
+            diagnostics.Add(new ForecastReplayChartDiagnostic(
+                "chart.evaluation_region_vertical_x_span",
+                "Evaluation targets use a vertical band spanning their horizontal-axis coordinates."));
+            diagnostics.Add(new ForecastReplayChartDiagnostic(
+                "chart.legend_external_panel",
+                "The legend is rendered in a figure-edge panel outside the data area."));
             foreach (ForecastReplayChartSeries movingAverage in chartData.Series.Where(series =>
                 series.Kind is ForecastReplayChartSeriesKind.Sma10 or ForecastReplayChartSeriesKind.Sma20))
             {
@@ -160,7 +166,8 @@ public sealed class ScottPlotForecastReplayRenderer
         Plot plot = new();
         double evaluationStart = chartData.ForecastOriginOrdinal + 0.5;
         double evaluationEnd = chartData.VisibleEndOrdinal + 0.5;
-        var evaluationSpan = plot.Add.VerticalSpan(evaluationStart, evaluationEnd);
+        // HorizontalSpan takes horizontal-axis values and fills the plot vertically; VerticalSpan shades a y-value range.
+        var evaluationSpan = plot.Add.HorizontalSpan(evaluationStart, evaluationEnd);
         evaluationSpan.FillStyle.Color = new Color("#EAF2F8");
 
         foreach (ForecastReplayChartSeries series in chartData.Series.Where(item => item.IsVisible))
@@ -189,10 +196,10 @@ public sealed class ScottPlotForecastReplayRenderer
         plot.Axes.Bottom.SetTicks(
             axisTicks.Select(item => (double)item.SessionOrdinal).ToArray(),
             axisTicks.Select(item => item.Label).ToArray());
-        plot.XLabel("Scheduled trading session");
+        plot.XLabel("Historical observation index; forecast targets retain scheduled-session horizons");
         plot.YLabel($"{chartData.PriceBasis} ({chartData.Currency})");
-        plot.Title($"{effectiveTitle}\n{effectiveSubtitle}\n{chartData.ResearchIntegrityWarning}");
-        plot.ShowLegend(Alignment.UpperRight);
+        plot.Title($"{effectiveTitle}\n{effectiveSubtitle}\n{GetCompactIntegrityWarning(chartData)}");
+        plot.ShowLegend(Edge.Right);
         return plot;
     }
 
@@ -270,24 +277,29 @@ public sealed class ScottPlotForecastReplayRenderer
 
     private static string BuildTitle(ForecastReplayChartData chartData)
     {
-        return chartData.Options.Title ?? $"Historical forecast comparison - {chartData.InstrumentSymbol}";
+        return chartData.Options.Title
+            ?? $"{(chartData.Options.View == ForecastReplayChartView.HistoricalOverview ? "Historical overview" : "Forecast detail")} - {chartData.InstrumentSymbol}";
     }
 
     private static string BuildSubtitle(ForecastReplayChartData chartData)
     {
         HistoricalForecastReplayTrainingWindow window = chartData.TrainingWindow;
         string training = window.ActualTrainingObservationCount.HasValue
-            ? $"{window.RequestedPolicy.Mode}, {window.ActualTrainingObservationCount.Value} observations"
-            : $"{window.RequestedPolicy.Mode}, no model training input";
-        return $"{chartData.InstrumentSymbol} ({chartData.Exchange}) | Origin {FormatDate(chartData.ForecastOriginDate)} | "
-            + $"{chartData.PriceBasis}, {chartData.PriceAdjustmentPolicy}, {chartData.Currency} | Training: {training}";
+            ? $"{window.RequestedPolicy.Mode}, n={window.ActualTrainingObservationCount.Value}"
+            : $"{window.RequestedPolicy.Mode}, no model input";
+        return $"{chartData.Exchange} | {FormatDate(chartData.ForecastOriginDate)} | Normalized adj. close ({chartData.Currency}; {chartData.PriceAdjustmentPolicy}) | {training}";
     }
+
+    private static string GetCompactIntegrityWarning(ForecastReplayChartData chartData) =>
+        chartData.ResearchMode == HistoricalResearchMode.Retrospective
+            ? "RETROSPECTIVE — point-in-time availability unverified"
+            : "STRICT cutoff applied — provider timestamps unauthenticated";
 
     private static ImmutableArray<ForecastReplayChartAxisTick> GetAxisTicks(ForecastReplayChartData chartData)
     {
         int visibleSessionSpan = chartData.VisibleEndOrdinal - chartData.VisibleStartOrdinal + 1;
-        double plotWidth = chartData.Options.Width * 0.72;
-        int sessionsBetweenLabels = Math.Max(1, (int)Math.Ceiling(88 * visibleSessionSpan / plotWidth));
+        double plotWidth = chartData.Options.Width * 0.66;
+        int sessionsBetweenLabels = Math.Max(1, (int)Math.Ceiling(76 * visibleSessionSpan / plotWidth));
         List<int> ordinals = [];
         int lastHistoricalLabelOrdinal = chartData.ForecastOriginOrdinal - sessionsBetweenLabels;
         for (int ordinal = chartData.VisibleStartOrdinal; ordinal <= lastHistoricalLabelOrdinal; ordinal += sessionsBetweenLabels)
@@ -300,16 +312,28 @@ public sealed class ScottPlotForecastReplayRenderer
             ordinals.Add(chartData.ForecastOriginOrdinal);
         }
 
-        double evaluationLabelSeparation = (chartData.VisibleEndOrdinal - chartData.ForecastOriginOrdinal) * plotWidth / visibleSessionSpan;
-        if (evaluationLabelSeparation >= 88 && chartData.VisibleEndOrdinal > chartData.ForecastOriginOrdinal)
+        if (chartData.Options.View == ForecastReplayChartView.ForecastDetail)
         {
-            ordinals.Add(chartData.VisibleEndOrdinal);
+            for (int ordinal = chartData.ForecastOriginOrdinal + 1; ordinal <= chartData.VisibleEndOrdinal; ordinal++)
+            {
+                ordinals.Add(ordinal);
+            }
+        }
+        else
+        {
+            double evaluationLabelSeparation = (chartData.VisibleEndOrdinal - chartData.ForecastOriginOrdinal) * plotWidth / visibleSessionSpan;
+            if (evaluationLabelSeparation >= 76 && chartData.VisibleEndOrdinal > chartData.ForecastOriginOrdinal)
+            {
+                ordinals.Add(chartData.VisibleEndOrdinal);
+            }
         }
 
         return ordinals.Distinct().Order()
             .Select(ordinal => new ForecastReplayChartAxisTick(
                 ordinal,
-                FormatDate(chartData.Sessions[ordinal].SessionDate)))
+                ordinal > chartData.ForecastOriginOrdinal && chartData.Options.View == ForecastReplayChartView.ForecastDetail
+                    ? FormatCompactDate(chartData.Sessions[ordinal].SessionDate)
+                    : FormatDate(chartData.Sessions[ordinal].SessionDate)))
             .ToImmutableArray();
     }
 
@@ -355,6 +379,18 @@ public sealed class ScottPlotForecastReplayRenderer
         metadata["display.requestedWarmupStart"] = FormatDate(chartData.RequestedWarmupStartSession);
         metadata["display.firstAvailableEligibleObservation"] = FormatNullableDate(chartData.FirstAvailableEligibleHistoricalSession);
         metadata["display.visibleHistoricalSessionCount"] = chartData.VisibleHistoricalSessionCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["display.view"] = chartData.Options.View.ToString();
+        metadata["display.evaluationRegionOrientation"] = "Vertical band over horizontal target coordinates";
+        metadata["display.legendPlacement"] = "Right edge panel outside data area";
+        metadata["display.missingExpectedSessionCount"] = chartData.MissingExpectedSessions.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        metadata["display.missingExpectedSessions"] = System.Text.Json.JsonSerializer.Serialize(chartData.MissingExpectedSessions);
+        metadata["display.observationDateMap"] = System.Text.Json.JsonSerializer.Serialize(chartData.ObservationSequence.Observations.Select(observation => new
+        {
+            observation.ObservationIndex,
+            sessionDate = FormatDate(observation.SessionDate),
+            observation.SourceObservationIdentity,
+            observation.EligibleAtResearchCutoff
+        }));
         metadata["display.axisLabelDates"] = System.Text.Json.JsonSerializer.Serialize(GetAxisTicks(chartData).Select(item => chartData.Sessions[item.SessionOrdinal].SessionDate));
         metadata["display.scheduledTargetDates"] = System.Text.Json.JsonSerializer.Serialize(chartData.Sessions
             .Where(session => session.IsEvaluationTarget)
@@ -380,6 +416,8 @@ public sealed class ScottPlotForecastReplayRenderer
     };
 
     private static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string FormatCompactDate(DateOnly date) => date.ToString("MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string FormatNullableDate(DateOnly? date) => date.HasValue ? FormatDate(date.Value) : "unavailable";
 

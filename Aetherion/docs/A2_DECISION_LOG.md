@@ -38,3 +38,9 @@
 ## Change control
 
 Resolve questions that affect A2.1 inputs/cohorts before writing code. Record any approved deviation with rationale and compatibility impact. A2.0 remains pending review; no A2.1 work starts without explicit approval.
+
+## A2-V.3 R2 observation-domain decision
+
+The project owner established that numerical analysis uses a continuous array of valid eligible observations while calendar dates, expected-session gaps, and provenance remain separate metadata. This applies to the A2-V replay visualization contract: source observations preserve their original values and dates; missing dates do not become null/zero/imputed numerical entries. Historical MA windows and chart coordinates use contiguous observation indices, while forecast targets and outcome evaluation remain bound to the exact five scheduled dates.
+
+Replay schema v4 is an additive A2-V read-model change needed to retain source observation identity, availability/cutoff eligibility, and missing-session reasons. It does not modify A1 import or research contracts, A1 schemas/fingerprints, v1 model semantics, TensorSpace, or historical results. Any observation-domain forecasting/FFT change remains a separately versioned proposal; current A1 training windows, harmonic coordinates, and their frequency interpretation are unchanged. See [A2_OBSERVATION_DOMAIN_DESIGN.md](A2_OBSERVATION_DOMAIN_DESIGN.md).

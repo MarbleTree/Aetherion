@@ -5,9 +5,9 @@ namespace Aetherion.IntegrationTests;
 public sealed class TrailingMovingAverageCalculatorTests
 {
     [Fact]
-    public void Calculate_Sma10UsesCurrentAndNinePreviousScheduledValues()
+    public void Calculate_Ma10UsesCurrentAndNinePreviousEligibleObservations()
     {
-        decimal?[] values = Enumerable.Range(1, 12).Select(value => (decimal?)value).ToArray();
+        decimal[] values = Enumerable.Range(1, 12).Select(value => (decimal)value).ToArray();
 
         TrailingMovingAverageCalculation result = TrailingMovingAverageCalculator.Calculate(values, 10);
 
@@ -20,9 +20,9 @@ public sealed class TrailingMovingAverageCalculatorTests
     }
 
     [Fact]
-    public void Calculate_Sma20RequiresNineteenPriorValidScheduledValues()
+    public void Calculate_Ma20RequiresNineteenPriorEligibleObservations()
     {
-        decimal?[] values = Enumerable.Range(1, 25).Select(value => (decimal?)value).ToArray();
+        decimal[] values = Enumerable.Range(1, 25).Select(value => (decimal)value).ToArray();
 
         TrailingMovingAverageCalculation result = TrailingMovingAverageCalculator.Calculate(values, 20);
 
@@ -32,15 +32,13 @@ public sealed class TrailingMovingAverageCalculatorTests
     }
 
     [Fact]
-    public void Calculate_MissingScheduledObservationInvalidatesOnlyWindowsContainingIt()
+    public void Calculate_ContinuousValuesNeedNoCalendarSlotsForMissingDates()
     {
-        decimal?[] values = Enumerable.Range(1, 31).Select(value => (decimal?)value).ToArray();
-        values[15] = null;
+        decimal[] validObservationsFromIrregularDates = Enumerable.Range(1, 31).Select(value => (decimal)value).ToArray();
 
-        TrailingMovingAverageCalculation result = TrailingMovingAverageCalculator.Calculate(values, 10);
+        TrailingMovingAverageCalculation result = TrailingMovingAverageCalculator.Calculate(validObservationsFromIrregularDates, 10);
 
-        Assert.Null(result.Values[15]);
-        Assert.All(result.Values.Skip(15).Take(9), Assert.Null);
+        Assert.Equal(10.5m, result.Values[14]);
         Assert.Equal(21.5m, result.Values[25]);
         Assert.Empty(result.Diagnostics);
     }
@@ -48,21 +46,21 @@ public sealed class TrailingMovingAverageCalculatorTests
     [Fact]
     public void Calculate_DecimalOverflowLeavesAffectedAverageUndefinedAndDiagnosticVisible()
     {
-        decimal?[] values = Enumerable.Repeat<decimal?>(decimal.MaxValue, 10).ToArray();
+        decimal[] values = Enumerable.Repeat(decimal.MaxValue, 10).ToArray();
 
         TrailingMovingAverageCalculation result = TrailingMovingAverageCalculator.Calculate(values, 10);
 
         Assert.Null(result.Values[^1]);
         TrailingMovingAverageDiagnostic diagnostic = Assert.Single(result.Diagnostics);
-        Assert.Equal(9, diagnostic.SessionIndex);
+        Assert.Equal(9, diagnostic.ObservationIndex);
         Assert.Equal("chart.sma_overflow", diagnostic.Code);
     }
 
     [Fact]
     public void Calculate_FutureMutationDoesNotAffectPriorHistoricalValues()
     {
-        decimal?[] baseline = Enumerable.Range(1, 25).Select(value => (decimal?)value).ToArray();
-        decimal?[] changedFuture = baseline.ToArray();
+        decimal[] baseline = Enumerable.Range(1, 25).Select(value => (decimal)value).ToArray();
+        decimal[] changedFuture = baseline.ToArray();
         changedFuture[20] = 900m;
 
         TrailingMovingAverageCalculation original = TrailingMovingAverageCalculator.Calculate(baseline, 10);

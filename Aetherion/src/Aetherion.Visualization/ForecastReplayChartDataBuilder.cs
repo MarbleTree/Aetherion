@@ -24,52 +24,51 @@ public sealed class ForecastReplayChartDataBuilder
 
         HistoricalForecastReplayDisplayContext display = content.DisplayContext
             ?? throw new ForecastReplayChartDataException("chart.display_context_missing", "The replay result does not contain display context.");
-        ImmutableArray<DateOnly> historicalSessions = display.ScheduledHistoricalSessions;
-        if (historicalSessions.IsDefaultOrEmpty || historicalSessions[^1] != content.ForecastOrigin)
+        ImmutableArray<DateOnly> scheduledSessions = display.ScheduledHistoricalSessions;
+        if (scheduledSessions.IsDefaultOrEmpty || scheduledSessions[^1] != content.ForecastOrigin)
         {
             throw new ForecastReplayChartDataException("chart.historical_schedule_invalid", "Scheduled historical sessions must be present and end at the forecast origin.");
         }
 
-        for (int index = 1; index < historicalSessions.Length; index++)
+        for (int index = 1; index < scheduledSessions.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (historicalSessions[index - 1] >= historicalSessions[index])
+            if (scheduledSessions[index - 1] >= scheduledSessions[index])
             {
                 throw new ForecastReplayChartDataException("chart.historical_schedule_order_invalid", "Scheduled historical sessions must be strictly increasing and unique.");
             }
         }
 
-        int requestedDisplayStartIndex = historicalSessions.IndexOf(display.RequestedDisplayStartSession);
+        int requestedDisplayStartIndex = scheduledSessions.IndexOf(display.RequestedDisplayStartSession);
         if (requestedDisplayStartIndex < 0
-            || historicalSessions[0] != display.RequestedWarmupStartSession
-            || display.ExpectedHistoricalSessionCount != historicalSessions.Length
+            || scheduledSessions[0] != display.RequestedWarmupStartSession
+            || display.ExpectedHistoricalSessionCount != scheduledSessions.Length
             || display.EvaluationSessionCount != RequiredEvaluationSessions
+            || display.MissingHistoricalSessions.IsDefault
             || display.MissingSessionBehavior != HistoricalForecastReplayDisplayMissingSessionBehavior.PreserveGapsWithoutImputation)
         {
             throw new ForecastReplayChartDataException("chart.display_context_inconsistent", "Display boundaries, expected schedule count, evaluation count, and missing-session policy are inconsistent.");
         }
 
-        int availableDisplaySessions = historicalSessions.Length - requestedDisplayStartIndex;
-        int visibleHistoricalSessionCount = options.HistoricalDisplaySessionCount ?? Math.Min(
-            display.HistoricalDisplaySessionCount,
-            availableDisplaySessions);
-        if (visibleHistoricalSessionCount > availableDisplaySessions)
-        {
-            throw new ForecastReplayChartDataException("chart.display_range_exceeds_replay", "The requested visible range extends beyond the replay's requested display history.");
-        }
-
-        int visibleStartOrdinal = historicalSessions.Length - visibleHistoricalSessionCount;
-        if (visibleStartOrdinal < requestedDisplayStartIndex)
-        {
-            throw new ForecastReplayChartDataException("chart.display_range_exceeds_replay", "The requested visible range extends beyond the replay's requested display history.");
-        }
-
         ValidateTargets(content);
-        Dictionary<DateOnly, HistoricalForecastReplayPricePoint> historicalPriceByDate = CreateHistoricalPriceMap(content, display, cancellationToken);
+        ForecastReplayObservationSequence observationSequence = ForecastReplayObservationSequence.FromReplay(content, cancellationToken);
+        ValidateObservationContext(content, display, observationSequence, cancellationToken);
+        int defaultVisibleObservationCount = options.View == ForecastReplayChartView.HistoricalOverview ? 90 : 10;
+        int requestedVisibleObservationCount = options.HistoricalDisplayObservationCount ?? defaultVisibleObservationCount;
+        if (options.HistoricalDisplayObservationCount.HasValue && requestedVisibleObservationCount > observationSequence.Observations.Length)
+        {
+            throw new ForecastReplayChartDataException("chart.display_range_exceeds_replay", "The requested visible observation range exceeds the history supplied by the replay.");
+        }
+
+        int visibleHistoricalObservationCount = Math.Min(requestedVisibleObservationCount, observationSequence.Observations.Length);
+        int visibleStartOrdinal = observationSequence.Observations.Length - visibleHistoricalObservationCount;
         ImmutableArray<ForecastReplayChartModelMetadata> modelMetadata = CreateModelMetadata(content);
         ImmutableArray<HistoricalForecastReplayTarget> targets = content.Targets;
-        int totalSessionCount = checked(historicalSessions.Length + targets.Length);
-        DateOnly[] allSessionDates = historicalSessions.Concat(targets.Select(target => target.TargetDate)).ToArray();
+        int historyObservationCount = observationSequence.Observations.Length;
+        int totalSessionCount = checked(historyObservationCount + targets.Length);
+        DateOnly[] allSessionDates = observationSequence.OriginalSessionDates
+            .Concat(targets.Select(target => target.TargetDate))
+            .ToArray();
         ForecastReplayChartSession[] sessionArray = new ForecastReplayChartSession[totalSessionCount];
         for (int index = 0; index < totalSessionCount; index++)
         {
@@ -77,45 +76,32 @@ public sealed class ForecastReplayChartDataBuilder
             sessionArray[index] = new ForecastReplayChartSession(
                 index,
                 allSessionDates[index],
-                IsForecastOrigin: index == historicalSessions.Length - 1,
-                IsEvaluationTarget: index >= historicalSessions.Length,
+                IsForecastOrigin: index == historyObservationCount - 1,
+                IsEvaluationTarget: index >= historyObservationCount,
                 IsWithinVisibleRange: index >= visibleStartOrdinal);
         }
 
         ImmutableArray<ForecastReplayChartDiagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<ForecastReplayChartDiagnostic>();
-        ImmutableArray<decimal?>.Builder actualValueBuilder = ImmutableArray.CreateBuilder<decimal?>(totalSessionCount);
-        for (int index = 0; index < historicalSessions.Length; index++)
+        ImmutableArray<ForecastReplayChartPoint> historicalActualPoints = observationSequence.Observations
+            .Select(observation => new ForecastReplayChartPoint(
+                observation.ObservationIndex,
+                observation.SessionDate,
+                observation.Value,
+                IsDisplayOnly: false,
+                "EligibleHistoricalObservation"))
+            .ToImmutableArray();
+        ForecastReplayChartPoint[] targetActualPoints = new ForecastReplayChartPoint[RequiredEvaluationSessions];
+        for (int index = 0; index < RequiredEvaluationSessions; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (historicalPriceByDate.TryGetValue(historicalSessions[index], out HistoricalForecastReplayPricePoint? point))
-            {
-                actualValueBuilder.Add(point.NormalizedAdjustedClose);
-            }
-            else
-            {
-                actualValueBuilder.Add(null);
-            }
+            HistoricalForecastReplayTarget target = targets[index];
+            targetActualPoints[index] = new ForecastReplayChartPoint(
+                historyObservationCount + index,
+                target.TargetDate,
+                target.ActualAdjustedClose,
+                IsDisplayOnly: true,
+                target.ActualStatus.ToString());
         }
-
-        foreach (HistoricalForecastReplayTarget target in targets)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (target.ActualAdjustedClose is <= 0)
-            {
-                throw new ForecastReplayChartDataException("chart.target_price_invalid", $"Target session {target.TargetDate:yyyy-MM-dd} contains a non-positive actual adjusted close.");
-            }
-
-            actualValueBuilder.Add(target.ActualAdjustedClose);
-        }
-
-        ImmutableArray<decimal?> actualValues = actualValueBuilder.ToImmutable();
-        ForecastReplayChartPoint[] actualPoints = BuildPoints(
-            allSessionDates,
-            actualValues,
-            historicalSessions.Length - 1,
-            index => index >= historicalSessions.Length
-                ? actualValues[index].HasValue ? "ActualHeldOutDisplayOnly" : targets[index - historicalSessions.Length].ActualStatus.ToString()
-                : actualValues[index].HasValue ? "Observed" : "MissingEligibleObservation");
 
         ForecastReplayChartSeriesStyle actualStyle = options.SeriesStyles[ForecastReplayChartSeriesKind.ActualAdjustedClose];
         List<ForecastReplayChartSeries> series =
@@ -127,8 +113,17 @@ public sealed class ForecastReplayChartDataBuilder
                 actualStyle,
                 null,
                 null,
-                actualPoints.ToImmutableArray())
+                historicalActualPoints)
         ];
+        ForecastReplayChartSeriesStyle heldOutStyle = options.SeriesStyles[ForecastReplayChartSeriesKind.ActualHeldOutAdjustedClose];
+        series.Add(new ForecastReplayChartSeries(
+            ForecastReplayChartSeriesKind.ActualHeldOutAdjustedClose,
+            "Actual held-out adjusted close (display-only)",
+            options.ShowActualHeldOutAdjustedClose,
+            heldOutStyle,
+            null,
+            null,
+            targetActualPoints.ToImmutableArray()));
 
         AddMovingAverageSeries(10, ForecastReplayChartSeriesKind.Sma10, options.ShowSma10);
         AddMovingAverageSeries(20, ForecastReplayChartSeriesKind.Sma20, options.ShowSma20);
@@ -143,10 +138,17 @@ public sealed class ForecastReplayChartDataBuilder
                 "At least one visible chart series must contain a numerical observation or forecast.");
         }
 
-        int forecastOriginOrdinal = historicalSessions.Length - 1;
+        int forecastOriginOrdinal = historyObservationCount - 1;
         ImmutableArray<ForecastReplayChartSession> chartSessions = sessionArray.ToImmutableArray();
         ImmutableArray<ForecastReplayChartSeries> chartSeries = series.ToImmutableArray();
-        string chartDataFingerprint = CreateChartDataFingerprint(chartSessions, chartSeries);
+        ImmutableArray<HistoricalForecastReplayMissingSession> missingExpectedSessions = display.MissingHistoricalSessions.IsDefault
+            ? []
+            : display.MissingHistoricalSessions;
+        string chartDataFingerprint = CreateChartDataFingerprint(
+            chartSessions,
+            chartSeries,
+            observationSequence,
+            missingExpectedSessions);
         return new ForecastReplayChartData(
             content.ReplayRequestFingerprint,
             content.Reproducibility.HistoricalImportFingerprint,
@@ -162,16 +164,18 @@ public sealed class ForecastReplayChartDataBuilder
             content.TrainingWindow,
             content.ProvenanceLimitations,
             modelMetadata,
+            observationSequence,
             chartSessions,
+            missingExpectedSessions,
             chartSeries,
             diagnostics.ToImmutable(),
             chartDataFingerprint,
-            visibleHistoricalSessionCount,
+            visibleHistoricalObservationCount,
             visibleStartOrdinal,
             forecastOriginOrdinal,
             content.ForecastOrigin,
             totalSessionCount - 1,
-            options.Title ?? $"Historical forecast replay: {content.Instrument.Symbol}",
+            options.Title ?? $"{(options.View == ForecastReplayChartView.HistoricalOverview ? "Historical overview" : "Forecast detail")} — {content.Instrument.Symbol}",
             display.RequestedDisplayStartSession,
             display.RequestedWarmupStartSession,
             display.FirstAvailableEligibleHistoricalSession,
@@ -182,22 +186,46 @@ public sealed class ForecastReplayChartDataBuilder
 
         void AddMovingAverageSeries(int period, ForecastReplayChartSeriesKind kind, bool visible)
         {
-            TrailingMovingAverageCalculation calculation = TrailingMovingAverageCalculator.Calculate(actualValues, period, cancellationToken);
+            ImmutableArray<decimal> combinedValues = observationSequence.Values
+                .AddRange(targets.Where(target => target.ActualAdjustedClose.HasValue).Select(target => target.ActualAdjustedClose!.Value));
+            TrailingMovingAverageCalculation calculation = TrailingMovingAverageCalculator.Calculate(combinedValues, period, cancellationToken);
             diagnostics.AddRange(calculation.Diagnostics.Select(item => new ForecastReplayChartDiagnostic(item.Code, item.Message)));
-            HashSet<int> overflowIndices = calculation.Diagnostics.Select(item => item.SessionIndex).ToHashSet();
-            ForecastReplayChartPoint[] points = BuildPoints(
-                allSessionDates,
-                calculation.Values,
-                historicalSessions.Length - 1,
-                index => calculation.Values[index].HasValue
-                    ? index >= historicalSessions.Length ? "DisplayOnlyHeldOutActuals" : "TrailingHistoricalAverage"
-                    : overflowIndices.Contains(index)
-                        ? "DecimalOverflow"
-                        : index + 1 < period
-                            ? "InsufficientWarmup"
-                            : actualValues.Skip(index - period + 1).Take(period).Any(value => !value.HasValue)
-                                ? "MissingScheduledSessionInWindow"
-                                : "Unavailable");
+            HashSet<int> overflowIndices = calculation.Diagnostics.Select(item => item.ObservationIndex).ToHashSet();
+            List<ForecastReplayChartPoint> points = [];
+            for (int index = 0; index < historyObservationCount; index++)
+            {
+                points.Add(new ForecastReplayChartPoint(
+                    index,
+                    observationSequence.OriginalSessionDates[index],
+                    calculation.Values[index],
+                    IsDisplayOnly: false,
+                    GetMovingAverageStatus(index, calculation, overflowIndices, period)));
+            }
+
+            int combinedIndex = historyObservationCount;
+            for (int targetIndex = 0; targetIndex < targets.Length; targetIndex++)
+            {
+                HistoricalForecastReplayTarget target = targets[targetIndex];
+                if (!target.ActualAdjustedClose.HasValue)
+                {
+                    points.Add(new ForecastReplayChartPoint(
+                        historyObservationCount + targetIndex,
+                        target.TargetDate,
+                        null,
+                        IsDisplayOnly: true,
+                        target.ActualStatus.ToString()));
+                    continue;
+                }
+
+                points.Add(new ForecastReplayChartPoint(
+                    historyObservationCount + targetIndex,
+                    target.TargetDate,
+                    calculation.Values[combinedIndex],
+                    IsDisplayOnly: true,
+                    GetMovingAverageStatus(combinedIndex, calculation, overflowIndices, period)));
+                combinedIndex++;
+            }
+
             ForecastReplayChartSeriesStyle style = options.SeriesStyles[kind];
             ForecastReplayChartSeriesStyle postOriginStyle = style with
             {
@@ -206,7 +234,7 @@ public sealed class ForecastReplayChartDataBuilder
             };
             series.Add(new ForecastReplayChartSeries(
                 kind,
-                $"SMA-{period}",
+                $"MA-{period} (observation-index)",
                 visible,
                 style,
                 postOriginStyle,
@@ -224,7 +252,7 @@ public sealed class ForecastReplayChartDataBuilder
                 HistoricalForecastReplayTarget target = targets[index];
                 HistoricalForecastReplayForecast forecast = target.Forecasts.Single(item => item.ModelIdentifier == modelIdentifier);
                 points[index] = new ForecastReplayChartPoint(
-                    historicalSessions.Length + index,
+                    historyObservationCount + index,
                     target.TargetDate,
                     forecast.ForecastStatus == ForecastStatus.Success ? forecast.PredictedAdjustedClose : null,
                     IsDisplayOnly: false,
@@ -241,6 +269,18 @@ public sealed class ForecastReplayChartDataBuilder
                 model,
                 points.ToImmutableArray()));
         }
+
+        string GetMovingAverageStatus(
+            int index,
+            TrailingMovingAverageCalculation calculation,
+            HashSet<int> overflowIndices,
+            int period) => calculation.Values[index].HasValue
+                ? index >= historyObservationCount ? "DisplayOnlyHeldOutActuals" : "TrailingEligibleObservationAverage"
+                : overflowIndices.Contains(index)
+                    ? "DecimalOverflow"
+                    : index + 1 < period
+                        ? "InsufficientObservations"
+                        : "Unavailable";
     }
 
     private static void ValidateReplayIdentity(HistoricalForecastReplayContent content)
@@ -302,6 +342,7 @@ public sealed class ForecastReplayChartDataBuilder
             if (target.TargetDate != content.ScheduledTargetDates[index]
                 || target.TargetDate <= content.ForecastOrigin
                 || (index > 0 && target.TargetDate <= content.Targets[index - 1].TargetDate)
+                || target.ActualAdjustedClose is <= 0
                 || !target.ActualIsDisplayOnly
                 || target.Forecasts.Length != supportedModels.Length
                 || !target.Forecasts.Select(forecast => forecast.ModelIdentifier).Order(StringComparer.Ordinal).SequenceEqual(supportedModels, StringComparer.Ordinal))
@@ -324,9 +365,10 @@ public sealed class ForecastReplayChartDataBuilder
         }
     }
 
-    private static Dictionary<DateOnly, HistoricalForecastReplayPricePoint> CreateHistoricalPriceMap(
+    private static void ValidateObservationContext(
         HistoricalForecastReplayContent content,
         HistoricalForecastReplayDisplayContext display,
+        ForecastReplayObservationSequence sequence,
         CancellationToken cancellationToken)
     {
         Dictionary<DateOnly, HistoricalForecastReplayPricePoint> points = [];
@@ -338,19 +380,27 @@ public sealed class ForecastReplayChartDataBuilder
                 || point.SessionDate > content.ForecastOrigin
                 || point.NormalizedAdjustedClose <= 0
                 || point.IsWithinDisplayContext != (point.SessionDate >= display.RequestedDisplayStartSession)
+                || point.SourceMetadata is null
                 || !points.TryAdd(point.SessionDate, point))
             {
                 throw new ForecastReplayChartDataException("chart.historical_price_invalid", "Historical adjusted-close observations must be positive, unique, and aligned to the replay schedule.");
             }
         }
 
+        HashSet<DateOnly> expectedMissing = scheduledSessions.Except(points.Keys).ToHashSet();
+        HashSet<DateOnly> reportedMissing = display.MissingHistoricalSessions
+            .Select(item => item.SessionDate)
+            .ToHashSet();
+        int displayObservationCount = points.Keys.Count(date => date >= display.RequestedDisplayStartSession);
         if (display.AvailableEligibleHistoricalObservationCount != points.Count
-            || display.MissingScheduledSessionCount != display.ExpectedHistoricalSessionCount - points.Count)
+            || display.MissingScheduledSessionCount != display.ExpectedHistoricalSessionCount - points.Count
+            || display.HistoricalDisplayObservationCount != displayObservationCount
+            || sequence.Observations.Length != points.Count
+            || !expectedMissing.SetEquals(reportedMissing)
+            || display.MissingHistoricalSessions.Length != reportedMissing.Count)
         {
-            throw new ForecastReplayChartDataException("chart.observation_counts_inconsistent", "Replay display observation and missing-session counts do not match the supplied historical observations.");
+            throw new ForecastReplayChartDataException("chart.observation_counts_inconsistent", "Replay observation counts and missing-session metadata do not match the supplied eligible observations.");
         }
-
-        return points;
     }
 
     private static ImmutableArray<ForecastReplayChartModelMetadata> CreateModelMetadata(HistoricalForecastReplayContent content)
@@ -362,26 +412,6 @@ public sealed class ForecastReplayChartDataBuilder
         }
 
         return models.ToImmutable();
-    }
-
-    private static ForecastReplayChartPoint[] BuildPoints(
-        IReadOnlyList<DateOnly> dates,
-        IReadOnlyList<decimal?> values,
-        int originOrdinal,
-        Func<int, string> getStatus)
-    {
-        ForecastReplayChartPoint[] points = new ForecastReplayChartPoint[dates.Count];
-        for (int index = 0; index < dates.Count; index++)
-        {
-            points[index] = new ForecastReplayChartPoint(
-                index,
-                dates[index],
-                values[index],
-                index > originOrdinal,
-                getStatus(index));
-        }
-
-        return points;
     }
 
     private static string LightenColor(string colorHex)
@@ -396,7 +426,9 @@ public sealed class ForecastReplayChartDataBuilder
 
     private static string CreateChartDataFingerprint(
         ImmutableArray<ForecastReplayChartSession> sessions,
-        ImmutableArray<ForecastReplayChartSeries> series)
+        ImmutableArray<ForecastReplayChartSeries> series,
+        ForecastReplayObservationSequence observationSequence,
+        ImmutableArray<HistoricalForecastReplayMissingSession> missingExpectedSessions)
     {
         object identity = new
         {
@@ -407,6 +439,12 @@ public sealed class ForecastReplayChartDataBuilder
                 session.IsForecastOrigin,
                 session.IsEvaluationTarget,
                 session.IsWithinVisibleRange
+            }),
+            observations = observationSequence.Observations,
+            missingExpectedSessions = missingExpectedSessions.Select(item => new
+            {
+                sessionDate = item.SessionDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                reason = item.Reason.ToString()
             }),
             series = series.Select(item => new
             {

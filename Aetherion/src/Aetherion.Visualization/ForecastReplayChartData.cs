@@ -50,11 +50,13 @@ public sealed class ForecastReplayChartData
         HistoricalForecastReplayTrainingWindow trainingWindow,
         ImmutableArray<string> provenanceLimitations,
         ImmutableArray<ForecastReplayChartModelMetadata> models,
+        ForecastReplayObservationSequence observationSequence,
         ImmutableArray<ForecastReplayChartSession> sessions,
+        ImmutableArray<HistoricalForecastReplayMissingSession> missingExpectedSessions,
         ImmutableArray<ForecastReplayChartSeries> series,
         ImmutableArray<ForecastReplayChartDiagnostic> diagnostics,
         string chartDataFingerprint,
-        int visibleHistoricalSessionCount,
+        int visibleHistoricalObservationCount,
         int visibleStartOrdinal,
         int forecastOriginOrdinal,
         DateOnly forecastOriginDate,
@@ -80,11 +82,13 @@ public sealed class ForecastReplayChartData
         TrainingWindow = trainingWindow;
         ProvenanceLimitations = provenanceLimitations;
         Models = models;
+        ObservationSequence = observationSequence;
         Sessions = sessions;
+        MissingExpectedSessions = missingExpectedSessions;
         Series = series;
         Diagnostics = diagnostics;
         ChartDataFingerprint = chartDataFingerprint;
-        VisibleHistoricalSessionCount = visibleHistoricalSessionCount;
+        VisibleHistoricalObservationCount = visibleHistoricalObservationCount;
         VisibleStartOrdinal = visibleStartOrdinal;
         ForecastOriginOrdinal = forecastOriginOrdinal;
         ForecastOriginDate = forecastOriginDate;
@@ -125,7 +129,11 @@ public sealed class ForecastReplayChartData
 
     public ImmutableArray<ForecastReplayChartModelMetadata> Models { get; }
 
+    public ForecastReplayObservationSequence ObservationSequence { get; }
+
     public ImmutableArray<ForecastReplayChartSession> Sessions { get; }
+
+    public ImmutableArray<HistoricalForecastReplayMissingSession> MissingExpectedSessions { get; }
 
     public ImmutableArray<ForecastReplayChartSeries> Series { get; }
 
@@ -133,7 +141,9 @@ public sealed class ForecastReplayChartData
 
     public string ChartDataFingerprint { get; }
 
-    public int VisibleHistoricalSessionCount { get; }
+    public int VisibleHistoricalObservationCount { get; }
+
+    public int VisibleHistoricalSessionCount => VisibleHistoricalObservationCount;
 
     public int VisibleStartOrdinal { get; }
 

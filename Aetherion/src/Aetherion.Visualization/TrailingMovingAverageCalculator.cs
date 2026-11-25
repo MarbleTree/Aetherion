@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace Aetherion.Visualization;
 
-public sealed record TrailingMovingAverageDiagnostic(int SessionIndex, string Code, string Message);
+public sealed record TrailingMovingAverageDiagnostic(int ObservationIndex, string Code, string Message);
 
 public sealed record TrailingMovingAverageCalculation(
     ImmutableArray<decimal?> Values,
@@ -11,19 +11,19 @@ public sealed record TrailingMovingAverageCalculation(
 public static class TrailingMovingAverageCalculator
 {
     public static TrailingMovingAverageCalculation Calculate(
-        IReadOnlyList<decimal?> scheduledSessionValues,
+        IReadOnlyList<decimal> observationValues,
         int period,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(scheduledSessionValues);
+        ArgumentNullException.ThrowIfNull(observationValues);
         if (period is not 10 and not 20)
         {
             throw new ArgumentOutOfRangeException(nameof(period), "Only SMA-10 and SMA-20 are supported by the replay display context.");
         }
 
-        ImmutableArray<decimal?>.Builder averages = ImmutableArray.CreateBuilder<decimal?>(scheduledSessionValues.Count);
+        ImmutableArray<decimal?>.Builder averages = ImmutableArray.CreateBuilder<decimal?>(observationValues.Count);
         ImmutableArray<TrailingMovingAverageDiagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<TrailingMovingAverageDiagnostic>();
-        for (int index = 0; index < scheduledSessionValues.Count; index++)
+        for (int index = 0; index < observationValues.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (index + 1 < period)
@@ -33,23 +33,15 @@ public static class TrailingMovingAverageCalculator
             }
 
             decimal sum = 0;
-            bool completeWindow = true;
             try
             {
                 for (int windowIndex = index - period + 1; windowIndex <= index; windowIndex++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    decimal? value = scheduledSessionValues[windowIndex];
-                    if (!value.HasValue)
-                    {
-                        completeWindow = false;
-                        break;
-                    }
-
-                    sum = checked(sum + value.Value);
+                    sum = checked(sum + observationValues[windowIndex]);
                 }
 
-                averages.Add(completeWindow ? checked(sum / period) : null);
+                averages.Add(checked(sum / period));
             }
             catch (OverflowException)
             {
@@ -57,7 +49,7 @@ public static class TrailingMovingAverageCalculator
                 diagnostics.Add(new TrailingMovingAverageDiagnostic(
                     index,
                     "chart.sma_overflow",
-                    $"SMA-{period} is undefined at scheduled session index {index} because decimal arithmetic overflowed."));
+                    $"MA-{period} is undefined at observation index {index} because decimal arithmetic overflowed."));
             }
         }
 
