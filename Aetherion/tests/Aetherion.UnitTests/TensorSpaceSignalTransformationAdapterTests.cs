@@ -471,6 +471,281 @@ public sealed class TensorSpaceSignalTransformationAdapterTests
         Assert.True(first.Metadata.EstimatedAdditionalMemoryBytes > 0);
     }
 
+    [Fact]
+    public void DescriptiveMetrics_UsePopulationStatisticsAndExactRawDifferenceAlignment()
+    {
+        SignalTransformationResult transformation = RequireSuccess(Transform(
+            CreateSeries([100m, 102m, 105m, 109m]),
+            SignalTransformationConfiguration.Identity));
+
+        DescriptiveMetricOperationResult signal = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformation, new NumericContext());
+        Assert.True(signal.Succeeded, signal.ErrorMessage);
+        Assert.Equal(4d, Metric(signal, "aetherion.descriptive.signal.observation-count.v1").Value);
+        Assert.Equal(100d, Metric(signal, "aetherion.descriptive.signal.minimum.v1").Value);
+        Assert.Equal(109d, Metric(signal, "aetherion.descriptive.signal.maximum.v1").Value);
+        Assert.Equal(104d, Metric(signal, "aetherion.descriptive.signal.mean.v1").Value);
+        Assert.Equal(Math.Sqrt(11.5d), Metric(signal, "aetherion.descriptive.signal.standard-deviation.population.v1").Value.GetValueOrDefault(), 12);
+        Assert.Equal(9d, Metric(signal, "aetherion.descriptive.signal.net-change.v1").Value);
+        Assert.Equal(4, Metric(signal, "aetherion.descriptive.signal.mean.v1").OriginalCoordinateSupport.Length);
+
+        DescriptiveMetricOperationResult first = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(transformation, new NumericContext());
+        Assert.True(first.Succeeded, first.ErrorMessage);
+        Assert.Equal(new[] { 2d, 3d, 4d }, first.Series!.Points.Select(point => point.Value));
+        Assert.Equal(new[] { 1, 2, 3 }, first.Series.Points.Select(point => point.OriginalFittingEndpointCoordinate));
+        Assert.Equal(new[] { 0.5d, 1.5d, 2.5d }, first.Series.Points.Select(point => point.NumericalEvaluationCoordinate));
+        Assert.Equal(new[] { 1, 2, 3 }, first.Series.Points.Select(point => point.CausalAvailabilityCoordinate));
+        Assert.Null(Metric(first, "aetherion.descriptive.signal.first-difference.v1").Value);
+        Assert.Equal(first.Series.Points, Metric(first, "aetherion.descriptive.signal.first-difference.v1").SeriesResult!.Points);
+        Assert.Equal(3d, Metric(first, "aetherion.descriptive.signal.mean-absolute-first-difference.v1").Value);
+        Assert.Equal(Math.Sqrt(29d / 3d), Metric(first, "aetherion.descriptive.signal.rms-first-difference.v1").Value.GetValueOrDefault(), 12);
+
+        DescriptiveMetricOperationResult second = TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(transformation, new NumericContext());
+        Assert.True(second.Succeeded, second.ErrorMessage);
+        Assert.Equal(new[] { 1d, 1d }, second.Series!.Points.Select(point => point.Value));
+        Assert.Equal(new[] { 2, 3 }, second.Series.Points.Select(point => point.OriginalFittingEndpointCoordinate));
+        Assert.Equal(new[] { 1d, 2d }, second.Series.Points.Select(point => point.NumericalEvaluationCoordinate));
+        Assert.Equal(1d, Metric(second, "aetherion.descriptive.signal.mean-absolute-second-difference.v1").Value);
+        Assert.Equal(1d, Metric(second, "aetherion.descriptive.signal.rms-second-difference.v1").Value);
+    }
+
+    [Fact]
+    public void DescriptiveMetrics_KeepAbsoluteMagnitudeDistinctFromMeanAbsoluteDeviation()
+    {
+        SignalTransformationResult transformation = RequireSuccess(Transform(
+            CreateSeries([100m, 102m, 105m, 109m]),
+            SignalTransformationConfiguration.TrailingSimpleMovingAverage(2)));
+
+        DescriptiveMetricOperationResult residuals = TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(transformation, new NumericContext());
+
+        Assert.True(residuals.Succeeded, residuals.ErrorMessage);
+        Assert.Equal(1.5d, Metric(residuals, "aetherion.descriptive.residual.mean.v1").Value.GetValueOrDefault(), 12);
+        Assert.Equal(1.5d, Metric(residuals, "aetherion.descriptive.residual.mean-absolute.v1").Value.GetValueOrDefault(), 12);
+        Assert.Equal(Math.Sqrt(7.25d / 3d), Metric(residuals, "aetherion.descriptive.residual.rms.v1").Value.GetValueOrDefault(), 12);
+        Assert.Equal(2d, Metric(residuals, "aetherion.descriptive.residual.maximum-absolute.v1").Value);
+        Assert.Equal(new[] { 1, 2, 3 }, Metric(residuals, "aetherion.descriptive.residual.mean-absolute.v1").OriginalCoordinateSupport.Select(item => item.NumericalCoordinate));
+
+        SignalTransformationResult constantResidual = RequireSuccess(Transform(
+            CreateSeries([100m, 104m, 108m, 112m, 116m]),
+            SignalTransformationConfiguration.TrailingSimpleMovingAverage(2)));
+        DescriptiveMetricOperationResult constantResidualMetrics = TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(constantResidual, new NumericContext());
+        Assert.Equal(new[] { 2d, 2d, 2d, 2d }, constantResidual.ResidualSignal.Values);
+        Assert.Equal(2d, Metric(constantResidualMetrics, "aetherion.descriptive.residual.mean.v1").Value);
+        Assert.Equal(2d, Metric(constantResidualMetrics, "aetherion.descriptive.residual.mean-absolute.v1").Value);
+        Assert.Equal(2d, Metric(constantResidualMetrics, "aetherion.descriptive.residual.rms.v1").Value);
+        Assert.Equal(2d, Metric(constantResidualMetrics, "aetherion.descriptive.residual.maximum-absolute.v1").Value);
+        Assert.Equal(0d, constantResidual.ResidualSignal.Values.Average(value => Math.Abs(value - constantResidual.ResidualSignal.Values.Average())));
+
+        SignalTransformationResult decreasing = RequireSuccess(Transform(
+            CreateSeries([110m, 108m, 105m, 101m]),
+            SignalTransformationConfiguration.TrailingSimpleMovingAverage(2)));
+        DescriptiveMetricOperationResult signed = TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(decreasing, new NumericContext());
+        Assert.Equal(-1.5d, Metric(signed, "aetherion.descriptive.residual.mean.v1").Value.GetValueOrDefault(), 12);
+        Assert.Equal(1.5d, Metric(signed, "aetherion.descriptive.residual.mean-absolute.v1").Value.GetValueOrDefault(), 12);
+    }
+
+    [Fact]
+    public void DescriptiveMetrics_PreserveIdentityZeroResidualsAndSingletonSemantics()
+    {
+        SignalTransformationResult singleton = RequireSuccess(Transform(
+            CreateSeries([100m]),
+            SignalTransformationConfiguration.Identity));
+        DescriptiveMetricOperationResult signal = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(singleton, new NumericContext());
+        Assert.Equal(0d, Metric(signal, "aetherion.descriptive.signal.standard-deviation.population.v1").Value);
+        Assert.Equal(DescriptiveMetricStatus.MathematicallyUndefined, Metric(signal, "aetherion.descriptive.signal.net-change.v1").Status);
+        Assert.Equal("aetherion.descriptive.insufficient_samples", Metric(signal, "aetherion.descriptive.signal.net-change.v1").ReasonCode);
+        Assert.Equal(DescriptiveMetricStatus.MathematicallyUndefined, TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(singleton, new NumericContext()).Series!.Status);
+        Assert.Equal(DescriptiveMetricStatus.MathematicallyUndefined, TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(singleton, new NumericContext()).Series!.Status);
+
+        SignalTransformationResult pair = RequireSuccess(Transform(
+            CreateSeries([100m, 102m]),
+            SignalTransformationConfiguration.Identity));
+        Assert.Equal(DescriptiveMetricStatus.Available, TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(pair, new NumericContext()).Series!.Status);
+        Assert.Equal(DescriptiveMetricStatus.MathematicallyUndefined, TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(pair, new NumericContext()).Series!.Status);
+
+        SignalTransformationResult identity = RequireSuccess(Transform(
+            CreateSeries([100m, 102m, 105m]),
+            SignalTransformationConfiguration.Identity));
+        DescriptiveMetricOperationResult residuals = TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(identity, new NumericContext());
+        Assert.True(residuals.Succeeded, residuals.ErrorMessage);
+        Assert.Equal(0d, Metric(residuals, "aetherion.descriptive.residual.mean.v1").Value);
+        Assert.Equal(0d, Metric(residuals, "aetherion.descriptive.residual.mean-absolute.v1").Value);
+        Assert.Equal(0d, Metric(residuals, "aetherion.descriptive.residual.rms.v1").Value);
+        Assert.Equal(0d, Metric(residuals, "aetherion.descriptive.residual.maximum-absolute.v1").Value);
+    }
+
+    [Fact]
+    public void DescriptiveMetrics_ExcludeExpandingPrefixAndKeepAlternatingMovementAvailable()
+    {
+        SignalTransformationResult smoothed = RequireSuccess(Transform(
+            CreateSeries([100m, 101m, 102m, 103m]),
+            SignalTransformationConfiguration.TrailingSimpleMovingAverage(2)));
+        DescriptiveMetricOperationResult first = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(smoothed, new NumericContext());
+        Assert.Equal(new[] { 2, 3 }, first.Series!.Points.Select(point => point.OriginalFittingEndpointCoordinate));
+        Assert.Equal(new[] { 1.5d, 2.5d }, first.Series.Points.Select(point => point.NumericalEvaluationCoordinate));
+
+        SignalTransformationResult alternating = RequireSuccess(Transform(
+            CreateSeries([101m, 99m, 101m, 99m, 101m, 99m]),
+            SignalTransformationConfiguration.TrailingSimpleMovingAverage(2)));
+        Assert.All(alternating.TransformedSignal.Values, value => Assert.Equal(100d, value));
+        Assert.Equal(new[] { -1d, 1d, -1d, 1d, -1d }, alternating.ResidualSignal.Values);
+        DescriptiveMetricOperationResult smoothFirst = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(alternating, new NumericContext());
+        DescriptiveMetricOperationResult smoothSecond = TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(alternating, new NumericContext());
+        Assert.All(smoothFirst.Series!.Points, point => Assert.Equal(0d, point.Value));
+        Assert.All(smoothSecond.Series!.Points, point => Assert.Equal(0d, point.Value));
+
+        SignalTransformationResult raw = RequireSuccess(Transform(
+            CreateSeries([101m, 99m, 101m, 99m, 101m, 99m]),
+            SignalTransformationConfiguration.Identity));
+        Assert.Equal(new[] { -2d, 2d, -2d, 2d, -2d }, TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(raw, new NumericContext()).Series!.Points.Select(point => point.Value));
+    }
+
+    [Fact]
+    public void DescriptiveMetrics_LinkApplicationAndNumericContextCancellation()
+    {
+        SignalTransformationResult transformation = RequireSuccess(Transform(
+            CreateSeries([100m, 101m, 102m]),
+            SignalTransformationConfiguration.Identity));
+        using CancellationTokenSource application = new();
+        using CancellationTokenSource context = new();
+        application.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(
+            transformation,
+            new NumericContext(cancellationToken: context.Token),
+            application.Token));
+
+        context.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(
+            transformation,
+            new NumericContext(cancellationToken: context.Token)));
+    }
+
+    [Fact]
+    public void DescriptiveMetrics_CoverIndependentKnownAnswerSignalFamilies()
+    {
+        (decimal[] Input, double[] First, double[] Second)[] fixtures =
+        [
+            ([104m, 104m, 104m, 104m, 104m], [0d, 0d, 0d, 0d], [0d, 0d, 0d]),
+            ([101m, 102m, 103m, 104m], [1d, 1d, 1d], [0d, 0d]),
+            ([104m, 103m, 102m, 101m], [-1d, -1d, -1d], [0d, 0d]),
+            ([101m, 99m, 101m, 99m, 101m, 99m], [-2d, 2d, -2d, 2d, -2d], [4d, -4d, 4d, -4d]),
+            ([100m, 101m, 100m, 99m, 100m, 101m, 100m, 99m], [1d, -1d, -1d, 1d, 1d, -1d, -1d], [-2d, 0d, 2d, 0d, -2d, 0d]),
+            ([100m, 100m, 109m, 100m, 100m, 100m], [0d, 9d, -9d, 0d, 0d], [9d, -18d, 9d, 0d]),
+            ([100m, 100m, 106m, 106m, 106m, 106m], [0d, 6d, 0d, 0d, 0d], [6d, -6d, 0d, 0d]),
+            ([101m, 102m, 103m, 102m, 101m], [1d, 1d, -1d, -1d], [0d, -2d, 0d]),
+            ([100m, 102m, 101m, 104m, 103m, 106m], [2d, -1d, 3d, -1d, 3d], [-3d, 4d, -4d, 4d]),
+            ([101m, 97m, 103m, 100m, 105m, 98m, 104m], [-4d, 6d, -3d, 5d, -7d, 6d], [10d, -9d, 8d, -12d, 13d]),
+        ];
+
+        foreach ((decimal[] input, double[] expectedFirst, double[] expectedSecond) in fixtures)
+        {
+            SignalTransformationResult transformation = RequireSuccess(Transform(
+                CreateSeries(input),
+                SignalTransformationConfiguration.Identity));
+            DescriptiveMetricOperationResult first = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(transformation, new NumericContext());
+            DescriptiveMetricOperationResult second = TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(transformation, new NumericContext());
+
+            Assert.True(first.Succeeded, first.ErrorMessage);
+            Assert.True(second.Succeeded, second.ErrorMessage);
+            Assert.Equal(expectedFirst, first.Series!.Points.Select(point => point.Value));
+            Assert.Equal(expectedSecond, second.Series!.Points.Select(point => point.Value));
+        }
+    }
+
+    [Fact]
+    public void DescriptiveMetrics_IsolateRequestedStatisticsAndExposeNumericalFailures()
+    {
+        SignalTransformationResult transformation = RequireSuccess(Transform(
+            CreateSeries([100m, 102m, 105m, 109m]),
+            SignalTransformationConfiguration.Identity));
+        DescriptiveMetricOperationResult valid = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformation, new NumericContext());
+        Assert.All(valid.Diagnostics, diagnostic =>
+        {
+            Assert.Equal("statistics=1099", diagnostic.EffectiveOptions);
+        });
+
+        NumericContext constrained = new(budget: new NumericBudget(1, 1, TimeSpan.FromMinutes(1)));
+        DescriptiveMetricOperationResult failure = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformation, constrained);
+        Assert.False(failure.Succeeded);
+        Assert.Equal("analysis.resource_budget_exceeded", failure.ErrorCode);
+        Assert.All(failure.Metrics, metric => Assert.Equal(DescriptiveMetricStatus.NumericalExecutionFailure, metric.Status));
+        Assert.Null(Metric(failure, "aetherion.descriptive.signal.mean.v1").Value);
+    }
+
+    [Fact]
+    public void DescriptiveMetrics_RejectEffectiveResidualIdentityMismatch()
+    {
+        SignalTransformationResult valid = RequireSuccess(Transform(
+            CreateSeries([100m, 102m, 105m]),
+            SignalTransformationConfiguration.Identity));
+        SignalTransformationConfiguration wrongConfiguration = SignalTransformationConfiguration.TrailingSimpleMovingAverage(2);
+        TransformedObservationSeries wrongResidual = new(
+            wrongConfiguration.CreateEffectiveResidualIdentity(),
+            valid.ResidualSignal.NumericalUnit,
+            valid.ResidualSignal.Values,
+            valid.ResidualSignal.LocalNumericalIndices,
+            valid.ResidualSignal.OriginalFittingRelativeCoordinates,
+            valid.ResidualSignal.SourceMappings);
+        SignalTransformationResult inconsistent = new(
+            valid.OriginalSeries,
+            valid.TransformedSignal,
+            wrongResidual,
+            valid.Metadata);
+
+        DescriptiveMetricOperationResult rejected = TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(inconsistent, new NumericContext());
+
+        Assert.False(rejected.Succeeded);
+        Assert.Equal("aetherion.descriptive.effective_identity_mismatch", rejected.ErrorCode);
+
+        TransformedObservationSeries wrongSignal = new(
+            wrongConfiguration.CreateEffectiveSignalIdentity(),
+            valid.TransformedSignal.NumericalUnit,
+            valid.TransformedSignal.Values,
+            valid.TransformedSignal.LocalNumericalIndices,
+            valid.TransformedSignal.OriginalFittingRelativeCoordinates,
+            valid.TransformedSignal.SourceMappings);
+        SignalTransformationResult inconsistentSignal = new(
+            valid.OriginalSeries,
+            wrongSignal,
+            valid.ResidualSignal,
+            valid.Metadata);
+        DescriptiveMetricOperationResult rejectedSignal = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(inconsistentSignal, new NumericContext());
+
+        Assert.False(rejectedSignal.Succeeded);
+        Assert.Equal("aetherion.descriptive.effective_identity_mismatch", rejectedSignal.ErrorCode);
+    }
+
+    [Fact]
+    public void DescriptiveMetrics_UseExactRollingWarmupFor126FittingObservations()
+    {
+        foreach (SignalTransformationConfiguration configuration in Configurations())
+        {
+            int warmupCount = configuration.RequiredWarmupObservationCount(ObservationWindowPolicy.RollingObservationCount);
+            decimal[] warmup = Enumerable.Range(97, warmupCount).Select(value => (decimal)value).ToArray();
+            decimal[] fitting = Enumerable.Range(101, 126).Select(value => (decimal)value).ToArray();
+            ObservationDomainSeries source = CreateSeries(fitting, ObservationWindowPolicy.RollingObservationCount, warmup);
+            SignalTransformationResult transformation = RequireSuccess(Transform(source, configuration));
+
+            DescriptiveMetricOperationResult signal = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformation, new NumericContext());
+            DescriptiveMetricOperationResult first = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(transformation, new NumericContext());
+            DescriptiveMetricOperationResult second = TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(transformation, new NumericContext());
+
+            Assert.True(signal.Succeeded, signal.ErrorMessage);
+            Assert.True(first.Succeeded, first.ErrorMessage);
+            Assert.True(second.Succeeded, second.ErrorMessage);
+            Assert.Equal(126, transformation.TransformedSignal.Count);
+            Assert.Equal(Enumerable.Range(0, 126), Metric(signal, "aetherion.descriptive.signal.mean.v1").OriginalCoordinateSupport.Select(mapping => mapping.NumericalCoordinate));
+            Assert.Equal(125, first.Series!.Points.Length);
+            Assert.Equal(124, second.Series!.Points.Length);
+            Assert.Equal(1, first.Series.Points[0].OriginalFittingEndpointCoordinate);
+            Assert.Equal(2, second.Series.Points[0].OriginalFittingEndpointCoordinate);
+            Assert.Equal(warmupCount, transformation.Metadata.ExternalWarmupObservationCount);
+            Assert.Empty(transformation.OmittedFittingPrefixCoordinates);
+        }
+    }
+
+    private static DescriptiveMetricValue Metric(DescriptiveMetricOperationResult result, string identifier) =>
+        Assert.Single(result.Metrics.Where(metric => metric.Identifier == identifier));
+
     private static void AssertSamples(decimal[] input, int windowSize, double[] expected, double[] expectedResiduals)
     {
         SignalTransformationResult result = RequireSuccess(Transform(

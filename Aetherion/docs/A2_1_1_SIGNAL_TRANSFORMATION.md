@@ -129,3 +129,17 @@ Focused tests cover configuration/defaults and invalid combinations; Identity an
 **R1 dispositions:** F1 cancellation is linked before preparation/conversion and checked at all transformation stages and immediately before successful publication; deterministic checkpoint tests cover request/context tokens, distinct linked tokens, output mapping, and publication. F2 effective signal and residual identities are immutable, versioned, configuration-derived and independent of source/operational data, with stable family IDs retained. F3 the source-to-package-to-assembly verifier and policy-respecting manual alternative are documented; actual hashes for this verification are recorded in `migration-log.md`. N1 is documented and deferred.
 
 The A2.1.0 R1 deferred observations remain intentionally unresolved and are not required for this work: **R1-N1**, isolate individual missing-session rejection conditions in future test maintenance; **R1-N2**, bound exceptional-calendar-closure metadata materialization when extending that public contract. Retrospective admission limitations and the full-import revision-metadata boundary documented by A2.1.0 R1 remain in force.
+
+## Accepted TensorSpace T5 package verification (A2.1.2.1a)
+
+The preceding T4 section, identities, and hashes are preserved as historical A2.1.1 evidence and remain unchanged. A2.1.2.1a updates only the exact-source verification baseline to accepted TensorSpace T5 closure `499e2dff34637386bdea82663d0871fe08fe6392`. Aetherion continues to consume TensorSpace through the same package-only path (`TensorSpace.SignalProcessing` with transitive `TensorSpace.Core` and `MathNet.Numerics`). No package IDs or versions changed: package identities remain `1.0.0` and assembly identities remain `1.0.0.0`. Version alone does not distinguish T4 from T5.
+
+[`scripts/Verify-TensorSpaceT5.ps1`](../../scripts/Verify-TensorSpaceT5.ps1) fails closed unless the sibling TensorSpace checkout is exactly the accepted T5 source commit and has a clean working tree. It packs `TensorSpace.Core` and `TensorSpace.SignalProcessing` into the existing local feed, restores Aetherion with a newly created isolated package cache, builds Release, verifies restore provenance from the intended feed, compares feed package SHA-256 values with the resolved cache packages, compares resolved package assemblies with assemblies loaded by the Aetherion test consumers, and runs focused adapter/workflow tests. It records source/package/assembly/restore identities and hashes in JSON evidence. As with T4 verification, archive hashes are compared only within the same run (feed artifact versus resolved cache artifact), not against an independently rebuilt historical `.nupkg`.
+
+Run this verifier only when local policy allows PowerShell script execution:
+
+```powershell
+.\scripts\Verify-TensorSpaceT5.ps1
+```
+
+If script execution is blocked, do not bypass policy. Execute equivalent interactive commands from the Aetherion repository root: verify TensorSpace `HEAD` equals `499e2dff34637386bdea82663d0871fe08fe6392`, require empty `git status --porcelain`, pack `src\TensorSpace.Core\TensorSpace.Core.csproj` and `src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj` into `.\TensorSpace\artifacts\packages`, restore/build/test with a fresh temporary package cache, and record feed-package plus consumer-assembly SHA-256 values in evidence/migration logs.

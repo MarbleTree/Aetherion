@@ -1,6 +1,6 @@
 # Aetherion A2 Decision Log
 
-**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`. A2.1.2.0 is a proposed design-only milestone awaiting architectural review; no experiment or implementation is authorized.
+**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.1a descriptive metric foundation is implemented and awaiting architectural/source review. A2.1.2.1b orchestration and experiments remain deferred.
 
 ## Reconciliation decision classification
 
@@ -77,9 +77,9 @@ The A2.1.0 R1 deferred observations remain open and are not expanded in this mil
 
 No A1 fingerprints or persisted schemas change. No TensorSpace source/package distribution change, experiment, forecasting, or A2.1.2 work is included.
 
-## A2.1.2.0 proposed experimental protocol and artifact design
+## A2.1.2.0 experimental protocol and artifact design decisions
 
-This section records proposed designs only; architectural/scientific acceptance is pending.
+The protocol/artifact designs remain applicable as future orchestration constraints; they do not authorize persistence or experiment execution.
 
 | ID | Proposed disposition | Rationale / boundary |
 |---|---|---|
@@ -91,9 +91,25 @@ This section records proposed designs only; architectural/scientific acceptance 
 | A2.1.2.0-D6 | Capture all effective NumericContext semantics and limits; separate numerical-context, execution-policy, numerical-result, content and run identities. Do not serialize cancellation tokens or claim deterministic wall-clock execution. | Resolves A2.1.1 R1 N1 without a generalized context framework. Exact categories are in the artifact specification. |
 | A2.1.2.0-D7 | Keep A2 artifacts additive and versioned; reuse A1/A1.7.2 integrity/canonicalization patterns and verified import references, not A1 schema/fingerprint/forecast artifacts. | A2 descriptive ledgers have distinct domains, metric semantics and cohort validation. |
 | A2.1.2.0-D8 | Require actual future-runner TensorSpace assembly verification against isolated resolved package artifacts, in addition to source/package identity and hashes. | Addresses R1 N4; package version alone is inadequate. No distribution strategy changes. |
-| A2.1.2.0-D9 | Gate A2.1.2.1 on a narrowly scoped, reviewed TensorSpace descriptive-statistics/difference API, if accepted by its owner. | T4 contains transform/FFT/harmonic primitives but no general descriptive summaries or discrete-difference API. Do not copy generic math into Aetherion or add a broad statistics suite. |
+| A2.1.2.0-D9 | Use accepted TensorSpace T5 descriptive-statistics/difference APIs through the existing package-only dependency. | T5 supplies the narrow general numerical capability; do not copy numerical algorithms into Aetherion or add a broad framework. |
 
 Earlier A2 experimental text proposed spectral characteristics under a broad E01–E04 description and discussed transformation prediction. This protocol narrows initial E01–E04 to frozen descriptive metrics; spectral work remains in A2.2 and predictive transformation work remains a later capability-gated study. This clarifies sequence without changing accepted A1-window sensitivity, A2.1.1 alignment/identity contracts, or A2.0 decisions. See [A2.1.2 protocol](A2_1_2_0_EXPERIMENTAL_PROTOCOL.md), [metrics](A2_1_2_DESCRIPTIVE_METRIC_SPEC.md), [artifact design](A2_1_2_EXPERIMENT_ARTIFACT_SPEC.md), and [implementation plan](A2_1_2_IMPLEMENTATION_PLAN.md).
+
+## A2.1.2.1a descriptive metric foundation decisions
+
+| ID | Accepted implementation decision | Consequence |
+|---|---|---|
+| A2.1.2.1a-D1 | Defer cross-origin median and quantiles because accepted TensorSpace T5 explicitly defers them. Initial later summaries are mean, minimum, maximum, defined count and coverage; preserve per-origin values. | No Aetherion median algorithm or cross-origin aggregation is implemented. |
+| A2.1.2.1a-D2 | Mean absolute magnitude is `mean(abs(x))`, not TensorSpace `MeanAbsoluteDeviation` (`mean(abs(x-mean(x)))`). | Use bounded pointwise absolute projection followed by selected TensorSpace Mean; maximum absolute magnitude uses the same projection and TensorSpace Maximum. |
+| A2.1.2.1a-D3 | Use TensorSpace's exact raw backward second-difference stencil `x[t]-2*x[t-1]+x[t-2]`, with one final rounding. | Do not subtract rounded first differences to obtain second differences. |
+| A2.1.2.1a-D4 | Use raw differences in the declared input value unit; separately expose observation-step order, endpoint, evaluation, and causal availability coordinates. | Never describe these values as physical derivatives or shift them to an evaluation/group-delay coordinate. |
+| A2.1.2.1a-D5 | Preserve Aetherion minimum counts, including two observations for net change despite TensorSpace's singleton definition. | Unmet minimums are explicit undefined results; numerical failure remains distinct and never yields a successful partial result. |
+| A2.1.2.1a-D6 | Select only required TensorSpace statistics; use `ResidualDescriber` for selected signed residual mean/RMS and compose absolute projection for mean/max absolute magnitude. | Unrequested statistics cannot fail requested work; supplied transformation residual values are consumed without recalculation. |
+| A2.1.2.1a-D7 | Apply the effective NumericContext to each numerical call, link application/context cancellation, and enforce the 100,000 Aetherion bound before adapter allocation. | NumericBudget applies per TensorSpace operation in a composition, not cumulatively across a future experiment. |
+| A2.1.2.1a-D8 | Revalidate the effective signal/residual identities against configuration, descriptor/options, origin signal and source-coordinate/unit mappings at the consuming boundary. | Addresses deferred A2.1.1 R1-N3 without redesigning accepted transformation contracts. |
+| A2.1.2.1a-D9 | Keep each metric operation independently callable in the existing Analysis adapter boundary and retain the complete source transformation result in immutable outputs. | No mandatory analysis pipeline, generalized analytics framework, orchestration, serializer or persistent schema is introduced. |
+
+Actual public API/signature reconciliation and the accepted T5 source/package evidence are recorded in [A2.1.2.1a foundation](A2_1_2_1A_DESCRIPTIVE_METRIC_FOUNDATION.md).
 
 ## Alternatives deferred
 
@@ -115,7 +131,7 @@ Earlier A2 experimental text proposed spectral characteristics under a broad E01
 
 ## Change control
 
-A2.0 and A2.1.1 R1 are accepted. A2.1.2.0 awaits architectural review; no A2.1.2.1 experiment or implementation begins until design, dependency, data authorization and scope gates are complete.
+A2.0 and A2.1.1 R1 are accepted. A2.1.2.1a is implemented for review; do not begin A2.1.2.1b experiment orchestration until architectural review, dependency verification, data authorization and scope gates are complete.
 
 ## A2-V.3 R2 observation-domain decision
 

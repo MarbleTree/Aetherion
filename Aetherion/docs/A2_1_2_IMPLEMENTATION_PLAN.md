@@ -1,29 +1,30 @@
 # A2.1.2 — Implementation Plan
 
-**Status:** Proposed plan only; no implementation is authorized by A2.1.2.0. Architectural review, data authorization and dependency decisions are gates.
+**Status:** A2.1.2.1a descriptive metric foundation is implemented. A2.1.2.1b orchestration/experiment and all persistence remain deferred pending architectural review, data authorization and dependency evidence for its runner.
 
 ## Project and namespace ownership
 
-| Responsibility | Proposed owner | Boundary |
+| Responsibility | Owner | Boundary |
 |---|---|---|
 | Financial import reference, observation admission, calendars/closures, eligibility, origin schedule, source/date mapping, cohort selection, result compatibility, comparison policy and orchestration | `Aetherion.Application.Research` plus existing `Aetherion.Analysis.Contracts` | Compose existing A2.1.0 preparation and A2.1.1 transformation APIs. Do not create a generalized pipeline, plugin catalog, analysis profile engine or new finance-data store. |
-| General numerical summaries and discrete differences needed by the metric definitions | TensorSpace public signal-processing API (proposed narrow prerequisite) | Domain-neutral `SampledSeries` input, units/coordinate assumptions explicit, immutable outputs, diagnostics, bounds/cancellation and known-answer tests. No finance calendars, dates, admission or cohort rules. |
+| General numerical summaries and discrete differences needed by the metric definitions | Accepted TensorSpace T5 public SignalProcessing API | `DescriptiveStatisticsAnalyzer`, `BackwardDifferenceAnalyzer`, and `ResidualDescriber`; all numerical operations use a fresh effective `NumericContext`. No finance calendars, dates, admission or cohort rules. |
 | Paired financial comparisons, direction classification, cohort metrics and interpretation | Aetherion Research/Application | Operate on aligned TensorSpace results and original mapped metadata; do not duplicate reusable numerical algorithms. |
 | A2 experiment specification, canonical identity, artifact schemas, result validation and future artifact-store adapter | `Aetherion.Research` contracts; `Aetherion.Application` workflow/store adapter | Separate `aetherion.a2.*` schemas. Reuse verified A1 import references and proven generic integrity patterns only. No A1 schema/fingerprint change. |
-| Numerical smoothing | TensorSpace T4 | Continue through accepted package API; no duplicate SMA or TensorSpace source change. |
+| Numerical smoothing | TensorSpace T4 APIs included in accepted T5 package closure | Continue through the existing package API; no duplicate SMA or TensorSpace source change. |
 
-Actual namespace/class contracts are not created in this design phase. Existing `EffectiveSignalIdentity`, transformation result and preparation contracts remain authoritative. Result readers must verify signal/residual identities against configuration, descriptor/options and origin mapping (R1-N3); no A2.1.1 production refactor is included.
+The callable numerical surface is `Aetherion.Analysis.TensorSpace.TensorSpaceDescriptiveMetricAdapter`, with immutable contracts in `Aetherion.Analysis.Contracts.DescriptiveMetricContracts`. It accepts an actual A2.1.1 `SignalTransformationResult`; it does not replace the preparation or transformation workflow. The consumer revalidates effective signal/residual identities against configuration, algorithm descriptor/options, source mapping, units and residual origin (A2.1.1 R1-N3), without redesigning A2.1.1 contracts.
 
 ## Prerequisites and staged scope
 
-### Before A2.1.2.1
+### A2.1.2.1a — Descriptive metric foundation (implemented)
 
-1. Obtain architecture approval of the protocol, metrics, artifact identities, execution context, failure/cancellation and data boundaries.
-2. Decide the narrow TensorSpace descriptive-numeric prerequisite. The accepted T4 inventory has no general-purpose statistics or discrete-difference API. Proposed minimum: finite-series min/max/mean/population dispersion, safe RMS/mean-absolute summaries, and first/second discrete differences with endpoint coordinate alignment. Do not add quantiles, broad statistical distributions, autocorrelation, peak/extrema detectors or a generalized analytics library. The TensorSpace owner should assign/version a small public API proposal, test it independently against synthetic vectors, and provide package/source identity evidence. If not accepted, pause and seek a reviewed ownership exception; do not duplicate generic math silently in Aetherion.
-3. Freeze bounded resource limits for candidate origins, result rows, canonical artifact sizes and closure/config metadata. Existing A2.1.0 maximum prepared count is 100,000 combined fit/warm-up observations; TensorSpace operation work/memory/time budgets remain separate. The deferred exceptional-closure materialization observation stays open until a specific bounded contract is approved.
-4. Preflight an authorized verified import and disclose source/availability limitations; no market run without license, provenance review and adequate history.
+1. Use accepted T5 T1 statistics and T2 raw backward-difference APIs; do not duplicate their algorithms in Aetherion.
+2. Keep mean-absolute-magnitude distinct from T5 mean absolute deviation. Where needed, compose a bounded pointwise absolute-value projection with selected T5 Mean or Maximum operations. The accepted `ResidualDescriber` directly supplies selected residual Mean and RMS, but not mean absolute magnitude or maximum absolute magnitude.
+3. Keep cross-origin median deferred; initial later summaries use mean, min/max, defined count and coverage while retaining per-origin values.
+4. Validate collection/resource bounds before adapter allocations. The 100,000 combined fitting/warm-up cap remains Aetherion-owned; TensorSpace NumericBudget is enforced per operation and is not cumulative across a composition.
+5. The accepted transformation result, original decimal source series, dates/rows, effective identities and provenance remain authoritative. No market import or experiment is run by this foundation.
 
-### A2.1.2.1 — Controlled descriptive experiment
+### A2.1.2.1b — Controlled descriptive experiment (deferred)
 
 - Add only a callable descriptive experiment specification/request, preflight/cohort/result contracts, bounded orchestration and validators after approval.
 - Freeze E01–E04 and the rolling 126 fit count; derive exact warm-up 0/1/2/4. Use one canonical common preflight cohort; preserve every candidate, exclusion and execution status.
@@ -39,7 +40,9 @@ Actual namespace/class contracts are not created in this design phase. Existing 
 
 ## Validation plan for future implementation
 
-No production tests are added in A2.1.2.0. The implementation must add focused synthetic tests before any market analysis:
+Focused A2.1.2.1a tests now cover independently calculated financial-positive known-answer vectors for constant, increasing/decreasing ramps, alternating, sinusoidal, spike, level shift, reversal, mixed, and seeded irregular inputs; population SD; singleton net-change/difference minimums; exact Identity residuals; signed residual mean; mean absolute magnitude vs mean absolute deviation semantics; maximum absolute magnitude; RMS/net change; original endpoint/evaluation/availability mapping; expanding omitted prefixes; budget failures; cancellation and identity validation. Existing A2.1.1 tests cover warm-up/provenance and transformation behavior.
+
+Before A2.1.2.1b market research, add integration coverage for:
 
 - Independent known-answer vectors for each listed fixture and all metric formulas; tolerance and undefined cases; population SD convention; zero-denominator statuses; finite-number enforcement.
 - Configuration validation: Identity/SMA-1/2/3/5/custom supported configuration identities, contradictory config rejection, exact warm-up and no extra context.
@@ -56,4 +59,4 @@ Synthetic outputs are not market findings. Future market data must not be commit
 
 ## Gates and unresolved design choices
 
-Architectural review must decide whether to approve the narrow TensorSpace prerequisite and the proposed schema/identity names; confirm dependency evidence must be verified inside the actual runner; choose final bounded artifact/origin/closure limits; and approve how runtime/platform metadata participates in the numerical-result digest. Scientific review must approve the population SD convention, direction tolerances, equal-origin descriptive summaries and the distinction between complete and pairwise cohorts. Data review must establish authorized source, history, adjustment vintages, availability evidence and an untouched evaluation period. No execution begins until those gates close.
+Architectural/source review of the completed A2.1.2.1a implementation is requested before A2.1.2.1b. The latter must define runner-loaded assembly verification, final origin/artifact/closure bounds, cohort semantics and permitted outputs. Scientific review is still required for cross-origin summaries, direction tolerances and matched comparison. Data review must establish authorized source, history, adjustment vintages, availability evidence and any untouched evaluation period. No experiment or A2.1.2.1b execution begins until those gates close.
