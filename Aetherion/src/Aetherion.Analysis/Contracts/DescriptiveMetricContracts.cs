@@ -114,6 +114,11 @@ public sealed class DescriptiveMetricValue
         {
             throw new ArgumentOutOfRangeException(nameof(status));
         }
+        int effectiveExpectedSampleCount = expectedSampleCount ?? sampleCount;
+        ImmutableArray<ObservationCoordinateMapping> effectiveExpectedSupport = expectedCoordinateSupport.IsDefault
+            ? originalCoordinateSupport
+            : expectedCoordinateSupport;
+
         if (seriesResult is not null)
         {
             if (originalCoordinateSupport.Length != seriesResult.Points.Length)
@@ -131,17 +136,24 @@ public sealed class DescriptiveMetricValue
             }
         }
 
-        if ((status == DescriptiveMetricStatus.Available && value.HasValue == (seriesResult is not null))
+        bool available = status == DescriptiveMetricStatus.Available;
+        if ((available && value.HasValue == (seriesResult is not null))
             || (status != DescriptiveMetricStatus.Available && (value.HasValue || seriesResult is not null))
             || (value.HasValue && !double.IsFinite(value.Value))
             || (status == DescriptiveMetricStatus.MathematicallyUndefined) != (reasonCode is not null)
             || !string.Equals(effectiveSignalIdentity.DomainFamilyIdentifier, signalDomainFamilyIdentifier, StringComparison.Ordinal)
             || originalCoordinateSupport.IsDefault
-            || (!expectedCoordinateSupport.IsDefault
-                && expectedCoordinateSupport.Length != 0
-                && expectedSampleCount.HasValue
-                && expectedCoordinateSupport.Length != expectedSampleCount.Value)
+            || effectiveExpectedSampleCount < 0
+            || effectiveExpectedSupport.IsDefault
+            || effectiveExpectedSupport.Length > effectiveExpectedSampleCount
             || numericalDiagnostics.IsDefault
+            || (available
+                && (sampleCount <= 0
+                    || effectiveExpectedSampleCount != sampleCount
+                    || originalCoordinateSupport.Length != sampleCount
+                    || effectiveExpectedSupport.Length != effectiveExpectedSampleCount
+                    || !originalCoordinateSupport.SequenceEqual(effectiveExpectedSupport)))
+            || (!available && (sampleCount != 0 || !originalCoordinateSupport.IsEmpty))
             || (seriesResult is not null
                 && (!string.Equals(seriesResult.MetricIdentifier, identifier, StringComparison.Ordinal)
                     || !string.Equals(seriesResult.MetricVersion, version, StringComparison.Ordinal)
@@ -159,17 +171,13 @@ public sealed class DescriptiveMetricValue
         Status = status;
         Value = value;
         SampleCount = sampleCount;
-        ExpectedSampleCount = expectedSampleCount ?? sampleCount;
-        if (ExpectedSampleCount < sampleCount)
-        {
-            throw new ArgumentOutOfRangeException(nameof(expectedSampleCount));
-        }
+        ExpectedSampleCount = effectiveExpectedSampleCount;
         Denominator = denominator;
         NumericalUnit = numericalUnit.Trim();
         SignalDomainFamilyIdentifier = signalDomainFamilyIdentifier;
         EffectiveSignalIdentity = effectiveSignalIdentity;
         OriginalCoordinateSupport = originalCoordinateSupport;
-        ExpectedCoordinateSupport = expectedCoordinateSupport.IsDefault ? originalCoordinateSupport : expectedCoordinateSupport;
+        ExpectedCoordinateSupport = effectiveExpectedSupport;
         ExpectedCoordinateSupportComplete = ExpectedCoordinateSupport.Length == ExpectedSampleCount;
         NumericalDiagnostics = numericalDiagnostics;
         ReasonCode = reasonCode;
@@ -305,9 +313,15 @@ public sealed class DescriptiveSeriesResult
         RealizedCoordinateSupportComplete = RealizedCoordinateSupport.Length == RealizedOutputCount;
         if (ExpectedOutputCount != Math.Max(0, inputObservationCount - differenceOrder)
             || RealizedOutputCount > ExpectedOutputCount
-            || (ExpectedCoordinateSupport.Length != 0 && !ExpectedCoordinateSupportComplete)
-            || (RealizedCoordinateSupport.Length != 0 && !RealizedCoordinateSupportComplete)
-            || (status == DescriptiveMetricStatus.Available && (RealizedOutputCount != ExpectedOutputCount || points.Length != RealizedOutputCount))
+            || ExpectedCoordinateSupport.Length > ExpectedOutputCount
+            || RealizedCoordinateSupport.Length > RealizedOutputCount
+            || (status == DescriptiveMetricStatus.MathematicallyUndefined
+                && (RealizedOutputCount != 0 || !RealizedCoordinateSupport.IsEmpty))
+            || (status == DescriptiveMetricStatus.Available
+                && (RealizedOutputCount != ExpectedOutputCount
+                    || points.Length != RealizedOutputCount
+                    || !ExpectedCoordinateSupportComplete
+                    || !RealizedCoordinateSupportComplete))
             || (status != DescriptiveMetricStatus.Available && !points.IsEmpty))
         {
             throw new ArgumentException("Expected and realized difference counts/support do not match the declared stencil.");
@@ -321,6 +335,8 @@ public sealed class DescriptiveSeriesResult
             if (point.LocalNumericalIndex != index
                 || point.CausalAvailabilityCoordinate != point.OriginalFittingEndpointCoordinate
                 || point.NumericalEvaluationCoordinate != expectedEvaluationCoordinate
+                || !Equals(RealizedCoordinateSupport[index], point.SourceMapping)
+                || !Equals(ExpectedCoordinateSupport[index], point.SourceMapping)
                 || (index > 0 && point.OriginalFittingEndpointCoordinate != points[index - 1].OriginalFittingEndpointCoordinate + 1))
             {
                 throw new ArgumentException("Difference series points must be ordered and aligned to the declared stencil.");

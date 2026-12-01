@@ -1,6 +1,6 @@
 # Aetherion A2 Decision Log
 
-**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.1a descriptive metric foundation is implemented and awaiting architectural/source review. A2.1.2.1b orchestration and experiments remain deferred.
+**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.1a and A2.1.2.1b experiment-preflight source/contracts are implemented pending review and acceptance. No numerical experiment has been executed.
 
 ## Reconciliation decision classification
 
@@ -116,6 +116,23 @@ Earlier A2 experimental text proposed spectral characteristics under a broad E01
 
 Actual public API/signature reconciliation, R1 dispositions, integration coverage, and the accepted T5 source/package evidence are recorded in [A2.1.2.1a foundation](A2_1_2_1A_DESCRIPTIVE_METRIC_FOUNDATION.md).
 
+## A2.1.2.1b experiment specification and preflight decisions
+
+| ID | Accepted implementation decision | Consequence |
+|---|---|---|
+| A2.1.2.1b-D1 | Keep contracts and ownership within the existing dependency graph: immutable specification/cohort/identity records in `Aetherion.Research`; verified import resolution, scheduling and preflight orchestration in `Aetherion.Application.Research`. | No circular reference, generalized experiment framework, plugin/pipeline engine, new database, or TensorSpace source change. |
+| A2.1.2.1b-D2 | Fix the initial matrix at E01 Identity, E02 trailing SMA-2, E03 trailing SMA-3 and E04 trailing SMA-5, with a rolling fit of 126 and exact API-derived warm-up counts 0/1/2/4. | Reject missing, duplicate, reordered, contradictory or alternate matrices. No alternative fit length or expanding-history mode. |
+| A2.1.2.1b-D3 | Enumerate chronologically over inclusive scheduled-session dates; anchor stride to the first scheduled session on/after start, including sessions with absent source observations. | Missing candidate observations remain explicit exclusions; no shifting to a later source row and no use of future outcomes or numerical outputs. A valid no-session range yields an empty completed cohort. |
+| A2.1.2.1b-D4 | Reuse A2.1.0 strict/retrospective admission semantics and the authoritative preparation path. Resolve and admit the immutable verified import once, then prepare each exact configuration request from the admitted dataset. | Strict cutoff is the candidate observation's exact UTC availability timestamp; missing evidence excludes that candidate. Retrospective cutoff stays null. No fabricated close times, alternate importer, or extra warm-up. |
+| A2.1.2.1b-D5 | Evaluate eligibility independently for all four configurations; common membership requires all four eligible and fitting values, mappings, source/availability evidence and prospective targets identical. | A longer SMA context failure does not invalidate shorter configurations. Fitting mismatches are explicit exclusions; no intersection/reindex/interpolation repair. Only a single immutable fitting snapshot is retained per candidate where support is available. |
+| A2.1.2.1b-D6 | Bound work before materialization with hard ceilings of 2,000 candidates, 8,000 configuration records, 1,024 closure dates, 25,000 scheduled sessions, 36,600 calendar days, and 100,000 prepared observations. | Request policy may lower, never raise, the specification limits. Over-limit schedules fail rather than truncate. These are Aetherion orchestration bounds, not cumulative TensorSpace budgets. |
+| A2.1.2.1b-D7 | Use versioned SHA-256 identities over canonical, explicitly ordered representations for specification, fitting support, warm-up support and cohort. | Scientific identity excludes storage paths, run IDs and operational timing. Specification includes source fingerprint/checksum and T5 baseline; effective preflight limits and ordered outcomes participate in cohort identity. Future-data changes may legitimately change source-dependent identities while leaving an origin's selected input unchanged. |
+| A2.1.2.1b-D8 | Keep preflight and numerical execution separate. | A completed, including empty, cohort is not an experiment success; no transformation, metric, paired comparison, execution-result row, artifact persistence, forecasting or visualization is created here. |
+| A2.1.2.1b-R1-N1/N2/N3 | Repair singleton net-change realized semantics and defensive metric constructor invariants; extend append invariance to second differences at matched endpoint coordinates. | Undefined singleton has expected count/support 1 but realized count/support 0; failed operations publish no successful partial metric values while retaining allowed intermediate difference counts/support. Whole-series summaries may change as input grows. |
+| A2.1.2.1b-ID1 | Recompute frozen specification and cohort vectors independently from their canonical JSON representations and correct missing field separators in both identity encoders. | The fixed vectors are `aetherion.a2.descriptive-experiment-specification.v1:86f7688dfa582f01d8cece50fd921734b4e0c8e5a80fcef1913085a76bea93cc` and `aetherion.a2.descriptive-preflight-cohort.v1:56e52d50bb133aba238f2b0c0c814ecfedbe9d51056f2054b582c81bab17d680`. |
+
+Detailed contracts, exclusion semantics, resource retention and remaining execution gates are recorded in [A2.1.2.1b preflight](A2_1_2_1B_EXPERIMENT_PREFLIGHT.md).
+
 ## Alternatives deferred
 
 - Automatic spectral peak selection and frequency tuning: defer until local stability is characterized, a development/selection procedure is approved, and an untouched later holdout is available.
@@ -136,7 +153,7 @@ Actual public API/signature reconciliation, R1 dispositions, integration coverag
 
 ## Change control
 
-A2.0 and A2.1.1 R1 are accepted. A2.1.2.1a is implemented for review; do not begin A2.1.2.1b experiment orchestration until architectural review, dependency verification, data authorization and scope gates are complete.
+A2.0 and A2.1.1 R1 are accepted. A2.1.2.1a and the A2.1.2.1b specification/preflight are implemented pending review. Do not execute numerical experiments until architectural/source review, dependency verification, data authorization and scope gates are complete.
 
 ## A2-V.3 R2 observation-domain decision
 

@@ -116,7 +116,7 @@ public static class TensorSpaceDescriptiveMetricAdapter
                     FailedMetric(PopulationStandardDeviationMetric, signal.NumericalUnit, signal, [], [diagnostic], signal.Count, signal.Count, support),
                     signal.Count >= 2
                         ? FailedMetric(NetChangeMetric, signal.NumericalUnit, signal, [], [diagnostic], signal.Count, null, support)
-                        : UndefinedMetric(NetChangeMetric, signal.Count, null, signal.NumericalUnit, signal, support, InsufficientSamples),
+                        : UndefinedMetric(NetChangeMetric, 0, null, signal.NumericalUnit, signal, [], InsufficientSamples, signal.Count, support),
                 ]);
         }
 
@@ -138,7 +138,7 @@ public static class TensorSpaceDescriptiveMetricAdapter
             diagnostics));
         metrics.Add(signal.Count >= 2
             ? MapMetric(NetChangeMetric, stats.NetChange, signal.Count, null, signal.NumericalUnit, signal, support, diagnostics)
-            : UndefinedMetric(NetChangeMetric, signal.Count, null, signal.NumericalUnit, signal, support, InsufficientSamples));
+            : UndefinedMetric(NetChangeMetric, 0, null, signal.NumericalUnit, signal, [], InsufficientSamples, signal.Count, support));
 
         CheckCancellation(effectiveToken, "before-signal-result-publication", checkpoint);
         return Success(transformation, effectiveSettings, metrics.ToImmutable(), null, diagnostics);
@@ -945,13 +945,13 @@ public static class TensorSpaceDescriptiveMetricAdapter
 
     private static DescriptiveMetricValue NotRequestedMetric(
         string identifier,
-        int sampleCount,
+        int expectedSampleCount,
         int? denominator,
         string unit,
         TransformedObservationSeries signal,
-        ImmutableArray<ObservationCoordinateMapping> support,
+        ImmutableArray<ObservationCoordinateMapping> expectedSupport,
         ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics) =>
-        new(identifier, "1", DescriptiveMetricStatus.NotRequested, null, sampleCount, denominator, unit, signal.SignalDomainIdentifier, signal.EffectiveSignalIdentity, support, diagnostics, null);
+        new(identifier, "1", DescriptiveMetricStatus.NotRequested, null, 0, denominator, unit, signal.SignalDomainIdentifier, signal.EffectiveSignalIdentity, [], diagnostics, null, expectedSampleCount: expectedSampleCount, expectedCoordinateSupport: expectedSupport);
 
     private static DescriptiveMetricValue FailedMetric(
         string identifier,

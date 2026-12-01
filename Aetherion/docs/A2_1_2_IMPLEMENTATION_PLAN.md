@@ -1,6 +1,6 @@
 # A2.1.2 — Implementation Plan
 
-**Status:** A2.1.2.1a descriptive metric foundation is implemented. A2.1.2.1b orchestration/experiment and all persistence remain deferred pending architectural review, data authorization and dependency evidence for its runner.
+**Status:** A2.1.2.1a descriptive metric foundation and A2.1.2.1b experiment specification/common-cohort preflight are implemented. Numerical experiment execution, descriptive result production, persistence, forecasting and visualization remain out of scope and deferred.
 
 ## Project and namespace ownership
 
@@ -24,13 +24,13 @@ The callable numerical surface is `Aetherion.Analysis.TensorSpace.TensorSpaceDes
 4. Validate collection/resource bounds before adapter allocations. The 100,000 combined fitting/warm-up cap remains Aetherion-owned; TensorSpace NumericBudget is enforced per operation and is not cumulative across a composition.
 5. The accepted transformation result, original decimal source series, dates/rows, effective identities and provenance remain authoritative. No market import or experiment is run by this foundation.
 
-### A2.1.2.1b — Controlled descriptive experiment (deferred)
+### A2.1.2.1b — Experiment contracts and common-cohort selection (implemented)
 
-- Add only a callable descriptive experiment specification/request, preflight/cohort/result contracts, bounded orchestration and validators after approval.
-- Freeze E01–E04 and the rolling 126 fit count; derive exact warm-up 0/1/2/4. Use one canonical common preflight cohort; preserve every candidate, exclusion and execution status.
-- Call A2.1.1 for each transform; call TensorSpace summary/difference operations for required generic numerical metrics. Aetherion computes domain-aware pairing and relative metrics.
-- Produce deterministic per-origin metric/results and matched summaries. Keep individual metric trade-offs; no composite ranking, p-values, model forecast or spectral analysis.
-- Later persistence (if approved) consumes the artifact proposal; it is not required to prove in-memory calculation correctness and does not change A1 stores.
+- `Aetherion.Research` owns immutable versioned specification, fixed E01–E04 controls, resource policy, cohort/preflight records and canonical specification/fitting-support/cohort identities. `Aetherion.Application.Research` resolves the verified import once, enumerates scheduled candidates, runs exact per-configuration A2.1.0 eligibility preparation, verifies common fitting support and publishes only a completed immutable preflight.
+- Freeze the rolling fit count at 126 and derive warm-up 0/1/2/4 through the accepted transformation configuration API. Apply stride to scheduled calendar sessions, retain missing-source candidates as explicit exclusions and keep individual configuration eligibility even when common-cohort membership fails.
+- Reuse verified import admission and the existing observation-domain preparation path. Strict mode uses only the candidate origin's exact UTC availability timestamp; retrospective mode preserves the accepted null-cutoff convention. No observation is moved to another origin, interpolated or silently reindexed.
+- Enforce bounded materialization before enumeration; request limits may lower but never exceed the hard ceilings. Retain one fitting-support snapshot per candidate when reproducible support is available, not four copies of fitting arrays. See [A2.1.2.1b preflight](A2_1_2_1B_EXPERIMENT_PREFLIGHT.md).
+- This stage does not invoke signal transformations or descriptive metrics, create execution/result records, aggregate outcomes, persist artifacts or run a market experiment. Numerical execution and result generation remain a separate gated stage; no composite ranking, p-values, forecast, spectral analysis or strategy claim is authorized.
 
 ### A2.1.2.2 — Separate follow-on studies
 
@@ -42,21 +42,21 @@ The callable numerical surface is `Aetherion.Analysis.TensorSpace.TensorSpaceDes
 
 Focused A2.1.2.1a R1 tests cover independently calculated financial-positive known-answer vectors for constant, increasing/decreasing ramps, alternating, sinusoidal, spike, level shift, reversal, mixed, and seeded irregular inputs; population SD; singleton net-change/difference minimums; exact Identity residuals; signed residual mean; mean absolute magnitude vs mean absolute deviation semantics; maximum absolute magnitude; RMS/net change; original endpoint/evaluation/availability mapping; expanding omitted prefixes; budget failures; ordered operation diagnostics and estimate versions; failed expected/realized support; deterministic cancellation checkpoints; canonical options; and effective identity validation. Historical-import integration tests cover rolling-126 Identity/SMA-2/3/5 with exact warm-up, original dates/source rows and identities, expanding prefixes, strict delayed-observation exclusion, genuine compressed missing sessions, future mutation invariance, append prefix invariance, and repeatability.
 
-Before A2.1.2.1b market research, retain these additional coverage gates:
+Before a later numerical-execution or market-research stage, retain these additional coverage gates:
 
 - Independent known-answer vectors for each listed fixture and all metric formulas; tolerance and undefined cases; population SD convention; zero-denominator statuses; finite-number enforcement.
 - Configuration validation: Identity/SMA-1/2/3/5/custom supported configuration identities, contradictory config rejection, exact warm-up and no extra context.
 - Rolling 126 alignment: four configurations have identical source/date/fit coordinates; correct 0/1/2/4 warm-up; 126 outputs on complete inputs; unchanged raw decimal source; endpoint residual values copied from TensorSpace.
-- Cohort: preflight all four configurations before execution; deterministic membership/reason ordering and digest; outcome-independent selection; failed/canceled configuration remains in rows and coverage; pairwise versus complete matched counts correct.
+- Execution/results: deterministic outcomes and output ledger, failed/canceled configuration coverage, and pairwise versus complete matched counts. These are not represented by the completed preflight.
 - Coordinate/expanding semantics: full results retained; matched level, first-difference and second-difference endpoint intersections are distinct; no differences bridge omitted coordinates; source mapping and date preservation.
 - Financial eligibility: missing sessions and closures stay metadata; strict delayed/unavailable observations excluded from fit and warm-up; retrospective limitations explicit; valid future price/availability mutations cannot affect origin transformation; source/import provenance retained.
 - Effective domain integrity: stable family and effective identities are distinct; configuration/algorithm/options/residual-origin mismatch is rejected; source count/operational metadata excluded from domain identity; forecast compatibility remains unimplemented here.
 - Determinism/cancellation/budgets: repeated canonical identities/content; linked application/NumericContext cancellation; no completed publication after cancellation; distinct Aetherion preparation versus TensorSpace work/memory/time failures; no successful partial result.
-- Dependency/artifacts: reject source/package/assembly mismatch; verify the assemblies loaded by the actual future runner; isolated restore and evidence checks; canonical JSON/fixed vector, per-file checksums, tamper/schema/domain/coordinate validation, bounded reader, immutable publication and staging cleanup behavior.
+- Dependency/artifacts: verify the assemblies loaded by a future numerical runner; isolated restore and evidence checks; per-file checksums, tamper/schema/domain/coordinate validation, bounded reader, immutable publication and staging cleanup behavior.
 - Retain A1/A2-V regression tests and run full Release regressions in addition to focused tests before acceptance.
 
 Synthetic outputs are not market findings. Future market data must not be committed unless explicitly authorized; the previously examined SPY data is development-only.
 
 ## Gates and unresolved design choices
 
-Architectural/source review of the completed A2.1.2.1a implementation is requested before A2.1.2.1b. The latter must define runner-loaded assembly verification, final origin/artifact/closure bounds, cohort semantics and permitted outputs. Scientific review is still required for cross-origin summaries, direction tolerances and matched comparison. Data review must establish authorized source, history, adjustment vintages, availability evidence and any untouched evaluation period. No experiment or A2.1.2.1b execution begins until those gates close.
+The 1a/1b source and contract review, data authorization, runner-loaded assembly verification, and approval of any numerical execution/output stage remain gates before executing an experiment. The 1b preflight does not create an execution result. Scientific review is still required for cross-origin summaries, direction tolerances and matched comparison. Data review must establish authorized source, history, adjustment vintages, availability evidence and any untouched evaluation period.

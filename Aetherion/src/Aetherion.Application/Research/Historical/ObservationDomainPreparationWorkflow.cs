@@ -64,6 +64,25 @@ public sealed class ObservationDomainPreparationWorkflow
                 exception.Message);
         }
 
+        ObservationDomainPreparationResult? admissionFailure = TryCreateAdmittedDataset(imported, request, cancellationToken, out HistoricalResearchDataset? dataset);
+        if (admissionFailure is not null)
+        {
+            return admissionFailure;
+        }
+
+        ArgumentNullException.ThrowIfNull(dataset);
+        return PrepareAdmittedDataset(dataset, request, cancellationToken);
+    }
+
+    internal ObservationDomainPreparationResult? TryCreateAdmittedDataset(
+        HistoricalDatasetStoredImport imported,
+        ObservationDomainPreparationRequest request,
+        CancellationToken cancellationToken,
+        out HistoricalResearchDataset? dataset)
+    {
+        ArgumentNullException.ThrowIfNull(imported);
+        ArgumentNullException.ThrowIfNull(request);
+        dataset = null;
         cancellationToken.ThrowIfCancellationRequested();
         HistoricalDatasetObservation? invalidRevision = null;
         foreach (HistoricalDatasetObservation observation in imported.Result.Observations)
@@ -103,10 +122,10 @@ public sealed class ObservationDomainPreparationWorkflow
                 imported.Result.QualityReport.Diagnostics);
         }
 
-        HistoricalResearchDataset dataset;
         try
         {
             dataset = datasetAdapter.AdaptForObservationDomain(imported, request, cancellationToken);
+            return null;
         }
         catch (OperationCanceledException)
         {
@@ -130,9 +149,13 @@ public sealed class ObservationDomainPreparationWorkflow
                 exception.Message,
                 imported.Result.QualityReport.Diagnostics);
         }
-
-        return PrepareAdmittedDataset(dataset, request, cancellationToken);
     }
+
+    internal ObservationDomainPreparationResult PrepareAdmittedDatasetForPreflight(
+        HistoricalResearchDataset dataset,
+        ObservationDomainPreparationRequest request,
+        CancellationToken cancellationToken) =>
+        PrepareAdmittedDataset(dataset, request, cancellationToken);
 
     private static ObservationDomainPreparationResult? ValidateRequest(ObservationDomainPreparationRequest request)
     {

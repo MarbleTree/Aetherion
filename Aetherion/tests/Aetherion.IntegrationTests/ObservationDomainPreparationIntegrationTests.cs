@@ -11,6 +11,8 @@ using Aetherion.Domain.MarketData;
 using Aetherion.MarketData.Calendars;
 using Aetherion.MarketData.Historical;
 using Aetherion.MarketData.Validation;
+using Aetherion.Research.Contracts;
+using Aetherion.Research.Specifications;
 using TensorSpace.Core.Data;
 using TensorSpace.Core.Execution;
 
@@ -237,12 +239,20 @@ public sealed class ObservationDomainPreparationIntegrationTests
 
         DescriptiveMetricOperationResult initialDifferences = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(initial, new NumericContext());
         DescriptiveMetricOperationResult extendedDifferences = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(extended, new NumericContext());
+        DescriptiveMetricOperationResult initialSecondDifferences = TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(initial, new NumericContext());
+        DescriptiveMetricOperationResult extendedSecondDifferences = TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(extended, new NumericContext());
         Assert.True(initialDifferences.Succeeded, initialDifferences.ErrorMessage);
         Assert.True(extendedDifferences.Succeeded, extendedDifferences.ErrorMessage);
+        Assert.True(initialSecondDifferences.Succeeded, initialSecondDifferences.ErrorMessage);
+        Assert.True(extendedSecondDifferences.Succeeded, extendedSecondDifferences.ErrorMessage);
         Assert.Equal(initialDifferences.Series!.Points.Select(point => point.OriginalFittingEndpointCoordinate),
             extendedDifferences.Series!.Points.Take(initialDifferences.Series.Points.Length).Select(point => point.OriginalFittingEndpointCoordinate));
         Assert.Equal(initialDifferences.Series.Points.Select(point => point.Value),
             extendedDifferences.Series.Points.Take(initialDifferences.Series.Points.Length).Select(point => point.Value));
+        Assert.Equal(initialSecondDifferences.Series!.Points.Select(point => point.OriginalFittingEndpointCoordinate),
+            extendedSecondDifferences.Series!.Points.Take(initialSecondDifferences.Series.Points.Length).Select(point => point.OriginalFittingEndpointCoordinate));
+        Assert.Equal(initialSecondDifferences.Series.Points.Select(point => point.Value),
+            extendedSecondDifferences.Series.Points.Take(initialSecondDifferences.Series.Points.Length).Select(point => point.Value));
         Assert.NotEqual(initialDifferences.Metrics.Single(metric => metric.Identifier == "aetherion.descriptive.signal.mean-absolute-first-difference.v1").ExpectedSampleCount,
             extendedDifferences.Metrics.Single(metric => metric.Identifier == "aetherion.descriptive.signal.mean-absolute-first-difference.v1").ExpectedSampleCount);
     }
@@ -907,6 +917,392 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(expected.Series.Points.ToArray(), actual.Series.Points.ToArray());
     }
 
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_SelectsAllFourConfigurationsOnOneCommonCohort()
+    {
+        using Fixture fixture = await CreateFixtureAsync(
+            sessionCount: 130,
+            importIdOverride: "import-00000000000000000000000000000001");
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[124], fixture.Sessions[129], 1));
+
+        DescriptiveExperimentPreflightWorkflow workflow = new();
+        DescriptiveExperimentPreflightRequest request = new(fixture.StorePath, specification);
+        DescriptiveExperimentPreflightResult first = await workflow.PrepareAsync(request);
+        DescriptiveExperimentPreflightResult repeated = await workflow.PrepareAsync(request);
+
+        Assert.True(first.Succeeded, string.Join(";", first.DiagnosticCodes));
+        DescriptiveExperimentCohort cohort = Assert.IsType<DescriptiveExperimentCohort>(first.Cohort);
+        Assert.True(repeated.Succeeded, string.Join(";", repeated.DiagnosticCodes));
+        Assert.Equal(6, cohort.CandidateCount);
+        Assert.Equal(1, cohort.CommonCohortEligibleCount);
+        Assert.Equal(5, cohort.CommonCohortExcludedCount);
+        Assert.Equal(Enumerable.Range(0, 6), cohort.CandidateOrigins.Select(candidate => candidate.CandidateOrdinal));
+        Assert.Equal(fixture.Sessions.Skip(124).Take(6), cohort.CandidateOrigins.Select(candidate => candidate.ScheduledOriginDate));
+        Assert.Equal([0, 1, 2, 3, 3, 4], cohort.CandidateOrigins.Select(candidate => candidate.Configurations.Count(configuration => configuration.EligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible)));
+        Assert.Equal(cohort.CandidateOrigins[3].Configurations[0].FittingSupportIdentity, cohort.CandidateOrigins[3].Configurations[3].FittingSupportIdentity);
+        Assert.Equal([5, 4, 3, 1], cohort.ConfigurationEligibilityCounts.Select(count => count.EligibleCount));
+        Assert.Equal([0, 1, 2, 4], DescriptiveExperimentConfiguration.FixedMatrix.Select(configuration => configuration.RequiredWarmupObservationCount));
+        Assert.True(cohort.EligibleOrigins[0].CommonCohortMember);
+        Assert.Equal(4, cohort.EligibleOrigins[0].Configurations.Length);
+        Assert.All(cohort.EligibleOrigins[0].Configurations, configuration => Assert.Equal(126, configuration.RequiredFittingObservationCount));
+        Assert.Single(cohort.EligibleOrigins[0].Configurations.Select(configuration => configuration.FittingSupportIdentity).Distinct());
+        Assert.Equal(4, cohort.EligibleOrigins[0].Configurations.Select(configuration => configuration.WarmupSupportIdentity).Distinct().Count());
+        Assert.Equal(
+        [
+            "aetherion.a2.warmup-support.v1:cacd0ceb556b98f5abb8ca1a5704ce64995219c23d4db856df727c535758a722",
+            "aetherion.a2.warmup-support.v1:da714dfa1328a6105706c365c6104eaeed1be78b24b65682e046692c775b424a",
+            "aetherion.a2.warmup-support.v1:371e90c36872cbb5aa8039e024e9b90bd657cdef59a98b9af3e5c94dced853a4",
+            "aetherion.a2.warmup-support.v1:7fe31684666deebd5db70b6e83ee903a43e139aa56c4eec96baafa6c544ae556",
+        ],
+        cohort.EligibleOrigins[0].Configurations.Select(configuration => configuration.WarmupSupportIdentity));
+        DescriptiveExperimentFittingSupport fittingSupport = Assert.IsType<DescriptiveExperimentFittingSupport>(cohort.EligibleOrigins[0].FittingSupport);
+        Assert.Equal(Enumerable.Range(4, 126).Select(index => 100.125m + index), fittingSupport.OriginalAdjustedCloseValues);
+        Assert.Equal(fixture.Sessions.Skip(4).Take(126), fittingSupport.OriginalCoordinateMappings.Select(mapping => mapping.OriginalSessionDate));
+        Assert.Equal(Enumerable.Range(6, 126), fittingSupport.OriginalCoordinateMappings.Select(mapping => mapping.SourceRowNumber));
+        Assert.Equal(Enumerable.Range(0, 126), fittingSupport.OriginalCoordinateMappings.Select(mapping => mapping.NumericalCoordinate));
+        Assert.All(fittingSupport.OriginalCoordinateMappings, mapping => Assert.Equal(ObservationAvailabilityEvidence.RetrospectiveAvailabilityUnknown, mapping.AvailabilityEvidence));
+        Assert.Equal(Enumerable.Range(1, 5), fittingSupport.ProspectiveTargets.Select(target => target.Horizon));
+        Assert.Equal(Enumerable.Range(126, 5), fittingSupport.ProspectiveTargets.Select(target => target.NumericalCoordinate));
+        Assert.Equal("aetherion.a2.fitting-support.v1:3caf34163209af1991f64b18c8d53cc1b3c40661a4b40c95a8e4848b6347f511", fittingSupport.FittingSupportIdentity);
+        Assert.Equal("aetherion.a2.descriptive-preflight-cohort.v1:7f605889d18d025a40caba0943916eb81a29b59ed0d2bf1182672de64508db61", cohort.CohortIdentity);
+        Assert.Equal(cohort.CohortIdentity, repeated.Cohort!.CohortIdentity);
+        Assert.Equal(specification.SpecificationIdentity, repeated.Specification.SpecificationIdentity);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_StrideUsesScheduledSessionsAndKeepsMissingOriginCandidate()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 140, omittedSessionIndices: [131]);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[129], fixture.Sessions[133], 2));
+
+        DescriptiveExperimentPreflightResult result = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, specification));
+
+        Assert.True(result.Succeeded, string.Join(";", result.DiagnosticCodes));
+        DescriptiveExperimentCohort cohort = result.Cohort!;
+        Assert.Equal([fixture.Sessions[129], fixture.Sessions[131], fixture.Sessions[133]], cohort.CandidateOrigins.Select(candidate => candidate.ScheduledOriginDate));
+        DescriptiveExperimentCandidateOrigin missingOrigin = cohort.CandidateOrigins[1];
+        Assert.False(missingOrigin.CommonCohortMember);
+        Assert.Equal("aetherion.a2.preflight.origin_observation_missing", Assert.Single(missingOrigin.ExclusionReasonCodes));
+        Assert.All(missingOrigin.Configurations, configuration => Assert.Equal(DescriptiveExperimentEligibilityStatus.Excluded, configuration.EligibilityStatus));
+        Assert.Contains(
+            "aetherion.a2.observation_domain.missing_expected_session_compressed",
+            cohort.CandidateOrigins[2].Configurations[3].DiagnosticCodes);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_LongWarmupGapDoesNotInvalidateShorterConfigurations()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 131, omittedSessionIndices: [1]);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[130], fixture.Sessions[130], 1),
+            gapPolicy: ObservationGapPolicy.Reject);
+
+        DescriptiveExperimentPreflightResult result = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, specification));
+
+        Assert.True(result.Succeeded, string.Join(";", result.DiagnosticCodes));
+        DescriptiveExperimentCandidateOrigin candidate = Assert.Single(result.Cohort!.CandidateOrigins);
+        Assert.False(candidate.CommonCohortMember);
+        Assert.Equal(
+            [DescriptiveExperimentEligibilityStatus.Eligible, DescriptiveExperimentEligibilityStatus.Eligible,
+                DescriptiveExperimentEligibilityStatus.Eligible, DescriptiveExperimentEligibilityStatus.Excluded],
+            candidate.Configurations.Select(configuration => configuration.EligibilityStatus));
+        Assert.Equal("aetherion.a2.preflight.missing_sessions_rejected", candidate.Configurations[3].ExclusionReasonCode);
+        Assert.Equal(candidate.Configurations[0].FittingSupportIdentity, candidate.Configurations[3].FittingSupportIdentity);
+        Assert.Equal(126, candidate.FittingSupport!.OriginalAdjustedCloseValues.Length);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_StrictModeUsesExactOriginCutoffAndExcludesDelayedFittingData()
+    {
+        using Fixture fixture = await CreateFixtureAsync(
+            sessionCount: 132,
+            includeAvailability: true,
+            availabilityOverrideIndex: 5,
+            availabilityOverride: AvailabilityAt(SessionDateAtIndex(131)).AddHours(1));
+        DateOnly origin = fixture.Sessions[131];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1),
+            admissionMode: DescriptiveExperimentAdmissionMode.StrictPointInTime);
+
+        DescriptiveExperimentPreflightResult result = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, specification));
+
+        Assert.True(result.Succeeded, string.Join(";", result.DiagnosticCodes));
+        DescriptiveExperimentCandidateOrigin candidate = Assert.Single(result.Cohort!.EligibleOrigins);
+        DateTimeOffset cutoff = AvailabilityAt(origin);
+        Assert.Equal(cutoff, candidate.InformationCutoffUtc);
+        Assert.All(candidate.FittingSupport!.OriginalCoordinateMappings, mapping => Assert.True(mapping.DataAvailableAtUtc <= cutoff));
+        Assert.DoesNotContain(fixture.Sessions[5], candidate.FittingSupport.OriginalCoordinateMappings.Select(mapping => mapping.OriginalSessionDate));
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_StrictModeRetainsDelayedWarmupExclusionEvidence()
+    {
+        using Fixture fixture = await CreateFixtureAsync(
+            sessionCount: 133,
+            includeAvailability: true,
+            availabilityOverrideIndex: 5,
+            availabilityOverride: AvailabilityAt(SessionDateAtIndex(132)).AddHours(1));
+        DateOnly origin = fixture.Sessions[132];
+        HistoricalDatasetStoredImport delayedWarmupImport = await new HistoricalDatasetArtifactStore(fixture.StorePath).GetAsync(fixture.ImportId, CancellationToken.None);
+        Assert.Equal(fixture.Sessions[5], delayedWarmupImport.Result.Observations[5].SessionDate);
+        Assert.Equal(23, delayedWarmupImport.Result.Observations[5].DataAvailableAtUtc!.Value.Hour);
+        ObservationDomainPreparationResult directPreparation = await PrepareAsync(
+            fixture,
+            origin,
+            HistoricalResearchMode.StrictPointInTime,
+            AvailabilityAt(origin),
+            ObservationWindowPolicy.RollingObservationCount,
+            126,
+            4);
+        Assert.True(directPreparation.Succeeded);
+        Assert.Contains(
+            "aetherion.a2.observation_domain.observation_unavailable_at_cutoff",
+            directPreparation.Series!.Diagnostics.Select(diagnostic => diagnostic.Code));
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1),
+            admissionMode: DescriptiveExperimentAdmissionMode.StrictPointInTime);
+
+        DescriptiveExperimentPreflightResult result = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, specification));
+
+        Assert.True(result.Succeeded, string.Join(";", result.DiagnosticCodes));
+        DescriptiveExperimentCandidateOrigin candidate = Assert.Single(result.Cohort!.EligibleOrigins);
+        Assert.Contains(
+            "aetherion.a2.observation_domain.observation_unavailable_at_cutoff",
+            candidate.Configurations[3].DiagnosticCodes);
+        Assert.Equal(126, candidate.Configurations[3].RequiredFittingObservationCount);
+        Assert.Equal(4, candidate.Configurations[3].RequiredWarmupObservationCount);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_ExceptionalClosureIsNotEnumeratedAsCandidate()
+    {
+        DateOnly closure = new(2023, 1, 10);
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 10, exceptionalClosures: [closure]);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(new DateOnly(2023, 1, 9), new DateOnly(2023, 1, 11), 1));
+
+        DescriptiveExperimentPreflightResult result = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, specification));
+
+        Assert.True(result.Succeeded, string.Join(";", result.DiagnosticCodes));
+        Assert.Equal([new DateOnly(2023, 1, 9), new DateOnly(2023, 1, 11)], result.Cohort!.CandidateOrigins.Select(candidate => candidate.ScheduledOriginDate));
+        Assert.DoesNotContain(closure, result.Cohort.CandidateOrigins.Select(candidate => candidate.ScheduledOriginDate));
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_RejectsUnadmittedQualityWarningsAtSourceBoundary()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 140, omittedSessionIndices: [131]);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[132], fixture.Sessions[132], 1),
+            acceptQualityWarnings: false);
+
+        DescriptiveExperimentPreflightResult result = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, specification));
+
+        Assert.Equal(DescriptiveExperimentPreflightStatus.SourceRejected, result.Status);
+        Assert.Null(result.Cohort);
+        Assert.Contains("aetherion.a2.preflight.source_admission_rejected", result.DiagnosticCodes);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_RejectsSourceChecksumMismatchBeforeCandidateEnumeration()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[124], fixture.Sessions[129], 1),
+            sourceChecksumOverride: new string('c', 64));
+
+        DescriptiveExperimentPreflightResult result = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, specification));
+
+        Assert.Equal(DescriptiveExperimentPreflightStatus.SourceIdentityMismatch, result.Status);
+        Assert.Null(result.Cohort);
+        Assert.Contains("aetherion.a2.preflight.source_checksum_mismatch", result.DiagnosticCodes);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_EmptyScheduleIsCompletedAndResourceLimitsRejectWithoutTruncation()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DescriptiveExperimentSpecification emptySpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(new DateOnly(2024, 1, 6), new DateOnly(2024, 1, 7), 1));
+        DescriptiveExperimentPreflightResult empty = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, emptySpecification));
+
+        Assert.True(empty.Succeeded, string.Join(";", empty.DiagnosticCodes));
+        Assert.Empty(empty.Cohort!.CandidateOrigins);
+        Assert.Equal(0, empty.Cohort.CommonCohortEligibleCount);
+
+        DescriptiveExperimentSpecification boundedSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[124], fixture.Sessions[129], 1));
+        DescriptiveExperimentResourcePolicy lowerPolicy = new(2_000, 8_000, 1_024, 25_000, 5, 100_000);
+        DescriptiveExperimentPreflightResult resourceRejected = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, boundedSpecification, lowerPolicy));
+        Assert.Equal(DescriptiveExperimentPreflightStatus.ResourceLimit, resourceRejected.Status);
+        Assert.Null(resourceRejected.Cohort);
+        Assert.Contains("aetherion.a2.preflight.calendar_date_traversal_limit", resourceRejected.DiagnosticCodes);
+
+        DescriptiveExperimentResourcePolicy candidateLimit = new(2, 8, 1_024, 25_000, 36_600, 100_000);
+        DescriptiveExperimentPreflightResult candidateLimitRejected = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, boundedSpecification, candidateLimit));
+        Assert.Equal(DescriptiveExperimentPreflightStatus.ResourceLimit, candidateLimitRejected.Status);
+        Assert.Null(candidateLimitRejected.Cohort);
+        Assert.Contains("aetherion.a2.preflight.candidate_origin_limit", candidateLimitRejected.DiagnosticCodes);
+
+        DescriptiveExperimentResourcePolicy sessionLimit = new(2_000, 8_000, 1_024, 5, 36_600, 100_000);
+        DescriptiveExperimentPreflightResult sessionLimitRejected = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, boundedSpecification, sessionLimit));
+        Assert.Equal(DescriptiveExperimentPreflightStatus.ResourceLimit, sessionLimitRejected.Status);
+        Assert.Null(sessionLimitRejected.Cohort);
+        Assert.Contains("aetherion.a2.preflight.scheduled_session_limit", sessionLimitRejected.DiagnosticCodes);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_PropagatesCancellationWithoutPublishingACohort()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[124], fixture.Sessions[129], 1));
+        using CancellationTokenSource cancellation = new();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new DescriptiveExperimentPreflightRequest(fixture.StorePath, specification), cancellation.Token));
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_FuturePriceMutationPreservesInputSupportButChangesSourceIdentity()
+    {
+        using Fixture original = await CreateFixtureAsync(sessionCount: 140);
+        using Fixture futureChanged = await CreateFixtureAsync(sessionCount: 140, alterPricesFromIndex: 131);
+        DateOnly origin = original.Sessions[129];
+        DescriptiveExperimentSpecification originalSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            original,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentSpecification changedSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            futureChanged,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+
+        DescriptiveExperimentPreflightWorkflow workflow = new();
+        DescriptiveExperimentPreflightResult originalResult = await workflow.PrepareAsync(new(original.StorePath, originalSpecification));
+        DescriptiveExperimentPreflightResult changedResult = await workflow.PrepareAsync(new(futureChanged.StorePath, changedSpecification));
+
+        Assert.True(originalResult.Succeeded, string.Join(";", originalResult.DiagnosticCodes));
+        Assert.True(changedResult.Succeeded, string.Join(";", changedResult.DiagnosticCodes));
+        DescriptiveExperimentCandidateOrigin originalCandidate = Assert.Single(originalResult.Cohort!.EligibleOrigins);
+        DescriptiveExperimentCandidateOrigin changedCandidate = Assert.Single(changedResult.Cohort!.EligibleOrigins);
+        Assert.Equal(originalCandidate.FittingSupport!.OriginalAdjustedCloseValues.ToArray(), changedCandidate.FittingSupport!.OriginalAdjustedCloseValues.ToArray());
+        Assert.Equal(originalCandidate.FittingSupport.OriginalCoordinateMappings.ToArray(), changedCandidate.FittingSupport.OriginalCoordinateMappings.ToArray());
+        Assert.Equal(originalCandidate.CommonCohortMember, changedCandidate.CommonCohortMember);
+        Assert.NotEqual(originalSpecification.SpecificationIdentity, changedSpecification.SpecificationIdentity);
+        Assert.NotEqual(originalCandidate.FittingSupportIdentity, changedCandidate.FittingSupportIdentity);
+        Assert.NotEqual(originalResult.Cohort.CohortIdentity, changedResult.Cohort!.CohortIdentity);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentPreflight_FutureAvailabilityMutationPreservesInputSupportButChangesSourceIdentity()
+    {
+        using Fixture original = await CreateFixtureAsync(sessionCount: 140, includeAvailability: true);
+        DateOnly changedAvailabilityDate = new(2023, 1, 3);
+        UsEquityTradingCalendar calendar = new("NYSE");
+        for (int index = 0; index < 135; index++)
+        {
+            changedAvailabilityDate = calendar.NextTradingSession(changedAvailabilityDate);
+        }
+
+        using Fixture changed = await CreateFixtureAsync(
+            sessionCount: 140,
+            includeAvailability: true,
+            availabilityOverrideIndex: 135,
+            availabilityOverride: AvailabilityAt(changedAvailabilityDate).AddHours(1));
+        DateOnly origin = original.Sessions[129];
+        DescriptiveExperimentSpecification originalSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            original,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentSpecification changedSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            changed,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+
+        DescriptiveExperimentPreflightWorkflow workflow = new();
+        DescriptiveExperimentPreflightResult originalResult = await workflow.PrepareAsync(new(original.StorePath, originalSpecification));
+        DescriptiveExperimentPreflightResult changedResult = await workflow.PrepareAsync(new(changed.StorePath, changedSpecification));
+
+        Assert.True(originalResult.Succeeded, string.Join(";", originalResult.DiagnosticCodes));
+        Assert.True(changedResult.Succeeded, string.Join(";", changedResult.DiagnosticCodes));
+        DescriptiveExperimentCandidateOrigin originalCandidate = Assert.Single(originalResult.Cohort!.EligibleOrigins);
+        DescriptiveExperimentCandidateOrigin changedCandidate = Assert.Single(changedResult.Cohort!.EligibleOrigins);
+        Assert.Equal(originalCandidate.FittingSupport!.OriginalAdjustedCloseValues.ToArray(), changedCandidate.FittingSupport!.OriginalAdjustedCloseValues.ToArray());
+        Assert.Equal(originalCandidate.FittingSupport.OriginalCoordinateMappings.ToArray(), changedCandidate.FittingSupport.OriginalCoordinateMappings.ToArray());
+        Assert.NotEqual(originalSpecification.SpecificationIdentity, changedSpecification.SpecificationIdentity);
+        Assert.NotEqual(originalCandidate.FittingSupportIdentity, changedCandidate.FittingSupportIdentity);
+    }
+
+    private static async Task<DescriptiveExperimentSpecification> CreateDescriptiveExperimentSpecificationAsync(
+        Fixture fixture,
+        DescriptiveExperimentOriginSchedule schedule,
+        DescriptiveExperimentAdmissionMode admissionMode = DescriptiveExperimentAdmissionMode.Retrospective,
+        ObservationGapPolicy gapPolicy = ObservationGapPolicy.CompressEligibleObservations,
+        bool acceptQualityWarnings = true,
+        string? sourceChecksumOverride = null)
+    {
+        HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(fixture.StorePath)
+            .GetAsync(fixture.ImportId, CancellationToken.None);
+        HistoricalDatasetImportSpecification source = imported.Result.Specification;
+        return new DescriptiveExperimentSpecification(
+            new DescriptiveExperimentSourceReference(
+                imported.ImportId,
+                imported.Result.ResearchFingerprint.Value,
+                sourceChecksumOverride ?? imported.Result.SourceSha256,
+                source.Instrument,
+                source.SourceIdentifier!,
+                source.DatasetIdentifier,
+                ObservationDomainSeriesMetadata.PriceBasisIdentifier,
+                source.PriceAdjustmentPolicy,
+                source.ProviderAdjustmentMethodology,
+                source.AvailabilityPolicy.ToString(),
+                imported.Result.ReadinessAssessment.HistoricalEvidenceIndependentlyVerified,
+                source.ProviderRevisionIdentifier,
+                source.SourceRetrievedAtUtc),
+            admissionMode,
+            admissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
+                ? DescriptiveExperimentSpecification.StrictOriginCutoffPolicyIdentifier
+                : DescriptiveExperimentSpecification.RetrospectiveNullCutoffPolicyIdentifier,
+            source.CalendarIdentifier,
+            source.CalendarVersion,
+            source.ExceptionalCalendarClosures,
+            gapPolicy,
+            acceptQualityWarnings,
+            schedule,
+            DescriptiveExperimentResourcePolicy.Default,
+            new DescriptiveExperimentNumericSettings(
+                17,
+                1e-10,
+                1e-8,
+                "tensorspace.missing.reject.v1",
+                "tensorspace.infinite.reject.v1",
+                10_000_000,
+                100_000_000,
+                30_000));
+    }
+
     private static async Task<ObservationDomainPreparationResult> PrepareAsync(
         Fixture fixture,
         DateOnly origin,
@@ -953,7 +1349,8 @@ public sealed class ObservationDomainPreparationIntegrationTests
         DateTimeOffset? availabilityOverride = null,
         int? providerRevisionOverrideIndex = null,
         string? providerRevisionOverride = null,
-        bool swapFirstTwoSourceRows = false)
+        bool swapFirstTwoSourceRows = false,
+        string? importIdOverride = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"aetherion-observation-domain-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -1045,7 +1442,7 @@ public sealed class ObservationDomainPreparationIntegrationTests
             throw new InvalidOperationException(string.Join("; ", imported.QualityReport.Diagnostics.Select(item => item.Message)));
         }
 
-        string importId = HistoricalDatasetArtifactStore.CreateImportId();
+        string importId = importIdOverride ?? HistoricalDatasetArtifactStore.CreateImportId();
         await new HistoricalDatasetArtifactStore(storePath).SaveAsync(
             importId,
             new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero),
@@ -1057,6 +1454,18 @@ public sealed class ObservationDomainPreparationIntegrationTests
 
     private static DateTimeOffset AvailabilityAt(DateOnly session) =>
         new(session.ToDateTime(new TimeOnly(22, 0), DateTimeKind.Utc));
+
+    private static DateOnly SessionDateAtIndex(int index)
+    {
+        UsEquityTradingCalendar calendar = new("NYSE");
+        DateOnly session = new(2023, 1, 3);
+        for (int current = 0; current < index; current++)
+        {
+            session = calendar.NextTradingSession(session);
+        }
+
+        return session;
+    }
 
     private sealed class Fixture : IDisposable
     {

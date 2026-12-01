@@ -1,0 +1,625 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Aetherion.Analysis.Contracts;
+using Aetherion.Domain.Entities;
+using Aetherion.Domain.MarketData;
+using Aetherion.Research.Fingerprinting;
+
+namespace Aetherion.Research.Specifications;
+
+public enum DescriptiveExperimentAdmissionMode
+{
+    StrictPointInTime = 0,
+    Retrospective = 1,
+}
+
+public sealed record DescriptiveExperimentSourceReference
+{
+    public DescriptiveExperimentSourceReference(
+        string historicalImportId,
+        string contentFingerprint,
+        string sourceChecksumSha256,
+        Instrument instrument,
+        string sourceIdentifier,
+        string datasetIdentifier,
+        string priceBasisIdentifier,
+        PriceAdjustmentPolicy priceAdjustmentPolicy,
+        string? adjustmentMethodology,
+        string availabilityPolicyIdentifier,
+        bool historicalEvidenceIndependentlyVerified,
+        string? sourceRevisionIdentifier = null,
+        DateTimeOffset? sourceRetrievedAtUtc = null)
+    {
+        HistoricalImportId = RequireText(historicalImportId, nameof(historicalImportId));
+        if (HistoricalImportId.Length != 39
+            || !HistoricalImportId.StartsWith("import-", StringComparison.Ordinal)
+            || HistoricalImportId.AsSpan(7).ToString().Any(character => character is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')))
+        {
+            throw new ArgumentException("Historical import identifier must use the verified A1 import-id format.", nameof(historicalImportId));
+        }
+
+        ContentFingerprint = RequireText(contentFingerprint, nameof(contentFingerprint));
+        const string fingerprintPrefix = "aetherion.a1.historical-import.v1:";
+        if (!ContentFingerprint.StartsWith(fingerprintPrefix, StringComparison.Ordinal)
+            || ContentFingerprint.Length != fingerprintPrefix.Length + 64
+            || ContentFingerprint[fingerprintPrefix.Length..].Any(character => character is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')))
+        {
+            throw new ArgumentException("Content fingerprint must use the existing A1 schema-v1 SHA-256 identity.", nameof(contentFingerprint));
+        }
+
+        SourceChecksumSha256 = RequireLowerSha256(sourceChecksumSha256, nameof(sourceChecksumSha256));
+        ArgumentNullException.ThrowIfNull(instrument);
+        Instrument = instrument;
+        SourceIdentifier = RequireText(sourceIdentifier, nameof(sourceIdentifier));
+        DatasetIdentifier = RequireText(datasetIdentifier, nameof(datasetIdentifier));
+        PriceBasisIdentifier = RequireText(priceBasisIdentifier, nameof(priceBasisIdentifier));
+        if (!Enum.IsDefined(priceAdjustmentPolicy) || priceAdjustmentPolicy == PriceAdjustmentPolicy.Unknown)
+        {
+            throw new ArgumentOutOfRangeException(nameof(priceAdjustmentPolicy));
+        }
+
+        PriceAdjustmentPolicy = priceAdjustmentPolicy;
+        AdjustmentMethodology = string.IsNullOrWhiteSpace(adjustmentMethodology) ? null : adjustmentMethodology.Trim();
+        if (priceAdjustmentPolicy == PriceAdjustmentPolicy.ProviderDefined && AdjustmentMethodology is null)
+        {
+            throw new ArgumentException("Provider-defined price adjustment requires its methodology.", nameof(adjustmentMethodology));
+        }
+
+        if (priceAdjustmentPolicy != PriceAdjustmentPolicy.ProviderDefined && AdjustmentMethodology is not null)
+        {
+            throw new ArgumentException("Adjustment methodology is valid only for provider-defined adjustment.", nameof(adjustmentMethodology));
+        }
+
+        AvailabilityPolicyIdentifier = RequireText(availabilityPolicyIdentifier, nameof(availabilityPolicyIdentifier));
+        HistoricalEvidenceIndependentlyVerified = historicalEvidenceIndependentlyVerified;
+        SourceRevisionIdentifier = string.IsNullOrWhiteSpace(sourceRevisionIdentifier) ? null : RequireText(sourceRevisionIdentifier, nameof(sourceRevisionIdentifier));
+        if (sourceRetrievedAtUtc.HasValue
+            && (sourceRetrievedAtUtc.Value == default || sourceRetrievedAtUtc.Value.Offset != TimeSpan.Zero))
+        {
+            throw new ArgumentException("Source retrieval time must be a non-default UTC timestamp.", nameof(sourceRetrievedAtUtc));
+        }
+
+        SourceRetrievedAtUtc = sourceRetrievedAtUtc;
+    }
+
+    public string HistoricalImportId { get; }
+    public string ContentFingerprint { get; }
+    public string SourceChecksumSha256 { get; }
+    public Instrument Instrument { get; }
+    public string SourceIdentifier { get; }
+    public string DatasetIdentifier { get; }
+    public string PriceBasisIdentifier { get; }
+    public PriceAdjustmentPolicy PriceAdjustmentPolicy { get; }
+    public string? AdjustmentMethodology { get; }
+    public string AvailabilityPolicyIdentifier { get; }
+    public bool HistoricalEvidenceIndependentlyVerified { get; }
+    public string? SourceRevisionIdentifier { get; }
+    public DateTimeOffset? SourceRetrievedAtUtc { get; }
+
+    internal static string RequireText(string value, string parameterName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, parameterName);
+        string normalized = value.Trim();
+        if (normalized.Length > 512 || normalized.Any(char.IsControl))
+        {
+            throw new ArgumentException("Value must contain at most 512 non-control characters.", parameterName);
+        }
+
+        return normalized;
+    }
+
+    internal static string RequireLowerSha256(string value, string parameterName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, parameterName);
+        if (value.Length != 64 || value.Any(character => character is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')))
+        {
+            throw new ArgumentException("Value must be lowercase SHA-256 hexadecimal.", parameterName);
+        }
+
+        return value;
+    }
+}
+
+public sealed record DescriptiveExperimentOriginSchedule
+{
+    public DescriptiveExperimentOriginSchedule(DateOnly startDateInclusive, DateOnly endDateInclusive, int scheduledSessionStride)
+    {
+        if (startDateInclusive == default || endDateInclusive == default || endDateInclusive < startDateInclusive)
+        {
+            throw new ArgumentOutOfRangeException(nameof(endDateInclusive), "The inclusive date range must be valid and ascending.");
+        }
+
+        if (scheduledSessionStride <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scheduledSessionStride));
+        }
+
+        StartDateInclusive = startDateInclusive;
+        EndDateInclusive = endDateInclusive;
+        ScheduledSessionStride = scheduledSessionStride;
+    }
+
+    public DateOnly StartDateInclusive { get; }
+    public DateOnly EndDateInclusive { get; }
+    public int ScheduledSessionStride { get; }
+}
+
+public sealed record DescriptiveExperimentResourcePolicy
+{
+    public const int HardMaximumCandidateOrigins = 2_000;
+    public const int HardMaximumConfigurationPreflightRecords = 8_000;
+    public const int HardMaximumExceptionalClosureEntries = 1_024;
+    public const int HardMaximumScheduledSessions = 25_000;
+    public const int HardMaximumCalendarDateTraversal = 36_600;
+    public const int HardMaximumPreparedObservations = 100_000;
+    public const int FixedConfigurationCount = 4;
+
+    public DescriptiveExperimentResourcePolicy(
+        int maximumCandidateOrigins = HardMaximumCandidateOrigins,
+        int maximumConfigurationPreflightRecords = HardMaximumConfigurationPreflightRecords,
+        int maximumExceptionalClosureEntries = HardMaximumExceptionalClosureEntries,
+        int maximumScheduledSessions = HardMaximumScheduledSessions,
+        int maximumCalendarDateTraversal = HardMaximumCalendarDateTraversal,
+        int maximumPreparedObservations = HardMaximumPreparedObservations)
+    {
+        ValidateBound(maximumCandidateOrigins, 1, HardMaximumCandidateOrigins, nameof(maximumCandidateOrigins));
+        ValidateBound(maximumConfigurationPreflightRecords, FixedConfigurationCount, HardMaximumConfigurationPreflightRecords, nameof(maximumConfigurationPreflightRecords));
+        ValidateBound(maximumExceptionalClosureEntries, 0, HardMaximumExceptionalClosureEntries, nameof(maximumExceptionalClosureEntries));
+        ValidateBound(maximumScheduledSessions, 1, HardMaximumScheduledSessions, nameof(maximumScheduledSessions));
+        ValidateBound(maximumCalendarDateTraversal, 1, HardMaximumCalendarDateTraversal, nameof(maximumCalendarDateTraversal));
+        ValidateBound(maximumPreparedObservations, 1, HardMaximumPreparedObservations, nameof(maximumPreparedObservations));
+        MaximumCandidateOrigins = maximumCandidateOrigins;
+        MaximumConfigurationPreflightRecords = maximumConfigurationPreflightRecords;
+        MaximumExceptionalClosureEntries = maximumExceptionalClosureEntries;
+        MaximumScheduledSessions = maximumScheduledSessions;
+        MaximumCalendarDateTraversal = maximumCalendarDateTraversal;
+        MaximumPreparedObservations = maximumPreparedObservations;
+    }
+
+    public static DescriptiveExperimentResourcePolicy Default { get; } = new();
+
+    public int MaximumCandidateOrigins { get; }
+    public int MaximumConfigurationPreflightRecords { get; }
+    public int MaximumExceptionalClosureEntries { get; }
+    public int MaximumScheduledSessions { get; }
+    public int MaximumCalendarDateTraversal { get; }
+    public int MaximumPreparedObservations { get; }
+
+    public bool IsNoGreaterThan(DescriptiveExperimentResourcePolicy limit) =>
+        MaximumCandidateOrigins <= limit.MaximumCandidateOrigins
+        && MaximumConfigurationPreflightRecords <= limit.MaximumConfigurationPreflightRecords
+        && MaximumExceptionalClosureEntries <= limit.MaximumExceptionalClosureEntries
+        && MaximumScheduledSessions <= limit.MaximumScheduledSessions
+        && MaximumCalendarDateTraversal <= limit.MaximumCalendarDateTraversal
+        && MaximumPreparedObservations <= limit.MaximumPreparedObservations;
+
+    private static void ValidateBound(int value, int minimum, int maximum, string parameterName)
+    {
+        if (value < minimum || value > maximum)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, $"Value must be between {minimum.ToString(CultureInfo.InvariantCulture)} and {maximum.ToString(CultureInfo.InvariantCulture)}.");
+        }
+    }
+}
+
+public sealed record DescriptiveExperimentNumericSettings
+{
+    public DescriptiveExperimentNumericSettings(
+        int? randomSeed,
+        double absoluteTolerance,
+        double relativeTolerance,
+        string missingValuePolicyIdentifier,
+        string infiniteValuePolicyIdentifier,
+        long maximumWorkUnits,
+        long maximumMemoryBytes,
+        long maximumExecutionMilliseconds)
+    {
+        if (!double.IsFinite(absoluteTolerance) || absoluteTolerance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(absoluteTolerance));
+        }
+
+        if (!double.IsFinite(relativeTolerance) || relativeTolerance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(relativeTolerance));
+        }
+
+        if (maximumWorkUnits <= 0 || maximumMemoryBytes <= 0 || maximumExecutionMilliseconds <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maximumWorkUnits), "Numerical execution limits must be positive.");
+        }
+
+        RandomSeed = randomSeed;
+        AbsoluteTolerance = absoluteTolerance;
+        RelativeTolerance = relativeTolerance;
+        MissingValuePolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(missingValuePolicyIdentifier, nameof(missingValuePolicyIdentifier));
+        InfiniteValuePolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(infiniteValuePolicyIdentifier, nameof(infiniteValuePolicyIdentifier));
+        MaximumWorkUnits = maximumWorkUnits;
+        MaximumMemoryBytes = maximumMemoryBytes;
+        MaximumExecutionMilliseconds = maximumExecutionMilliseconds;
+    }
+
+    public int? RandomSeed { get; }
+    public double AbsoluteTolerance { get; }
+    public double RelativeTolerance { get; }
+    public string MissingValuePolicyIdentifier { get; }
+    public string InfiniteValuePolicyIdentifier { get; }
+    public long MaximumWorkUnits { get; }
+    public long MaximumMemoryBytes { get; }
+    public long MaximumExecutionMilliseconds { get; }
+}
+
+public sealed record DescriptiveExperimentConfiguration
+{
+    public DescriptiveExperimentConfiguration(string experimentIdentifier, SignalTransformationConfiguration transformation)
+    {
+        ExperimentIdentifier = DescriptiveExperimentSourceReference.RequireText(experimentIdentifier, nameof(experimentIdentifier));
+        ArgumentNullException.ThrowIfNull(transformation);
+        Transformation = transformation;
+        RequiredWarmupObservationCount = transformation.RequiredWarmupObservationCount(ObservationWindowPolicy.RollingObservationCount);
+    }
+
+    public string ExperimentIdentifier { get; }
+    public SignalTransformationConfiguration Transformation { get; }
+    public int RequiredWarmupObservationCount { get; }
+
+    public static ImmutableArray<DescriptiveExperimentConfiguration> FixedMatrix { get; } =
+    [
+        new("E01", SignalTransformationConfiguration.Identity),
+        new("E02", SignalTransformationConfiguration.TrailingSimpleMovingAverage(2)),
+        new("E03", SignalTransformationConfiguration.TrailingSimpleMovingAverage(3)),
+        new("E04", SignalTransformationConfiguration.TrailingSimpleMovingAverage(5)),
+    ];
+}
+
+public sealed record NumericalDependencyBaseline
+{
+    private NumericalDependencyBaseline(string sourceCommit, string corePackageSha256, string signalProcessingPackageSha256)
+    {
+        SourceCommit = DescriptiveExperimentSourceReference.RequireText(sourceCommit, nameof(sourceCommit));
+        CorePackageSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(corePackageSha256, nameof(corePackageSha256));
+        SignalProcessingPackageSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(signalProcessingPackageSha256, nameof(signalProcessingPackageSha256));
+    }
+
+    public string SourceCommit { get; }
+    public string CorePackageSha256 { get; }
+    public string SignalProcessingPackageSha256 { get; }
+
+    public static NumericalDependencyBaseline AcceptedTensorSpaceT5 { get; } = new(
+        "499e2dff34637386bdea82663d0871fe08fe6392",
+        "b6ec08f72388552a85ae23bc85ae2c05e2f86142417ff421ae5927d5760fe74f",
+        "a486d219c990be2a7fd2b562dc003b6ac326ce5608558b1782abc059f739e642");
+}
+
+public sealed class DescriptiveExperimentSpecification
+{
+    public const string CurrentSchemaIdentifier = "aetherion.a2.descriptive-experiment-specification.v1";
+    public const int CurrentSchemaVersion = 1;
+    public const string ExperimentFamilyIdentifier = "aetherion.a2.descriptive-transformation-comparison.v1";
+    public const string ResearchQuestionIdentifier = "Q1";
+    public const string ExperimentPurposeIdentifier = "descriptive";
+    public const int FittingObservationCount = 126;
+    public const string FixedPriceBasisIdentifier = "NormalizedAdjustedClose";
+    public const string CommonCohortPolicyIdentifier = "aetherion.a2.common-four-configuration-cohort.v1";
+    public const string DefaultDeterministicResultPolicyIdentifier = "aetherion.a2.deterministic-results.v1";
+    public const string StrictOriginCutoffPolicyIdentifier = "aetherion.a2.strict-origin-availability-cutoff.v1";
+    public const string RetrospectiveNullCutoffPolicyIdentifier = "aetherion.a2.retrospective-null-cutoff.v1";
+
+    private static readonly ImmutableArray<(string Identifier, int Version)> MetricInventory =
+    [
+        ("aetherion.descriptive.signal.observation-count.v1", 1),
+        ("aetherion.descriptive.signal.minimum.v1", 1),
+        ("aetherion.descriptive.signal.maximum.v1", 1),
+        ("aetherion.descriptive.signal.mean.v1", 1),
+        ("aetherion.descriptive.signal.standard-deviation.population.v1", 1),
+        ("aetherion.descriptive.signal.net-change.v1", 1),
+        ("aetherion.descriptive.signal.first-difference.v1", 1),
+        ("aetherion.descriptive.signal.second-difference.v1", 1),
+        ("aetherion.descriptive.signal.mean-absolute-first-difference.v1", 1),
+        ("aetherion.descriptive.signal.mean-absolute-second-difference.v1", 1),
+        ("aetherion.descriptive.signal.rms-first-difference.v1", 1),
+        ("aetherion.descriptive.signal.rms-second-difference.v1", 1),
+        ("aetherion.descriptive.residual.mean.v1", 1),
+        ("aetherion.descriptive.residual.mean-absolute.v1", 1),
+        ("aetherion.descriptive.residual.rms.v1", 1),
+        ("aetherion.descriptive.residual.maximum-absolute.v1", 1),
+        ("aetherion.descriptive.comparison.roughness-ratio.v1", 1),
+        ("aetherion.descriptive.comparison.roughness-reduction.v1", 1),
+        ("aetherion.descriptive.comparison.net-change-difference.v1", 1),
+        ("aetherion.descriptive.comparison.first-difference-direction-agreement.v1", 1),
+    ];
+
+    public DescriptiveExperimentSpecification(
+        DescriptiveExperimentSourceReference source,
+        DescriptiveExperimentAdmissionMode admissionMode,
+        string originCutoffPolicyIdentifier,
+        string calendarIdentifier,
+        string calendarVersion,
+        IEnumerable<DateOnly> exceptionalCalendarClosures,
+        ObservationGapPolicy missingSessionPolicy,
+        bool acceptQualityWarnings,
+        DescriptiveExperimentOriginSchedule originSchedule,
+        DescriptiveExperimentResourcePolicy resourcePolicy,
+        DescriptiveExperimentNumericSettings numericSettings,
+        IEnumerable<DescriptiveExperimentConfiguration>? configurations = null,
+        NumericalDependencyBaseline? numericalDependency = null,
+        string cohortPolicyIdentifier = CommonCohortPolicyIdentifier,
+        int cohortPolicyVersion = 1,
+        string deterministicResultPolicyIdentifier = DefaultDeterministicResultPolicyIdentifier,
+        int deterministicResultPolicyVersion = 1)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!Enum.IsDefined(admissionMode) || !Enum.IsDefined(missingSessionPolicy))
+        {
+            throw new ArgumentOutOfRangeException(nameof(admissionMode));
+        }
+
+        Source = source;
+        AdmissionMode = admissionMode;
+        OriginCutoffPolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(originCutoffPolicyIdentifier, nameof(originCutoffPolicyIdentifier));
+        string expectedCutoffPolicy = admissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
+            ? StrictOriginCutoffPolicyIdentifier
+            : RetrospectiveNullCutoffPolicyIdentifier;
+        if (OriginCutoffPolicyIdentifier != expectedCutoffPolicy)
+        {
+            throw new ArgumentException("The cutoff policy must preserve the accepted strict or retrospective A2.1.0 convention.", nameof(originCutoffPolicyIdentifier));
+        }
+        CalendarIdentifier = DescriptiveExperimentSourceReference.RequireText(calendarIdentifier, nameof(calendarIdentifier));
+        CalendarVersion = DescriptiveExperimentSourceReference.RequireText(calendarVersion, nameof(calendarVersion));
+        ArgumentNullException.ThrowIfNull(exceptionalCalendarClosures);
+        ImmutableArray<DateOnly>.Builder closures = ImmutableArray.CreateBuilder<DateOnly>();
+        foreach (DateOnly closure in exceptionalCalendarClosures)
+        {
+            if (closures.Count >= DescriptiveExperimentResourcePolicy.HardMaximumExceptionalClosureEntries)
+            {
+                throw new ArgumentException("Exceptional closure entries exceed the hard limit.", nameof(exceptionalCalendarClosures));
+            }
+
+            if (closure == default || closures.Contains(closure))
+            {
+                throw new ArgumentException("Exceptional closures must be valid and unique.", nameof(exceptionalCalendarClosures));
+            }
+
+            closures.Add(closure);
+        }
+
+        ExceptionalCalendarClosures = closures.Order().ToImmutableArray();
+        MissingSessionPolicy = missingSessionPolicy;
+        AcceptQualityWarnings = acceptQualityWarnings;
+        ArgumentNullException.ThrowIfNull(originSchedule);
+        OriginSchedule = originSchedule;
+        ArgumentNullException.ThrowIfNull(resourcePolicy);
+        ResourcePolicy = resourcePolicy;
+        ArgumentNullException.ThrowIfNull(numericSettings);
+        NumericSettings = numericSettings;
+        Configurations = ValidateConfigurations(configurations);
+        NumericalDependency = numericalDependency ?? NumericalDependencyBaseline.AcceptedTensorSpaceT5;
+        CohortPolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(cohortPolicyIdentifier, nameof(cohortPolicyIdentifier));
+        if (cohortPolicyVersion != 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(cohortPolicyVersion));
+        }
+
+        CohortPolicyVersion = cohortPolicyVersion;
+        DeterministicResultPolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(deterministicResultPolicyIdentifier, nameof(deterministicResultPolicyIdentifier));
+        if (deterministicResultPolicyVersion != 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deterministicResultPolicyVersion));
+        }
+
+        DeterministicResultPolicyVersion = deterministicResultPolicyVersion;
+        if (Source.PriceBasisIdentifier != FixedPriceBasisIdentifier)
+        {
+            throw new ArgumentException("The initial experiment requires the normalized adjusted-close price basis.", nameof(source));
+        }
+
+        if (ExceptionalCalendarClosures.Length > ResourcePolicy.MaximumExceptionalClosureEntries)
+        {
+            throw new ArgumentException("Exceptional closures exceed the declared resource policy.", nameof(exceptionalCalendarClosures));
+        }
+
+        SpecificationIdentity = CalculateIdentity();
+    }
+
+    public string SchemaIdentifier => CurrentSchemaIdentifier;
+    public int SchemaVersion => CurrentSchemaVersion;
+    public DescriptiveExperimentSourceReference Source { get; }
+    public DescriptiveExperimentAdmissionMode AdmissionMode { get; }
+    public string OriginCutoffPolicyIdentifier { get; }
+    public string CalendarIdentifier { get; }
+    public string CalendarVersion { get; }
+    public ImmutableArray<DateOnly> ExceptionalCalendarClosures { get; }
+    public ObservationGapPolicy MissingSessionPolicy { get; }
+    public bool AcceptQualityWarnings { get; }
+    public DescriptiveExperimentOriginSchedule OriginSchedule { get; }
+    public DescriptiveExperimentResourcePolicy ResourcePolicy { get; }
+    public DescriptiveExperimentNumericSettings NumericSettings { get; }
+    public ImmutableArray<DescriptiveExperimentConfiguration> Configurations { get; }
+    public NumericalDependencyBaseline NumericalDependency { get; }
+    public string CohortPolicyIdentifier { get; }
+    public int CohortPolicyVersion { get; }
+    public string DeterministicResultPolicyIdentifier { get; }
+    public int DeterministicResultPolicyVersion { get; }
+    public ImmutableArray<(string Identifier, int Version)> RequiredMetricIdentities => MetricInventory;
+    public string SpecificationIdentity { get; }
+
+    private static ImmutableArray<DescriptiveExperimentConfiguration> ValidateConfigurations(
+        IEnumerable<DescriptiveExperimentConfiguration>? supplied)
+    {
+        if (supplied is null)
+        {
+            return DescriptiveExperimentConfiguration.FixedMatrix;
+        }
+
+        ImmutableArray<DescriptiveExperimentConfiguration>.Builder items = ImmutableArray.CreateBuilder<DescriptiveExperimentConfiguration>(4);
+        foreach (DescriptiveExperimentConfiguration configuration in supplied)
+        {
+            if (items.Count >= 4)
+            {
+                throw new ArgumentException("The controlled experiment matrix contains exactly four configurations.", nameof(supplied));
+            }
+
+            ArgumentNullException.ThrowIfNull(configuration);
+            items.Add(configuration);
+        }
+
+        if (items.Count != 4)
+        {
+            throw new ArgumentException("The controlled experiment matrix contains exactly four configurations.", nameof(supplied));
+        }
+
+        for (int index = 0; index < items.Count; index++)
+        {
+            DescriptiveExperimentConfiguration expected = DescriptiveExperimentConfiguration.FixedMatrix[index];
+            DescriptiveExperimentConfiguration actual = items[index];
+            if (actual.ExperimentIdentifier != expected.ExperimentIdentifier
+                || actual.Transformation.ConfigurationIdentity != expected.Transformation.ConfigurationIdentity
+                || actual.RequiredWarmupObservationCount != expected.RequiredWarmupObservationCount)
+            {
+                throw new ArgumentException("The supplied matrix must match the canonical E01-E04 order and transformations.", nameof(supplied));
+            }
+        }
+
+        return items.ToImmutable();
+    }
+
+    private string CalculateIdentity()
+    {
+        StringBuilder builder = new();
+        builder.Append("{\"canonicalization\":\"a2-json-v1\",\"family\":");
+        CanonicalJsonEncoding.AppendStringLiteral(builder, ExperimentFamilyIdentifier);
+        builder.Append(",\"researchQuestion\":\"Q1\",\"purpose\":\"descriptive\",\"schema\":");
+        CanonicalJsonEncoding.AppendStringLiteral(builder, SchemaIdentifier);
+        builder.Append(",\"version\":1,\"source\":{");
+        AppendString(builder, "importId", Source.HistoricalImportId, comma: false);
+        AppendString(builder, "contentFingerprint", Source.ContentFingerprint);
+        AppendString(builder, "sourceChecksum", Source.SourceChecksumSha256);
+        AppendString(builder, "instrumentId", Source.Instrument.InstrumentId);
+        AppendString(builder, "symbol", Source.Instrument.Symbol);
+        AppendString(builder, "exchange", Source.Instrument.Exchange);
+        AppendString(builder, "currency", Source.Instrument.Currency);
+        AppendString(builder, "assetType", Source.Instrument.AssetType.ToString());
+        AppendString(builder, "sourceIdentifier", Source.SourceIdentifier);
+        AppendString(builder, "datasetIdentifier", Source.DatasetIdentifier);
+        AppendString(builder, "priceBasis", Source.PriceBasisIdentifier);
+        AppendString(builder, "priceAdjustmentPolicy", Source.PriceAdjustmentPolicy.ToString());
+        AppendNullableString(builder, "adjustmentMethodology", Source.AdjustmentMethodology);
+        AppendString(builder, "availabilityPolicy", Source.AvailabilityPolicyIdentifier);
+        AppendBoolean(builder, "independentlyVerified", Source.HistoricalEvidenceIndependentlyVerified);
+        AppendNullableString(builder, "sourceRevisionIdentifier", Source.SourceRevisionIdentifier);
+        AppendNullableString(builder, "sourceRetrievedAtUtc", Source.SourceRetrievedAtUtc.HasValue
+            ? CanonicalJsonEncoding.FormatUtcTimestamp(Source.SourceRetrievedAtUtc.Value)
+            : null);
+        builder.Append("},\"admission\":{");
+        AppendString(builder, "mode", AdmissionMode.ToString(), comma: false);
+        AppendString(builder, "cutoffPolicy", OriginCutoffPolicyIdentifier);
+        AppendString(builder, "gapPolicy", MissingSessionPolicy.ToString());
+        AppendBoolean(builder, "acceptQualityWarnings", AcceptQualityWarnings);
+        AppendString(builder, "calendarIdentifier", CalendarIdentifier);
+        AppendString(builder, "calendarVersion", CalendarVersion);
+        builder.Append(",\"exceptionalClosures\":[");
+        for (int index = 0; index < ExceptionalCalendarClosures.Length; index++)
+        {
+            if (index > 0) builder.Append(',');
+            CanonicalJsonEncoding.AppendStringLiteral(builder, ExceptionalCalendarClosures[index].ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        }
+
+        builder.Append("]},\"schedule\":{");
+        AppendString(builder, "start", OriginSchedule.StartDateInclusive.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), comma: false);
+        AppendString(builder, "end", OriginSchedule.EndDateInclusive.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        AppendNumber(builder, "stride", OriginSchedule.ScheduledSessionStride);
+        builder.Append("},\"controls\":{\"fittingCount\":126,\"configurations\":[");
+        for (int index = 0; index < Configurations.Length; index++)
+        {
+            if (index > 0) builder.Append(',');
+            DescriptiveExperimentConfiguration configuration = Configurations[index];
+            builder.Append('{');
+            AppendString(builder, "id", configuration.ExperimentIdentifier, comma: false);
+            AppendString(builder, "configurationIdentity", configuration.Transformation.ConfigurationIdentity);
+            AppendNumber(builder, "warmup", configuration.RequiredWarmupObservationCount);
+            builder.Append('}');
+        }
+
+        builder.Append("],\"metrics\":[");
+        for (int index = 0; index < MetricInventory.Length; index++)
+        {
+            if (index > 0) builder.Append(',');
+            builder.Append('{');
+            AppendString(builder, "id", MetricInventory[index].Identifier, comma: false);
+            AppendNumber(builder, "version", MetricInventory[index].Version);
+            builder.Append('}');
+        }
+
+        builder.Append("]},\"numeric\":{");
+        AppendNullableNumber(builder, "seed", NumericSettings.RandomSeed, comma: false);
+        AppendRawNumber(builder, "absoluteTolerance", NumericSettings.AbsoluteTolerance.ToString("R", CultureInfo.InvariantCulture));
+        AppendRawNumber(builder, "relativeTolerance", NumericSettings.RelativeTolerance.ToString("R", CultureInfo.InvariantCulture));
+        AppendString(builder, "missingPolicy", NumericSettings.MissingValuePolicyIdentifier);
+        AppendString(builder, "infinitePolicy", NumericSettings.InfiniteValuePolicyIdentifier);
+        AppendNumber(builder, "maximumWorkUnits", NumericSettings.MaximumWorkUnits);
+        AppendNumber(builder, "maximumMemoryBytes", NumericSettings.MaximumMemoryBytes);
+        AppendNumber(builder, "maximumExecutionMilliseconds", NumericSettings.MaximumExecutionMilliseconds);
+        builder.Append("},\"resources\":{");
+        AppendNumber(builder, "maximumCandidateOrigins", ResourcePolicy.MaximumCandidateOrigins, comma: false);
+        AppendNumber(builder, "maximumConfigurationPreflightRecords", ResourcePolicy.MaximumConfigurationPreflightRecords);
+        AppendNumber(builder, "maximumExceptionalClosureEntries", ResourcePolicy.MaximumExceptionalClosureEntries);
+        AppendNumber(builder, "maximumScheduledSessions", ResourcePolicy.MaximumScheduledSessions);
+        AppendNumber(builder, "maximumCalendarDateTraversal", ResourcePolicy.MaximumCalendarDateTraversal);
+        AppendNumber(builder, "maximumPreparedObservations", ResourcePolicy.MaximumPreparedObservations);
+        builder.Append("},\"policies\":{");
+        AppendString(builder, "cohortIdentifier", CohortPolicyIdentifier, comma: false);
+        AppendNumber(builder, "cohortVersion", CohortPolicyVersion);
+        AppendString(builder, "deterministicResultIdentifier", DeterministicResultPolicyIdentifier);
+        AppendNumber(builder, "deterministicResultVersion", DeterministicResultPolicyVersion);
+        builder.Append("},\"numericalDependency\":{");
+        AppendString(builder, "sourceCommit", NumericalDependency.SourceCommit, comma: false);
+        AppendString(builder, "corePackageSha256", NumericalDependency.CorePackageSha256);
+        AppendString(builder, "signalProcessingPackageSha256", NumericalDependency.SignalProcessingPackageSha256);
+        builder.Append("}}");
+        string digest = Convert.ToHexStringLower(SHA256.HashData(CanonicalJsonEncoding.StrictUtf8.GetBytes(builder.ToString())));
+        return CurrentSchemaIdentifier + ":" + digest;
+    }
+
+    private static void AppendString(StringBuilder builder, string name, string value, bool comma = true)
+    {
+        if (comma) builder.Append(',');
+        CanonicalJsonEncoding.AppendStringLiteral(builder, name);
+        builder.Append(':');
+        CanonicalJsonEncoding.AppendStringLiteral(builder, value);
+    }
+
+    private static void AppendNullableString(StringBuilder builder, string name, string? value)
+    {
+        builder.Append(',');
+        CanonicalJsonEncoding.AppendStringLiteral(builder, name);
+        builder.Append(':');
+        if (value is null) builder.Append("null"); else CanonicalJsonEncoding.AppendStringLiteral(builder, value);
+    }
+
+    private static void AppendBoolean(StringBuilder builder, string name, bool value)
+    {
+        builder.Append(',');
+        CanonicalJsonEncoding.AppendStringLiteral(builder, name);
+        builder.Append(value ? ":true" : ":false");
+    }
+
+    private static void AppendNumber(StringBuilder builder, string name, long value, bool comma = true) =>
+        AppendRawNumber(builder, name, value.ToString(CultureInfo.InvariantCulture), comma);
+
+    private static void AppendRawNumber(StringBuilder builder, string name, string value, bool comma = true)
+    {
+        if (comma) builder.Append(',');
+        CanonicalJsonEncoding.AppendStringLiteral(builder, name);
+        builder.Append(':').Append(value);
+    }
+
+    private static void AppendNullableNumber(StringBuilder builder, string name, int? value, bool comma = true)
+    {
+        if (comma) builder.Append(',');
+        CanonicalJsonEncoding.AppendStringLiteral(builder, name);
+        builder.Append(':');
+        if (value.HasValue) builder.Append(value.Value.ToString(CultureInfo.InvariantCulture)); else builder.Append("null");
+    }
+}

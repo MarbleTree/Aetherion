@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Aetherion.Analysis.Contracts;
 using Aetherion.Analysis.TensorSpace;
 using Aetherion.Domain.Entities;
@@ -554,8 +555,23 @@ public sealed class TensorSpaceSignalTransformationAdapterTests
             SignalTransformationConfiguration.Identity));
         DescriptiveMetricOperationResult signal = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(singleton, new NumericContext());
         Assert.Equal(0d, Metric(signal, "aetherion.descriptive.signal.standard-deviation.population.v1").Value);
-        Assert.Equal(DescriptiveMetricStatus.MathematicallyUndefined, Metric(signal, "aetherion.descriptive.signal.net-change.v1").Status);
-        Assert.Equal("aetherion.descriptive.insufficient_samples", Metric(signal, "aetherion.descriptive.signal.net-change.v1").ReasonCode);
+        DescriptiveMetricValue netChange = Metric(signal, "aetherion.descriptive.signal.net-change.v1");
+        Assert.Equal(DescriptiveMetricStatus.MathematicallyUndefined, netChange.Status);
+        Assert.Equal("aetherion.descriptive.insufficient_samples", netChange.ReasonCode);
+        Assert.Null(netChange.Value);
+        Assert.Equal(1, netChange.ExpectedSampleCount);
+        Assert.Equal(0, netChange.RealizedSampleCount);
+        Assert.Equal(singleton.TransformedSignal.SourceMappings, netChange.ExpectedCoordinateSupport);
+        Assert.Empty(netChange.OriginalCoordinateSupport);
+
+        DescriptiveMetricOperationResult failedSignal = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(
+            singleton,
+            new NumericContext(budget: new NumericBudget(1, 1, TimeSpan.FromMinutes(1))));
+        DescriptiveMetricValue failedNetChange = Metric(failedSignal, "aetherion.descriptive.signal.net-change.v1");
+        Assert.Equal(DescriptiveMetricStatus.MathematicallyUndefined, failedNetChange.Status);
+        Assert.Equal(1, failedNetChange.ExpectedSampleCount);
+        Assert.Equal(singleton.TransformedSignal.SourceMappings, failedNetChange.ExpectedCoordinateSupport);
+        Assert.Empty(failedNetChange.OriginalCoordinateSupport);
         Assert.Equal(DescriptiveMetricStatus.MathematicallyUndefined, TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(singleton, new NumericContext()).Series!.Status);
         Assert.Equal(DescriptiveMetricStatus.MathematicallyUndefined, TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(singleton, new NumericContext()).Series!.Status);
 
@@ -574,6 +590,54 @@ public sealed class TensorSpaceSignalTransformationAdapterTests
         Assert.Equal(0d, Metric(residuals, "aetherion.descriptive.residual.mean-absolute.v1").Value);
         Assert.Equal(0d, Metric(residuals, "aetherion.descriptive.residual.rms.v1").Value);
         Assert.Equal(0d, Metric(residuals, "aetherion.descriptive.residual.maximum-absolute.v1").Value);
+    }
+
+    [Fact]
+    public void DescriptiveMetricContracts_EnforcePublishedAndExpectedSupportInvariants()
+    {
+        SignalTransformationResult transformation = RequireSuccess(Transform(
+            CreateSeries([100m, 102m]),
+            SignalTransformationConfiguration.Identity));
+        EffectiveSignalIdentity identity = transformation.TransformedSignal.EffectiveSignalIdentity;
+        string unit = transformation.TransformedSignal.NumericalUnit;
+        string family = transformation.TransformedSignal.SignalDomainIdentifier;
+        ObservationCoordinateMapping[] mappings = transformation.TransformedSignal.SourceMappings.ToArray();
+
+        DescriptiveMetricValue validScalar = new(
+            "test.metric.v1", "1", DescriptiveMetricStatus.Available, 2d, 2, null, unit, family, identity,
+            mappings.ToImmutableArray(), [], null);
+        Assert.Equal(2, validScalar.RealizedSampleCount);
+        Assert.Throws<ArgumentException>(() => new DescriptiveMetricValue(
+            "test.metric.v1", "1", DescriptiveMetricStatus.Available, 2d, 2, null, unit, family, identity,
+            [], [], null));
+        Assert.Throws<ArgumentException>(() => new DescriptiveMetricValue(
+            "test.metric.v1", "1", DescriptiveMetricStatus.MathematicallyUndefined, null, 1, null, unit, family, identity,
+            mappings.ToImmutableArray(), [], "test.undefined", expectedSampleCount: 2, expectedCoordinateSupport: mappings.ToImmutableArray()));
+        Assert.Throws<ArgumentException>(() => new DescriptiveMetricValue(
+            "test.metric.v1", "1", DescriptiveMetricStatus.NumericalExecutionFailure, null, 0, null, unit, family, identity,
+            mappings.ToImmutableArray(), [], null, expectedSampleCount: 2, expectedCoordinateSupport: mappings.ToImmutableArray()));
+
+        ObservationCoordinateMapping endpoint = mappings[1];
+        DescriptiveSeriesPoint point = new(0, 1, 0.5d, 1, 2d, endpoint);
+        DescriptiveSeriesResult validSeries = new(
+            "test.series.v1", "1", DescriptiveMetricStatus.Available, [point], 2, unit, family, identity, 1, [], null,
+            1, 1, [endpoint], [endpoint]);
+        DescriptiveMetricValue validSeriesMetric = new(
+            "test.series.v1", "1", DescriptiveMetricStatus.Available, null, 1, null, unit, family, identity,
+            [endpoint], [], null, validSeries, 1, [endpoint]);
+        Assert.Single(validSeriesMetric.SeriesResult!.Points);
+        Assert.Throws<ArgumentException>(() => new DescriptiveSeriesResult(
+            "test.series.v1", "1", DescriptiveMetricStatus.Available, [point], 2, unit, family, identity, 1, [], null,
+            1, 1, [mappings[0]], [endpoint]));
+
+        DescriptiveMetricOperationResult available = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformation, new NumericContext());
+        DescriptiveMetricOperationResult failed = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(
+            transformation,
+            new NumericContext(budget: new NumericBudget(1, 1, TimeSpan.FromMinutes(1))));
+        Assert.Throws<ArgumentException>(() => new DescriptiveMetricOperationResult(
+            true, transformation, failed.Metrics, failed.Series, failed.Diagnostics, available.NumericContext, null, null));
+        Assert.Throws<ArgumentException>(() => new DescriptiveMetricOperationResult(
+            false, transformation, available.Metrics, null, available.Diagnostics, available.NumericContext, "test.failure", "failed"));
     }
 
     [Fact]
