@@ -120,6 +120,7 @@ $UnitTests = Join-Path $AetherionRoot 'tests\Aetherion.UnitTests\Aetherion.UnitT
 $IntegrationTests = Join-Path $AetherionRoot 'tests\Aetherion.IntegrationTests\Aetherion.IntegrationTests.csproj'
 Invoke-Checked 'dotnet' @('test', $UnitTests, '--configuration', 'Release', '--no-build', '--no-restore', '--filter', 'FullyQualifiedName~DescriptiveMetrics', "-p:RestorePackagesPath=$PackageCache")
 Invoke-Checked 'dotnet' @('test', $IntegrationTests, '--configuration', 'Release', '--no-build', '--no-restore', '--filter', 'FullyQualifiedName~TransformationWorkflow', "-p:RestorePackagesPath=$PackageCache")
+Invoke-Checked 'dotnet' @('test', $IntegrationTests, '--configuration', 'Release', '--no-build', '--no-restore', '--filter', 'FullyQualifiedName~DescriptiveExperimentExecution_ProducesMatchedConstantSignalResultsAndRepeatableIdentities', "-p:RestorePackagesPath=$PackageCache")
 
 $Evidence = [ordered]@{
 	VerifiedAtUtc = [DateTimeOffset]::UtcNow.ToString('O')
@@ -131,7 +132,7 @@ $Evidence = [ordered]@{
 	RestoreSources = @($Assets.project.restore.sources.PSObject.Properties.Name)
 	PackageArtifacts = $PackageEvidence
 	ResolvedDependencies = $ResolvedEvidence
-	FocusedTests = @('Aetherion.UnitTests.DescriptiveMetrics', 'Aetherion.IntegrationTests.TransformationWorkflow')
+	FocusedTests = @('Aetherion.UnitTests.DescriptiveMetrics', 'Aetherion.IntegrationTests.TransformationWorkflow', 'Aetherion.IntegrationTests.DescriptiveExperimentExecution_ProducesMatchedConstantSignalResultsAndRepeatableIdentities')
 }
 $Evidence | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $EvidencePath -Encoding utf8
 Write-Host "TensorSpace T5 dependency verification passed. Evidence: $EvidencePath"

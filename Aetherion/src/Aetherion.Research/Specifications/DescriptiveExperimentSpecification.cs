@@ -361,6 +361,8 @@ public sealed record DescriptiveExperimentConfiguration
 
 public sealed record NumericalDependencyBaseline
 {
+    public const string AcceptedTensorSpaceT5SourceCommit = "499e2dff34637386bdea82663d0871fe08fe6392";
+
     public NumericalDependencyBaseline(
         string sourceCommit,
         string corePackageArchiveSha256,
@@ -383,15 +385,73 @@ public sealed record NumericalDependencyBaseline
     public string SignalProcessingPackageArchiveSha256 { get; }
 
     public static NumericalDependencyBaseline AcceptedTensorSpaceT5 { get; } = new(
-        "499e2dff34637386bdea82663d0871fe08fe6392",
+        AcceptedTensorSpaceT5SourceCommit,
         "b6ec08f72388552a85ae23bc85ae2c05e2f86142417ff421ae5927d5760fe74f",
         "a486d219c990be2a7fd2b562dc003b6ac326ce5608558b1782abc059f739e642");
 }
 
+public sealed record DirectionClassificationPolicy
+{
+    public const string InitialIdentifier = "aetherion.a2.direction-classification.numeric-deadband.v1";
+    public const int InitialVersion = 1;
+    public const double InitialAbsoluteTolerance = 0d;
+    public const double InitialRelativeTolerance = 1e-10;
+
+    public DirectionClassificationPolicy(
+        string identifier = InitialIdentifier,
+        int version = InitialVersion,
+        double absoluteTolerance = InitialAbsoluteTolerance,
+        double relativeTolerance = InitialRelativeTolerance)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(identifier);
+        if (!string.Equals(identifier.Trim(), InitialIdentifier, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Unsupported direction-classification policy identifier.", nameof(identifier));
+        }
+
+        if (version != InitialVersion)
+        {
+            throw new ArgumentOutOfRangeException(nameof(version), "Unsupported direction-classification policy version.");
+        }
+
+        if (!double.IsFinite(absoluteTolerance) || absoluteTolerance < 0d)
+        {
+            throw new ArgumentOutOfRangeException(nameof(absoluteTolerance));
+        }
+
+        if (!double.IsFinite(relativeTolerance) || relativeTolerance < 0d)
+        {
+            throw new ArgumentOutOfRangeException(nameof(relativeTolerance));
+        }
+
+        if (absoluteTolerance != InitialAbsoluteTolerance || relativeTolerance != InitialRelativeTolerance)
+        {
+            throw new ArgumentException("Direction-classification tolerances are frozen for policy version 1.");
+        }
+
+        Identifier = InitialIdentifier;
+        Version = InitialVersion;
+        AbsoluteTolerance = InitialAbsoluteTolerance;
+        RelativeTolerance = InitialRelativeTolerance;
+    }
+
+    public static DirectionClassificationPolicy Initial { get; } = new();
+
+    public string Identifier { get; }
+
+    public int Version { get; }
+
+    public double AbsoluteTolerance { get; }
+
+    public double RelativeTolerance { get; }
+}
+
 public sealed class DescriptiveExperimentSpecification
 {
-    public const string CurrentSchemaIdentifier = "aetherion.a2.descriptive-experiment-specification.v1";
-    public const int CurrentSchemaVersion = 1;
+    public const string LegacySchemaIdentifier = "aetherion.a2.descriptive-experiment-specification.v1";
+    public const int LegacySchemaVersion = 1;
+    public const string CurrentSchemaIdentifier = "aetherion.a2.descriptive-experiment-specification.v2";
+    public const int CurrentSchemaVersion = 2;
     public const string ExperimentFamilyIdentifier = "aetherion.a2.descriptive-transformation-comparison.v1";
     public const string ResearchQuestionIdentifier = "Q1";
     public const string ExperimentPurposeIdentifier = "descriptive";
@@ -443,7 +503,8 @@ public sealed class DescriptiveExperimentSpecification
         string cohortPolicyIdentifier = CommonCohortPolicyIdentifier,
         int cohortPolicyVersion = 1,
         string deterministicResultPolicyIdentifier = DefaultDeterministicResultPolicyIdentifier,
-        int deterministicResultPolicyVersion = 1)
+        int deterministicResultPolicyVersion = 1,
+        DirectionClassificationPolicy? directionClassificationPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (!Enum.IsDefined(admissionMode) || !Enum.IsDefined(missingSessionPolicy))
@@ -491,20 +552,27 @@ public sealed class DescriptiveExperimentSpecification
         NumericSettings = numericSettings;
         Configurations = ValidateConfigurations(configurations);
         NumericalDependency = numericalDependency ?? NumericalDependencyBaseline.AcceptedTensorSpaceT5;
-        CohortPolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(cohortPolicyIdentifier, nameof(cohortPolicyIdentifier));
-        if (cohortPolicyVersion != 1)
+        if (NumericalDependency.SourceCommit != NumericalDependencyBaseline.AcceptedTensorSpaceT5SourceCommit)
         {
-            throw new ArgumentOutOfRangeException(nameof(cohortPolicyVersion));
+            throw new ArgumentException("Numerical execution requires the accepted TensorSpace T5 source implementation.", nameof(numericalDependency));
+        }
+
+        CohortPolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(cohortPolicyIdentifier, nameof(cohortPolicyIdentifier));
+        if (CohortPolicyIdentifier != CommonCohortPolicyIdentifier || cohortPolicyVersion != 1)
+        {
+            throw new ArgumentException("Unsupported common-cohort policy identifier or version.", nameof(cohortPolicyIdentifier));
         }
 
         CohortPolicyVersion = cohortPolicyVersion;
         DeterministicResultPolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(deterministicResultPolicyIdentifier, nameof(deterministicResultPolicyIdentifier));
-        if (deterministicResultPolicyVersion != 1)
+        if (DeterministicResultPolicyIdentifier != DefaultDeterministicResultPolicyIdentifier || deterministicResultPolicyVersion != 1)
         {
-            throw new ArgumentOutOfRangeException(nameof(deterministicResultPolicyVersion));
+            throw new ArgumentException("Unsupported deterministic-result policy identifier or version.", nameof(deterministicResultPolicyIdentifier));
         }
 
         DeterministicResultPolicyVersion = deterministicResultPolicyVersion;
+        DirectionClassificationPolicy = directionClassificationPolicy
+            ?? global::Aetherion.Research.Specifications.DirectionClassificationPolicy.Initial;
         if (Source.PriceBasisIdentifier != FixedPriceBasisIdentifier)
         {
             throw new ArgumentException("The initial experiment requires the normalized adjusted-close price basis.", nameof(source));
@@ -537,6 +605,7 @@ public sealed class DescriptiveExperimentSpecification
     public int CohortPolicyVersion { get; }
     public string DeterministicResultPolicyIdentifier { get; }
     public int DeterministicResultPolicyVersion { get; }
+    public DirectionClassificationPolicy DirectionClassificationPolicy { get; }
     public ImmutableArray<(string Identifier, int Version)> RequiredMetricIdentities => MetricInventory;
     public string SpecificationIdentity { get; }
 
@@ -587,7 +656,7 @@ public sealed class DescriptiveExperimentSpecification
         CanonicalJsonEncoding.AppendStringLiteral(builder, ExperimentFamilyIdentifier);
         builder.Append(",\"researchQuestion\":\"Q1\",\"purpose\":\"descriptive\",\"schema\":");
         CanonicalJsonEncoding.AppendStringLiteral(builder, SchemaIdentifier);
-        builder.Append(",\"version\":1,\"source\":{");
+         builder.Append(",\"version\":2,\"source\":{");
         AppendString(builder, "importId", Source.HistoricalImportId, comma: false);
         AppendString(builder, "contentFingerprint", Source.ContentFingerprint);
         AppendString(builder, "sourceChecksum", Source.SourceChecksumSha256);
@@ -668,6 +737,11 @@ public sealed class DescriptiveExperimentSpecification
         AppendNumber(builder, "cohortVersion", CohortPolicyVersion);
         AppendString(builder, "deterministicResultIdentifier", DeterministicResultPolicyIdentifier);
         AppendNumber(builder, "deterministicResultVersion", DeterministicResultPolicyVersion);
+        builder.Append("},\"directionClassification\":{");
+        AppendString(builder, "identifier", DirectionClassificationPolicy.Identifier, comma: false);
+        AppendNumber(builder, "version", DirectionClassificationPolicy.Version);
+        AppendRawNumber(builder, "absoluteTolerance", DirectionClassificationPolicy.AbsoluteTolerance.ToString("R", CultureInfo.InvariantCulture));
+        AppendRawNumber(builder, "relativeTolerance", DirectionClassificationPolicy.RelativeTolerance.ToString("R", CultureInfo.InvariantCulture));
         builder.Append("},\"numericalDependency\":{");
         AppendString(builder, "sourceCommit", NumericalDependency.SourceCommit, comma: false);
         AppendString(builder, "corePackageIdentity", NumericalDependency.CorePackageIdentity);

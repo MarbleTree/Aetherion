@@ -967,9 +967,206 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(Enumerable.Range(1, 5), fittingSupport.ProspectiveTargets.Select(target => target.Horizon));
         Assert.Equal(Enumerable.Range(126, 5), fittingSupport.ProspectiveTargets.Select(target => target.NumericalCoordinate));
         Assert.Equal("aetherion.a2.fitting-support.v1:3caf34163209af1991f64b18c8d53cc1b3c40661a4b40c95a8e4848b6347f511", fittingSupport.FittingSupportIdentity);
-        Assert.Equal("aetherion.a2.descriptive-preflight-cohort.v1:f518eae2a873c42dd80a56dae37ca9ac5d3f170730895104948d7146bb7af400", cohort.CohortIdentity);
+        Assert.Equal("aetherion.a2.descriptive-preflight-cohort.v1:450f752c25feefae42fb527314422b9169095378c3dc1ecf0b63f7a8a6b63601", cohort.CohortIdentity);
         Assert.Equal(cohort.CohortIdentity, repeated.Cohort!.CohortIdentity);
         Assert.Equal(specification.SpecificationIdentity, repeated.Specification.SpecificationIdentity);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_ProducesMatchedConstantSignalResultsAndRepeatableIdentities()
+    {
+        using Fixture fixture = await CreateFixtureAsync(
+            sessionCount: 130,
+            adjustedCloseValues: Enumerable.Repeat(100m, 130).ToArray());
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        Assert.True(preflight.Succeeded, string.Join(";", preflight.DiagnosticCodes));
+        DescriptiveExperimentExecutionRequest request = new(preflight);
+        DescriptiveExperimentExecutionWorkflow workflow = new();
+
+        DescriptiveExperimentExecutionResult result = await workflow.ExecuteAsync(request);
+        DescriptiveExperimentExecutionResult repeated = await workflow.ExecuteAsync(request);
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, result.Status);
+        Assert.Equal(4, result.Candidates.Single().Configurations.Length);
+        Assert.All(result.Candidates.Single().Configurations, configuration => Assert.Equal(ConfigurationExecutionStatus.Succeeded, configuration.Status));
+        Assert.Equal(126, result.Candidates.Single().Configurations[0].Transformation!.TransformedSignal.Count);
+        Assert.Equal(126, result.Candidates.Single().Configurations[0].Transformation!.ResidualSignal.Count);
+        Assert.Equal(16, result.Candidates.Single().Configurations[0].Metrics.Length);
+        Assert.Equal(3, result.Comparisons.Count(comparison => comparison.Population == DescriptiveComparisonPopulation.PrimaryRealizedCohort));
+        Assert.Equal(3, result.Comparisons.Count(comparison => comparison.Population == DescriptiveComparisonPopulation.SupplementaryPairwise));
+        PairedComparisonResult firstComparison = result.Comparisons[0];
+        Assert.Equal(126, firstComparison.Supports.Single(support => support.Domain == MatchedSupportDomain.Levels).RealizedCount);
+        Assert.Equal(125, firstComparison.Supports.Single(support => support.Domain == MatchedSupportDomain.FirstDifferences).RealizedCount);
+        Assert.Equal(124, firstComparison.Supports.Single(support => support.Domain == MatchedSupportDomain.SecondDifferences).RealizedCount);
+        foreach (PairedComparisonResult comparison in result.Comparisons)
+        {
+            Assert.Equal(ComparisonMetricStatus.MathematicallyUndefined, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.RoughnessRatioMetric).Status);
+            Assert.Equal(ComparisonMetricStatus.MathematicallyUndefined, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.RoughnessReductionMetric).Status);
+            Assert.Equal(0d, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.NetChangeDifferenceMetric).Value);
+            DescriptiveComparisonMetricResult agreement = comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.DirectionAgreementMetric);
+            Assert.Equal(1d, agreement.Value);
+            Assert.Equal(125, agreement.Numerator);
+            Assert.Equal(125, agreement.Denominator);
+            Assert.Equal(125, agreement.DirectionContingencyCounts[4]);
+        }
+
+        Assert.Equal(80, result.Aggregates.Length);
+        DescriptiveMetricAggregate roughness = result.Aggregates.Single(aggregate =>
+            aggregate.PopulationIdentifier == "PrimaryRealizedCohort.E01-E02"
+            && aggregate.MetricIdentifier == DescriptiveExperimentComparisonEngine.RoughnessRatioMetric);
+        Assert.Equal(1, roughness.ExpectedOriginCount);
+        Assert.Equal(1, roughness.UndefinedMetricCount);
+        Assert.Equal(0, roughness.FailedOrUnavailableMetricCount);
+        Assert.Null(roughness.Mean);
+        Assert.Equal(result.ExecutionPolicyIdentity!.Value, repeated.ExecutionPolicyIdentity!.Value);
+        Assert.Equal(result.NumericalResultIdentity!.Value, repeated.NumericalResultIdentity!.Value);
+        Assert.Equal(result.ResultContentIdentity!.Value, repeated.ResultContentIdentity!.Value);
+        Assert.NotEqual(result.OperationalRunIdentity, repeated.OperationalRunIdentity);
+        Assert.True(File.Exists(result.DependencyEvidence!.CoreAssembly.Location));
+        Assert.True(File.Exists(result.DependencyEvidence.SignalProcessingAssembly.Location));
+        Assert.Equal("499e2dff34637386bdea82663d0871fe08fe6392", result.DependencyEvidence.SourceCommit);
+        Assert.True(result.DependencyEvidence.SourceWorkingTreeClean);
+        Assert.Equal("TensorSpace.Core/1.0.0", result.DependencyEvidence.CorePackageIdentity);
+        Assert.Equal("TensorSpace.SignalProcessing/1.0.0", result.DependencyEvidence.SignalProcessingPackageIdentity);
+        Assert.Equal(result.DependencyEvidence.CorePackageArchiveSha256, result.DependencyEvidence.CoreResolvedPackageSha256);
+        Assert.Equal(result.DependencyEvidence.SignalProcessingPackageArchiveSha256, result.DependencyEvidence.SignalProcessingResolvedPackageSha256);
+        Assert.Equal("d8aac149904e9634299d1e8a69f982fc65c13f3989cebef225caa506f0620525", result.DependencyEvidence.CoreAssembly.Sha256);
+        Assert.Equal("3923a46537755c9d260e3b6be28d357b697f9f76a719a88891a74b2469e9c3d7", result.DependencyEvidence.SignalProcessingAssembly.Sha256);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_LinearRampPreservesChangesAndExpectedResidualOffsets()
+    {
+        using Fixture fixture = await CreateFixtureAsync(
+            sessionCount: 130,
+            adjustedCloseValues: Enumerable.Range(0, 130).Select(index => 100m + index).ToArray());
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+
+        DescriptiveExperimentExecutionResult result = await new DescriptiveExperimentExecutionWorkflow()
+            .ExecuteAsync(new(preflight));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, result.Status);
+        double[] expectedResidualMeanAbsolute = [0d, 0.5d, 1d, 2d];
+        for (int index = 0; index < result.Candidates.Single().Configurations.Length; index++)
+        {
+            DescriptiveExperimentConfigurationExecution configuration = result.Candidates.Single().Configurations[index];
+            Assert.Equal(1d, configuration.Metrics.Single(metric => metric.Identifier == "aetherion.descriptive.signal.mean-absolute-first-difference.v1").Value);
+            Assert.Equal(0d, configuration.Metrics.Single(metric => metric.Identifier == "aetherion.descriptive.signal.mean-absolute-second-difference.v1").Value);
+            Assert.Equal(expectedResidualMeanAbsolute[index], configuration.Metrics.Single(metric => metric.Identifier == "aetherion.descriptive.residual.mean-absolute.v1").Value);
+        }
+
+        foreach (PairedComparisonResult comparison in result.Comparisons)
+        {
+            Assert.Equal(1d, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.RoughnessRatioMetric).Value);
+            Assert.Equal(0d, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.RoughnessReductionMetric).Value);
+            Assert.Equal(0d, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.NetChangeDifferenceMetric).Value);
+            Assert.Equal(1d, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.DirectionAgreementMetric).Value);
+        }
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_ExecutesIndividuallyEligiblePairwiseOriginsOutsideTheCommonCohort()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[124], fixture.Sessions[129], 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+
+        DescriptiveExperimentExecutionResult result = await new DescriptiveExperimentExecutionWorkflow()
+            .ExecuteAsync(new(preflight));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, result.Status);
+        Assert.Equal(preflight.Cohort!.CandidateCount, result.Candidates.Length);
+        foreach (DescriptiveExperimentCandidateExecution candidate in result.Candidates)
+        {
+            for (int index = 0; index < candidate.Configurations.Length; index++)
+            {
+                ConfigurationExecutionStatus expected = candidate.Preflight.Configurations[index].EligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible
+                    ? ConfigurationExecutionStatus.Succeeded
+                    : ConfigurationExecutionStatus.NotAttemptedPreflightExcluded;
+                Assert.Equal(expected, candidate.Configurations[index].Status);
+            }
+        }
+
+        Assert.Equal(1, result.Coverage.PrimaryRealizedOriginCount);
+        Assert.Contains(result.Comparisons, comparison =>
+            comparison.Population == DescriptiveComparisonPopulation.SupplementaryPairwise
+            && !result.Candidates.Single(candidate => candidate.Preflight.CandidateOrdinal == comparison.CandidateOrdinal).Preflight.CommonCohortMember);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_RejectsFabricatedIncompleteScheduleAndResourceOverrunBeforeNumericalWork()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 132);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[129], fixture.Sessions[131], 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        DescriptiveExperimentCohort cohort = preflight.Cohort!;
+        DescriptiveExperimentCohort fabricated = DescriptiveExperimentCohort.Create(
+            specification,
+            cohort.EffectiveResourcePolicy,
+            [cohort.CandidateOrigins[0].ScheduledOriginDate],
+            [cohort.CandidateOrigins[0]]);
+        DescriptiveExperimentPreflightResult fabricatedPreflight = new(
+            DescriptiveExperimentPreflightStatus.Completed,
+            specification,
+            fabricated,
+            [],
+            preflight.ExecutionContext);
+        DescriptiveExperimentExecutionWorkflow workflow = new(new TestDependencyEvidenceProvider());
+
+        DescriptiveExperimentExecutionResult fabricatedResult = await workflow.ExecuteAsync(new(fabricatedPreflight));
+        DescriptiveExperimentExecutionResult boundedResult = await workflow.ExecuteAsync(new(
+            preflight,
+            new DescriptiveExperimentExecutionResourcePolicy(maximumConfigurationAttempts: 0)));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Failed, fabricatedResult.Status);
+        Assert.Contains("authoritative_schedule_mismatch", fabricatedResult.FailureCodes);
+        Assert.DoesNotContain(fabricatedResult.Candidates.SelectMany(candidate => candidate.Configurations),
+            configuration => configuration.Status is ConfigurationExecutionStatus.Succeeded or ConfigurationExecutionStatus.Failed);
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Failed, boundedResult.Status);
+        Assert.Contains("execution_resource_limit_exceeded", boundedResult.FailureCodes);
+        Assert.Equal(0, boundedResult.Coverage.AttemptedConfigurationCount);
+    }
+
+    [Theory]
+    [InlineData("during-cohort-validation")]
+    [InlineData("before-transformation")]
+    [InlineData("before-comparison")]
+    [InlineData("before-final-publication")]
+    public async Task DescriptiveExperimentExecution_CancellationAtDeterministicCheckpointsPropagates(string targetCheckpoint)
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        using CancellationTokenSource cancellation = new();
+        DescriptiveExperimentExecutionWorkflow workflow = new(
+            new TestDependencyEvidenceProvider(),
+            (checkpoint, _) =>
+            {
+                if (checkpoint == targetCheckpoint) cancellation.Cancel();
+            });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            workflow.ExecuteAsync(new(preflight), cancellation.Token));
     }
 
     [Fact]
@@ -1471,7 +1668,8 @@ public sealed class ObservationDomainPreparationIntegrationTests
         int? providerRevisionOverrideIndex = null,
         string? providerRevisionOverride = null,
         bool swapFirstTwoSourceRows = false,
-        string? importIdOverride = null)
+        string? importIdOverride = null,
+        IReadOnlyList<decimal>? adjustedCloseValues = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"aetherion-observation-domain-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -1482,6 +1680,12 @@ public sealed class ObservationDomainPreparationIntegrationTests
         for (int index = 1; index < sessionCount; index++)
         {
             sessions.Add(calendar.NextTradingSession(sessions[^1]));
+        }
+
+        if (adjustedCloseValues is not null
+            && (adjustedCloseValues.Count != sessionCount || adjustedCloseValues.Any(value => value <= 0m)))
+        {
+            throw new ArgumentException("Synthetic adjusted-close values must be positive and cover every scheduled session.", nameof(adjustedCloseValues));
         }
 
         HashSet<int> omitted = (omittedSessionIndices ?? []).ToHashSet();
@@ -1496,7 +1700,8 @@ public sealed class ObservationDomainPreparationIntegrationTests
                 continue;
             }
 
-            decimal price = 100.125m + index + (alterPricesFromIndex.HasValue && index >= alterPricesFromIndex.Value ? 500m : 0m);
+            decimal price = adjustedCloseValues?[index]
+                ?? 100.125m + index + (alterPricesFromIndex.HasValue && index >= alterPricesFromIndex.Value ? 500m : 0m);
             string value = price.ToString(CultureInfo.InvariantCulture);
             csv.Append(sessions[index].ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
                 .Append(',').Append(value)
@@ -1575,6 +1780,30 @@ public sealed class ObservationDomainPreparationIntegrationTests
 
     private static DateTimeOffset AvailabilityAt(DateOnly session) =>
         new(session.ToDateTime(new TimeOnly(22, 0), DateTimeKind.Utc));
+
+    private sealed class TestDependencyEvidenceProvider : INumericalDependencyEvidenceProvider
+    {
+        public Task<NumericalDependencyEvidence> VerifyAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            NumericalDependencyBaseline baseline = NumericalDependencyBaseline.AcceptedTensorSpaceT5;
+            NumericalDependencyEvidence evidence = new(
+                baseline.SourceCommit,
+                true,
+                baseline.CorePackageIdentity,
+                baseline.CorePackageArchiveSha256,
+                baseline.CorePackageArchiveSha256,
+                baseline.SignalProcessingPackageIdentity,
+                baseline.SignalProcessingPackageArchiveSha256,
+                baseline.SignalProcessingPackageArchiveSha256,
+                new NumericalAssemblyEvidence("TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", "test-core.dll", new string('a', 64)),
+                new NumericalAssemblyEvidence("TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", "test-signal.dll", new string('b', 64)),
+                ".NET test runtime",
+                "X64",
+                "X64");
+            return Task.FromResult(evidence);
+        }
+    }
 
     private static DateOnly SessionDateAtIndex(int index)
     {

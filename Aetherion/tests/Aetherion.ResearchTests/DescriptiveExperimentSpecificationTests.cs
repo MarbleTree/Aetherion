@@ -140,6 +140,7 @@ public sealed class DescriptiveExperimentSpecificationTests
             2 * DescriptiveExperimentNumericSettings.BytesPerMegabyte,
             1_000)).SpecificationIdentity);
         Assert.NotEqual(baseline.SpecificationIdentity, CreateSpecification(resourcePolicy: new(100, 400, 1_024, 25_000, 36_600, 100_000)).SpecificationIdentity);
+        Assert.Throws<ArgumentException>(() => _ = CreateSpecification(directionPolicy: new(absoluteTolerance: 1e-12)));
         Assert.Equal(
             baseline.SpecificationIdentity,
             CreateSpecification(numericalDependency: new NumericalDependencyBaseline(
@@ -149,10 +150,74 @@ public sealed class DescriptiveExperimentSpecificationTests
     }
 
     [Fact]
+    public void Specification_RejectsUnsupportedPoliciesAndNumericalSourceBaselines()
+    {
+        Assert.Throws<ArgumentException>(() => CreateSpecification(cohortPolicyIdentifier: "unsupported.cohort.v1"));
+        Assert.Throws<ArgumentException>(() => CreateSpecification(cohortPolicyVersion: 2));
+        Assert.Throws<ArgumentException>(() => CreateSpecification(deterministicResultPolicyIdentifier: "unsupported.results.v1"));
+        Assert.Throws<ArgumentException>(() => CreateSpecification(deterministicResultPolicyVersion: 2));
+        Assert.Throws<ArgumentException>(() => CreateSpecification(numericalDependency: new NumericalDependencyBaseline(
+            new string('1', 40), new string('a', 64), new string('b', 64))));
+        Assert.Throws<ArgumentException>(() => _ = new DirectionClassificationPolicy(identifier: "unsupported.direction.v1"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = new DirectionClassificationPolicy(version: 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = new DirectionClassificationPolicy(absoluteTolerance: double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = new DirectionClassificationPolicy(relativeTolerance: -1d));
+    }
+
+    [Fact]
+    public void DirectionClassification_UsesClosedFlatBoundariesAndSignalSpecificThresholds()
+    {
+        DirectionClassificationPolicy policy = DirectionClassificationPolicy.Initial;
+
+        Assert.True(DescriptiveExperimentComparisonEngine.TryClassify(1d, 0d, 10_000_000_000d, policy, out DirectionClass positiveBoundary));
+        Assert.Equal(DirectionClass.Flat, positiveBoundary);
+        Assert.True(DescriptiveExperimentComparisonEngine.TryClassify(-1d, 0d, 10_000_000_000d, policy, out DirectionClass negativeBoundary));
+        Assert.Equal(DirectionClass.Flat, negativeBoundary);
+        Assert.True(DescriptiveExperimentComparisonEngine.TryClassify(1.0001d, 0d, 10_000_000_000d, policy, out DirectionClass up));
+        Assert.Equal(DirectionClass.Up, up);
+        Assert.True(DescriptiveExperimentComparisonEngine.TryClassify(-1.0001d, 0d, 10_000_000_000d, policy, out DirectionClass down));
+        Assert.Equal(DirectionClass.Down, down);
+        Assert.True(DescriptiveExperimentComparisonEngine.TryClassify(1d, 0d, 1_000_000_000d, policy, out DirectionClass signalSpecificUp));
+        Assert.Equal(DirectionClass.Up, signalSpecificUp);
+        Assert.True(DescriptiveExperimentComparisonEngine.TryClassify(1d, 0d, 10_000_000_000d, policy, out DirectionClass signalSpecificFlat));
+        Assert.Equal(DirectionClass.Flat, signalSpecificFlat);
+    }
+
+    [Fact]
+    public void DirectionContingency_UsesEveryDownFlatUpRowAndColumnCell()
+    {
+        DirectionClass[] classes = [DirectionClass.Down, DirectionClass.Flat, DirectionClass.Up];
+        int[] cells = classes
+            .SelectMany(identityClass => classes.Select(transformedClass =>
+                DescriptiveExperimentComparisonEngine.DirectionContingencyCellIndex(identityClass, transformedClass)))
+            .Order()
+            .ToArray();
+
+        Assert.Equal(Enumerable.Range(0, 9), cells);
+        Assert.Equal(0, DescriptiveExperimentComparisonEngine.DirectionContingencyCellIndex(DirectionClass.Down, DirectionClass.Down));
+        Assert.Equal(4, DescriptiveExperimentComparisonEngine.DirectionContingencyCellIndex(DirectionClass.Flat, DirectionClass.Flat));
+        Assert.Equal(8, DescriptiveExperimentComparisonEngine.DirectionContingencyCellIndex(DirectionClass.Up, DirectionClass.Up));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DescriptiveExperimentComparisonEngine.DirectionContingencyCellIndex((DirectionClass)3, DirectionClass.Up));
+    }
+
+    [Fact]
+    public void CanonicalBinary64Identity_NormalizesNegativeZeroAndRejectsNonfiniteValues()
+    {
+        Assert.Equal(
+            "aetherion.a2.canonical-binary64.v1:444b57a82b529385fbbff27163edc9e79ebace4cc3d2844c7c05a9c670d26606",
+            DescriptiveExperimentExecutionIdentity.CalculateBinary64KnownAnswerIdentity([0d, -0d, 1.5d]));
+        Assert.Equal(
+            DescriptiveExperimentExecutionIdentity.CalculateBinary64KnownAnswerIdentity([0d]),
+            DescriptiveExperimentExecutionIdentity.CalculateBinary64KnownAnswerIdentity([-0d]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DescriptiveExperimentExecutionIdentity.CalculateBinary64KnownAnswerIdentity([double.PositiveInfinity]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DescriptiveExperimentExecutionIdentity.CalculateBinary64KnownAnswerIdentity([double.NaN]));
+    }
+
+    [Fact]
     public void SpecificationIdentity_HasAnIndependentlyFrozenVector()
     {
         Assert.Equal(
-            "aetherion.a2.descriptive-experiment-specification.v1:06203e77f8d64b498cba17c84538bdba7d77dfa61761a896768a6a1fd9123c9e",
+            "aetherion.a2.descriptive-experiment-specification.v2:6a32715a9586e04182ad02086f08738629522ab0dfa22e4996f538e3026185f5",
             CreateSpecification().SpecificationIdentity);
     }
 
@@ -191,7 +256,7 @@ public sealed class DescriptiveExperimentSpecificationTests
             [new DateOnly(2024, 1, 2)],
             [CreateExcludedCandidate(0, new DateOnly(2024, 1, 2))]);
 
-        Assert.Equal("aetherion.a2.descriptive-preflight-cohort.v1:d28d6e27518fc2dec534b7dbcda78d5e739e31f192fd1e9d817334f5a65d2725", cohort.CohortIdentity);
+        Assert.Equal("aetherion.a2.descriptive-preflight-cohort.v1:ce1781bcccce009f935d2d891c7cee3721390772a3b1bc03e1fe98709ede7f81", cohort.CohortIdentity);
     }
 
     [Fact]
@@ -261,7 +326,12 @@ public sealed class DescriptiveExperimentSpecificationTests
         bool acceptQualityWarnings = true,
         DescriptiveExperimentNumericSettings? numericSettings = null,
         DescriptiveExperimentResourcePolicy? resourcePolicy = null,
-        NumericalDependencyBaseline? numericalDependency = null) => new(
+        NumericalDependencyBaseline? numericalDependency = null,
+        string cohortPolicyIdentifier = DescriptiveExperimentSpecification.CommonCohortPolicyIdentifier,
+        int cohortPolicyVersion = 1,
+        string deterministicResultPolicyIdentifier = DescriptiveExperimentSpecification.DefaultDeterministicResultPolicyIdentifier,
+        int deterministicResultPolicyVersion = 1,
+        DirectionClassificationPolicy? directionPolicy = null) => new(
             new DescriptiveExperimentSourceReference(
                 "import-00000000000000000000000000000000",
                 "aetherion.a1.historical-import.v1:" + new string('a', 64),
@@ -293,7 +363,12 @@ public sealed class DescriptiveExperimentSpecificationTests
                 2 * DescriptiveExperimentNumericSettings.BytesPerMegabyte,
                 1_000),
             configurations,
-            numericalDependency);
+            numericalDependency,
+            cohortPolicyIdentifier,
+            cohortPolicyVersion,
+            deterministicResultPolicyIdentifier,
+            deterministicResultPolicyVersion,
+            directionPolicy);
 
     private static DescriptiveExperimentCandidateOrigin CreateExcludedCandidate(int ordinal, DateOnly date)
     {

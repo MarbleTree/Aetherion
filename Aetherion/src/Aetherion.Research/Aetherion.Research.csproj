@@ -5,4 +5,10 @@
     <ProjectReference Include="..\Aetherion.Analysis\Aetherion.Analysis.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aetherion.Application" />
+    <InternalsVisibleTo Include="Aetherion.IntegrationTests" />
+    <InternalsVisibleTo Include="Aetherion.ResearchTests" />
+  </ItemGroup>
+
 </Project>

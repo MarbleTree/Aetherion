@@ -44,7 +44,8 @@ public sealed class DescriptiveExperimentPreflightResult
         DescriptiveExperimentPreflightStatus status,
         DescriptiveExperimentSpecification specification,
         DescriptiveExperimentCohort? cohort,
-        IEnumerable<string> diagnosticCodes)
+        IEnumerable<string> diagnosticCodes,
+        DescriptiveExperimentPreflightExecutionContext? executionContext = null)
     {
         if (!Enum.IsDefined(status))
         {
@@ -54,6 +55,7 @@ public sealed class DescriptiveExperimentPreflightResult
         ArgumentNullException.ThrowIfNull(specification);
         ArgumentNullException.ThrowIfNull(diagnosticCodes);
         if ((status == DescriptiveExperimentPreflightStatus.Completed) != (cohort is not null)
+            || (status == DescriptiveExperimentPreflightStatus.Completed) != (executionContext is not null)
             || (cohort is not null && (!ReferenceEquals(cohort.Specification, specification)
                 || cohort.SpecificationIdentity != specification.SpecificationIdentity)))
         {
@@ -82,6 +84,7 @@ public sealed class DescriptiveExperimentPreflightResult
         Specification = specification;
         Cohort = cohort;
         DiagnosticCodes = diagnostics.ToImmutable();
+        ExecutionContext = executionContext;
     }
 
     public DescriptiveExperimentPreflightStatus Status { get; }
@@ -89,15 +92,27 @@ public sealed class DescriptiveExperimentPreflightResult
     public DescriptiveExperimentSpecification Specification { get; }
     public DescriptiveExperimentCohort? Cohort { get; }
     public ImmutableArray<string> DiagnosticCodes { get; }
+    internal DescriptiveExperimentPreflightExecutionContext? ExecutionContext { get; }
 
     internal static DescriptiveExperimentPreflightResult Completed(
         DescriptiveExperimentSpecification specification,
-        DescriptiveExperimentCohort cohort) =>
-        new(DescriptiveExperimentPreflightStatus.Completed, specification, cohort, []);
+        DescriptiveExperimentCohort cohort,
+        DescriptiveExperimentPreflightExecutionContext executionContext) =>
+        new(DescriptiveExperimentPreflightStatus.Completed, specification, cohort, [], executionContext);
 
     internal static DescriptiveExperimentPreflightResult Failure(
         DescriptiveExperimentPreflightStatus status,
         DescriptiveExperimentSpecification specification,
         string diagnosticCode) =>
         new(status, specification, null, [diagnosticCode]);
+}
+
+internal sealed class DescriptiveExperimentPreflightExecutionContext(
+    string historicalDataStoreDirectory,
+    Aetherion.Application.HistoricalData.HistoricalDatasetStoredImport imported,
+    HistoricalResearchDataset dataset)
+{
+    public string HistoricalDataStoreDirectory { get; } = historicalDataStoreDirectory;
+    public Aetherion.Application.HistoricalData.HistoricalDatasetStoredImport Imported { get; } = imported;
+    public HistoricalResearchDataset Dataset { get; } = dataset;
 }

@@ -79,3 +79,5 @@ Roughness ratio/reduction, paired net-change difference, matched direction agree
 - `docs/A2_ROADMAP.md`
 - `docs/A2_1_1_SIGNAL_TRANSFORMATION.md`
 - `migration-log.md`
+
+The accepted 1a scope and recorded T5 package evidence remain historical and unchanged. A2.1.2.1c now consumes these adapters for controlled in-memory execution and extends dependency evidence to the actual restore assets and loaded assemblies; see [A2.1.2.1c controlled execution](A2_1_2_1C_CONTROLLED_EXECUTION.md).

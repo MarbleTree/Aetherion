@@ -90,24 +90,9 @@ public sealed class DescriptiveExperimentPreflightWorkflow
             return Failure(DescriptiveExperimentPreflightStatus.SourceIdentityMismatch, specification, sourceMismatch);
         }
 
-        ObservationDomainPreparationRequest admissionRequest = new(
+        ObservationDomainPreparationRequest admissionRequest = CreateAdmissionRequest(
             request.HistoricalDataStoreDirectory,
-            specification.Source.HistoricalImportId,
-            specification.Source.Instrument.InstrumentId,
-            specification.CalendarIdentifier,
-            specification.CalendarVersion,
-            specification.AdmissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
-                ? HistoricalResearchMode.StrictPointInTime
-                : HistoricalResearchMode.Retrospective,
-            specification.OriginSchedule.StartDateInclusive,
-            specification.AdmissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
-                ? DateTimeOffset.UnixEpoch
-                : null,
-            ObservationWindowPolicy.RollingObservationCount,
-            DescriptiveExperimentSpecification.FittingObservationCount,
-            0,
-            specification.MissingSessionPolicy,
-            specification.AcceptQualityWarnings);
+            specification);
         ObservationDomainPreparationResult? admissionFailure = preparationWorkflow.TryCreateAdmittedDataset(
             imported,
             admissionRequest,
@@ -170,20 +155,13 @@ public sealed class DescriptiveExperimentPreflightWorkflow
             foreach (DescriptiveExperimentConfiguration configuration in specification.Configurations)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ObservationDomainPreparationRequest configurationRequest = new(
+                ObservationDomainPreparationRequest configurationRequest = CreateConfigurationRequest(
                     request.HistoricalDataStoreDirectory,
-                    specification.Source.HistoricalImportId,
-                    specification.Source.Instrument.InstrumentId,
-                    specification.CalendarIdentifier,
-                    specification.CalendarVersion,
-                    admissionRequest.ResearchMode,
+                    specification,
+                    admissionRequest,
                     candidateDate,
                     cutoff,
-                    ObservationWindowPolicy.RollingObservationCount,
-                    DescriptiveExperimentSpecification.FittingObservationCount,
-                    configuration.RequiredWarmupObservationCount,
-                    specification.MissingSessionPolicy,
-                    specification.AcceptQualityWarnings);
+                    configuration);
                 ObservationDomainPreparationResult prepared = preparationWorkflow.PrepareAdmittedDatasetForPreflight(
                     dataset,
                     configurationRequest,
@@ -280,10 +258,58 @@ public sealed class DescriptiveExperimentPreflightWorkflow
             candidateRecords,
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return DescriptiveExperimentPreflightResult.Completed(specification, cohort);
+        return DescriptiveExperimentPreflightResult.Completed(
+            specification,
+            cohort,
+            new DescriptiveExperimentPreflightExecutionContext(
+                request.HistoricalDataStoreDirectory,
+                imported,
+                dataset));
     }
 
-    private static List<DateOnly> EnumerateCandidateDates(
+    internal static ObservationDomainPreparationRequest CreateAdmissionRequest(
+        string historicalDataStoreDirectory,
+        DescriptiveExperimentSpecification specification) => new(
+            historicalDataStoreDirectory,
+            specification.Source.HistoricalImportId,
+            specification.Source.Instrument.InstrumentId,
+            specification.CalendarIdentifier,
+            specification.CalendarVersion,
+            specification.AdmissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
+                ? HistoricalResearchMode.StrictPointInTime
+                : HistoricalResearchMode.Retrospective,
+            specification.OriginSchedule.StartDateInclusive,
+            specification.AdmissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
+                ? DateTimeOffset.UnixEpoch
+                : null,
+            ObservationWindowPolicy.RollingObservationCount,
+            DescriptiveExperimentSpecification.FittingObservationCount,
+            0,
+            specification.MissingSessionPolicy,
+            specification.AcceptQualityWarnings);
+
+    internal static ObservationDomainPreparationRequest CreateConfigurationRequest(
+        string historicalDataStoreDirectory,
+        DescriptiveExperimentSpecification specification,
+        ObservationDomainPreparationRequest admissionRequest,
+        DateOnly candidateDate,
+        DateTimeOffset? cutoff,
+        DescriptiveExperimentConfiguration configuration) => new(
+            historicalDataStoreDirectory,
+            specification.Source.HistoricalImportId,
+            specification.Source.Instrument.InstrumentId,
+            specification.CalendarIdentifier,
+            specification.CalendarVersion,
+            admissionRequest.ResearchMode,
+            candidateDate,
+            cutoff,
+            ObservationWindowPolicy.RollingObservationCount,
+            DescriptiveExperimentSpecification.FittingObservationCount,
+            configuration.RequiredWarmupObservationCount,
+            specification.MissingSessionPolicy,
+            specification.AcceptQualityWarnings);
+
+    internal static List<DateOnly> EnumerateCandidateDates(
         ITradingCalendar calendar,
         DescriptiveExperimentOriginSchedule schedule,
         DescriptiveExperimentResourcePolicy resourcePolicy,
@@ -335,7 +361,7 @@ public sealed class DescriptiveExperimentPreflightWorkflow
         return candidates;
     }
 
-    private static string? FindSourceReferenceMismatch(HistoricalDatasetStoredImport imported, DescriptiveExperimentSpecification specification)
+    internal static string? FindSourceReferenceMismatch(HistoricalDatasetStoredImport imported, DescriptiveExperimentSpecification specification)
     {
         HistoricalDatasetImportResult result = imported.Result;
         HistoricalDatasetImportSpecification source = result.Specification;
@@ -362,7 +388,7 @@ public sealed class DescriptiveExperimentPreflightWorkflow
         return null;
     }
 
-    private static int FindObservationIndex(ImmutableArray<HistoricalDatasetObservation> observations, DateOnly sessionDate)
+    internal static int FindObservationIndex(ImmutableArray<HistoricalDatasetObservation> observations, DateOnly sessionDate)
     {
         int low = 0;
         int high = observations.Length - 1;
@@ -399,14 +425,14 @@ public sealed class DescriptiveExperimentPreflightWorkflow
         return new DescriptiveExperimentCandidateOrigin(ordinal, date, cutoff, configurations, false, [DiagnosticPrefix + reason]);
     }
 
-    private static bool IsCandidateExclusion(ObservationDomainPreparationStatus status) => status is
+    internal static bool IsCandidateExclusion(ObservationDomainPreparationStatus status) => status is
         ObservationDomainPreparationStatus.OriginInvalid
         or ObservationDomainPreparationStatus.OriginUnavailable
         or ObservationDomainPreparationStatus.InsufficientHistory
         or ObservationDomainPreparationStatus.InsufficientWarmup
         or ObservationDomainPreparationStatus.MissingSessionsRejected;
 
-    private static string MapCandidateReason(ObservationDomainPreparationStatus status) => status switch
+    internal static string MapCandidateReason(ObservationDomainPreparationStatus status) => status switch
     {
         ObservationDomainPreparationStatus.OriginInvalid => DiagnosticPrefix + "origin_invalid",
         ObservationDomainPreparationStatus.OriginUnavailable => DiagnosticPrefix + "origin_unavailable",
@@ -553,7 +579,7 @@ public sealed class DescriptiveExperimentPreflightWorkflow
             specification,
             code.StartsWith(DiagnosticPrefix, StringComparison.Ordinal) ? code : DiagnosticPrefix + code);
 
-    private sealed class DescriptiveExperimentResourceLimitException(string code) : Exception
+    internal sealed class DescriptiveExperimentResourceLimitException(string code) : Exception
     {
         public string Code { get; } = DiagnosticPrefix + code;
     }

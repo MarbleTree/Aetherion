@@ -1,6 +1,6 @@
 # Aetherion A2.1.2.0 — Experimental Protocol and Artifact Design
 
-**Status:** Proposed design for architectural review; design-only milestone. No experiment was run and no execution or storage implementation is authorized here.
+**Status:** This remains the accepted A2.1.2.0 design baseline. Later additive work packages 1a, 1b R1, and 1c are implemented separately; see the linked milestone records. The protocol itself remains design history and does not authorize forecasting or persistent storage.
 
 ## Baselines, questions, and boundary
 
@@ -21,7 +21,9 @@ A smoother output is not necessarily a better signal; residuals and irregulariti
 | Work package | Proposed scope | Gate/dependency |
 |---|---|---|
 | **A2.1.2.0** | This protocol, metric and artifact designs, and implementation plan. | Architectural review before implementation. |
-| **A2.1.2.1** | Controlled descriptive E01–E04 experiments at one rolling window length (126 eligible observations), using the frozen common-cohort protocol and required metrics. | Authorized verified imports; dependency evidence; accepted narrow numerical descriptive primitives; synthetic validation; freeze full spec/cohort before observing results. |
+| **A2.1.2.1a** | Independently callable T5 descriptive metric foundation. | Accepted T5 APIs and A2.1.1 transformation results. |
+| **A2.1.2.1b R1** | Fixed E01–E04 specification and outcome-independent common-cohort preflight. | Verified import and authoritative calendar/admission preparation. |
+| **A2.1.2.1c** | Bounded in-memory controlled execution, paired comparisons, execution coverage, reproducibility identities, and descriptive aggregates. | Accepted 1b R1 cohort, verified dependency evidence, synthetic known-answer/integrity validation, and no predictive experiment. |
 | **A2.1.2.2a (proposed subdivision)** | Descriptive training-window sensitivity of transformations, with matched coordinate/cohort policies; not the existing A1 window study. | A2.1.2.1 protocol/results and separately frozen windows/cohort. |
 | **A2.1.2.2b (proposed subdivision)** | Predictive comparison only when compatible forecast-domain requests, model identities, target-domain rules, baselines, later untouched evaluation data and a forecast adapter/model exist. | Likely depends on A2.2 forecasting/fit capabilities and separate review. Do not change A1 harmonic v1.0 or claim A1 models accept transformed signals. |
 
@@ -52,6 +54,8 @@ Predeclare the candidate origin calendar/range/stride independently of outcomes.
 - **Complete matched origin:** all four configurations succeeded for the same fitting coordinates/dates/source observations.
 
 The primary four-way paired comparison uses only complete matched origins. Also publish each configuration's full success/attempt/eligible coverage and pairwise matched counts; pairwise comparisons may use origins where that pair succeeded, but must be labeled as pairwise and must not replace the primary complete cohort. Never silently drop execution failures or relabel them as preflight exclusions. Report candidate, preflight-eligible, attempted, successful, failed/canceled, pairwise-matched and four-way-matched denominators. A run with some failed configurations can be complete-with-failures if all planned attempts reached a terminal state; a canceled/interrupted run is incomplete, not a successful partial experiment.
+
+For 1c, primary E02/E03/E04 comparisons share the same realized origin set: frozen common-cohort origins where all four configurations succeeded. Supplementary pairwise comparisons use origins where E01 and the corresponding transformed configuration were individually eligible and succeeded; they are labeled separately and cannot replace primary results. Execution preserves every scheduled candidate and its preflight disposition. Cross-origin coverage uses defined metrics over the explicitly declared expected population, retaining undefined and failed/unavailable origins in the denominator. The detailed direction deadband, comparison formulae, resource ceilings and identity rules are specified in [A2.1.2.1c controlled execution](A2_1_2_1C_CONTROLLED_EXECUTION.md).
 
 Define a deterministic cohort key from source/import content fingerprint, instrument, origin session, admission/cutoff policy, fit coordinates and ordered fitting source/date identities. Cohort identity hashes the canonical ordered candidate/preflight membership and stable exclusion codes under a versioned cohort schema. Keep execution outcomes outside the preflight cohort identity; a separate coverage/result identity records execution success/failure. Run paths, IDs and timestamps are excluded.
 

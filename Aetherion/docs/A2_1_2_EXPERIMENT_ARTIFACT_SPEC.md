@@ -1,6 +1,6 @@
 # A2.1.2 — Experimental Artifact Specification
 
-**Status:** Proposed versioned persistence design. A2.1.2.1a metrics and A2.1.2.1b R1 preflight contracts/identities are implemented, but no storage, artifact serialization, or cohort numerical execution is implemented. Proposed artifact schemas below do not alter A1 persisted schemas or fingerprints.
+**Status:** Proposed versioned persistence design. A2.1.2.1a metrics and A2.1.2.1b R1 preflight contracts/identities are implemented; A2.1.2.1c adds bounded in-memory execution results, comparisons, and aggregates. No storage, artifact serialization, or persistent artifact schema is implemented. Proposed artifact schemas below do not alter A1 persisted schemas or fingerprints.
 
 ## Artifact family
 
@@ -21,7 +21,7 @@ Detailed arrays and deterministic diagnostics may be embedded in the origin resu
 
 ## Immutable experiment specification
 
-Proposed schema: `aetherion.a2.descriptive-experiment-specification.v1`, with explicit schema version. Required validated fields:
+The accepted 1b specification schema v1 retains its original meaning and fixed identity vectors; it did not include a direction-classification policy. The 1c runner constructs and validates schema v2, which adds the immutable versioned direction policy and its effective tolerances to canonical identity. Schema v1 is not reinterpreted, and automatic v1 deserialization or upgrade is not implemented. Proposed persisted schema: `aetherion.a2.descriptive-experiment-specification.v2`, with explicit schema version. Required validated fields:
 
 - Experiment family/version, research question `Q1`, purpose `descriptive`, stage scope and declared non-claims.
 - Verified import reference: import schema/id, research/content fingerprint, source checksum, source/dataset/version, instrument, currency, declared price basis/adjustment policy and provider adjustment description/limitations.
@@ -69,7 +69,7 @@ A numerical failure or budget/time failure is a status-bearing attempt with no n
 
 ## Dependency identity and experiment-runner verification
 
-Use the accepted package-only TensorSpace T5 verification procedure in [`A2_1_1_SIGNAL_TRANSFORMATION.md`](A2_1_1_SIGNAL_TRANSFORMATION.md) and [`scripts/Verify-TensorSpaceT5.ps1`](../../scripts/Verify-TensorSpaceT5.ps1), without changing package distribution. Record accepted TensorSpace source commit; clean/dirty source status; package IDs/versions and actual per-run package SHA-256; resolved asset identities; assembly full identities and actual hashes; algorithm identifiers/implementation/options/output schema versions; .NET runtime/framework, OS and process architecture. Package version alone is insufficient and independent package archives are not required to be byte-identical. Package/archive and assembly hashes are verification evidence for a specific build and are not substituted for the accepted source commit plus package identities in scientific specification identity.
+Use the accepted package-only TensorSpace T5 verification procedure in [`A2_1_1_SIGNAL_TRANSFORMATION.md`](A2_1_1_SIGNAL_TRANSFORMATION.md) and [`scripts/Verify-TensorSpaceT5.ps1`](../../scripts/Verify-TensorSpaceT5.ps1), without changing package distribution. Record accepted TensorSpace source commit and its separately verified clean-tree state; actual per-run package IDs/versions and archive SHA-256; resolved asset identities/hashes; package-derived and actually loaded assembly full identities/hashes/locations; algorithm identifiers/implementation/options/output schema versions; and .NET runtime/framework, OS and process architecture. The 1c Application provider validates the consumer's restore assets, package cache and matching local-feed archives, then hashes the actual loaded assembly files and compares them to the package-derived assemblies. Package version alone is insufficient, and independent package archives are not required to be byte-identical. Per-build package/archive and assembly hashes are evidence, not scientific specification identity fields.
 
 For a future experiment runner, verify the assemblies **actually loaded in that process**, not just a test output folder: resolve the loaded TensorSpace `Assembly` references and their exact locations, hash those files, compare identities/hashes to the isolated restore's resolved package assemblies and the intended feed artifacts, and fail before first origin if any source/package/assembly mismatch exists. Store this evidence as a separate dependency-verification artifact, with procedure version, command/result, evidence time and accepted source SHA. This closes A2.1.1 R1-N2/N4 at the design boundary; executing the script in an appropriate environment remains a validation prerequisite for implementation acceptance.
 

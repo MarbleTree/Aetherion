@@ -1,6 +1,6 @@
 # Aetherion A2 Decision Log
 
-**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.1a and A2.1.2.1b experiment-preflight source/contracts are implemented pending review and acceptance. No numerical experiment has been executed.
+**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.1a, 1b R1, and 1c are implemented pending review and acceptance. Synthetic numerical fixtures are exercised; no real-market experiment or prediction has been run.
 
 ## Reconciliation decision classification
 
@@ -139,6 +139,23 @@ Actual public API/signature reconciliation, R1 dispositions, integration coverag
 
 Detailed contracts, exclusion semantics, resource retention and remaining execution gates are recorded in [A2.1.2.1b preflight](A2_1_2_1B_EXPERIMENT_PREFLIGHT.md).
 
+## A2.1.2.1c controlled descriptive execution decisions
+
+| ID | Accepted implementation decision | Consequence |
+|---|---|---|
+| A2.1.2.1c-D1 | Execute only from a completed application-controlled preflight and revalidate source admission, full candidate schedule, cohort identity, eligibility and retained supports before numerical work. | Caller-fabricated or incomplete cohorts cannot become authoritative; calendar logic stays in Application. |
+| A2.1.2.1c-D2 | Reconstruct the exact 126 fit observations, exact configuration warm-up, source values/mappings, cutoff and prospective targets; compare recalculated fitting/warm-up identities and the retained support snapshot. | Any source or support mismatch is fatal; no future observation or substitute configuration enters the fit. |
+| A2.1.2.1c-D3 | Execute individually eligible E01–E04 configurations in scheduled-date/configuration order, including eligible configurations outside the common cohort. | Preserve every preflight disposition; do not execute excluded configurations; retain supplementary pairwise evidence separately. |
+| A2.1.2.1c-D4 | Freeze direction classification as `aetherion.a2.direction-classification.numeric-deadband.v1` version 1, absolute tolerance 0 and relative tolerance 1e-10. | Add the policy to specification schema v2 identity. Preserve accepted 1b schema-v1 meaning; do not silently reinterpret or automatically upgrade v1. |
+| A2.1.2.1c-D5 | Primary comparisons use only frozen common-cohort origins where all four configurations succeed; supplementary comparisons use successful eligible E01/transformed pairs and remain explicitly labeled. | Every primary comparison shares one realized origin population; supplementary results never replace primary results. |
+| A2.1.2.1c-D6 | Match levels and raw first/second differences by original endpoint coordinate and compatible source mappings/units; retain separate support. | Require 126/125/124 expected fixed-window support; never interpolate, shift, bridge gaps, or match only by array position. |
+| A2.1.2.1c-D7 | Aggregate scalar metrics over defined per-origin values with equal origin weight and retain expected/eligible/attempted/successful/defined/undefined/unavailable counts. Coverage is defined count divided by declared expected origins. | Do not pool overlapping differences, erase undefined/failing origins from denominators, or treat a singleton as stability evidence. Median/quantiles remain deferred with TensorSpace T5. |
+| A2.1.2.1c-D8 | Bound retained attempts, adapter calls, values, coordinate references, metrics, comparisons, matched pairs, diagnostics, warnings and aggregates before execution where the upper bound is calculable. | Resource ceilings are checked with wide/checked arithmetic; no numerical output or comparison is silently truncated, and no total-process-memory claim is made. |
+| A2.1.2.1c-D9 | Verify actual consumer restore assets, matching local-feed and resolved package archives, package-derived assemblies, and the assemblies actually loaded by the process. | Record actual per-build archive and assembly SHA-256 evidence separately from scientific source/package identity; independent package rebuilds need not be byte-identical. Fail closed when evidence is unavailable or mismatched. |
+| A2.1.2.1c-D10 | Use explicit versioned identities with canonical binary64 little-endian bytes, negative-zero normalization, nonfinite rejection, explicit collection counts and cancellation checkpoints. | Keep execution-policy, numerical-result, content-result and operational run identities distinct; exclude timestamps, paths and run IDs from deterministic scientific identities. |
+
+The 1c contracts, resource formulas, matching rules, runtime package-verification boundary, and remaining limitations are documented in [A2.1.2.1c controlled execution](A2_1_2_1C_CONTROLLED_EXECUTION.md). No persistent artifacts, forecasts, market experiment, or TensorSpace source changes are introduced.
+
 ## Alternatives deferred
 
 - Automatic spectral peak selection and frequency tuning: defer until local stability is characterized, a development/selection procedure is approved, and an untouched later holdout is available.
@@ -159,7 +176,7 @@ Detailed contracts, exclusion semantics, resource retention and remaining execut
 
 ## Change control
 
-A2.0 and A2.1.1 R1 are accepted. A2.1.2.1a and the A2.1.2.1b specification/preflight are implemented pending review. Do not execute numerical experiments until architectural/source review, dependency verification, data authorization and scope gates are complete.
+A2.0 and A2.1.1 R1 are accepted. A2.1.2.1a, 1b R1, and 1c are implemented pending review. No real-market experiment or prediction is authorized until architectural/source review, dependency verification, data authorization and scope gates are complete.
 
 ## A2-V.3 R2 observation-domain decision
 
