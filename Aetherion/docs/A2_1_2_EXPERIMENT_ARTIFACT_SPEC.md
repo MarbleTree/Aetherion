@@ -1,6 +1,6 @@
 # A2.1.2 — Experimental Artifact Specification
 
-**Status:** Proposed versioned design for review. No storage, serialization, or execution code is implemented by A2.1.2.0. All `aetherion.a2.*` identifiers below are proposals; A1 persisted schemas and fingerprints remain unchanged.
+**Status:** Proposed versioned persistence design. A2.1.2.1a metrics and A2.1.2.1b R1 preflight contracts/identities are implemented, but no storage, artifact serialization, or cohort numerical execution is implemented. Proposed artifact schemas below do not alter A1 persisted schemas or fingerprints.
 
 ## Artifact family
 
@@ -29,10 +29,12 @@ Proposed schema: `aetherion.a2.descriptive-experiment-specification.v1`, with ex
 - Candidate origin schedule/range/stride, common-cohort policy/version, stable reason taxonomy, rolling eligible-observation window 126, exact transformation order and config identities (Identity, SMA-2, SMA-3, SMA-5), exact derived warm-up requirements `0,1,2,4`, and output alignment convention.
 - Ordered metric IDs/versions, formula versions, output domain/unit rules, absolute/relative directional comparison tolerances and aggregation policy.
 - TensorSpace algorithm descriptors/options schema/output schema and verified dependency implementation identity; Aetherion adapter/metric implementation identities.
-- Effective NumericContext semantic fields and separate execution limits/policy identity; input conversion policy and runtime compatibility declaration.
+- Effective NumericContext semantic fields and separate execution limits/policy identity; exact input conversion and runtime compatibility declaration.
 - Artifact schema versions, required deterministic outputs and output resource limits. Optional presentation/export choices that do not alter numerical/semantic content are run metadata, not experiment identity.
 
 Reject unknown fields/schema versions, noncanonical or duplicate configuration properties, unsupported methods/metrics, mismatched source/calendar/instrument/price basis, nonpositive/out-of-bound windows, inconsistent warm-up, nonpositive 126 fit, incomplete candidate/cohort policy, invalid tolerances/budgets, unsupported numerical policy, and any request that includes forecasting, spectral processing, curve fitting, synthetic substitution for market input, or unapproved transformations. No default can silently replace invalid input.
+
+For the implemented T5 compatibility contract, missing-value policy identifiers map only to TensorSpace `RejectMissing` or `AllowMissing`, and infinite-value policy identifiers map only to `RejectInfinity` or `AllowInfinity`. Nullable Aetherion seed maps exactly to nullable Int32. Absolute tolerance must be finite and nonnegative; relative tolerance must be finite and positive. Positive work units map 1:1 to `NumericBudget.MaxIterations` and must fit Int32. Aetherion memory bytes map by flooring to whole binary MiB (`1,048,576` bytes); at least one MiB must remain and the converted value must fit Int32. The resulting effective byte ceiling is no greater than the declared limit; conversion never rounds upward. Positive whole milliseconds map to `TimeSpan` ticks exactly and must fit `TimeSpan.MaxValue`. These are per-operation TensorSpace budgets, not a future experiment-wide cumulative execution budget. Preflight validates these values but performs no numerical operation.
 
 ## Canonical encoding and identity layers
 
@@ -67,7 +69,7 @@ A numerical failure or budget/time failure is a status-bearing attempt with no n
 
 ## Dependency identity and experiment-runner verification
 
-Use the accepted package-only TensorSpace verification procedure in [`A2_1_1_SIGNAL_TRANSFORMATION.md`](A2_1_1_SIGNAL_TRANSFORMATION.md) and [`scripts/Verify-TensorSpaceT4.ps1`](../../scripts/Verify-TensorSpaceT4.ps1), without changing package distribution. Record accepted TensorSpace source commit; clean/dirty source status; package IDs/versions and actual per-run package SHA-256; resolved asset identities; assembly full identities and actual hashes; algorithm identifiers/implementation/options/output schema versions; .NET runtime/framework, OS and process architecture. Package version alone is insufficient and independent package archives are not required to be byte-identical.
+Use the accepted package-only TensorSpace T5 verification procedure in [`A2_1_1_SIGNAL_TRANSFORMATION.md`](A2_1_1_SIGNAL_TRANSFORMATION.md) and [`scripts/Verify-TensorSpaceT5.ps1`](../../scripts/Verify-TensorSpaceT5.ps1), without changing package distribution. Record accepted TensorSpace source commit; clean/dirty source status; package IDs/versions and actual per-run package SHA-256; resolved asset identities; assembly full identities and actual hashes; algorithm identifiers/implementation/options/output schema versions; .NET runtime/framework, OS and process architecture. Package version alone is insufficient and independent package archives are not required to be byte-identical. Package/archive and assembly hashes are verification evidence for a specific build and are not substituted for the accepted source commit plus package identities in scientific specification identity.
 
 For a future experiment runner, verify the assemblies **actually loaded in that process**, not just a test output folder: resolve the loaded TensorSpace `Assembly` references and their exact locations, hash those files, compare identities/hashes to the isolated restore's resolved package assemblies and the intended feed artifacts, and fail before first origin if any source/package/assembly mismatch exists. Store this evidence as a separate dependency-verification artifact, with procedure version, command/result, evidence time and accepted source SHA. This closes A2.1.1 R1-N2/N4 at the design boundary; executing the script in an appropriate environment remains a validation prerequisite for implementation acceptance.
 

@@ -38,7 +38,9 @@ public sealed class DescriptiveExperimentPreflightRequest
 
 public sealed class DescriptiveExperimentPreflightResult
 {
-    private DescriptiveExperimentPreflightResult(
+    private const int MaximumDiagnosticCodes = 64;
+
+    internal DescriptiveExperimentPreflightResult(
         DescriptiveExperimentPreflightStatus status,
         DescriptiveExperimentSpecification specification,
         DescriptiveExperimentCohort? cohort,
@@ -52,15 +54,17 @@ public sealed class DescriptiveExperimentPreflightResult
         ArgumentNullException.ThrowIfNull(specification);
         ArgumentNullException.ThrowIfNull(diagnosticCodes);
         if ((status == DescriptiveExperimentPreflightStatus.Completed) != (cohort is not null)
-            || (cohort is not null && cohort.SpecificationIdentity != specification.SpecificationIdentity))
+            || (cohort is not null && (!ReferenceEquals(cohort.Specification, specification)
+                || cohort.SpecificationIdentity != specification.SpecificationIdentity)))
         {
             throw new ArgumentException("Only a completed preflight may contain a cohort matching its specification.", nameof(cohort));
         }
 
         ImmutableArray<string>.Builder diagnostics = ImmutableArray.CreateBuilder<string>();
+        int consumedDiagnosticCodes = 0;
         foreach (string code in diagnosticCodes)
         {
-            if (diagnostics.Count >= 64)
+            if (consumedDiagnosticCodes++ >= MaximumDiagnosticCodes)
             {
                 throw new ArgumentException("Preflight diagnostic codes exceed the bounded limit.", nameof(diagnosticCodes));
             }

@@ -6,6 +6,8 @@ using Aetherion.Analysis.Contracts;
 using Aetherion.Domain.Entities;
 using Aetherion.Domain.MarketData;
 using Aetherion.Research.Fingerprinting;
+using TensorSpace.Core.Data;
+using TensorSpace.Core.Execution;
 
 namespace Aetherion.Research.Specifications;
 
@@ -120,6 +122,20 @@ public sealed record DescriptiveExperimentSourceReference
 
         return value;
     }
+
+    internal static string RequireVersionedIdentity(string value, string schemaIdentifier, string parameterName)
+    {
+        string normalized = RequireText(value, parameterName);
+        string prefix = schemaIdentifier + ":";
+        if (!normalized.StartsWith(prefix, StringComparison.Ordinal)
+            || normalized.Length != prefix.Length + 64
+            || normalized[prefix.Length..].Any(character => character is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')))
+        {
+            throw new ArgumentException("Value must use the expected schema prefix and lowercase SHA-256 digest.", parameterName);
+        }
+
+        return normalized;
+    }
 }
 
 public sealed record DescriptiveExperimentOriginSchedule
@@ -206,6 +222,12 @@ public sealed record DescriptiveExperimentResourcePolicy
 
 public sealed record DescriptiveExperimentNumericSettings
 {
+    public const string RejectMissingValuePolicyIdentifier = "tensorspace.core.data.missing-value-policy.reject-missing.v1";
+    public const string AllowMissingValuePolicyIdentifier = "tensorspace.core.data.missing-value-policy.allow-missing.v1";
+    public const string RejectInfiniteValuePolicyIdentifier = "tensorspace.core.data.infinite-value-policy.reject-infinity.v1";
+    public const string AllowInfiniteValuePolicyIdentifier = "tensorspace.core.data.infinite-value-policy.allow-infinity.v1";
+    public const long BytesPerMegabyte = 1_048_576;
+
     public DescriptiveExperimentNumericSettings(
         int? randomSeed,
         double absoluteTolerance,
@@ -221,24 +243,45 @@ public sealed record DescriptiveExperimentNumericSettings
             throw new ArgumentOutOfRangeException(nameof(absoluteTolerance));
         }
 
-        if (!double.IsFinite(relativeTolerance) || relativeTolerance < 0)
+        if (!double.IsFinite(relativeTolerance) || relativeTolerance <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(relativeTolerance));
         }
 
-        if (maximumWorkUnits <= 0 || maximumMemoryBytes <= 0 || maximumExecutionMilliseconds <= 0)
+        if (maximumWorkUnits is <= 0 or > int.MaxValue)
         {
-            throw new ArgumentOutOfRangeException(nameof(maximumWorkUnits), "Numerical execution limits must be positive.");
+            throw new ArgumentOutOfRangeException(nameof(maximumWorkUnits), "Work units must fit TensorSpace NumericBudget.MaxIterations.");
+        }
+
+        if (maximumMemoryBytes <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maximumMemoryBytes));
+        }
+
+        long memoryMegabytes = maximumMemoryBytes / BytesPerMegabyte;
+        if (memoryMegabytes is < 1 or > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maximumMemoryBytes), "Memory must convert to at least one and at most Int32.MaxValue whole MiB.");
+        }
+
+        long maximumRepresentableMilliseconds = TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond;
+        if (maximumExecutionMilliseconds is <= 0 || maximumExecutionMilliseconds > maximumRepresentableMilliseconds)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maximumExecutionMilliseconds), "Execution time must fit a positive TimeSpan value in whole milliseconds.");
         }
 
         RandomSeed = randomSeed;
         AbsoluteTolerance = absoluteTolerance;
         RelativeTolerance = relativeTolerance;
-        MissingValuePolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(missingValuePolicyIdentifier, nameof(missingValuePolicyIdentifier));
-        InfiniteValuePolicyIdentifier = DescriptiveExperimentSourceReference.RequireText(infiniteValuePolicyIdentifier, nameof(infiniteValuePolicyIdentifier));
+        MissingValuePolicyIdentifier = ValidateMissingValuePolicy(missingValuePolicyIdentifier);
+        InfiniteValuePolicyIdentifier = ValidateInfiniteValuePolicy(infiniteValuePolicyIdentifier);
         MaximumWorkUnits = maximumWorkUnits;
         MaximumMemoryBytes = maximumMemoryBytes;
         MaximumExecutionMilliseconds = maximumExecutionMilliseconds;
+        TensorSpaceMaximumIterations = (int)maximumWorkUnits;
+        TensorSpaceMaximumMemoryMegabytes = (int)memoryMegabytes;
+        EffectiveMaximumMemoryBytes = checked(memoryMegabytes * BytesPerMegabyte);
+        TensorSpaceMaximumWallClockTime = TimeSpan.FromTicks(checked(maximumExecutionMilliseconds * TimeSpan.TicksPerMillisecond));
     }
 
     public int? RandomSeed { get; }
@@ -249,6 +292,48 @@ public sealed record DescriptiveExperimentNumericSettings
     public long MaximumWorkUnits { get; }
     public long MaximumMemoryBytes { get; }
     public long MaximumExecutionMilliseconds { get; }
+    public int TensorSpaceMaximumIterations { get; }
+    public int TensorSpaceMaximumMemoryMegabytes { get; }
+    public long EffectiveMaximumMemoryBytes { get; }
+    public TimeSpan TensorSpaceMaximumWallClockTime { get; }
+
+    public NumericContext CreateNumericContext(CancellationToken cancellationToken = default) => new(
+        seed: RandomSeed,
+        relativeTolerance: RelativeTolerance,
+        absoluteTolerance: AbsoluteTolerance,
+        budget: new NumericBudget(
+            TensorSpaceMaximumIterations,
+            TensorSpaceMaximumMemoryMegabytes,
+            TensorSpaceMaximumWallClockTime),
+        missingValuePolicy: MissingValuePolicyIdentifier switch
+        {
+            RejectMissingValuePolicyIdentifier => MissingValuePolicy.RejectMissing,
+            AllowMissingValuePolicyIdentifier => MissingValuePolicy.AllowMissing,
+            _ => throw new InvalidOperationException("The validated missing-value policy is unsupported."),
+        },
+        infiniteValuePolicy: InfiniteValuePolicyIdentifier switch
+        {
+            RejectInfiniteValuePolicyIdentifier => InfiniteValuePolicy.RejectInfinity,
+            AllowInfiniteValuePolicyIdentifier => InfiniteValuePolicy.AllowInfinity,
+            _ => throw new InvalidOperationException("The validated infinite-value policy is unsupported."),
+        },
+        cancellationToken: cancellationToken);
+
+    private static string ValidateMissingValuePolicy(string value)
+    {
+        string normalized = DescriptiveExperimentSourceReference.RequireText(value, nameof(value));
+        return normalized is RejectMissingValuePolicyIdentifier or AllowMissingValuePolicyIdentifier
+            ? normalized
+            : throw new ArgumentException("Unsupported TensorSpace T5 missing-value policy identifier.", nameof(value));
+    }
+
+    private static string ValidateInfiniteValuePolicy(string value)
+    {
+        string normalized = DescriptiveExperimentSourceReference.RequireText(value, nameof(value));
+        return normalized is RejectInfiniteValuePolicyIdentifier or AllowInfiniteValuePolicyIdentifier
+            ? normalized
+            : throw new ArgumentException("Unsupported TensorSpace T5 infinite-value policy identifier.", nameof(value));
+    }
 }
 
 public sealed record DescriptiveExperimentConfiguration
@@ -276,16 +361,26 @@ public sealed record DescriptiveExperimentConfiguration
 
 public sealed record NumericalDependencyBaseline
 {
-    private NumericalDependencyBaseline(string sourceCommit, string corePackageSha256, string signalProcessingPackageSha256)
+    public NumericalDependencyBaseline(
+        string sourceCommit,
+        string corePackageArchiveSha256,
+        string signalProcessingPackageArchiveSha256)
     {
         SourceCommit = DescriptiveExperimentSourceReference.RequireText(sourceCommit, nameof(sourceCommit));
-        CorePackageSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(corePackageSha256, nameof(corePackageSha256));
-        SignalProcessingPackageSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(signalProcessingPackageSha256, nameof(signalProcessingPackageSha256));
+        if (SourceCommit.Length != 40 || SourceCommit.Any(character => character is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')))
+        {
+            throw new ArgumentException("Source commit must be a lowercase Git SHA-1 identity.", nameof(sourceCommit));
+        }
+
+        CorePackageArchiveSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(corePackageArchiveSha256, nameof(corePackageArchiveSha256));
+        SignalProcessingPackageArchiveSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(signalProcessingPackageArchiveSha256, nameof(signalProcessingPackageArchiveSha256));
     }
 
     public string SourceCommit { get; }
-    public string CorePackageSha256 { get; }
-    public string SignalProcessingPackageSha256 { get; }
+    public string CorePackageIdentity => "TensorSpace.Core/1.0.0";
+    public string SignalProcessingPackageIdentity => "TensorSpace.SignalProcessing/1.0.0";
+    public string CorePackageArchiveSha256 { get; }
+    public string SignalProcessingPackageArchiveSha256 { get; }
 
     public static NumericalDependencyBaseline AcceptedTensorSpaceT5 { get; } = new(
         "499e2dff34637386bdea82663d0871fe08fe6392",
@@ -575,8 +670,8 @@ public sealed class DescriptiveExperimentSpecification
         AppendNumber(builder, "deterministicResultVersion", DeterministicResultPolicyVersion);
         builder.Append("},\"numericalDependency\":{");
         AppendString(builder, "sourceCommit", NumericalDependency.SourceCommit, comma: false);
-        AppendString(builder, "corePackageSha256", NumericalDependency.CorePackageSha256);
-        AppendString(builder, "signalProcessingPackageSha256", NumericalDependency.SignalProcessingPackageSha256);
+        AppendString(builder, "corePackageIdentity", NumericalDependency.CorePackageIdentity);
+        AppendString(builder, "signalProcessingPackageIdentity", NumericalDependency.SignalProcessingPackageIdentity);
         builder.Append("}}");
         string digest = Convert.ToHexStringLower(SHA256.HashData(CanonicalJsonEncoding.StrictUtf8.GetBytes(builder.ToString())));
         return CurrentSchemaIdentifier + ":" + digest;

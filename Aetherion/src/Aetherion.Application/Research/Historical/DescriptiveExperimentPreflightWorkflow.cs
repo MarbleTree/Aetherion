@@ -14,6 +14,19 @@ public sealed class DescriptiveExperimentPreflightWorkflow
 {
     private const string DiagnosticPrefix = "aetherion.a2.preflight.";
     private readonly ObservationDomainPreparationWorkflow preparationWorkflow = new();
+    private readonly Func<IReadOnlyList<string>, IReadOnlyList<ObservationDomainSeries>, CancellationToken, bool> supportIntegrityValidator;
+
+    public DescriptiveExperimentPreflightWorkflow()
+        : this(ValidateFittingSupportIntegrity)
+    {
+    }
+
+    internal DescriptiveExperimentPreflightWorkflow(
+        Func<IReadOnlyList<string>, IReadOnlyList<ObservationDomainSeries>, CancellationToken, bool> supportIntegrityValidator)
+    {
+        ArgumentNullException.ThrowIfNull(supportIntegrityValidator);
+        this.supportIntegrityValidator = supportIntegrityValidator;
+    }
 
     public async Task<DescriptiveExperimentPreflightResult> PrepareAsync(
         DescriptiveExperimentPreflightRequest request,
@@ -180,6 +193,7 @@ public sealed class DescriptiveExperimentPreflightWorkflow
                     ObservationDomainSeries series = prepared.Series!;
                     string fittingSupportIdentity = DescriptiveExperimentSupportFingerprinter.CalculateFittingSupportIdentity(series, cancellationToken);
                     string warmupSupportIdentity = DescriptiveExperimentSupportFingerprinter.CalculateWarmupSupportIdentity(series, cancellationToken);
+                    (ImmutableArray<string> Codes, bool Truncated) diagnosticSummary = SummarizeDiagnosticCodes(series.Diagnostics.Select(diagnostic => diagnostic.Code));
                     eligibleSeries.Add(series);
                     configurationRecords.Add(new DescriptiveExperimentConfigurationPreflight(
                         configuration.ExperimentIdentifier,
@@ -189,15 +203,17 @@ public sealed class DescriptiveExperimentPreflightWorkflow
                         DescriptiveExperimentEligibilityStatus.Eligible,
                         null,
                         "Ready",
-                        ReadDiagnosticCodes(series.Diagnostics),
+                        diagnosticSummary.Codes,
                         fittingSupportIdentity,
-                        warmupSupportIdentity));
+                        warmupSupportIdentity,
+                        diagnosticSummary.Truncated));
                     continue;
                 }
 
                 if (IsCandidateExclusion(prepared.Status))
                 {
                     string reasonCode = MapCandidateReason(prepared.Status);
+                    (ImmutableArray<string> Codes, bool Truncated) diagnosticSummary = SummarizeDiagnosticCodes(prepared.Diagnostics.Select(diagnostic => diagnostic.Code));
                     string? expectedFittingSupportIdentity = eligibleSeries.Count > 0
                         ? DescriptiveExperimentSupportFingerprinter.CalculateFittingSupportIdentity(eligibleSeries[0], cancellationToken)
                         : null;
@@ -209,9 +225,10 @@ public sealed class DescriptiveExperimentPreflightWorkflow
                         DescriptiveExperimentEligibilityStatus.Excluded,
                         reasonCode,
                         prepared.Status.ToString(),
-                        ReadDiagnosticCodes(prepared.Diagnostics),
+                        diagnosticSummary.Codes,
                         expectedFittingSupportIdentity,
-                        null));
+                        null,
+                        diagnosticSummary.Truncated));
                     continue;
                 }
 
@@ -219,13 +236,18 @@ public sealed class DescriptiveExperimentPreflightWorkflow
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            bool supportIdentityMatches = configurationRecords
-                .Where(configuration => configuration.FittingSupportIdentity is not null)
-                .Select(configuration => configuration.FittingSupportIdentity)
-                .Distinct(StringComparer.Ordinal)
-                .Take(2)
-                .Count() <= 1;
-            bool supportIntegrityMatches = supportIdentityMatches && SupportsAreIdentical(eligibleSeries, cancellationToken);
+            IReadOnlyList<string> eligibleSupportIdentities = configurationRecords
+                .Where(configuration => configuration.EligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible)
+                .Select(configuration => configuration.FittingSupportIdentity!)
+                .ToArray();
+            if (!supportIntegrityValidator(eligibleSupportIdentities, eligibleSeries, cancellationToken))
+            {
+                return Failure(
+                    DescriptiveExperimentPreflightStatus.FittingSupportIntegrityFailure,
+                    specification,
+                    "fitting_support_mismatch");
+            }
+
             ImmutableArray<string>.Builder exclusionReasons = ImmutableArray.CreateBuilder<string>();
             foreach (DescriptiveExperimentConfigurationPreflight configuration in configurationRecords)
             {
@@ -236,16 +258,7 @@ public sealed class DescriptiveExperimentPreflightWorkflow
             }
 
             bool everyConfigurationEligible = configurationRecords.All(item => item.EligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible);
-            bool commonMember = everyConfigurationEligible && supportIntegrityMatches;
-            if (!supportIntegrityMatches)
-            {
-                exclusionReasons.Add(DiagnosticPrefix + "fitting_support_mismatch");
-            }
-
-            if (!commonMember && exclusionReasons.Count == 0)
-            {
-                exclusionReasons.Add(DiagnosticPrefix + "common_cohort_ineligible");
-            }
+            bool commonMember = everyConfigurationEligible;
 
             candidateRecords.Add(new DescriptiveExperimentCandidateOrigin(
                 candidateIndex,
@@ -254,15 +267,16 @@ public sealed class DescriptiveExperimentPreflightWorkflow
                 configurationRecords,
                 commonMember,
                 exclusionReasons,
-                supportIntegrityMatches && eligibleSeries.Count > 0
+                eligibleSeries.Count > 0
                     ? new DescriptiveExperimentFittingSupport(eligibleSeries[0], cancellationToken)
                     : null));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        DescriptiveExperimentCohort cohort = new(
-            specification.SpecificationIdentity,
+        DescriptiveExperimentCohort cohort = DescriptiveExperimentCohort.Create(
+            specification,
             request.EffectiveResourcePolicy,
+            candidateDates,
             candidateRecords,
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -457,6 +471,36 @@ public sealed class DescriptiveExperimentPreflightWorkflow
         return true;
     }
 
+    internal static bool ValidateFittingSupportIntegrity(
+        IReadOnlyList<string> fittingSupportIdentities,
+        IReadOnlyList<ObservationDomainSeries> series,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fittingSupportIdentities);
+        ArgumentNullException.ThrowIfNull(series);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (fittingSupportIdentities.Count != series.Count)
+        {
+            return false;
+        }
+
+        string? expectedIdentity = null;
+        for (int index = 0; index < fittingSupportIdentities.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string identity = fittingSupportIdentities[index];
+            if (string.IsNullOrWhiteSpace(identity)
+                || (expectedIdentity is not null && !string.Equals(expectedIdentity, identity, StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            expectedIdentity = identity;
+        }
+
+        return SupportsAreIdentical(series.ToList(), cancellationToken);
+    }
+
     private static bool MetadataSupportsMatch(ObservationDomainSeriesMetadata left, ObservationDomainSeriesMetadata right) =>
         left.Instrument.InstrumentId == right.Instrument.InstrumentId
         && left.Instrument.Symbol == right.Instrument.Symbol
@@ -473,14 +517,32 @@ public sealed class DescriptiveExperimentPreflightWorkflow
         && left.EffectiveFittingObservationCount == right.EffectiveFittingObservationCount
         && left.GapPolicy == right.GapPolicy;
 
-    private static IEnumerable<string> ReadDiagnosticCodes(IEnumerable<ObservationDomainDiagnostic> diagnostics)
+    internal static (ImmutableArray<string> Codes, bool Truncated) SummarizeDiagnosticCodes(IEnumerable<string> diagnosticCodes)
     {
-        int count = 0;
-        foreach (ObservationDomainDiagnostic diagnostic in diagnostics)
+        ArgumentNullException.ThrowIfNull(diagnosticCodes);
+        ImmutableArray<string>.Builder codes = ImmutableArray.CreateBuilder<string>();
+        int consumed = 0;
+        foreach (string diagnosticCode in diagnosticCodes)
         {
-            if (count++ == 64) yield break;
-            yield return diagnostic.Code;
+            if (consumed++ == 64)
+            {
+                return (codes.ToImmutable(), true);
+            }
+
+            ArgumentException.ThrowIfNullOrWhiteSpace(diagnosticCode, nameof(diagnosticCodes));
+            string normalized = diagnosticCode.Trim();
+            if (normalized.Length > 512 || normalized.Any(char.IsControl))
+            {
+                throw new ArgumentException("Diagnostic codes must be bounded and contain no control characters.", nameof(diagnosticCodes));
+            }
+
+            if (!codes.Contains(normalized))
+            {
+                codes.Add(normalized);
+            }
         }
+
+        return (codes.ToImmutable(), false);
     }
 
     private static DescriptiveExperimentPreflightResult Failure(

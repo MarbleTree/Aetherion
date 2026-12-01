@@ -136,6 +136,19 @@ The preceding T4 section, identities, and hashes are preserved as historical A2.
 
 [`scripts/Verify-TensorSpaceT5.ps1`](../../scripts/Verify-TensorSpaceT5.ps1) fails closed unless the sibling TensorSpace checkout is exactly the accepted T5 source commit and has a clean working tree. It packs `TensorSpace.Core` and `TensorSpace.SignalProcessing` into the existing local feed, restores Aetherion with a newly created isolated package cache, builds Release, verifies restore provenance from the intended feed, compares feed package SHA-256 values with the resolved cache packages, compares resolved package assemblies with assemblies loaded by the Aetherion test consumers, and runs focused adapter/workflow tests. It records source/package/assembly/restore identities and hashes in JSON evidence. As with T4 verification, archive hashes are compared only within the same run (feed artifact versus resolved cache artifact), not against an independently rebuilt historical `.nupkg`.
 
+The verifier's effective Aetherion root is the inner `Aetherion` directory and its output feed is `Aetherion\TensorSpace\artifacts\packages` relative to the Git checkout root (`TensorSpace\artifacts\packages` relative to the inner solution root). R1 confirmed that these generated archives had been accidentally added to Git by the prior preflight implementation. The exact feed directory is now narrowly ignored and the archives are removed from Git tracking; they remain local inputs/outputs for package-only restore. The verifier path and package distribution strategy are unchanged. Historical T4 hashes and verifier instructions above remain preserved.
+
+R1 verification on the accepted source commit `499e2dff34637386bdea82663d0871fe08fe6392` found a clean TensorSpace worktree and matched each feed package SHA-256 to its isolated-cache package. The package-derived assemblies matched the Core and SignalProcessing assemblies in both Aetherion Unit and Integration consumer outputs by full assembly identity and SHA-256:
+
+| Artifact | Identity | Verified SHA-256 |
+|---|---|---|
+| `TensorSpace.Core.1.0.0.nupkg` | `TensorSpace.Core/1.0.0` | `B6EC08F72388552A85AE23BC85AE2C05E2F86142417FF421AE5927D5760FE74F` |
+| `TensorSpace.SignalProcessing.1.0.0.nupkg` | `TensorSpace.SignalProcessing/1.0.0` | `A486D219C990BE2A7FD2B562DC003B6AC326CE5608558B1782ABC059F739E642` |
+| `TensorSpace.Core.dll` | `TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null` | `D8AAC149904E9634299D1E8A69F982FC65C13F3989CEBEF225CAA506F0620525` |
+| `TensorSpace.SignalProcessing.dll` | `TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null` | `3923A46537755C9D260E3B6BE28D357B697F9F76A719A88891A74B2469E9C3D7` |
+
+These are observed hashes for the verified build, not a byte-identity requirement for future package archives. Package archive hashes are evidence for that build; specification identity pins the accepted source commit and package identities. The actual dependency evidence JSON path and validation commands are recorded in the A2.1.2.1b R1 migration entry.
+
 Run this verifier only when local policy allows PowerShell script execution:
 
 ```powershell

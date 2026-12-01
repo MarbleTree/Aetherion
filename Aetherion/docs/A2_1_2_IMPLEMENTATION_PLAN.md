@@ -1,6 +1,6 @@
 # A2.1.2 — Implementation Plan
 
-**Status:** A2.1.2.1a descriptive metric foundation and A2.1.2.1b experiment specification/common-cohort preflight are implemented. Numerical experiment execution, descriptive result production, persistence, forecasting and visualization remain out of scope and deferred.
+**Status:** A2.1.2.1a descriptive metric foundation and A2.1.2.1b R1 experiment specification/common-cohort preflight are implemented pending architectural and source-code review. Numerical experiment execution, descriptive result production, persistence, forecasting and visualization remain out of scope and deferred.
 
 ## Project and namespace ownership
 
@@ -26,10 +26,13 @@ The callable numerical surface is `Aetherion.Analysis.TensorSpace.TensorSpaceDes
 
 ### A2.1.2.1b — Experiment contracts and common-cohort selection (implemented)
 
-- `Aetherion.Research` owns immutable versioned specification, fixed E01–E04 controls, resource policy, cohort/preflight records and canonical specification/fitting-support/cohort identities. `Aetherion.Application.Research` resolves the verified import once, enumerates scheduled candidates, runs exact per-configuration A2.1.0 eligibility preparation, verifies common fitting support and publishes only a completed immutable preflight.
+- `Aetherion.Research` owns immutable versioned specification, fixed E01–E04 controls, resource policy, cohort/preflight records and canonical specification/fitting-support/cohort identities. `Aetherion.Application.Research` resolves the verified import once, enumerates scheduled candidates, runs exact per-configuration A2.1.0 eligibility preparation, verifies common fitting support and publishes only a completed immutable preflight. Identity or direct-support disagreement is a fatal integrity status with no cohort publication; legitimate per-configuration eligibility failures remain exclusions.
 - Freeze the rolling fit count at 126 and derive warm-up 0/1/2/4 through the accepted transformation configuration API. Apply stride to scheduled calendar sessions, retain missing-source candidates as explicit exclusions and keep individual configuration eligibility even when common-cohort membership fails.
 - Reuse verified import admission and the existing observation-domain preparation path. Strict mode uses only the candidate origin's exact UTC availability timestamp; retrospective mode preserves the accepted null-cutoff convention. No observation is moved to another origin, interpolated or silently reindexed.
 - Enforce bounded materialization before enumeration; request limits may lower but never exceed the hard ceilings. Retain one fitting-support snapshot per candidate when reproducible support is available, not four copies of fitting arrays. See [A2.1.2.1b preflight](A2_1_2_1B_EXPERIMENT_PREFLIGHT.md).
+- Apply externally supplied collection limits to consumed elements even when a contract deduplicates retained values. Configuration diagnostics retain at most 64 unique codes after examining no more than 65 inputs; the explicit truncation flag participates in cohort identity.
+- Validate numeric settings against TensorSpace T5 before acceptance: exact policy identifiers, finite tolerance bounds, nullable Int32 seed, work units to positive Int32 iterations, byte budgets floored to whole binary MiB without exceeding the declared bytes, and exact in-range millisecond-to-TimeSpan conversion. NumericBudget remains per operation, distinct from Aetherion's orchestration ceilings; no numeric operation executes during preflight.
+- Construct completed cohorts through a specification-aware boundary that checks the authoritative application-supplied scheduled-session list, source/import provenance, instrument/currency/price basis, calendar/admission/cutoff/gap policy, origin range, retained support and effective resources. Research does not duplicate calendar enumeration.
 - This stage does not invoke signal transformations or descriptive metrics, create execution/result records, aggregate outcomes, persist artifacts or run a market experiment. Numerical execution and result generation remain a separate gated stage; no composite ranking, p-values, forecast, spectral analysis or strategy claim is authorized.
 
 ### A2.1.2.2 — Separate follow-on studies
@@ -52,7 +55,7 @@ Before a later numerical-execution or market-research stage, retain these additi
 - Financial eligibility: missing sessions and closures stay metadata; strict delayed/unavailable observations excluded from fit and warm-up; retrospective limitations explicit; valid future price/availability mutations cannot affect origin transformation; source/import provenance retained.
 - Effective domain integrity: stable family and effective identities are distinct; configuration/algorithm/options/residual-origin mismatch is rejected; source count/operational metadata excluded from domain identity; forecast compatibility remains unimplemented here.
 - Determinism/cancellation/budgets: repeated canonical identities/content; linked application/NumericContext cancellation; no completed publication after cancellation; distinct Aetherion preparation versus TensorSpace work/memory/time failures; no successful partial result.
-- Dependency/artifacts: verify the assemblies loaded by a future numerical runner; isolated restore and evidence checks; per-file checksums, tamper/schema/domain/coordinate validation, bounded reader, immutable publication and staging cleanup behavior.
+- Dependency/artifacts: the T5 source-to-package-to-consumer verification procedure is executed for this correction; verify assemblies loaded by a future numerical runner; per-file checksums, tamper/schema/domain/coordinate validation, bounded reader, immutable publication and staging cleanup behavior.
 - Retain A1/A2-V regression tests and run full Release regressions in addition to focused tests before acceptance.
 
 Synthetic outputs are not market findings. Future market data must not be committed unless explicitly authorized; the previously examined SPY data is development-only.

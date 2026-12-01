@@ -4,7 +4,10 @@ using Aetherion.Analysis.Contracts;
 using Aetherion.Domain.Entities;
 using Aetherion.Domain.MarketData;
 using Aetherion.Research.Contracts;
+using Aetherion.Research.Fingerprinting;
 using Aetherion.Research.Specifications;
+using TensorSpace.Core.Data;
+using TensorSpace.Core.Execution;
 
 namespace Aetherion.ResearchTests;
 
@@ -19,6 +22,63 @@ public sealed class DescriptiveExperimentSpecificationTests
         Assert.Equal([0, 1, 2, 4], specification.Configurations.Select(configuration => configuration.RequiredWarmupObservationCount));
         Assert.Equal(126, DescriptiveExperimentSpecification.FittingObservationCount);
         Assert.Equal(20, specification.RequiredMetricIdentities.Length);
+    }
+
+    [Fact]
+    public void ExternallySuppliedDeduplicatedCollections_EnforceConsumedElementLimits()
+    {
+        DescriptiveExperimentConfiguration configuration = DescriptiveExperimentConfiguration.FixedMatrix[0];
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentConfigurationPreflight(
+            configuration.ExperimentIdentifier,
+            configuration.Transformation.ConfigurationIdentity,
+            126,
+            configuration.RequiredWarmupObservationCount,
+            DescriptiveExperimentEligibilityStatus.Excluded,
+            "aetherion.a2.preflight.insufficient_fitting_history",
+            "InsufficientHistory",
+            Enumerable.Repeat("aetherion.a2.preflight.repeated", 65),
+            null,
+            null));
+
+        DescriptiveExperimentCandidateOrigin candidate = CreateExcludedCandidate(0, new DateOnly(2024, 1, 2));
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentCandidateOrigin(
+            0,
+            candidate.ScheduledOriginDate,
+            null,
+            candidate.Configurations,
+            false,
+            Enumerable.Repeat("aetherion.a2.preflight.insufficient_fitting_history", 65)));
+
+        Assert.Throws<ArgumentException>(() => CreateSpecification(exceptionalCalendarClosures: Enumerable.Repeat(new DateOnly(2024, 1, 2), 1_025)));
+    }
+
+    [Fact]
+    public void ConfigurationPreflight_RejectsContradictoryPreparationAndIdentityStates()
+    {
+        DescriptiveExperimentConfiguration configuration = DescriptiveExperimentConfiguration.FixedMatrix[0];
+
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentConfigurationPreflight(
+            configuration.ExperimentIdentifier,
+            configuration.Transformation.ConfigurationIdentity,
+            126,
+            0,
+            DescriptiveExperimentEligibilityStatus.Excluded,
+            "aetherion.a2.preflight.insufficient_fitting_history",
+            "Ready",
+            [],
+            null,
+            null));
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentConfigurationPreflight(
+            configuration.ExperimentIdentifier,
+            configuration.Transformation.ConfigurationIdentity,
+            126,
+            0,
+            DescriptiveExperimentEligibilityStatus.Eligible,
+            null,
+            "Ready",
+            [],
+            "wrong-schema:" + new string('a', 64),
+            DescriptiveExperimentSupportFingerprinter.WarmupSupportSchemaIdentifier + ":" + new string('b', 64)));
     }
 
     [Fact]
@@ -70,31 +130,47 @@ public sealed class DescriptiveExperimentSpecificationTests
         Assert.NotEqual(baseline.SpecificationIdentity, CreateSpecification(schedule: new(new DateOnly(2024, 1, 3), new DateOnly(2024, 2, 1), 2)).SpecificationIdentity);
         Assert.NotEqual(baseline.SpecificationIdentity, CreateSpecification(gapPolicy: ObservationGapPolicy.Reject).SpecificationIdentity);
         Assert.NotEqual(baseline.SpecificationIdentity, CreateSpecification(acceptQualityWarnings: false).SpecificationIdentity);
-        Assert.NotEqual(baseline.SpecificationIdentity, CreateSpecification(numericSettings: new(18, 1e-10, 1e-8, "missing.reject", "infinite.reject", 10_000, 20_000, 1_000)).SpecificationIdentity);
+        Assert.NotEqual(baseline.SpecificationIdentity, CreateSpecification(numericSettings: new(
+            18,
+            1e-10,
+            1e-8,
+            DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
+            10_000,
+            2 * DescriptiveExperimentNumericSettings.BytesPerMegabyte,
+            1_000)).SpecificationIdentity);
         Assert.NotEqual(baseline.SpecificationIdentity, CreateSpecification(resourcePolicy: new(100, 400, 1_024, 25_000, 36_600, 100_000)).SpecificationIdentity);
+        Assert.Equal(
+            baseline.SpecificationIdentity,
+            CreateSpecification(numericalDependency: new NumericalDependencyBaseline(
+                NumericalDependencyBaseline.AcceptedTensorSpaceT5.SourceCommit,
+                new string('c', 64),
+                new string('d', 64))).SpecificationIdentity);
     }
 
     [Fact]
     public void SpecificationIdentity_HasAnIndependentlyFrozenVector()
     {
         Assert.Equal(
-            "aetherion.a2.descriptive-experiment-specification.v1:86f7688dfa582f01d8cece50fd921734b4e0c8e5a80fcef1913085a76bea93cc",
+            "aetherion.a2.descriptive-experiment-specification.v1:06203e77f8d64b498cba17c84538bdba7d77dfa61761a896768a6a1fd9123c9e",
             CreateSpecification().SpecificationIdentity);
     }
 
     [Fact]
     public void Cohort_RejectsUnorderedAndContradictoryCandidateRecords()
     {
-        string specificationIdentity = CreateSpecification().SpecificationIdentity;
+        DescriptiveExperimentSpecification specification = CreateSpecification();
         DescriptiveExperimentCandidateOrigin candidate = CreateExcludedCandidate(0, new DateOnly(2024, 1, 2));
 
-        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentCohort(
-            specificationIdentity,
+        Assert.Throws<ArgumentException>(() => DescriptiveExperimentCohort.Create(
+            specification,
             DescriptiveExperimentResourcePolicy.Default,
+            [new DateOnly(2024, 1, 2)],
             [CreateExcludedCandidate(1, new DateOnly(2024, 1, 2))]));
-        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentCohort(
-            specificationIdentity,
+        Assert.Throws<ArgumentException>(() => DescriptiveExperimentCohort.Create(
+            specification,
             DescriptiveExperimentResourcePolicy.Default,
+            [new DateOnly(2024, 1, 2), new DateOnly(2024, 1, 3)],
             [candidate, CreateExcludedCandidate(1, new DateOnly(2024, 1, 2))]));
         Assert.Throws<ArgumentException>(() => new DescriptiveExperimentCandidateOrigin(
             0,
@@ -108,21 +184,84 @@ public sealed class DescriptiveExperimentSpecificationTests
     [Fact]
     public void CohortIdentity_HasAnIndependentlyFrozenVector()
     {
-        DescriptiveExperimentCohort cohort = new(
-            CreateSpecification().SpecificationIdentity,
+        DescriptiveExperimentSpecification specification = CreateSpecification();
+        DescriptiveExperimentCohort cohort = DescriptiveExperimentCohort.Create(
+            specification,
             DescriptiveExperimentResourcePolicy.Default,
+            [new DateOnly(2024, 1, 2)],
             [CreateExcludedCandidate(0, new DateOnly(2024, 1, 2))]);
 
-        Assert.Equal("aetherion.a2.descriptive-preflight-cohort.v1:56e52d50bb133aba238f2b0c0c814ecfedbe9d51056f2054b582c81bab17d680", cohort.CohortIdentity);
+        Assert.Equal("aetherion.a2.descriptive-preflight-cohort.v1:d28d6e27518fc2dec534b7dbcda78d5e739e31f192fd1e9d817334f5a65d2725", cohort.CohortIdentity);
+    }
+
+    [Fact]
+    public void NumericSettings_ValidateTensorSpacePoliciesAndExactBudgetConversions()
+    {
+        DescriptiveExperimentNumericSettings settings = new(
+            int.MaxValue,
+            0,
+            double.Epsilon,
+            DescriptiveExperimentNumericSettings.AllowMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.AllowInfiniteValuePolicyIdentifier,
+            int.MaxValue,
+            (2 * DescriptiveExperimentNumericSettings.BytesPerMegabyte) + 17,
+            TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond);
+
+        Assert.Equal(int.MaxValue, settings.TensorSpaceMaximumIterations);
+        Assert.Equal(2, settings.TensorSpaceMaximumMemoryMegabytes);
+        Assert.Equal(2 * DescriptiveExperimentNumericSettings.BytesPerMegabyte, settings.EffectiveMaximumMemoryBytes);
+        Assert.True(settings.EffectiveMaximumMemoryBytes <= settings.MaximumMemoryBytes);
+        Assert.Equal(
+            TimeSpan.FromTicks((TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond) * TimeSpan.TicksPerMillisecond),
+            settings.TensorSpaceMaximumWallClockTime);
+        NumericContext numericContext = settings.CreateNumericContext();
+        Assert.Equal(int.MaxValue, numericContext.Seed);
+        Assert.Equal(int.MaxValue, numericContext.Budget.MaxIterations);
+        Assert.Equal(2, numericContext.Budget.MaxMemoryMegabytes);
+        Assert.Equal(settings.TensorSpaceMaximumWallClockTime, numericContext.Budget.MaxWallClockTime);
+        Assert.Equal(0, numericContext.AbsoluteTolerance);
+        Assert.Equal(double.Epsilon, numericContext.RelativeTolerance);
+        Assert.Equal(MissingValuePolicy.AllowMissing, numericContext.MissingValuePolicy);
+        Assert.Equal(InfiniteValuePolicy.AllowInfinity, numericContext.InfiniteValuePolicy);
+
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentNumericSettings(
+            null, 0, 1e-8, "missing.reject.v1", DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
+            1, DescriptiveExperimentNumericSettings.BytesPerMegabyte, 1));
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentNumericSettings(
+            null, 0, 1e-8, DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier, "infinite.reject.v1",
+            1, DescriptiveExperimentNumericSettings.BytesPerMegabyte, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DescriptiveExperimentNumericSettings(
+            null, 0, 0, DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier, 1,
+            DescriptiveExperimentNumericSettings.BytesPerMegabyte, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DescriptiveExperimentNumericSettings(
+            null, 0, 1e-8, DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier, (long)int.MaxValue + 1,
+            DescriptiveExperimentNumericSettings.BytesPerMegabyte, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DescriptiveExperimentNumericSettings(
+            null, 0, 1e-8, DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier, 1,
+            DescriptiveExperimentNumericSettings.BytesPerMegabyte - 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DescriptiveExperimentNumericSettings(
+            null, 0, 1e-8, DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier, 1,
+            ((long)int.MaxValue + 1) * DescriptiveExperimentNumericSettings.BytesPerMegabyte, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DescriptiveExperimentNumericSettings(
+            null, 0, 1e-8, DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier, 1,
+            DescriptiveExperimentNumericSettings.BytesPerMegabyte,
+            (TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond) + 1));
     }
 
     private static DescriptiveExperimentSpecification CreateSpecification(
         IEnumerable<DescriptiveExperimentConfiguration>? configurations = null,
+        IEnumerable<DateOnly>? exceptionalCalendarClosures = null,
         DescriptiveExperimentOriginSchedule? schedule = null,
         ObservationGapPolicy gapPolicy = ObservationGapPolicy.CompressEligibleObservations,
         bool acceptQualityWarnings = true,
         DescriptiveExperimentNumericSettings? numericSettings = null,
-        DescriptiveExperimentResourcePolicy? resourcePolicy = null) => new(
+        DescriptiveExperimentResourcePolicy? resourcePolicy = null,
+        NumericalDependencyBaseline? numericalDependency = null) => new(
             new DescriptiveExperimentSourceReference(
                 "import-00000000000000000000000000000000",
                 "aetherion.a1.historical-import.v1:" + new string('a', 64),
@@ -139,13 +278,22 @@ public sealed class DescriptiveExperimentSpecificationTests
             "aetherion.a2.retrospective-null-cutoff.v1",
             "us-equity",
             "1.0",
-            [],
+            exceptionalCalendarClosures ?? [],
             gapPolicy,
             acceptQualityWarnings,
             schedule ?? new DescriptiveExperimentOriginSchedule(new DateOnly(2024, 1, 2), new DateOnly(2024, 2, 1), 1),
             resourcePolicy ?? DescriptiveExperimentResourcePolicy.Default,
-            numericSettings ?? new(17, 1e-10, 1e-8, "missing.reject.v1", "infinite.reject.v1", 10_000, 20_000, 1_000),
-            configurations);
+            numericSettings ?? new(
+                17,
+                1e-10,
+                1e-8,
+                DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+                DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
+                10_000,
+                2 * DescriptiveExperimentNumericSettings.BytesPerMegabyte,
+                1_000),
+            configurations,
+            numericalDependency);
 
     private static DescriptiveExperimentCandidateOrigin CreateExcludedCandidate(int ordinal, DateOnly date)
     {

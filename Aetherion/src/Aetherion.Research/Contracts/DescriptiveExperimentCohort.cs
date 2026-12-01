@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Aetherion.Analysis.Contracts;
+using Aetherion.Domain.Entities;
 using Aetherion.Research.Fingerprinting;
 using Aetherion.Research.Specifications;
 
@@ -17,7 +18,6 @@ public enum DescriptiveExperimentEligibilityStatus
 public sealed class DescriptiveExperimentConfigurationPreflight
 {
     private const int MaximumDiagnosticCodes = 64;
-    private const int MaximumExclusionReasonCodes = 64;
 
     public DescriptiveExperimentConfigurationPreflight(
         string experimentIdentifier,
@@ -29,7 +29,8 @@ public sealed class DescriptiveExperimentConfigurationPreflight
         string preparationStatusCode,
         IEnumerable<string> diagnosticCodes,
         string? fittingSupportIdentity,
-        string? warmupSupportIdentity)
+        string? warmupSupportIdentity,
+        bool diagnosticCodesTruncated = false)
     {
         ExperimentIdentifier = DescriptiveExperimentSourceReference.RequireText(experimentIdentifier, nameof(experimentIdentifier));
         TransformationConfigurationIdentity = DescriptiveExperimentSourceReference.RequireText(transformationConfigurationIdentity, nameof(transformationConfigurationIdentity));
@@ -46,9 +47,10 @@ public sealed class DescriptiveExperimentConfigurationPreflight
         PreparationStatusCode = DescriptiveExperimentSourceReference.RequireText(preparationStatusCode, nameof(preparationStatusCode));
         ArgumentNullException.ThrowIfNull(diagnosticCodes);
         ImmutableArray<string>.Builder diagnostics = ImmutableArray.CreateBuilder<string>();
+        int consumedDiagnosticCodes = 0;
         foreach (string diagnosticCode in diagnosticCodes)
         {
-            if (diagnostics.Count >= MaximumDiagnosticCodes)
+            if (consumedDiagnosticCodes++ >= MaximumDiagnosticCodes)
             {
                 throw new ArgumentException("Configuration diagnostics exceed the bounded code limit.", nameof(diagnosticCodes));
             }
@@ -58,12 +60,19 @@ public sealed class DescriptiveExperimentConfigurationPreflight
         }
 
         DiagnosticCodes = diagnostics.ToImmutable();
+        DiagnosticCodesTruncated = diagnosticCodesTruncated;
         ExclusionReasonCode = exclusionReasonCode is null ? null : DescriptiveExperimentSourceReference.RequireText(exclusionReasonCode, nameof(exclusionReasonCode));
-        FittingSupportIdentity = fittingSupportIdentity is null ? null : DescriptiveExperimentSourceReference.RequireText(fittingSupportIdentity, nameof(fittingSupportIdentity));
-        WarmupSupportIdentity = warmupSupportIdentity is null ? null : DescriptiveExperimentSourceReference.RequireText(warmupSupportIdentity, nameof(warmupSupportIdentity));
+        FittingSupportIdentity = fittingSupportIdentity is null
+            ? null
+            : DescriptiveExperimentSourceReference.RequireVersionedIdentity(fittingSupportIdentity, DescriptiveExperimentSupportFingerprinter.FittingSupportSchemaIdentifier, nameof(fittingSupportIdentity));
+        WarmupSupportIdentity = warmupSupportIdentity is null
+            ? null
+            : DescriptiveExperimentSourceReference.RequireVersionedIdentity(warmupSupportIdentity, DescriptiveExperimentSupportFingerprinter.WarmupSupportSchemaIdentifier, nameof(warmupSupportIdentity));
         if (eligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible
             ? ExclusionReasonCode is not null || FittingSupportIdentity is null || WarmupSupportIdentity is null || PreparationStatusCode != "Ready"
-            : ExclusionReasonCode is null || WarmupSupportIdentity is not null)
+            : ExclusionReasonCode is null
+                || WarmupSupportIdentity is not null
+                || PreparationStatusCode is "Ready" or not ("OriginInvalid" or "OriginUnavailable" or "InsufficientHistory" or "InsufficientWarmup" or "MissingSessionsRejected"))
         {
             throw new ArgumentException("Eligibility, support identities, preparation status, and exclusion reason are inconsistent.");
         }
@@ -81,6 +90,7 @@ public sealed class DescriptiveExperimentConfigurationPreflight
     public string? ExclusionReasonCode { get; }
     public string PreparationStatusCode { get; }
     public ImmutableArray<string> DiagnosticCodes { get; }
+    public bool DiagnosticCodesTruncated { get; }
     public string? FittingSupportIdentity { get; }
     public string? WarmupSupportIdentity { get; }
 }
@@ -154,9 +164,10 @@ public sealed class DescriptiveExperimentCandidateOrigin
 
         ArgumentNullException.ThrowIfNull(exclusionReasonCodes);
         ImmutableArray<string>.Builder reasonBuilder = ImmutableArray.CreateBuilder<string>();
+        int consumedExclusionReasons = 0;
         foreach (string reason in exclusionReasonCodes)
         {
-            if (reasonBuilder.Count >= MaximumExclusionReasonCodes)
+            if (consumedExclusionReasons++ >= MaximumExclusionReasonCodes)
             {
                 throw new ArgumentException("Candidate exclusion reasons exceed the bounded code limit.", nameof(exclusionReasonCodes));
             }
@@ -175,20 +186,40 @@ public sealed class DescriptiveExperimentCandidateOrigin
             throw new ArgumentException("Excluded candidates require explicit stable exclusion reasons.", nameof(exclusionReasonCodes));
         }
 
+        ImmutableArray<string> expectedExclusionReasons = Configurations
+            .Where(item => item.ExclusionReasonCode is not null)
+            .Select(item => item.ExclusionReasonCode!)
+            .Distinct(StringComparer.Ordinal)
+            .ToImmutableArray();
+        if (!reasonBuilder.SequenceEqual(expectedExclusionReasons, StringComparer.Ordinal))
+        {
+            throw new ArgumentException("Candidate exclusion reasons must match the ordered configuration exclusions.", nameof(exclusionReasonCodes));
+        }
+
         CandidateOrdinal = candidateOrdinal;
         ScheduledOriginDate = scheduledOriginDate;
         InformationCutoffUtc = informationCutoffUtc;
         CommonCohortMember = commonCohortMember;
         ExclusionReasonCodes = reasonBuilder.ToImmutable();
-        FittingSupportIdentity = commonSupport ? knownSupports[0].FittingSupportIdentity : null;
+        if (knownSupports.Length > 0 && !commonSupport)
+        {
+            throw new ArgumentException("Known configuration fitting-support identities must agree.", nameof(configurations));
+        }
+
+        FittingSupportIdentity = knownSupports.IsEmpty ? null : knownSupports[0].FittingSupportIdentity;
         if (fittingSupport is not null && fittingSupport.FittingSupportIdentity != FittingSupportIdentity)
         {
             throw new ArgumentException("Published fitting support must match the candidate's derived fitting-support identity.", nameof(fittingSupport));
         }
 
-        if (eligible.Length > 0 && commonSupport && fittingSupport is null)
+        if (knownSupports.Length > 0 && fittingSupport is null)
         {
-            throw new ArgumentException("At least one eligible configuration requires one retained fitting-support snapshot.", nameof(fittingSupport));
+            throw new ArgumentException("Known fitting support requires one retained immutable fitting-support snapshot.", nameof(fittingSupport));
+        }
+
+        if (fittingSupport is not null)
+        {
+            ValidateFittingSupportForCandidate(fittingSupport, scheduledOriginDate, informationCutoffUtc, eligible);
         }
 
         FittingSupport = fittingSupport;
@@ -202,6 +233,33 @@ public sealed class DescriptiveExperimentCandidateOrigin
     public ImmutableArray<string> ExclusionReasonCodes { get; }
     public string? FittingSupportIdentity { get; }
     public DescriptiveExperimentFittingSupport? FittingSupport { get; }
+
+    private static void ValidateFittingSupportForCandidate(
+        DescriptiveExperimentFittingSupport fittingSupport,
+        DateOnly scheduledOriginDate,
+        DateTimeOffset? informationCutoffUtc,
+        ImmutableArray<DescriptiveExperimentConfigurationPreflight> eligibleConfigurations)
+    {
+        ObservationDomainSeriesMetadata metadata = fittingSupport.Metadata;
+        ObservationDomainAdmissionMode expectedAdmissionMode = informationCutoffUtc.HasValue
+            ? ObservationDomainAdmissionMode.StrictPointInTime
+            : ObservationDomainAdmissionMode.Retrospective;
+        if (metadata.OriginSession != scheduledOriginDate
+            || metadata.InformationCutoffUtc != informationCutoffUtc
+            || metadata.AdmissionMode != expectedAdmissionMode
+            || metadata.EffectiveFittingObservationCount != DescriptiveExperimentSpecification.FittingObservationCount
+            || metadata.WindowPolicy != ObservationWindowPolicy.RollingObservationCount
+            || metadata.RequestedFittingObservationCount != DescriptiveExperimentSpecification.FittingObservationCount
+            || fittingSupport.OriginalCoordinateMappings.Length != DescriptiveExperimentSpecification.FittingObservationCount
+            || fittingSupport.OriginalCoordinateMappings[0].NumericalCoordinate != 0
+            || fittingSupport.OriginalCoordinateMappings[^1].NumericalCoordinate != DescriptiveExperimentSpecification.FittingObservationCount - 1
+            || fittingSupport.OriginalCoordinateMappings[0].OriginalSessionDate != metadata.FittingStartSession
+            || fittingSupport.OriginalCoordinateMappings[^1].OriginalSessionDate != scheduledOriginDate
+            || !eligibleConfigurations.Any(configuration => configuration.RequiredWarmupObservationCount == metadata.RequestedWarmupObservationCount))
+        {
+            throw new ArgumentException("Retained fitting support does not match the candidate origin, cutoff, admission mode, fit coordinates or eligible configuration context.", nameof(fittingSupport));
+        }
+    }
 }
 
 public sealed record DescriptiveExperimentConfigurationEligibilityCount(string ExperimentIdentifier, int EligibleCount, int ExcludedCount);
@@ -229,6 +287,10 @@ public sealed class DescriptiveExperimentFittingSupport
         }
 
         FittingSupportIdentity = DescriptiveExperimentSupportFingerprinter.CalculateFittingSupportIdentity(series, cancellationToken);
+        DescriptiveExperimentSourceReference.RequireVersionedIdentity(
+            FittingSupportIdentity,
+            DescriptiveExperimentSupportFingerprinter.FittingSupportSchemaIdentifier,
+            nameof(series));
         Metadata = series.Metadata;
         OriginalAdjustedCloseValues = series.FittingValues;
         OriginalCoordinateMappings = series.FittingMappings;
@@ -246,20 +308,33 @@ public sealed class DescriptiveExperimentCohort
 {
     public const int CurrentSchemaVersion = 1;
 
-    public DescriptiveExperimentCohort(
-        string specificationIdentity,
+    public static DescriptiveExperimentCohort Create(
+        DescriptiveExperimentSpecification specification,
         DescriptiveExperimentResourcePolicy effectiveResourcePolicy,
+        IReadOnlyList<DateOnly> authoritativeScheduledCandidateDates,
         IEnumerable<DescriptiveExperimentCandidateOrigin> orderedCandidates,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        new(specification, effectiveResourcePolicy, authoritativeScheduledCandidateDates, orderedCandidates, cancellationToken);
+
+    private DescriptiveExperimentCohort(
+        DescriptiveExperimentSpecification specification,
+        DescriptiveExperimentResourcePolicy effectiveResourcePolicy,
+        IReadOnlyList<DateOnly> authoritativeScheduledCandidateDates,
+        IEnumerable<DescriptiveExperimentCandidateOrigin> orderedCandidates,
+        CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(specificationIdentity);
-        if (!specificationIdentity.StartsWith(DescriptiveExperimentSpecification.CurrentSchemaIdentifier + ":", StringComparison.Ordinal))
+        ArgumentNullException.ThrowIfNull(specification);
+        ArgumentNullException.ThrowIfNull(effectiveResourcePolicy);
+        ArgumentNullException.ThrowIfNull(authoritativeScheduledCandidateDates);
+        ArgumentNullException.ThrowIfNull(orderedCandidates);
+        if (!effectiveResourcePolicy.IsNoGreaterThan(specification.ResourcePolicy)
+            || authoritativeScheduledCandidateDates.Count > effectiveResourcePolicy.MaximumCandidateOrigins
+            || (long)authoritativeScheduledCandidateDates.Count * DescriptiveExperimentResourcePolicy.FixedConfigurationCount
+                > effectiveResourcePolicy.MaximumConfigurationPreflightRecords)
         {
-            throw new ArgumentException("Unsupported experiment specification identity.", nameof(specificationIdentity));
+            throw new ArgumentException("Effective resource policy or authoritative schedule exceeds specification limits.", nameof(effectiveResourcePolicy));
         }
 
-        ArgumentNullException.ThrowIfNull(effectiveResourcePolicy);
-        ArgumentNullException.ThrowIfNull(orderedCandidates);
         ImmutableArray<DescriptiveExperimentCandidateOrigin>.Builder candidateBuilder = ImmutableArray.CreateBuilder<DescriptiveExperimentCandidateOrigin>();
         DateOnly? previousDate = null;
         int expectedOrdinal = 0;
@@ -273,14 +348,24 @@ public sealed class DescriptiveExperimentCohort
 
             ArgumentNullException.ThrowIfNull(candidate);
             if (candidate.CandidateOrdinal != expectedOrdinal
-                || (previousDate.HasValue && candidate.ScheduledOriginDate <= previousDate.Value))
+                || (previousDate.HasValue && candidate.ScheduledOriginDate <= previousDate.Value)
+                || expectedOrdinal >= authoritativeScheduledCandidateDates.Count
+                || candidate.ScheduledOriginDate != authoritativeScheduledCandidateDates[expectedOrdinal]
+                || candidate.ScheduledOriginDate < specification.OriginSchedule.StartDateInclusive
+                || candidate.ScheduledOriginDate > specification.OriginSchedule.EndDateInclusive)
             {
-                throw new ArgumentException("Candidate ordinals and dates must be unique and chronologically ordered from ordinal zero.", nameof(orderedCandidates));
+                throw new ArgumentException("Candidate records must exactly match the authoritative ordered schedule and declared range.", nameof(orderedCandidates));
             }
 
+            ValidateCandidateAgainstSpecification(specification, candidate);
             candidateBuilder.Add(candidate);
             previousDate = candidate.ScheduledOriginDate;
             expectedOrdinal = checked(expectedOrdinal + 1);
+        }
+
+        if (candidateBuilder.Count != authoritativeScheduledCandidateDates.Count)
+        {
+            throw new ArgumentException("Every authoritative scheduled candidate must have exactly one preflight record.", nameof(orderedCandidates));
         }
 
         long configurationRecordCount = checked((long)candidateBuilder.Count * DescriptiveExperimentResourcePolicy.FixedConfigurationCount);
@@ -289,7 +374,7 @@ public sealed class DescriptiveExperimentCohort
             throw new ArgumentException("Configuration preflight records exceed the effective resource policy.", nameof(orderedCandidates));
         }
 
-        SpecificationIdentity = specificationIdentity;
+        Specification = specification;
         EffectiveResourcePolicy = effectiveResourcePolicy;
         CandidateOrigins = candidateBuilder.ToImmutable();
         EligibleOrigins = CandidateOrigins.Where(candidate => candidate.CommonCohortMember).ToImmutableArray();
@@ -304,7 +389,8 @@ public sealed class DescriptiveExperimentCohort
     }
 
     public int SchemaVersion => CurrentSchemaVersion;
-    public string SpecificationIdentity { get; }
+    public DescriptiveExperimentSpecification Specification { get; }
+    public string SpecificationIdentity => Specification.SpecificationIdentity;
     public DescriptiveExperimentResourcePolicy EffectiveResourcePolicy { get; }
     public ImmutableArray<DescriptiveExperimentCandidateOrigin> CandidateOrigins { get; }
     public ImmutableArray<DescriptiveExperimentCandidateOrigin> EligibleOrigins { get; }
@@ -359,7 +445,7 @@ public sealed class DescriptiveExperimentCohort
                 AppendNullableString(builder, "warmupSupportIdentity", configuration.WarmupSupportIdentity);
                 builder.Append(",\"diagnostics\":[");
                 AppendStringArray(builder, configuration.DiagnosticCodes);
-                builder.Append("]}");
+                builder.Append("],\"diagnosticsTruncated\":").Append(configuration.DiagnosticCodesTruncated ? "true" : "false").Append('}');
             }
 
             builder.Append("]}");
@@ -369,6 +455,62 @@ public sealed class DescriptiveExperimentCohort
         builder.Append("]}");
         string digest = Convert.ToHexStringLower(SHA256.HashData(CanonicalJsonEncoding.StrictUtf8.GetBytes(builder.ToString())));
         return "aetherion.a2.descriptive-preflight-cohort.v1:" + digest;
+    }
+
+    private static void ValidateCandidateAgainstSpecification(
+        DescriptiveExperimentSpecification specification,
+        DescriptiveExperimentCandidateOrigin candidate)
+    {
+        bool strictAdmission = specification.AdmissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime;
+        bool missingStrictCutoffAllowed = strictAdmission
+            && !candidate.InformationCutoffUtc.HasValue
+            && candidate.Configurations.All(configuration => configuration.PreparationStatusCode == "OriginUnavailable");
+        if (candidate.InformationCutoffUtc.HasValue != strictAdmission && !missingStrictCutoffAllowed)
+        {
+            throw new ArgumentException("Candidate cutoff presence contradicts the declared admission mode.", nameof(candidate));
+        }
+
+        DescriptiveExperimentFittingSupport? fittingSupport = candidate.FittingSupport;
+        if (fittingSupport is null)
+        {
+            return;
+        }
+
+        ObservationDomainSeriesMetadata metadata = fittingSupport.Metadata;
+        DescriptiveExperimentSourceReference source = specification.Source;
+        Instrument expectedInstrument = source.Instrument;
+        Instrument actualInstrument = metadata.Instrument;
+        ObservationDomainAdmissionMode expectedAdmissionMode = specification.AdmissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
+            ? ObservationDomainAdmissionMode.StrictPointInTime
+            : ObservationDomainAdmissionMode.Retrospective;
+        if (metadata.HistoricalImportId != source.HistoricalImportId
+            || metadata.HistoricalImportFingerprint != source.ContentFingerprint
+            || metadata.SourceSha256 != source.SourceChecksumSha256
+            || actualInstrument.InstrumentId != expectedInstrument.InstrumentId
+            || actualInstrument.Symbol != expectedInstrument.Symbol
+            || actualInstrument.Exchange != expectedInstrument.Exchange
+            || actualInstrument.Currency != expectedInstrument.Currency
+            || actualInstrument.AssetType != expectedInstrument.AssetType
+            || metadata.Currency != expectedInstrument.Currency
+            || metadata.SourceIdentifier != source.SourceIdentifier
+            || metadata.DatasetIdentifier != source.DatasetIdentifier
+            || metadata.ProviderRevisionIdentifier != source.SourceRevisionIdentifier
+            || metadata.SourceRetrievedAtUtc != source.SourceRetrievedAtUtc
+            || metadata.AvailabilityPolicyIdentifier != source.AvailabilityPolicyIdentifier
+            || metadata.PriceBasis != source.PriceBasisIdentifier
+            || metadata.PriceAdjustmentPolicy != source.PriceAdjustmentPolicy
+            || metadata.ProviderAdjustmentMethodology != source.AdjustmentMethodology
+            || metadata.HistoricalEvidenceIndependentlyVerified != source.HistoricalEvidenceIndependentlyVerified
+            || metadata.AdmissionMode != expectedAdmissionMode
+            || metadata.OriginSession != candidate.ScheduledOriginDate
+            || metadata.InformationCutoffUtc != candidate.InformationCutoffUtc
+            || metadata.CalendarIdentifier != specification.CalendarIdentifier
+            || metadata.CalendarVersion != specification.CalendarVersion
+            || !metadata.ExceptionalCalendarClosures.SequenceEqual(specification.ExceptionalCalendarClosures)
+            || metadata.GapPolicy != specification.MissingSessionPolicy)
+        {
+            throw new ArgumentException("Retained fitting-support metadata does not match the experiment specification and candidate.", nameof(candidate));
+        }
     }
 
     private static void AppendString(StringBuilder builder, string name, string value, bool comma = true)
