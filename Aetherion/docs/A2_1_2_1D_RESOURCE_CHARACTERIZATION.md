@@ -38,7 +38,9 @@ These are exact runner counters for one completed measured result at the listed 
 | P04 | 1,000 | 1,000 | 1,000 | 501,000 | 6,418,500 | 40,080 | 0 | 80 | 750 | 750 |
 | P05 | 2,000 | 2,000 | 2,000 | 1,002,000 | 12,837,000 | 80,080 | 0 | 80 | 1,500 | 1,500 |
 
-All profiles completed their exact candidate and attempt schedules. P05 is the largest requested profile and completed without observed failure; no profile beyond 2,000 attempts was run. The counters confirm linear growth in retained series and coordinate references at these fixed controls, while preflight and execution time increased with candidate count. This is not a claim about asymptotic behavior outside the measured sizes.
+All profiles completed their exact candidate and attempt schedules. P05 is the largest requested measured profile (500 origins/2,000 attempts) and completed without observed failure. The production hard ceiling is 2,000 candidate origins and 8,000 configuration attempts; no profile at that ceiling was run. The counters confirm linear growth in retained series and coordinate references at these fixed controls, while preflight and execution time increased with candidate count. This is not a claim about asymptotic behavior outside the measured sizes.
+
+R1 did not change the production research engine, profiling runner, or retained-result accounting. It added validation-only preparation/mapping projections, so the accepted P01–P05 measurements above were preserved without a profiling rerun.
 
 ## Reproduction
 

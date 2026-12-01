@@ -7,6 +7,7 @@ import argparse
 import copy
 import hashlib
 import json
+import locale
 import math
 import struct
 import sys
@@ -546,17 +547,32 @@ def self_checks(data: dict[str, Any], baseline: dict[str, str]) -> None:
 	utf8 = Writer()
 	utf8.text("λ")
 	assert utf8.data == b"\x02\x00\x00\x00\xce\xbb"
-	try:
-		Writer().number(float("nan"))
-		raise AssertionError("nonfinite value was accepted")
-	except ValueError:
-		pass
+	for value in (float("nan"), float("inf"), float("-inf")):
+		try:
+			Writer().number(value)
+			raise AssertionError(f"nonfinite value {value!r} was accepted")
+		except ValueError:
+			pass
 	a, b = Writer(), Writer()
 	a.text("ab")
 	a.text("c")
 	b.text("a")
 	b.text("bc")
 	assert a.data != b.data
+
+	original_locale = locale.setlocale(locale.LC_NUMERIC)
+	try:
+		encoded_by_locale = []
+		for numeric_locale in ("C", ""):
+			locale.setlocale(locale.LC_NUMERIC, numeric_locale)
+			writer = Writer()
+			writer.text("λ")
+			writer.number(1234.5)
+			writer.i64(123456789)
+			encoded_by_locale.append(bytes(writer.data))
+		assert encoded_by_locale[0] == encoded_by_locale[1]
+	finally:
+		locale.setlocale(locale.LC_NUMERIC, original_locale)
 
 	changed = copy.deepcopy(data)
 	changed["result"]["candidates"][0]["configurations"][0]["transformation"]["transformedSignal"]["values"][0] += 0.125
@@ -579,8 +595,33 @@ def self_checks(data: dict[str, Any], baseline: dict[str, str]) -> None:
 	changed["result"]["operationalRunIdentity"] = "different-run-id"
 	assert verify_without_asserting(data, changed) == baseline
 	changed = copy.deepcopy(data)
+	changed["result"]["operationalStartedAtUtc"] = "2030-01-02T03:04:05.0000000+00:00"
+	changed["result"]["operationalCompletedAtUtc"] = "2030-01-02T03:04:06.0000000+00:00"
+	changed["result"]["operationalElapsedMilliseconds"] = 987.654
+	assert verify_without_asserting(data, changed) == baseline
+	changed = copy.deepcopy(data)
 	changed["result"]["dependencyEvidence"]["coreAssembly"]["location"] += "-different-path"
+	changed["result"]["dependencyEvidence"]["signalProcessingAssembly"]["location"] += "-different-path"
+	assert verify_without_asserting(data, changed) == baseline
+
+	for field, value in (
+		("absoluteTolerance", data["specification"]["numericSettings"]["absoluteTolerance"] * 2.0),
+		("relativeTolerance", data["specification"]["numericSettings"]["relativeTolerance"] * 2.0),
+		("randomSeed", 12345),
+		("missingValuePolicyIdentifier", "mutated-missing-policy"),
+		("infiniteValuePolicyIdentifier", "mutated-infinite-policy"),
+	):
+		changed = copy.deepcopy(data)
+		changed["specification"]["numericSettings"][field] = value
+		assert numerical_identity(changed) != baseline["numericalResult"], f"numerical setting {field} was not identity-sensitive"
+		assert policy_identity(changed) != baseline["executionPolicy"], f"numerical setting {field} was not policy-sensitive"
+
+	changed = copy.deepcopy(data)
+	changed["limits"]["maximumConfigurationAttempts"] += 1
+	changed_policy = policy_identity(changed)
+	assert changed_policy != baseline["executionPolicy"]
 	assert numerical_identity(changed) == baseline["numericalResult"]
+	assert content_identity(changed, changed_policy, baseline["numericalResult"]) != baseline["resultContent"]
 
 
 def verify_without_asserting(original: dict[str, Any], changed: dict[str, Any]) -> dict[str, str]:
@@ -603,7 +644,8 @@ def main() -> int:
 	self_checks(data, vectors)
 	for name, value in vectors.items():
 		print(f"{name}={value}")
-	print("Independent populated identity vectors and canonicalization/sensitivity checks passed.")
+	print("Production-generated populated identity vectors match the frozen known answers.")
+	print("Independent reference-encoder canonicalization, exclusion, and sensitivity mutations passed; these mutations do not test production identity behavior.")
 	return 0
 
 

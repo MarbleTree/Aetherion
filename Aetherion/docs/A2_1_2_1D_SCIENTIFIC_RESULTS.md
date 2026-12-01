@@ -8,6 +8,16 @@ All 13 frozen signal families S01–S13 were generated, imported as positive adj
 
 The independently implemented Python oracle reconstructed source formulas and fingerprints, original dates/rows, trailing transformations, residuals, scalar measurements, raw first/second differences, per-origin direction classification, each pair metric and all nine contingency cells, exact endpoint support, support units/mappings, primary and supplementary populations, and aggregate summaries/coverage. All 546 comparisons and 1,040 aggregates reconciled. The finite-value tolerance stayed at the predeclared `1e-10 + 1e-11*max(abs(actual),abs(reference))`; counts, dates, source mappings, statuses, support, cohorts, and identities were exact. The separate retrospective compatibility execution completed with a null cutoff. Fixture fingerprints are listed in [compact validation evidence](evidence/A2_1_2_1D_VALIDATION_EVIDENCE.md); the frozen formulas and schedule are in the [synthetic protocol](A2_1_2_1D_SYNTHETIC_EXPERIMENT_PROTOCOL.md).
 
+### R1 independent validation hardening
+
+- F1 checks the exact 16-metric inventory for every successful configuration and the exact four paired metrics, including observation-count values, status/reason, finiteness, unit, denominator, expected/realized support, and zero-denominator propagation.
+- F2 validates actual fitting, transformed, residual, warm-up, difference-point, prospective-target and retained comparison-support mappings against source rows/dates/availability/revisions/evidence. Strict cutoffs equal each synthetic origin availability timestamp. The retrospective projection retains actual unknown-availability mappings and is independently checked for null cutoff and its one-origin, four-configuration population.
+- F3 reconstructs seven scheduled/common-eligible origins, 28 eligible/attempted/successful configurations, seven primary origins, 21 primary and 21 supplementary comparisons, and 80 aggregate records per fixture. Across S01–S13, that is 364 configuration attempts, 546 paired comparisons and 1,040 aggregates. All aggregate counts, coverage, summary states, means, minima and maxima are rebuilt from individual records.
+- F4 uses exact rational representations of the accepted binary64 operands for trailing SMA sums/means, raw second differences, first differences, means, RMS, population standard deviation and absolute magnitudes, with the declared final binary64 rounding. The fixed tolerance and source fixture controls did not change; no numerical discrepancy or production change resulted.
+- F5 corrections are recorded in the protocol: candidate ordinals 0–6 are zero-based; the production cap is 2,000 origins/8,000 attempts while P05 measured 500/2,000; S04 net-change differences arise from transformed values at identical matched fitting endpoints, not different fitting support.
+
+The standard-library negative suite passed 20/20 deliberately mutated-evidence tests (missing/duplicate metrics, fixtures, comparisons and aggregates; status, mapping, cutoff, warm-up, count, coverage, and nonfinite-value mutations). See the integration record for the reproducible command. Identity self-mutations test only the independent Python encoder; production behavior is verified separately by matching the fixed known-answer vectors emitted by the actual workflow.
+
 An initial smoke-reference draft had reversed the residual sign. It was discarded before the full study; final residuals use the accepted `input endpoint - transformed output` convention. No fixture, schedule, tolerance, or transformation control was changed to obtain results. Final reference validation found no unresolved numerical discrepancy.
 
 ## D01 — Constant and linear behavior (S01–S03)
@@ -30,7 +40,7 @@ Observed values agree with the independent reference within the predeclared tole
 |---|---:|---:|---:|---:|---|
 | S04 alternating; E02 SMA-2 | 0.000 | 1.000 | 0.000 | +4.000 | Even-window SMA-2 produces a constant right-endpoint output from the alternating pair; it removes all local movement and all directional agreement. |
 | S04 alternating; E03 SMA-3 | 0.333 | 0.667 | 1.000 | +2.667 | Odd-window output retains the alternating direction while reducing movement. |
-| S04 alternating; E04 SMA-5 | 0.200 | 0.800 | 1.000 | +3.200 | Movement is lower but directions remain; the endpoint net-change differs because the trailing filter's initial support differs. |
+| S04 alternating; E04 SMA-5 | 0.200 | 0.800 | 1.000 | +3.200 | Movement is lower but directions remain; net-change differs because SMA-5 produces different transformed values at the same matched fitting endpoints. |
 | S05 period-20 sine; E04 SMA-5 | 0.900 | 0.100 | 0.792 | +3.368 | The known fixture period attenuates only modestly at this window; movement, direction, and endpoint net-change tell different stories. |
 | S06 periods 18 and 7; E04 SMA-5 | 0.553 | 0.447 | 0.520 | -1.593 | The two known components respond differently; the lower roughness coexists with only 52% direction agreement. |
 
@@ -84,7 +94,7 @@ The independent Python reference encodes canonical UTF-8 strings with little-end
 | Numerical result | `aetherion.a2.numerical-result.v1:c3f28a9ac1a9a64f17f612c5e7aee3519ee120288c4000683c399f6245c0ffcf` |
 | Result content | `aetherion.a2.result-content.v1:221275ed72a4e677b0e4710c83c8a3db5444b0f9c5275bd4b251016e6d1bbdd0` |
 
-The fixture fixes accepted TensorSpace source/provenance, approved package archive and assembly hashes, runtime `.NET 10.0.15`, process X64, and OS X64. Independent runs reproduced the vectors exactly. The reference checks negative-zero normalization, nonfinite rejection, UTF-8 and length-boundary behavior; numerical sensitivity to values, coordinate mappings, outcomes, runtime/architecture; content sensitivity to coverage; and identity invariance to operational run ID and machine-specific assembly location/path. It preserves and does not alter the accepted empty-cohort vectors.
+The fixture fixes accepted TensorSpace source/provenance, approved package archive and assembly hashes, runtime `.NET 10.0.15`, process X64, and OS X64. The production-generated vectors match exactly. Independent-reference mutations check negative-zero normalization, NaN and both infinity rejections, UTF-8 and length-boundary behavior, culture-independent encoding, numerical-setting/resource-policy sensitivity, and invariance to operational run IDs, elapsed time, timestamps, and both assembly machine paths. These mutations exercise the reference encoder only; they do not prove production mutation behavior. The accepted empty-cohort vectors are preserved unchanged.
 
 ## Limitations
 

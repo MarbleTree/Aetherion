@@ -10,6 +10,7 @@ using Aetherion.Application.Research.Historical;
 using Aetherion.Domain.Entities;
 using Aetherion.MarketData.Calendars;
 using Aetherion.MarketData.Historical;
+using Aetherion.MarketData.Validation;
 using Aetherion.Research.Contracts;
 using Aetherion.Research.Specifications;
 
@@ -82,7 +83,8 @@ internal static class Program
             Require(result.Status == ExperimentExecutionLifecycleStatus.Completed, $"{fixtureId} execution status {result.Status}: {string.Join(';', result.FailureCodes)}");
             Require(result.Candidates.Length == 7, $"{fixtureId} candidate count was {result.Candidates.Length}.");
             Require(result.Coverage.PrimaryRealizedOriginCount == 7, $"{fixtureId} did not retain all seven primary origins.");
-            fixtureResults.Add(ProjectStudyFixture(fixtureId, fixture, sessions, result));
+            ImmutableArray<PreparationEvidence> preparationEvidence = await CollectPreparationEvidenceAsync(imported, specification, result).ConfigureAwait(false);
+            fixtureResults.Add(ProjectStudyFixture(fixtureId, fixture, sessions, result, preparationEvidence));
             Console.WriteLine($"{fixtureId}: candidates={result.Coverage.ScheduledCandidateCount}; eligible={result.Coverage.CommonCohortEligibleCount}; attempts={result.Coverage.AttemptedConfigurationCount}; primary={result.Coverage.PrimaryRealizedOriginCount}; comparisons={result.Coverage.PrimaryComparisonCount + result.Coverage.SupplementaryComparisonCount}; status={result.Status}");
         }
 
@@ -101,6 +103,10 @@ internal static class Program
             .ExecuteAsync(new DescriptiveExperimentExecutionRequest(retrospectivePreflight))
             .ConfigureAwait(false);
         Require(retrospectiveResult.Status == ExperimentExecutionLifecycleStatus.Completed, "Retrospective execution did not complete.");
+        ImmutableArray<PreparationEvidence> retrospectivePreparationEvidence = await CollectPreparationEvidenceAsync(
+            retrospectiveImport,
+            retrospectiveSpecification,
+            retrospectiveResult).ConfigureAwait(false);
 
         object output = new
         {
@@ -119,6 +125,18 @@ internal static class Program
                 attemptedConfigurations = retrospectiveResult.Coverage.AttemptedConfigurationCount,
                 cutoff = retrospectiveResult.Candidates.Single().Preflight.InformationCutoffUtc,
                 sourceAvailabilityPolicy = retrospectiveImport.StoredImport.Result.Specification.AvailabilityPolicy.ToString(),
+                primaryComparisonCount = retrospectiveResult.Coverage.PrimaryComparisonCount,
+                supplementaryComparisonCount = retrospectiveResult.Coverage.SupplementaryComparisonCount,
+                aggregateCount = retrospectiveResult.Aggregates.Length,
+                execution = ProjectStudyFixture(
+                    "S02",
+                    retrospectiveFixture,
+                    sessions,
+                    retrospectiveResult,
+                    retrospectivePreparationEvidence),
+                configurationStatuses = retrospectiveResult.Candidates.Single().Configurations
+                    .Select(configuration => new { configuration.Preflight.ExperimentIdentifier, status = configuration.Status.ToString() })
+                    .ToArray(),
             },
         };
         await WriteJsonAsync(outputPath, output).ConfigureAwait(false);
@@ -299,7 +317,8 @@ internal static class Program
         string fixtureId,
         SyntheticFixture fixture,
         DateOnly[] sessions,
-        DescriptiveExperimentExecutionResult result)
+        DescriptiveExperimentExecutionResult result,
+        ImmutableArray<PreparationEvidence> preparationEvidence)
     {
         return new
         {
@@ -353,29 +372,63 @@ internal static class Program
                     cutoff = candidate.Preflight.InformationCutoffUtc?.ToString("O", CultureInfo.InvariantCulture),
                     candidate.Preflight.CommonCohortMember,
                     fittingSupportIdentity = candidate.Preflight.FittingSupportIdentity,
-                    warmupSupportIdentities = candidate.Preflight.Configurations.Select(configuration => configuration.WarmupSupportIdentity).ToArray(),
+                    fittingSupportMetadata = ProjectMetadata(support.Metadata),
+                    prospectiveTargets = support.ProspectiveTargets.Select(target => new
+                    {
+                        target.Horizon,
+                        target.NumericalCoordinate,
+                        targetSession = target.TargetSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    }).ToArray(),
                     fittingValues = support.OriginalAdjustedCloseValues.Select(value => (double)value).ToArray(),
+                    fittingDecimalValues = support.OriginalAdjustedCloseValues.Select(value => value.ToString("0.000000", CultureInfo.InvariantCulture)).ToArray(),
                     fittingMappings = support.OriginalCoordinateMappings.Select(ProjectMapping).ToArray(),
                     configurations = candidate.Configurations.Select(configuration =>
                     {
                         var transformation = configuration.Transformation;
+                        PreparationEvidence prepared = preparationEvidence.Single(item =>
+                            item.CandidateOrdinal == candidate.Preflight.CandidateOrdinal
+                            && item.ExperimentIdentifier == configuration.Preflight.ExperimentIdentifier);
                         return new
                         {
                             configuration.Preflight.ExperimentIdentifier,
                             status = configuration.Status.ToString(),
+                            eligibilityStatus = configuration.Preflight.EligibilityStatus.ToString(),
+                            requiredFittingObservationCount = configuration.Preflight.RequiredFittingObservationCount,
+                            requiredWarmupObservationCount = configuration.Preflight.RequiredWarmupObservationCount,
+                            warmupSupportIdentity = configuration.Preflight.WarmupSupportIdentity,
+                            warmupMetadata = prepared.Metadata,
+                            warmupValues = prepared.WarmupValues,
+                            warmupMappings = prepared.WarmupMappings,
                             metrics = configuration.Metrics.Select(metric => new
                             {
                                 metric.Identifier,
                                 status = metric.Status.ToString(),
                                 metric.Value,
                                 metric.SampleCount,
+                                metric.RealizedSampleCount,
                                 metric.ExpectedSampleCount,
                                 metric.Denominator,
                                 metric.NumericalUnit,
+                                reasonCode = metric.ReasonCode,
+                                metric.ExpectedCoordinateSupportComplete,
+                                expectedSupportCoordinates = metric.ExpectedCoordinateSupport.Select(mapping => mapping.NumericalCoordinate).ToArray(),
+                                realizedSupportCoordinates = metric.OriginalCoordinateSupport.Select(mapping => mapping.NumericalCoordinate).ToArray(),
+                                seriesResult = metric.SeriesResult is null ? null : new
+                                {
+                                    status = metric.SeriesResult.Status.ToString(),
+                                    metric.SeriesResult.InputObservationCount,
+                                    metric.SeriesResult.DifferenceOrder,
+                                    metric.SeriesResult.ExpectedOutputCount,
+                                    metric.SeriesResult.RealizedOutputCount,
+                                    reasonCode = metric.SeriesResult.ReasonCode,
+                                    expectedSupportCoordinates = metric.SeriesResult.ExpectedCoordinateSupport.Select(mapping => mapping.NumericalCoordinate).ToArray(),
+                                    realizedSupportCoordinates = metric.SeriesResult.RealizedCoordinateSupport.Select(mapping => mapping.NumericalCoordinate).ToArray(),
+                                },
                             }).ToArray(),
                             transformed = transformation?.TransformedSignal.Values.ToArray(),
                             residuals = transformation?.ResidualSignal.Values.ToArray(),
                             transformedMappings = transformation?.TransformedSignal.SourceMappings.Select(ProjectMapping).ToArray(),
+                            residualMappings = transformation?.ResidualSignal.SourceMappings.Select(ProjectMapping).ToArray(),
                             operations = configuration.Operations.Select(operation => new
                             {
                                 operation = operation.Operation.ToString(),
@@ -398,6 +451,8 @@ internal static class Program
                 population = comparison.Population.ToString(),
                 comparison.CandidateOrdinal,
                 origin = comparison.OriginSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                cutoff = comparison.InformationCutoffUtc?.ToString("O", CultureInfo.InvariantCulture),
+                comparison.FittingSupportIdentity,
                 comparison.OriginExperimentIdentifier,
                 comparison.TransformedExperimentIdentifier,
                 supports = comparison.Supports.Select(support => new
@@ -406,7 +461,18 @@ internal static class Program
                     support.ExpectedCount,
                     support.RealizedCount,
                     support.NumericalUnit,
-                    coordinates = support.Coordinates.Select(coordinate => coordinate.OriginalEndpointCoordinate).ToArray(),
+                    coordinates = support.Coordinates.Select(coordinate => new
+                    {
+                        coordinate.OriginalEndpointCoordinate,
+                        coordinate.ReferenceLocalNumericalIndex,
+                        coordinate.TransformedLocalNumericalIndex,
+                        coordinate.ReferenceEvaluationCoordinate,
+                        coordinate.TransformedEvaluationCoordinate,
+                        coordinate.ReferenceCausalAvailabilityCoordinate,
+                        coordinate.TransformedCausalAvailabilityCoordinate,
+                        reference = ProjectMapping(coordinate.Reference),
+                        transformed = ProjectMapping(coordinate.Transformed),
+                    }).ToArray(),
                 }).ToArray(),
                 metrics = comparison.Metrics.Select(metric => new
                 {
@@ -416,6 +482,7 @@ internal static class Program
                     metric.ExpectedSupport,
                     metric.RealizedSupport,
                     metric.NumericalUnit,
+                    reasonCode = metric.ReasonCode,
                     metric.Numerator,
                     metric.Denominator,
                     directionContingencyCounts = metric.DirectionContingencyCounts.IsDefault
@@ -442,12 +509,100 @@ internal static class Program
                 aggregate.CoverageNumerator,
                 aggregate.CoverageDenominator,
                 summaryStatus = aggregate.SummaryStatus.ToString(),
+                aggregate.SummaryFailureCode,
                 aggregate.Mean,
                 aggregate.Minimum,
                 aggregate.Maximum,
             }).ToArray(),
         };
     }
+
+    private static async Task<ImmutableArray<PreparationEvidence>> CollectPreparationEvidenceAsync(
+        ImportedFixture imported,
+        DescriptiveExperimentSpecification specification,
+        DescriptiveExperimentExecutionResult result)
+    {
+        ImmutableArray<PreparationEvidence>.Builder evidence = ImmutableArray.CreateBuilder<PreparationEvidence>();
+        HistoricalResearchMode researchMode = specification.AdmissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
+            ? HistoricalResearchMode.StrictPointInTime
+            : HistoricalResearchMode.Retrospective;
+        ObservationDomainPreparationWorkflow workflow = new();
+        foreach (DescriptiveExperimentCandidateExecution candidate in result.Candidates)
+        {
+            foreach (DescriptiveExperimentConfigurationExecution configuration in candidate.Configurations)
+            {
+                ObservationDomainPreparationResult prepared = await workflow.PrepareAsync(
+                    new ObservationDomainPreparationRequest(
+                        imported.StorePath,
+                        imported.StoredImport.ImportId,
+                        imported.StoredImport.Result.Specification.Instrument.InstrumentId,
+                        specification.CalendarIdentifier,
+                        specification.CalendarVersion,
+                        researchMode,
+                        candidate.Preflight.ScheduledOriginDate,
+                        candidate.Preflight.InformationCutoffUtc,
+                        ObservationWindowPolicy.RollingObservationCount,
+                        DescriptiveExperimentSpecification.FittingObservationCount,
+                        configuration.Preflight.RequiredWarmupObservationCount,
+                        ObservationGapPolicy.CompressEligibleObservations,
+                        AcceptQualityWarnings: true))
+                    .ConfigureAwait(false);
+                Require(prepared.Succeeded && prepared.Series is not null,
+                    $"Preparation evidence failed for candidate {candidate.Preflight.CandidateOrdinal}, {configuration.Preflight.ExperimentIdentifier}: {string.Join(';', prepared.Diagnostics.Select(item => item.Code))}");
+                ObservationDomainSeries series = prepared.Series!;
+                DescriptiveExperimentFittingSupport fittingSupport = candidate.Preflight.FittingSupport!;
+                Require(series.FittingValues.SequenceEqual(fittingSupport.OriginalAdjustedCloseValues), "Preparation evidence fitting values differ from retained preflight support.");
+                Require(series.FittingMappings.SequenceEqual(fittingSupport.OriginalCoordinateMappings), "Preparation evidence fitting mappings differ from retained preflight support.");
+                Require(series.ProspectiveTargets.SequenceEqual(fittingSupport.ProspectiveTargets), "Preparation evidence prospective targets differ from retained preflight support.");
+                evidence.Add(new PreparationEvidence(
+                    candidate.Preflight.CandidateOrdinal,
+                    configuration.Preflight.ExperimentIdentifier,
+                    ProjectMetadata(series.Metadata),
+                    series.WarmupValues.Select(value => value.ToString("0.000000", CultureInfo.InvariantCulture)).ToArray(),
+                    series.WarmupMappings.Select(ProjectMapping).ToArray()));
+            }
+        }
+
+        return evidence.ToImmutable();
+    }
+
+    private static object ProjectMetadata(ObservationDomainSeriesMetadata metadata) => new
+    {
+        importId = metadata.HistoricalImportId,
+        importFingerprint = metadata.HistoricalImportFingerprint,
+        sourceSha256 = metadata.SourceSha256,
+        instrumentId = metadata.Instrument.InstrumentId,
+        symbol = metadata.Instrument.Symbol,
+        exchange = metadata.Instrument.Exchange,
+        currency = metadata.Currency,
+        assetType = metadata.Instrument.AssetType.ToString(),
+        priceBasis = metadata.PriceBasis,
+        sourceIdentifier = metadata.SourceIdentifier,
+        datasetIdentifier = metadata.DatasetIdentifier,
+        providerRevisionIdentifier = metadata.ProviderRevisionIdentifier,
+        sourceRetrievedAtUtc = metadata.SourceRetrievedAtUtc?.ToString("O", CultureInfo.InvariantCulture),
+        declaredMarket = metadata.DeclaredMarket,
+        declaredTimeZoneId = metadata.DeclaredTimeZoneId,
+        availabilityPolicyIdentifier = metadata.AvailabilityPolicyIdentifier,
+        calendarIdentifier = metadata.CalendarIdentifier,
+        calendarVersion = metadata.CalendarVersion,
+        exceptionalCalendarClosures = metadata.ExceptionalCalendarClosures.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray(),
+        priceAdjustmentPolicy = metadata.PriceAdjustmentPolicy.ToString(),
+        providerAdjustmentMethodology = metadata.ProviderAdjustmentMethodology,
+        metadata.HistoricalEvidenceIndependentlyVerified,
+        admissionMode = metadata.AdmissionMode.ToString(),
+        originSession = metadata.OriginSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        informationCutoffUtc = metadata.InformationCutoffUtc?.ToString("O", CultureInfo.InvariantCulture),
+        windowPolicy = metadata.WindowPolicy.ToString(),
+        metadata.RequestedFittingObservationCount,
+        metadata.EffectiveFittingObservationCount,
+        fittingStartSession = metadata.FittingStartSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        fittingEndSession = metadata.FittingEndSession.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        metadata.RequestedWarmupObservationCount,
+        warmupStartSession = metadata.WarmupStartSession?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        warmupEndSession = metadata.WarmupEndSession?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        gapPolicy = metadata.GapPolicy.ToString(),
+    };
 
     private static object ProjectMapping(ObservationCoordinateMapping mapping) => new
     {
@@ -777,6 +932,12 @@ internal static class Program
 
     private sealed record SyntheticFixture(string Identifier, ImmutableArray<decimal> Values);
     private sealed record ImportedFixture(string StorePath, HistoricalDatasetStoredImport StoredImport);
+    private sealed record PreparationEvidence(
+        int CandidateOrdinal,
+        string ExperimentIdentifier,
+        object Metadata,
+        string[] WarmupValues,
+        object[] WarmupMappings);
 
     private sealed class ImmutableArrayJsonConverterFactory : JsonConverterFactory
     {
