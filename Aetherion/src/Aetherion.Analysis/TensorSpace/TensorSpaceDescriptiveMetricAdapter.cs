@@ -33,6 +33,8 @@ public static class TensorSpaceDescriptiveMetricAdapter
     private const string ResidualRmsMetric = "aetherion.descriptive.residual.rms.v1";
     private const string ResidualMaximumAbsoluteMetric = "aetherion.descriptive.residual.maximum-absolute.v1";
 
+    internal delegate void DescriptiveMetricCheckpoint(string checkpoint, CancellationToken token);
+
     private static readonly AlgorithmDescriptor AbsoluteProjectionDescriptor = new(
         "aetherion.analysis.descriptive.absolute-value-projection",
         new Version(1, 0, 0),
@@ -44,25 +46,42 @@ public static class TensorSpaceDescriptiveMetricAdapter
     public static DescriptiveMetricOperationResult AnalyzeSignal(
         SignalTransformationResult transformation,
         NumericContext numericContext,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        AnalyzeSignalCore(transformation, numericContext, cancellationToken, null);
+
+    internal static DescriptiveMetricOperationResult AnalyzeSignalForTesting(
+        SignalTransformationResult transformation,
+        NumericContext numericContext,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint checkpoint) =>
+        AnalyzeSignalCore(transformation, numericContext, cancellationToken, checkpoint);
+
+    private static DescriptiveMetricOperationResult AnalyzeSignalCore(
+        SignalTransformationResult transformation,
+        NumericContext numericContext,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint? checkpoint)
     {
-        ArgumentNullException.ThrowIfNull(transformation);
         ArgumentNullException.ThrowIfNull(numericContext);
         using CancellationTokenSource? linked = CreateLinkedCancellationSource(cancellationToken, numericContext.CancellationToken);
         CancellationToken effectiveToken = GetEffectiveToken(cancellationToken, numericContext.CancellationToken, linked);
+        CheckCancellation(effectiveToken, "before-validation", checkpoint);
+        ArgumentNullException.ThrowIfNull(transformation);
         EffectiveDescriptiveNumericContext effectiveSettings = EffectiveDescriptiveNumericContext.From(numericContext);
+        CheckCancellation(effectiveToken, "before-resource-validation", checkpoint);
         if (!TryValidateResourceLimit(transformation, out string? resourceError))
         {
-            return Failure(transformation, effectiveSettings, "aetherion.descriptive.resource_limit", resourceError!);
+            return Failure(transformation, effectiveSettings, "aetherion.descriptive.resource_limit", resourceError!, metrics: FailedSignalMetrics(transformation, []));
         }
 
-        string? identityError = ValidateTransformation(transformation);
+        CheckCancellation(effectiveToken, "before-identity-validation", checkpoint);
+        string? identityError = ValidateTransformation(transformation, effectiveToken, checkpoint);
         if (identityError is not null)
         {
-            return Failure(transformation, effectiveSettings, "aetherion.descriptive.effective_identity_mismatch", identityError);
+            return Failure(transformation, effectiveSettings, "aetherion.descriptive.effective_identity_mismatch", identityError, metrics: FailedSignalMetrics(transformation, []));
         }
 
-        CheckCancellation(effectiveToken, "before-signal-analysis");
+        CheckCancellation(effectiveToken, "before-signal-analysis", checkpoint);
         TransformedObservationSeries signal = transformation.TransformedSignal;
         ImmutableArray<ObservationCoordinateMapping> support = signal.SourceMappings;
         DescriptiveStatisticSelection selection = DescriptiveStatisticSelection.Minimum
@@ -75,10 +94,10 @@ public static class TensorSpaceDescriptiveMetricAdapter
         }
 
         NumericResult<DescriptiveStatisticsResult> calculation = new DescriptiveStatisticsAnalyzer().Analyze(
-            CreateSampledSeries(signal.Values, signal.NumericalUnit, numericContext, effectiveToken),
+            CreateSampledSeries(signal.Values, signal.NumericalUnit, numericContext, effectiveToken, checkpoint),
             new DescriptiveStatisticsOptions(selection),
             CreateEffectiveContext(numericContext, effectiveToken));
-        CheckCancellation(effectiveToken, "after-signal-statistics");
+        CheckCancellation(effectiveToken, "after-signal-statistics", checkpoint);
 
         DescriptiveNumericalDiagnostic diagnostic = StatisticsDiagnostic(calculation, selection);
         if (!calculation.IsSuccess)
@@ -90,13 +109,13 @@ public static class TensorSpaceDescriptiveMetricAdapter
                 calculation.ErrorMessage,
                 [diagnostic],
                 [
-                    FailedMetric(ObservationCountMetric, signal.NumericalUnit, signal, support, [diagnostic]),
-                    FailedMetric(MinimumMetric, signal.NumericalUnit, signal, support, [diagnostic]),
-                    FailedMetric(MaximumMetric, signal.NumericalUnit, signal, support, [diagnostic]),
-                    FailedMetric(MeanMetric, signal.NumericalUnit, signal, support, [diagnostic]),
-                    FailedMetric(PopulationStandardDeviationMetric, signal.NumericalUnit, signal, support, [diagnostic]),
+                    FailedMetric(ObservationCountMetric, "observation", signal, [], [diagnostic], signal.Count, null, support),
+                    FailedMetric(MinimumMetric, signal.NumericalUnit, signal, [], [diagnostic], signal.Count, null, support),
+                    FailedMetric(MaximumMetric, signal.NumericalUnit, signal, [], [diagnostic], signal.Count, null, support),
+                    FailedMetric(MeanMetric, signal.NumericalUnit, signal, [], [diagnostic], signal.Count, signal.Count, support),
+                    FailedMetric(PopulationStandardDeviationMetric, signal.NumericalUnit, signal, [], [diagnostic], signal.Count, signal.Count, support),
                     signal.Count >= 2
-                        ? FailedMetric(NetChangeMetric, signal.NumericalUnit, signal, support, [diagnostic])
+                        ? FailedMetric(NetChangeMetric, signal.NumericalUnit, signal, [], [diagnostic], signal.Count, null, support)
                         : UndefinedMetric(NetChangeMetric, signal.Count, null, signal.NumericalUnit, signal, support, InsufficientSamples),
                 ]);
         }
@@ -121,7 +140,7 @@ public static class TensorSpaceDescriptiveMetricAdapter
             ? MapMetric(NetChangeMetric, stats.NetChange, signal.Count, null, signal.NumericalUnit, signal, support, diagnostics)
             : UndefinedMetric(NetChangeMetric, signal.Count, null, signal.NumericalUnit, signal, support, InsufficientSamples));
 
-        CheckCancellation(effectiveToken, "before-signal-result-publication");
+        CheckCancellation(effectiveToken, "before-signal-result-publication", checkpoint);
         return Success(transformation, effectiveSettings, metrics.ToImmutable(), null, diagnostics);
     }
 
@@ -129,52 +148,86 @@ public static class TensorSpaceDescriptiveMetricAdapter
         SignalTransformationResult transformation,
         NumericContext numericContext,
         CancellationToken cancellationToken = default) =>
-        AnalyzeDifferences(transformation, numericContext, order: 1, cancellationToken);
+        AnalyzeDifferences(transformation, numericContext, order: 1, cancellationToken, null);
+
+    internal static DescriptiveMetricOperationResult AnalyzeFirstDifferencesForTesting(
+        SignalTransformationResult transformation,
+        NumericContext numericContext,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint checkpoint,
+        Func<SampledSeries, NumericContext, NumericResult<DescriptiveStatisticsResult>>? rmsStatisticsOverride = null) =>
+        AnalyzeDifferences(transformation, numericContext, order: 1, cancellationToken, checkpoint, rmsStatisticsOverride);
 
     public static DescriptiveMetricOperationResult AnalyzeSecondDifferences(
         SignalTransformationResult transformation,
         NumericContext numericContext,
         CancellationToken cancellationToken = default) =>
-        AnalyzeDifferences(transformation, numericContext, order: 2, cancellationToken);
+        AnalyzeDifferences(transformation, numericContext, order: 2, cancellationToken, null);
+
+    internal static DescriptiveMetricOperationResult AnalyzeSecondDifferencesForTesting(
+        SignalTransformationResult transformation,
+        NumericContext numericContext,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint checkpoint) =>
+        AnalyzeDifferences(transformation, numericContext, order: 2, cancellationToken, checkpoint);
 
     public static DescriptiveMetricOperationResult AnalyzeResiduals(
         SignalTransformationResult transformation,
         NumericContext numericContext,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        AnalyzeResidualsCore(transformation, numericContext, cancellationToken, null);
+
+    internal static DescriptiveMetricOperationResult AnalyzeResidualsForTesting(
+        SignalTransformationResult transformation,
+        NumericContext numericContext,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint checkpoint) =>
+        AnalyzeResidualsCore(transformation, numericContext, cancellationToken, checkpoint);
+
+    private static DescriptiveMetricOperationResult AnalyzeResidualsCore(
+        SignalTransformationResult transformation,
+        NumericContext numericContext,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint? checkpoint)
     {
-        ArgumentNullException.ThrowIfNull(transformation);
         ArgumentNullException.ThrowIfNull(numericContext);
         using CancellationTokenSource? linked = CreateLinkedCancellationSource(cancellationToken, numericContext.CancellationToken);
         CancellationToken effectiveToken = GetEffectiveToken(cancellationToken, numericContext.CancellationToken, linked);
+        CheckCancellation(effectiveToken, "before-validation", checkpoint);
+        ArgumentNullException.ThrowIfNull(transformation);
         EffectiveDescriptiveNumericContext effectiveSettings = EffectiveDescriptiveNumericContext.From(numericContext);
+        CheckCancellation(effectiveToken, "before-resource-validation", checkpoint);
         if (!TryValidateResourceLimit(transformation, out string? resourceError))
         {
-            return Failure(transformation, effectiveSettings, "aetherion.descriptive.resource_limit", resourceError!);
+            return Failure(transformation, effectiveSettings, "aetherion.descriptive.resource_limit", resourceError!, metrics: FailedResidualMetrics(transformation, []));
         }
 
-        string? identityError = ValidateTransformation(transformation);
+        CheckCancellation(effectiveToken, "before-identity-validation", checkpoint);
+        string? identityError = ValidateTransformation(transformation, effectiveToken, checkpoint);
         if (identityError is not null)
         {
-            return Failure(transformation, effectiveSettings, "aetherion.descriptive.effective_identity_mismatch", identityError);
+            return Failure(transformation, effectiveSettings, "aetherion.descriptive.effective_identity_mismatch", identityError, metrics: FailedResidualMetrics(transformation, []));
         }
 
         TransformedObservationSeries residual = transformation.ResidualSignal;
         ImmutableArray<ObservationCoordinateMapping> support = residual.SourceMappings;
-        CheckCancellation(effectiveToken, "before-residual-analysis");
+        CheckCancellation(effectiveToken, "before-residual-analysis", checkpoint);
         NumericContext effectiveContext = CreateEffectiveContext(numericContext, effectiveToken);
         DescriptiveStatisticSelection directSelection = DescriptiveStatisticSelection.Mean
             | DescriptiveStatisticSelection.RootMeanSquare;
         NumericResult<ResidualDescription> residualCalculation = new ResidualDescriber().Describe(
-            CreateSampledSeries(residual.Values, residual.NumericalUnit, numericContext, effectiveToken),
+            CreateSampledSeries(residual.Values, residual.NumericalUnit, numericContext, effectiveToken, checkpoint),
             new ResidualDescriptionOptions(new DescriptiveStatisticsOptions(directSelection)),
             effectiveContext);
-        CheckCancellation(effectiveToken, "after-residual-description");
+        CheckCancellation(effectiveToken, "after-residual-description", checkpoint);
 
         DescriptiveNumericalDiagnostic residualDiagnostic = residualCalculation.IsSuccess
             ? new DescriptiveNumericalDiagnostic(
                 residualCalculation.Value.Diagnostics.AlgorithmDescriptor,
                 "statistics=" + (int)directSelection + ";includeEnergy=false",
+                residualCalculation.Value.Diagnostics.WorkEstimateVersion,
                 residualCalculation.Value.Diagnostics.EstimatedWorkUnits,
+                residualCalculation.Value.Diagnostics.MemoryEstimateVersion,
                 residualCalculation.Value.Diagnostics.EstimatedAdditionalMemoryBytes,
                 ToWarnings(residualCalculation.Warnings))
             : FailureDiagnostic(
@@ -199,10 +252,10 @@ public static class TensorSpaceDescriptiveMetricAdapter
                 residualCalculation.ErrorMessage,
                 [residualDiagnostic],
                 [
-                    FailedMetric(ResidualMeanMetric, residual.NumericalUnit, residual, support, [residualDiagnostic]),
-                    FailedMetric(ResidualMeanAbsoluteMetric, residual.NumericalUnit, residual, support, [residualDiagnostic]),
-                    FailedMetric(ResidualRmsMetric, residual.NumericalUnit, residual, support, [residualDiagnostic]),
-                    FailedMetric(ResidualMaximumAbsoluteMetric, residual.NumericalUnit, residual, support, [residualDiagnostic]),
+                    FailedMetric(ResidualMeanMetric, residual.NumericalUnit, residual, [], [residualDiagnostic], residual.Count, residual.Count, support),
+                    FailedMetric(ResidualMeanAbsoluteMetric, residual.NumericalUnit, residual, [], [residualDiagnostic], residual.Count, residual.Count, support),
+                    FailedMetric(ResidualRmsMetric, residual.NumericalUnit, residual, [], [residualDiagnostic], residual.Count, residual.Count, support),
+                    FailedMetric(ResidualMaximumAbsoluteMetric, residual.NumericalUnit, residual, [], [residualDiagnostic], residual.Count, null, support),
                 ]);
         }
 
@@ -212,14 +265,32 @@ public static class TensorSpaceDescriptiveMetricAdapter
             residual.NumericalUnit,
             numericContext,
             effectiveToken,
-            DescriptiveStatisticSelection.Mean | DescriptiveStatisticSelection.Maximum);
-        CheckCancellation(effectiveToken, "after-residual-absolute-statistics");
+            DescriptiveStatisticSelection.Mean | DescriptiveStatisticSelection.Maximum,
+            checkpoint);
+        CheckCancellation(effectiveToken, "after-residual-absolute-statistics", checkpoint);
         DescriptiveNumericalDiagnostic projectionStepDiagnostic = ProjectionDiagnostic(residual.Count);
         DescriptiveNumericalDiagnostic projectionDiagnostic = StatisticsDiagnostic(
             absoluteCalculation,
             DescriptiveStatisticSelection.Mean | DescriptiveStatisticSelection.Maximum);
         if (!absoluteCalculation.IsSuccess)
         {
+            if (IsAbsoluteProjectionFailure(absoluteCalculation))
+            {
+                DescriptiveNumericalDiagnostic failedProjection = ProjectionFailureDiagnostic(absoluteCalculation);
+                return Failure(
+                    transformation,
+                    effectiveSettings,
+                    absoluteCalculation.ErrorCode,
+                    absoluteCalculation.ErrorMessage,
+                    [residualDiagnostic, failedProjection],
+                    [
+                        FailedMetric(ResidualMeanMetric, residual.NumericalUnit, residual, [], [residualDiagnostic], residual.Count, residual.Count, support),
+                        FailedMetric(ResidualMeanAbsoluteMetric, residual.NumericalUnit, residual, [], [failedProjection], residual.Count, residual.Count, support),
+                        FailedMetric(ResidualRmsMetric, residual.NumericalUnit, residual, [], [residualDiagnostic], residual.Count, residual.Count, support),
+                        FailedMetric(ResidualMaximumAbsoluteMetric, residual.NumericalUnit, residual, [], [failedProjection], residual.Count, null, support),
+                    ]);
+            }
+
             return Failure(
                 transformation,
                 effectiveSettings,
@@ -227,10 +298,10 @@ public static class TensorSpaceDescriptiveMetricAdapter
                 absoluteCalculation.ErrorMessage,
                 [residualDiagnostic, projectionStepDiagnostic, projectionDiagnostic],
                 [
-                    FailedMetric(ResidualMeanMetric, residual.NumericalUnit, residual, support, [residualDiagnostic]),
-                    FailedMetric(ResidualMeanAbsoluteMetric, residual.NumericalUnit, residual, support, [projectionStepDiagnostic, projectionDiagnostic]),
-                    FailedMetric(ResidualRmsMetric, residual.NumericalUnit, residual, support, [residualDiagnostic]),
-                    FailedMetric(ResidualMaximumAbsoluteMetric, residual.NumericalUnit, residual, support, [projectionStepDiagnostic, projectionDiagnostic]),
+                    FailedMetric(ResidualMeanMetric, residual.NumericalUnit, residual, [], [residualDiagnostic], residual.Count, residual.Count, support),
+                    FailedMetric(ResidualMeanAbsoluteMetric, residual.NumericalUnit, residual, [], [residualDiagnostic, projectionStepDiagnostic, projectionDiagnostic], residual.Count, residual.Count, support),
+                    FailedMetric(ResidualRmsMetric, residual.NumericalUnit, residual, [], [residualDiagnostic], residual.Count, residual.Count, support),
+                    FailedMetric(ResidualMaximumAbsoluteMetric, residual.NumericalUnit, residual, [], [projectionStepDiagnostic, projectionDiagnostic], residual.Count, null, support),
                 ]);
         }
 
@@ -243,7 +314,7 @@ public static class TensorSpaceDescriptiveMetricAdapter
             MapMetric(ResidualRmsMetric, described.Statistics.RootMeanSquare, residual.Count, residual.Count, residual.NumericalUnit, residual, support, [residualDiagnostic]),
             MapMetric(ResidualMaximumAbsoluteMetric, absoluteStats.Maximum, residual.Count, null, residual.NumericalUnit, residual, support, [projectionStepDiagnostic, projectionDiagnostic]),
         ];
-        CheckCancellation(effectiveToken, "before-residual-result-publication");
+        CheckCancellation(effectiveToken, "before-residual-result-publication", checkpoint);
         return Success(transformation, effectiveSettings, metrics, null, diagnostics);
     }
 
@@ -251,22 +322,42 @@ public static class TensorSpaceDescriptiveMetricAdapter
         SignalTransformationResult transformation,
         NumericContext numericContext,
         int order,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint? checkpoint,
+        Func<SampledSeries, NumericContext, NumericResult<DescriptiveStatisticsResult>>? rmsStatisticsOverride = null)
     {
-        ArgumentNullException.ThrowIfNull(transformation);
         ArgumentNullException.ThrowIfNull(numericContext);
         using CancellationTokenSource? linked = CreateLinkedCancellationSource(cancellationToken, numericContext.CancellationToken);
         CancellationToken effectiveToken = GetEffectiveToken(cancellationToken, numericContext.CancellationToken, linked);
+        CheckCancellation(effectiveToken, "before-validation", checkpoint);
+        ArgumentNullException.ThrowIfNull(transformation);
         EffectiveDescriptiveNumericContext effectiveSettings = EffectiveDescriptiveNumericContext.From(numericContext);
+        CheckCancellation(effectiveToken, "before-resource-validation", checkpoint);
         if (!TryValidateResourceLimit(transformation, out string? resourceError))
         {
-            return Failure(transformation, effectiveSettings, "aetherion.descriptive.resource_limit", resourceError!);
+            TransformedObservationSeries limitedSignal = transformation.TransformedSignal;
+            return Failure(
+                transformation,
+                effectiveSettings,
+                "aetherion.descriptive.resource_limit",
+                resourceError!,
+                metrics: FailedDifferenceMetrics(limitedSignal, order, [], [], 0, includeExpectedSupport: false),
+                series: FailedDifferenceSeries(limitedSignal, order, [], [], [], 0, includeExpectedSupport: false));
         }
 
-        string? identityError = ValidateTransformation(transformation);
+        CheckCancellation(effectiveToken, "before-identity-validation", checkpoint);
+        string? identityError = ValidateTransformation(transformation, effectiveToken, checkpoint);
         if (identityError is not null)
         {
-            return Failure(transformation, effectiveSettings, "aetherion.descriptive.effective_identity_mismatch", identityError);
+            TransformedObservationSeries invalidSignal = transformation.TransformedSignal;
+            ImmutableArray<ObservationCoordinateMapping> expectedSupport = MapExpectedDifferenceSupport(invalidSignal, order, effectiveToken, checkpoint);
+            return Failure(
+                transformation,
+                effectiveSettings,
+                "aetherion.descriptive.effective_identity_mismatch",
+                identityError,
+                metrics: FailedDifferenceMetrics(invalidSignal, order, [], [], 0, expectedSupportOverride: expectedSupport),
+                series: FailedDifferenceSeries(invalidSignal, order, [], expectedSupport, [], 0));
         }
 
         TransformedObservationSeries signal = transformation.TransformedSignal;
@@ -275,14 +366,12 @@ public static class TensorSpaceDescriptiveMetricAdapter
         string rmsMetricId = order == 1 ? RmsFirstDifferenceMetric : RmsSecondDifferenceMetric;
         int outputCount = Math.Max(0, signal.Count - order);
         int minimumCount = order + 1;
-        ImmutableArray<ObservationCoordinateMapping> mappedSupport = outputCount == 0
-            ? ImmutableArray<ObservationCoordinateMapping>.Empty
-            : signal.SourceMappings.Skip(order).Take(outputCount).ToImmutableArray();
+        ImmutableArray<ObservationCoordinateMapping> mappedSupport = MapExpectedDifferenceSupport(signal, order, effectiveToken, checkpoint);
         if (signal.Count < minimumCount)
         {
-            DescriptiveMetricValue seriesMetric = UndefinedMetric(seriesMetricId, signal.Count, null, signal.NumericalUnit, signal, [], InsufficientSamples);
-            DescriptiveMetricValue absoluteMetric = UndefinedMetric(absoluteMetricId, outputCount, outputCount, signal.NumericalUnit, signal, [], InsufficientSamples);
-            DescriptiveMetricValue rmsMetric = UndefinedMetric(rmsMetricId, outputCount, outputCount, signal.NumericalUnit, signal, [], InsufficientSamples);
+            DescriptiveMetricValue seriesMetric = UndefinedMetric(seriesMetricId, 0, null, signal.NumericalUnit, signal, [], InsufficientSamples, 0, mappedSupport);
+            DescriptiveMetricValue absoluteMetric = UndefinedMetric(absoluteMetricId, 0, 0, signal.NumericalUnit, signal, [], InsufficientSamples, outputCount, mappedSupport);
+            DescriptiveMetricValue rmsMetric = UndefinedMetric(rmsMetricId, 0, 0, signal.NumericalUnit, signal, [], InsufficientSamples, outputCount, mappedSupport);
             DescriptiveSeriesResult undefinedSeries = new(
                 seriesMetricId,
                 "1",
@@ -294,21 +383,28 @@ public static class TensorSpaceDescriptiveMetricAdapter
                 signal.EffectiveSignalIdentity,
                 order,
                 [],
-                InsufficientSamples);
-            CheckCancellation(effectiveToken, "before-undefined-difference-result-publication");
+                InsufficientSamples,
+                outputCount,
+                0,
+                mappedSupport,
+                [],
+                effectiveToken);
+            CheckCancellation(effectiveToken, "before-undefined-difference-result-publication", checkpoint);
             return Success(transformation, effectiveSettings, [seriesMetric, absoluteMetric, rmsMetric], undefinedSeries, []);
         }
 
-        CheckCancellation(effectiveToken, "before-difference-input-projection");
-        SampledSeries sampledInput = CreateSampledSeries(signal.Values, signal.NumericalUnit, numericContext, effectiveToken);
+        CheckCancellation(effectiveToken, "before-difference-input-projection", checkpoint);
+        SampledSeries sampledInput = CreateSampledSeries(signal.Values, signal.NumericalUnit, numericContext, effectiveToken, checkpoint);
         NumericContext effectiveContext = CreateEffectiveContext(numericContext, effectiveToken);
         NumericResult<DifferentialOutput> differenceCalculation = RunDifference(sampledInput, order, effectiveContext);
-        CheckCancellation(effectiveToken, "after-backward-difference");
+        CheckCancellation(effectiveToken, "after-backward-difference", checkpoint);
         DescriptiveNumericalDiagnostic differenceDiagnostic = differenceCalculation.IsSuccess
             ? new DescriptiveNumericalDiagnostic(
                 differenceCalculation.Value.Diagnostics.AlgorithmDescriptor,
                 "operation=raw-backward-order-" + order,
+                differenceCalculation.Value.Diagnostics.WorkEstimateVersion,
                 differenceCalculation.Value.Diagnostics.EstimatedWorkUnits,
+                differenceCalculation.Value.Diagnostics.MemoryEstimateVersion,
                 differenceCalculation.Value.Diagnostics.EstimatedAdditionalMemoryBytes,
                 ToWarnings(differenceCalculation.Warnings))
             : FailureDiagnostic(
@@ -328,7 +424,8 @@ public static class TensorSpaceDescriptiveMetricAdapter
                 rmsMetricId,
                 differenceCalculation.ErrorCode,
                 differenceCalculation.ErrorMessage,
-                differenceDiagnostic);
+                differenceDiagnostic,
+                expectedSupport: mappedSupport);
         }
 
         DifferentialOutput difference = differenceCalculation.Value;
@@ -351,14 +448,15 @@ public static class TensorSpaceDescriptiveMetricAdapter
                 rmsMetricId,
                 errorCode,
                 errorMessage,
-                invalidDiagnostic);
+                invalidDiagnostic,
+                expectedSupport: mappedSupport);
         }
 
         ImmutableArray<DescriptiveSeriesPoint>.Builder points = ImmutableArray.CreateBuilder<DescriptiveSeriesPoint>(difference.Series.Count);
         int originalOffset = signal.OriginalFittingRelativeCoordinates[0];
         for (int index = 0; index < difference.Series.Count; index++)
         {
-            CheckCancellation(effectiveToken, "difference-coordinate-mapping");
+            CheckCancellation(effectiveToken, "difference-coordinate-mapping", checkpoint);
             int endpoint = checked(originalOffset + index + order);
             double evaluation = originalOffset + index + (order == 1 ? 0.5d : 1d);
             int availability = endpoint;
@@ -382,17 +480,28 @@ public static class TensorSpaceDescriptiveMetricAdapter
                     rmsMetricId,
                     errorCode,
                     errorMessage,
-                    invalidDiagnostic);
+                    invalidDiagnostic,
+                    expectedSupport: mappedSupport);
             }
 
             points.Add(new DescriptiveSeriesPoint(index, endpoint, evaluation, availability, difference.Series[index], sourceMapping));
         }
 
-        ImmutableArray<double> differenceValues = difference.Series.Values.ToImmutableArray();
-        NumericResult<DescriptiveStatisticsResult> rmsCalculation = new DescriptiveStatisticsAnalyzer().Analyze(
-            difference.Series,
-            new DescriptiveStatisticsOptions(DescriptiveStatisticSelection.RootMeanSquare),
-            effectiveContext);
+        ImmutableArray<double>.Builder differenceValueBuilder = ImmutableArray.CreateBuilder<double>(difference.Series.Count);
+        for (int index = 0; index < difference.Series.Count; index++)
+        {
+            CheckCancellation(effectiveToken, "difference-value-materialization", checkpoint);
+            differenceValueBuilder.Add(difference.Series[index]);
+        }
+
+        ImmutableArray<double> differenceValues = differenceValueBuilder.ToImmutable();
+        NumericResult<DescriptiveStatisticsResult> rmsCalculation = rmsStatisticsOverride is null
+            ? new DescriptiveStatisticsAnalyzer().Analyze(
+                difference.Series,
+                new DescriptiveStatisticsOptions(DescriptiveStatisticSelection.RootMeanSquare),
+                effectiveContext)
+            : rmsStatisticsOverride(difference.Series, effectiveContext);
+        CheckCancellation(effectiveToken, "after-rms-statistics", checkpoint);
         DescriptiveNumericalDiagnostic rmsDiagnostic = StatisticsDiagnostic(
             rmsCalculation,
             DescriptiveStatisticSelection.RootMeanSquare);
@@ -408,7 +517,10 @@ public static class TensorSpaceDescriptiveMetricAdapter
                 rmsCalculation.ErrorCode,
                 rmsCalculation.ErrorMessage,
                 rmsDiagnostic,
-                [differenceDiagnostic, rmsDiagnostic]);
+                [differenceDiagnostic, rmsDiagnostic],
+                mappedSupport,
+                mappedSupport,
+                difference.Series.Count);
         }
 
         NumericResult<DescriptiveStatisticsResult> absoluteCalculation = AnalyzeAbsoluteProjection(
@@ -416,14 +528,34 @@ public static class TensorSpaceDescriptiveMetricAdapter
             difference.Series.ValueUnit,
             numericContext,
             effectiveToken,
-            DescriptiveStatisticSelection.Mean);
-        CheckCancellation(effectiveToken, "after-difference-absolute-statistics");
+            DescriptiveStatisticSelection.Mean,
+            checkpoint);
+        CheckCancellation(effectiveToken, "after-difference-absolute-statistics", checkpoint);
         DescriptiveNumericalDiagnostic projectionStepDiagnostic = ProjectionDiagnostic(differenceValues.Length);
         DescriptiveNumericalDiagnostic projectionDiagnostic = StatisticsDiagnostic(
             absoluteCalculation,
             DescriptiveStatisticSelection.Mean);
         if (!absoluteCalculation.IsSuccess)
         {
+            if (IsAbsoluteProjectionFailure(absoluteCalculation))
+            {
+                DescriptiveNumericalDiagnostic failedProjection = ProjectionFailureDiagnostic(absoluteCalculation);
+                return FailedDifference(
+                    transformation,
+                    effectiveSettings,
+                    signal,
+                    seriesMetricId,
+                    absoluteMetricId,
+                    rmsMetricId,
+                    absoluteCalculation.ErrorCode,
+                    absoluteCalculation.ErrorMessage,
+                    failedProjection,
+                    [differenceDiagnostic, rmsDiagnostic, failedProjection],
+                    mappedSupport,
+                    mappedSupport,
+                    difference.Series.Count);
+            }
+
             return FailedDifference(
                 transformation,
                 effectiveSettings,
@@ -434,23 +566,34 @@ public static class TensorSpaceDescriptiveMetricAdapter
                 absoluteCalculation.ErrorCode,
                 absoluteCalculation.ErrorMessage,
                 projectionDiagnostic,
-                [differenceDiagnostic, rmsDiagnostic, projectionStepDiagnostic, projectionDiagnostic]);
+                [differenceDiagnostic, rmsDiagnostic, projectionStepDiagnostic, projectionDiagnostic],
+                mappedSupport,
+                mappedSupport,
+                difference.Series.Count);
         }
 
-        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics = [differenceDiagnostic, rmsDiagnostic, projectionDiagnostic];
+        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics = [differenceDiagnostic, rmsDiagnostic, projectionStepDiagnostic, projectionDiagnostic];
         ImmutableArray<ObservationCoordinateMapping> support = mappedSupport;
+        CheckCancellation(effectiveToken, "before-difference-point-materialization", checkpoint);
+        ImmutableArray<DescriptiveSeriesPoint> materializedPoints = points.ToImmutable();
+        CheckCancellation(effectiveToken, "after-difference-point-materialization", checkpoint);
         DescriptiveSeriesResult seriesResult = new(
             seriesMetricId,
             "1",
             DescriptiveMetricStatus.Available,
-            points.ToImmutable(),
+            materializedPoints,
             signal.Count,
             difference.Series.ValueUnit,
             signal.SignalDomainIdentifier,
             signal.EffectiveSignalIdentity,
             order,
             [differenceDiagnostic],
-            null);
+            null,
+            difference.Series.Count,
+            difference.Series.Count,
+            mappedSupport,
+            mappedSupport,
+            effectiveToken);
         DescriptiveMetricValue seriesValue = new(
             seriesMetricId,
             "1",
@@ -464,7 +607,10 @@ public static class TensorSpaceDescriptiveMetricAdapter
             support,
             [differenceDiagnostic],
             null,
-            seriesResult);
+            seriesResult,
+            difference.Series.Count,
+            mappedSupport,
+            effectiveToken);
         DescriptiveMetricValue absoluteValue = MapMetric(
             absoluteMetricId,
             absoluteCalculation.Value.Mean,
@@ -473,7 +619,7 @@ public static class TensorSpaceDescriptiveMetricAdapter
             difference.Series.ValueUnit,
             signal,
             support,
-            [projectionStepDiagnostic, projectionDiagnostic]);
+            [differenceDiagnostic, projectionStepDiagnostic, projectionDiagnostic]);
         DescriptiveMetricValue rmsValue = MapMetric(
             rmsMetricId,
             rmsCalculation.Value.RootMeanSquare,
@@ -482,8 +628,8 @@ public static class TensorSpaceDescriptiveMetricAdapter
             difference.Series.ValueUnit,
             signal,
             support,
-            [rmsDiagnostic]);
-        CheckCancellation(effectiveToken, "before-difference-result-publication");
+            [differenceDiagnostic, rmsDiagnostic]);
+        CheckCancellation(effectiveToken, "before-difference-result-publication", checkpoint);
         return Success(transformation, effectiveSettings, [seriesValue, absoluteValue, rmsValue], seriesResult, diagnostics);
     }
 
@@ -492,7 +638,8 @@ public static class TensorSpaceDescriptiveMetricAdapter
         string valueUnit,
         NumericContext originalContext,
         CancellationToken cancellationToken,
-        DescriptiveStatisticSelection selection)
+        DescriptiveStatisticSelection selection,
+        DescriptiveMetricCheckpoint? checkpoint)
     {
         if (values.Count <= 0 || values.Count > MaximumObservationCount)
         {
@@ -501,11 +648,11 @@ public static class TensorSpaceDescriptiveMetricAdapter
                 $"Absolute-value projection count must be between 1 and {MaximumObservationCount}.");
         }
 
-        CheckCancellation(cancellationToken, "before-absolute-value-projection");
+        CheckCancellation(cancellationToken, "before-absolute-value-projection", checkpoint);
         double[] absoluteValues = new double[values.Count];
         for (int index = 0; index < values.Count; index++)
         {
-            CheckCancellation(cancellationToken, "absolute-value-projection");
+            CheckCancellation(cancellationToken, "absolute-value-projection", checkpoint);
             double value = values[index];
             if (!double.IsFinite(value))
             {
@@ -517,7 +664,7 @@ public static class TensorSpaceDescriptiveMetricAdapter
             absoluteValues[index] = Math.Abs(value);
         }
 
-        SampledSeries projected = CreateSampledSeries(absoluteValues, valueUnit, originalContext, cancellationToken);
+        SampledSeries projected = CreateSampledSeries(absoluteValues, valueUnit, originalContext, cancellationToken, checkpoint);
         return new DescriptiveStatisticsAnalyzer().Analyze(
             projected,
             new DescriptiveStatisticsOptions(selection),
@@ -528,18 +675,19 @@ public static class TensorSpaceDescriptiveMetricAdapter
         IReadOnlyList<double> values,
         string valueUnit,
         NumericContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint? checkpoint)
     {
         if (values.Count <= 0 || values.Count > MaximumObservationCount)
         {
             throw new ArgumentOutOfRangeException(nameof(values), $"Numerical input count must be between 1 and {MaximumObservationCount}.");
         }
 
-        CheckCancellation(cancellationToken, "before-numerical-input-construction");
+        CheckCancellation(cancellationToken, "before-numerical-input-construction", checkpoint);
         double[] boundedValues = new double[values.Count];
         for (int index = 0; index < values.Count; index++)
         {
-            CheckCancellation(cancellationToken, "numerical-input-copy");
+            CheckCancellation(cancellationToken, "numerical-input-copy", checkpoint);
             boundedValues[index] = values[index];
         }
         return new SampledSeries(
@@ -604,16 +752,21 @@ public static class TensorSpaceDescriptiveMetricAdapter
             && diagnostics.AlgorithmDescriptor.OutputSchemaVersion == "1.0";
     }
 
-    private static string? ValidateTransformation(SignalTransformationResult result)
+    private static string? ValidateTransformation(
+        SignalTransformationResult result,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint? checkpoint,
+        string? effectiveOptionsOverride = null)
     {
         SignalTransformationMetadata metadata = result.Metadata;
+        string effectiveOptions = effectiveOptionsOverride ?? metadata.EffectiveOptions;
         SignalTransformationConfiguration? configuration = metadata.AlgorithmDescriptor.Id switch
         {
             SignalTransformationConfiguration.IdentityAlgorithmIdentifier => SignalTransformationConfiguration.Identity,
             SignalTransformationConfiguration.TrailingSimpleMovingAverageAlgorithmIdentifier
-                when metadata.EffectiveOptions.StartsWith("{\"windowSize\":", StringComparison.Ordinal)
-                    && metadata.EffectiveOptions.EndsWith('}')
-                => ParseSmaConfiguration(metadata.EffectiveOptions),
+                when effectiveOptions.StartsWith("{\"windowSize\":", StringComparison.Ordinal)
+                    && effectiveOptions.EndsWith('}')
+                => ParseSmaConfiguration(effectiveOptions),
             _ => null,
         };
         if (configuration is null
@@ -621,6 +774,7 @@ public static class TensorSpaceDescriptiveMetricAdapter
             || !string.Equals(metadata.ConfigurationSchemaVersion, SignalTransformationConfiguration.CurrentSchemaVersion, StringComparison.Ordinal)
             || !string.Equals(metadata.ConfigurationIdentity, configuration.ConfigurationIdentity, StringComparison.Ordinal)
             || !string.Equals(metadata.AlgorithmDescriptor.Id, configuration.AlgorithmIdentifier, StringComparison.Ordinal)
+            || !string.Equals(effectiveOptions, configuration.EffectiveOptions, StringComparison.Ordinal)
             || metadata.AlgorithmDescriptor.Version != new Version(1, 0, 0)
             || !string.Equals(metadata.OptionsSchemaVersion, "1.0", StringComparison.Ordinal)
             || !string.Equals(metadata.OutputSchemaVersion, "1.0", StringComparison.Ordinal)
@@ -647,8 +801,7 @@ public static class TensorSpaceDescriptiveMetricAdapter
         if (result.TransformedSignal.EffectiveSignalIdentity != expectedSignal
             || result.ResidualSignal.EffectiveSignalIdentity != expectedResidual
             || !string.Equals(result.ResidualSignal.EffectiveSignalIdentity.OriginatingSignalIdentity, result.TransformedSignal.EffectiveSignalIdentity.Value, StringComparison.Ordinal)
-            || !result.TransformedSignal.OriginalFittingRelativeCoordinates.SequenceEqual(result.ResidualSignal.OriginalFittingRelativeCoordinates)
-            || !result.TransformedSignal.SourceMappings.SequenceEqual(result.ResidualSignal.SourceMappings)
+            || !CoordinatesAndMappingsMatch(result, cancellationToken, checkpoint)
             || result.Metadata.ExternalWarmupObservationCount != result.OriginalSeries.WarmupValues.Length
             || result.Metadata.ExternalWarmupObservationCount != configuration.RequiredWarmupObservationCount(result.OriginalSeries.Metadata.WindowPolicy)
             || result.Metadata.OutputToInputIndexOffset != expectedOffset
@@ -663,6 +816,7 @@ public static class TensorSpaceDescriptiveMetricAdapter
 
         for (int index = 0; index < result.TransformedSignal.Count; index++)
         {
+            CheckCancellation(cancellationToken, "transformation-validation", checkpoint);
             int coordinate = result.TransformedSignal.OriginalFittingRelativeCoordinates[index];
             if (coordinate >= result.OriginalSeries.FittingMappings.Length
                 || !Equals(result.TransformedSignal.SourceMappings[index], result.OriginalSeries.FittingMappings[coordinate])
@@ -675,6 +829,44 @@ public static class TensorSpaceDescriptiveMetricAdapter
 
         return null;
     }
+
+    private static bool CoordinatesAndMappingsMatch(
+        SignalTransformationResult result,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint? checkpoint)
+    {
+        for (int index = 0; index < result.TransformedSignal.Count; index++)
+        {
+            CheckCancellation(cancellationToken, "transformation-validation", checkpoint);
+            if (result.TransformedSignal.OriginalFittingRelativeCoordinates[index] != result.ResidualSignal.OriginalFittingRelativeCoordinates[index]
+                || !Equals(result.TransformedSignal.SourceMappings[index], result.ResidualSignal.SourceMappings[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static ImmutableArray<ObservationCoordinateMapping> MapExpectedDifferenceSupport(
+        TransformedObservationSeries signal,
+        int order,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint? checkpoint)
+    {
+        int outputCount = Math.Max(0, signal.Count - order);
+        ImmutableArray<ObservationCoordinateMapping>.Builder support = ImmutableArray.CreateBuilder<ObservationCoordinateMapping>(outputCount);
+        for (int index = 0; index < outputCount; index++)
+        {
+            CheckCancellation(cancellationToken, "expected-difference-support-mapping", checkpoint);
+            support.Add(signal.SourceMappings[index + order]);
+        }
+
+        return support.ToImmutable();
+    }
+
+    internal static bool ValidateTransformationOptionsForTesting(SignalTransformationResult result, string recordedOptions) =>
+        ValidateTransformation(result, CancellationToken.None, null, recordedOptions) is null;
 
     private static SignalTransformationConfiguration? ParseSmaConfiguration(string effectiveOptions)
     {
@@ -746,8 +938,10 @@ public static class TensorSpaceDescriptiveMetricAdapter
         string unit,
         TransformedObservationSeries signal,
         ImmutableArray<ObservationCoordinateMapping> support,
-        string reasonCode) =>
-        new(identifier, "1", DescriptiveMetricStatus.MathematicallyUndefined, null, sampleCount, denominator, unit, signal.SignalDomainIdentifier, signal.EffectiveSignalIdentity, support, [], reasonCode);
+        string reasonCode,
+        int? expectedSampleCount = null,
+        ImmutableArray<ObservationCoordinateMapping> expectedSupport = default) =>
+        new(identifier, "1", DescriptiveMetricStatus.MathematicallyUndefined, null, sampleCount, denominator, unit, signal.SignalDomainIdentifier, signal.EffectiveSignalIdentity, support, [], reasonCode, expectedSampleCount: expectedSampleCount, expectedCoordinateSupport: expectedSupport);
 
     private static DescriptiveMetricValue NotRequestedMetric(
         string identifier,
@@ -763,9 +957,12 @@ public static class TensorSpaceDescriptiveMetricAdapter
         string identifier,
         string unit,
         TransformedObservationSeries signal,
-        ImmutableArray<ObservationCoordinateMapping> support,
-        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics) =>
-        new(identifier, "1", DescriptiveMetricStatus.NumericalExecutionFailure, null, support.Length, null, unit, signal.SignalDomainIdentifier, signal.EffectiveSignalIdentity, support, diagnostics, null);
+        ImmutableArray<ObservationCoordinateMapping> realizedSupport,
+        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics,
+        int expectedSampleCount,
+        int? denominator,
+        ImmutableArray<ObservationCoordinateMapping> expectedSupport) =>
+        new(identifier, "1", DescriptiveMetricStatus.NumericalExecutionFailure, null, 0, denominator, unit, signal.SignalDomainIdentifier, signal.EffectiveSignalIdentity, realizedSupport, diagnostics, null, expectedSampleCount: expectedSampleCount, expectedCoordinateSupport: expectedSupport);
 
     private static DescriptiveMetricOperationResult FailedDifference(
         SignalTransformationResult transformation,
@@ -777,23 +974,17 @@ public static class TensorSpaceDescriptiveMetricAdapter
         string errorCode,
         string errorMessage,
         DescriptiveNumericalDiagnostic diagnostic,
-        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics = default)
+        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics = default,
+        ImmutableArray<ObservationCoordinateMapping> expectedSupport = default,
+        ImmutableArray<ObservationCoordinateMapping> realizedSupport = default,
+        int realizedOutputCount = 0)
     {
         ImmutableArray<DescriptiveNumericalDiagnostic> allDiagnostics = diagnostics.IsDefault ? [diagnostic] : diagnostics;
-        int count = signal.Count;
-        ImmutableArray<ObservationCoordinateMapping> support = signal.SourceMappings;
-        DescriptiveSeriesResult failedSeries = new(
-            seriesMetricId,
-            "1",
-            DescriptiveMetricStatus.NumericalExecutionFailure,
-            [],
-            count,
-            signal.NumericalUnit,
-            signal.SignalDomainIdentifier,
-            signal.EffectiveSignalIdentity,
-            seriesMetricId == FirstDifferenceMetric ? 1 : 2,
-            allDiagnostics,
-            null);
+        int order = seriesMetricId == FirstDifferenceMetric ? 1 : 2;
+        int expectedOutputCount = Math.Max(0, signal.Count - order);
+        ImmutableArray<ObservationCoordinateMapping> expected = expectedSupport.IsDefault ? [] : expectedSupport;
+        ImmutableArray<ObservationCoordinateMapping> realized = realizedSupport.IsDefault ? [] : realizedSupport;
+        DescriptiveSeriesResult failedSeries = FailedDifferenceSeries(signal, order, allDiagnostics, expected, realized, realizedOutputCount);
         return Failure(
             transformation,
             settings,
@@ -801,11 +992,115 @@ public static class TensorSpaceDescriptiveMetricAdapter
             errorMessage,
             allDiagnostics,
             [
-                FailedMetric(seriesMetricId, signal.NumericalUnit, signal, support, allDiagnostics),
-                FailedMetric(absoluteMetricId, signal.NumericalUnit, signal, support, allDiagnostics),
-                FailedMetric(rmsMetricId, signal.NumericalUnit, signal, support, allDiagnostics),
+                FailedMetric(seriesMetricId, signal.NumericalUnit, signal, [], DifferenceDiagnostics(allDiagnostics), expectedOutputCount, null, expected),
+                FailedMetric(absoluteMetricId, signal.NumericalUnit, signal, [], SummaryDiagnostics(absoluteMetricId, allDiagnostics), expectedOutputCount, expectedOutputCount, expected),
+                FailedMetric(rmsMetricId, signal.NumericalUnit, signal, [], SummaryDiagnostics(rmsMetricId, allDiagnostics), expectedOutputCount, expectedOutputCount, expected),
             ],
             failedSeries);
+    }
+
+    private static ImmutableArray<DescriptiveNumericalDiagnostic> DifferenceDiagnostics(ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics) =>
+        diagnostics.IsEmpty ? [] : [diagnostics[0]];
+
+    private static DescriptiveSeriesResult FailedDifferenceSeries(
+        TransformedObservationSeries signal,
+        int order,
+        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics,
+        ImmutableArray<ObservationCoordinateMapping> expectedSupport,
+        ImmutableArray<ObservationCoordinateMapping> realizedSupport,
+        int realizedOutputCount,
+        bool includeExpectedSupport = true) =>
+        new(
+            order == 1 ? FirstDifferenceMetric : SecondDifferenceMetric,
+            "1",
+            DescriptiveMetricStatus.NumericalExecutionFailure,
+            [],
+            signal.Count,
+            signal.NumericalUnit,
+            signal.SignalDomainIdentifier,
+            signal.EffectiveSignalIdentity,
+            order,
+            diagnostics,
+            null,
+            Math.Max(0, signal.Count - order),
+            realizedOutputCount,
+            includeExpectedSupport ? expectedSupport : [],
+            realizedSupport);
+
+    private static ImmutableArray<DescriptiveNumericalDiagnostic> SummaryDiagnostics(
+        string metricIdentifier,
+        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics)
+    {
+        if (metricIdentifier == RmsFirstDifferenceMetric || metricIdentifier == RmsSecondDifferenceMetric)
+        {
+            return diagnostics.Length >= 2 ? [diagnostics[0], diagnostics[1]] : diagnostics;
+        }
+
+        return diagnostics.Length >= 4
+            ? [diagnostics[0], diagnostics[2], diagnostics[3]]
+            : diagnostics.Length >= 3
+                ? [diagnostics[0], diagnostics[2]]
+                : diagnostics.IsEmpty ? [] : [diagnostics[0]];
+    }
+
+    private static ImmutableArray<DescriptiveMetricValue> FailedSignalMetrics(
+        SignalTransformationResult transformation,
+        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics)
+    {
+        TransformedObservationSeries signal = transformation.TransformedSignal;
+        ImmutableArray<ObservationCoordinateMapping> expectedSupport = signal.SourceMappings;
+        return
+        [
+            FailedMetric(ObservationCountMetric, "observation", signal, [], diagnostics, signal.Count, null, expectedSupport),
+            FailedMetric(MinimumMetric, signal.NumericalUnit, signal, [], diagnostics, signal.Count, null, expectedSupport),
+            FailedMetric(MaximumMetric, signal.NumericalUnit, signal, [], diagnostics, signal.Count, null, expectedSupport),
+            FailedMetric(MeanMetric, signal.NumericalUnit, signal, [], diagnostics, signal.Count, signal.Count, expectedSupport),
+            FailedMetric(PopulationStandardDeviationMetric, signal.NumericalUnit, signal, [], diagnostics, signal.Count, signal.Count, expectedSupport),
+            signal.Count < 2
+                ? UndefinedMetric(NetChangeMetric, 0, null, signal.NumericalUnit, signal, [], InsufficientSamples, signal.Count, expectedSupport)
+                : FailedMetric(NetChangeMetric, signal.NumericalUnit, signal, [], diagnostics, signal.Count, null, expectedSupport),
+        ];
+    }
+
+    private static ImmutableArray<DescriptiveMetricValue> FailedResidualMetrics(
+        SignalTransformationResult transformation,
+        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics)
+    {
+        TransformedObservationSeries residual = transformation.ResidualSignal;
+        ImmutableArray<ObservationCoordinateMapping> expectedSupport = residual.SourceMappings;
+        return
+        [
+            FailedMetric(ResidualMeanMetric, residual.NumericalUnit, residual, [], diagnostics, residual.Count, residual.Count, expectedSupport),
+            FailedMetric(ResidualMeanAbsoluteMetric, residual.NumericalUnit, residual, [], diagnostics, residual.Count, residual.Count, expectedSupport),
+            FailedMetric(ResidualRmsMetric, residual.NumericalUnit, residual, [], diagnostics, residual.Count, residual.Count, expectedSupport),
+            FailedMetric(ResidualMaximumAbsoluteMetric, residual.NumericalUnit, residual, [], diagnostics, residual.Count, null, expectedSupport),
+        ];
+    }
+
+    private static ImmutableArray<DescriptiveMetricValue> FailedDifferenceMetrics(
+        TransformedObservationSeries signal,
+        int order,
+        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics,
+        ImmutableArray<ObservationCoordinateMapping> realizedSupport,
+        int realizedOutputCount,
+        bool includeExpectedSupport = true,
+        ImmutableArray<ObservationCoordinateMapping> expectedSupportOverride = default)
+    {
+        int expectedCount = Math.Max(0, signal.Count - order);
+        ImmutableArray<ObservationCoordinateMapping> expectedSupport = !expectedSupportOverride.IsDefault
+            ? expectedSupportOverride
+            : !includeExpectedSupport || expectedCount == 0
+                ? []
+                : signal.SourceMappings.Skip(order).Take(expectedCount).ToImmutableArray();
+        string seriesIdentifier = order == 1 ? FirstDifferenceMetric : SecondDifferenceMetric;
+        string absoluteIdentifier = order == 1 ? MeanAbsoluteFirstDifferenceMetric : MeanAbsoluteSecondDifferenceMetric;
+        string rmsIdentifier = order == 1 ? RmsFirstDifferenceMetric : RmsSecondDifferenceMetric;
+        return
+        [
+            FailedMetric(seriesIdentifier, signal.NumericalUnit, signal, realizedSupport, DifferenceDiagnostics(diagnostics), expectedCount, null, expectedSupport),
+            FailedMetric(absoluteIdentifier, signal.NumericalUnit, signal, [], diagnostics, expectedCount, expectedCount, expectedSupport),
+            FailedMetric(rmsIdentifier, signal.NumericalUnit, signal, [], SummaryDiagnostics(rmsIdentifier, diagnostics), expectedCount, expectedCount, expectedSupport),
+        ];
     }
 
     private static DescriptiveMetricOperationResult Success(
@@ -834,7 +1129,9 @@ public static class TensorSpaceDescriptiveMetricAdapter
         ? new DescriptiveNumericalDiagnostic(
             overrideDescriptor ?? result.Value.AlgorithmDescriptor,
             prefix + "statistics=" + (int)selection,
+            result.Value.WorkEstimateVersion,
             result.Value.EstimatedWorkUnits,
+            result.Value.MemoryEstimateVersion,
             result.Value.EstimatedAdditionalMemoryBytes,
             ToWarnings(result.Warnings))
         : FailureDiagnostic(
@@ -868,13 +1165,24 @@ public static class TensorSpaceDescriptiveMetricAdapter
         string errorCode,
         string errorMessage,
         IEnumerable<NumericWarning> warnings) =>
-        new(descriptor, options, 0, 0, ToWarnings(warnings), errorCode, errorMessage);
+        new(descriptor, options, null, null, null, null, ToWarnings(warnings), errorCode, errorMessage);
 
     private static ImmutableArray<DescriptiveMetricDiagnostic> ToWarnings(IEnumerable<NumericWarning> warnings) =>
         warnings.Select(warning => new DescriptiveMetricDiagnostic(warning.Code, warning.Message)).ToImmutableArray();
 
     private static DescriptiveNumericalDiagnostic ProjectionDiagnostic(int observationCount) =>
-        new(AbsoluteProjectionDescriptor, "projection=pointwise-absolute-value", observationCount, checked((long)observationCount * 3 * sizeof(double)), []);
+        new(AbsoluteProjectionDescriptor, "projection=pointwise-absolute-value;allocation=absolute-values+sample-copy", 1, observationCount, 1, checked((long)observationCount * 2 * sizeof(double)), []);
+
+    private static bool IsAbsoluteProjectionFailure(NumericResult<DescriptiveStatisticsResult> result) =>
+        result.ErrorCode is "aetherion.descriptive.resource_limit" or "analysis.non_finite_input";
+
+    private static DescriptiveNumericalDiagnostic ProjectionFailureDiagnostic(NumericResult<DescriptiveStatisticsResult> result) =>
+        FailureDiagnostic(
+            AbsoluteProjectionDescriptor,
+            "projection=pointwise-absolute-value;allocation=absolute-values+sample-copy",
+            result.ErrorCode,
+            result.ErrorMessage,
+            result.Warnings);
 
     private static CancellationTokenSource? CreateLinkedCancellationSource(CancellationToken applicationToken, CancellationToken contextToken) =>
         applicationToken.CanBeCanceled && contextToken.CanBeCanceled && applicationToken != contextToken
@@ -887,8 +1195,15 @@ public static class TensorSpaceDescriptiveMetricAdapter
         CancellationTokenSource? linked) => linked?.Token
             ?? (applicationToken.CanBeCanceled ? applicationToken : contextToken);
 
-    private static void CheckCancellation(CancellationToken token, string checkpoint) =>
+    private static void CheckCancellation(
+        CancellationToken token,
+        string checkpoint,
+        DescriptiveMetricCheckpoint? testCheckpoint = null)
+    {
         token.ThrowIfCancellationRequested();
+        testCheckpoint?.Invoke(checkpoint, token);
+        token.ThrowIfCancellationRequested();
+    }
 
     private sealed record DifferentialOutput(SampledSeries Series, DifferentialDiagnostics Diagnostics);
 }

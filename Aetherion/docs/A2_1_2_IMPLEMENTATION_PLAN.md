@@ -40,9 +40,9 @@ The callable numerical surface is `Aetherion.Analysis.TensorSpace.TensorSpaceDes
 
 ## Validation plan for future implementation
 
-Focused A2.1.2.1a tests now cover independently calculated financial-positive known-answer vectors for constant, increasing/decreasing ramps, alternating, sinusoidal, spike, level shift, reversal, mixed, and seeded irregular inputs; population SD; singleton net-change/difference minimums; exact Identity residuals; signed residual mean; mean absolute magnitude vs mean absolute deviation semantics; maximum absolute magnitude; RMS/net change; original endpoint/evaluation/availability mapping; expanding omitted prefixes; budget failures; cancellation and identity validation. Existing A2.1.1 tests cover warm-up/provenance and transformation behavior.
+Focused A2.1.2.1a R1 tests cover independently calculated financial-positive known-answer vectors for constant, increasing/decreasing ramps, alternating, sinusoidal, spike, level shift, reversal, mixed, and seeded irregular inputs; population SD; singleton net-change/difference minimums; exact Identity residuals; signed residual mean; mean absolute magnitude vs mean absolute deviation semantics; maximum absolute magnitude; RMS/net change; original endpoint/evaluation/availability mapping; expanding omitted prefixes; budget failures; ordered operation diagnostics and estimate versions; failed expected/realized support; deterministic cancellation checkpoints; canonical options; and effective identity validation. Historical-import integration tests cover rolling-126 Identity/SMA-2/3/5 with exact warm-up, original dates/source rows and identities, expanding prefixes, strict delayed-observation exclusion, genuine compressed missing sessions, future mutation invariance, append prefix invariance, and repeatability.
 
-Before A2.1.2.1b market research, add integration coverage for:
+Before A2.1.2.1b market research, retain these additional coverage gates:
 
 - Independent known-answer vectors for each listed fixture and all metric formulas; tolerance and undefined cases; population SD convention; zero-denominator statuses; finite-number enforcement.
 - Configuration validation: Identity/SMA-1/2/3/5/custom supported configuration identities, contradictory config rejection, exact warm-up and no extra context.

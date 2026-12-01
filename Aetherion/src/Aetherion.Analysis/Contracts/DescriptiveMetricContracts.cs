@@ -36,8 +36,10 @@ public sealed record EffectiveDescriptiveNumericContext(
 public sealed record DescriptiveNumericalDiagnostic(
     AlgorithmDescriptor AlgorithmDescriptor,
     string EffectiveOptions,
-    long EstimatedWorkUnits,
-    long EstimatedAdditionalMemoryBytes,
+    int? WorkEstimateVersion,
+    long? EstimatedWorkUnits,
+    int? MemoryEstimateVersion,
+    long? EstimatedAdditionalMemoryBytes,
     ImmutableArray<DescriptiveMetricDiagnostic> Warnings,
     string? ErrorCode = null,
     string? ErrorMessage = null)
@@ -46,9 +48,13 @@ public sealed record DescriptiveNumericalDiagnostic(
 
     public string EffectiveOptions { get; init; } = EffectiveOptions ?? throw new ArgumentNullException(nameof(EffectiveOptions));
 
-    public long EstimatedWorkUnits { get; init; } = EstimatedWorkUnits >= 0 ? EstimatedWorkUnits : throw new ArgumentOutOfRangeException(nameof(EstimatedWorkUnits));
+    public int? WorkEstimateVersion { get; init; } = WorkEstimateVersion is > 0 ? WorkEstimateVersion : WorkEstimateVersion is null ? null : throw new ArgumentOutOfRangeException(nameof(WorkEstimateVersion));
 
-    public long EstimatedAdditionalMemoryBytes { get; init; } = EstimatedAdditionalMemoryBytes >= 0 ? EstimatedAdditionalMemoryBytes : throw new ArgumentOutOfRangeException(nameof(EstimatedAdditionalMemoryBytes));
+    public long? EstimatedWorkUnits { get; init; } = EstimatedWorkUnits is >= 0 ? EstimatedWorkUnits : EstimatedWorkUnits is null ? null : throw new ArgumentOutOfRangeException(nameof(EstimatedWorkUnits));
+
+    public int? MemoryEstimateVersion { get; init; } = MemoryEstimateVersion is > 0 ? MemoryEstimateVersion : MemoryEstimateVersion is null ? null : throw new ArgumentOutOfRangeException(nameof(MemoryEstimateVersion));
+
+    public long? EstimatedAdditionalMemoryBytes { get; init; } = EstimatedAdditionalMemoryBytes is >= 0 ? EstimatedAdditionalMemoryBytes : EstimatedAdditionalMemoryBytes is null ? null : throw new ArgumentOutOfRangeException(nameof(EstimatedAdditionalMemoryBytes));
 
     public ImmutableArray<DescriptiveMetricDiagnostic> Warnings { get; init; } = Warnings.IsDefault
         ? throw new ArgumentException("Warnings must be initialized.", nameof(Warnings))
@@ -57,6 +63,11 @@ public sealed record DescriptiveNumericalDiagnostic(
     public string? ErrorCode { get; init; } = string.IsNullOrWhiteSpace(ErrorCode) ? null : ErrorCode.Trim();
 
     public string? ErrorMessage { get; init; } = ErrorMessage?.Trim();
+
+    public bool EstimatesAvailable => WorkEstimateVersion.HasValue
+        && EstimatedWorkUnits.HasValue
+        && MemoryEstimateVersion.HasValue
+        && EstimatedAdditionalMemoryBytes.HasValue;
 }
 
 public sealed record DescriptiveMetricDiagnostic
@@ -89,7 +100,10 @@ public sealed class DescriptiveMetricValue
         ImmutableArray<ObservationCoordinateMapping> originalCoordinateSupport,
         ImmutableArray<DescriptiveNumericalDiagnostic> numericalDiagnostics,
         string? reasonCode,
-        DescriptiveSeriesResult? seriesResult = null)
+        DescriptiveSeriesResult? seriesResult = null,
+        int? expectedSampleCount = null,
+        ImmutableArray<ObservationCoordinateMapping> expectedCoordinateSupport = default,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(identifier);
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
@@ -100,6 +114,22 @@ public sealed class DescriptiveMetricValue
         {
             throw new ArgumentOutOfRangeException(nameof(status));
         }
+        if (seriesResult is not null)
+        {
+            if (originalCoordinateSupport.Length != seriesResult.Points.Length)
+            {
+                throw new ArgumentException("Series metric coordinate support must align with its points.");
+            }
+
+            for (int index = 0; index < originalCoordinateSupport.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!Equals(originalCoordinateSupport[index], seriesResult.Points[index].SourceMapping))
+                {
+                    throw new ArgumentException("Series metric coordinate support must align with its points.");
+                }
+            }
+        }
 
         if ((status == DescriptiveMetricStatus.Available && value.HasValue == (seriesResult is not null))
             || (status != DescriptiveMetricStatus.Available && (value.HasValue || seriesResult is not null))
@@ -107,6 +137,10 @@ public sealed class DescriptiveMetricValue
             || (status == DescriptiveMetricStatus.MathematicallyUndefined) != (reasonCode is not null)
             || !string.Equals(effectiveSignalIdentity.DomainFamilyIdentifier, signalDomainFamilyIdentifier, StringComparison.Ordinal)
             || originalCoordinateSupport.IsDefault
+            || (!expectedCoordinateSupport.IsDefault
+                && expectedCoordinateSupport.Length != 0
+                && expectedSampleCount.HasValue
+                && expectedCoordinateSupport.Length != expectedSampleCount.Value)
             || numericalDiagnostics.IsDefault
             || (seriesResult is not null
                 && (!string.Equals(seriesResult.MetricIdentifier, identifier, StringComparison.Ordinal)
@@ -115,8 +149,7 @@ public sealed class DescriptiveMetricValue
                     || seriesResult.Points.Length != sampleCount
                     || !string.Equals(seriesResult.NumericalUnit, numericalUnit, StringComparison.Ordinal)
                     || !string.Equals(seriesResult.SignalDomainFamilyIdentifier, signalDomainFamilyIdentifier, StringComparison.Ordinal)
-                    || seriesResult.EffectiveSignalIdentity != effectiveSignalIdentity
-                    || !originalCoordinateSupport.SequenceEqual(seriesResult.Points.Select(point => point.SourceMapping)))))
+                    || seriesResult.EffectiveSignalIdentity != effectiveSignalIdentity)))
         {
             throw new ArgumentException("Metric state, value, and reason code are inconsistent.");
         }
@@ -126,11 +159,18 @@ public sealed class DescriptiveMetricValue
         Status = status;
         Value = value;
         SampleCount = sampleCount;
+        ExpectedSampleCount = expectedSampleCount ?? sampleCount;
+        if (ExpectedSampleCount < sampleCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(expectedSampleCount));
+        }
         Denominator = denominator;
         NumericalUnit = numericalUnit.Trim();
         SignalDomainFamilyIdentifier = signalDomainFamilyIdentifier;
         EffectiveSignalIdentity = effectiveSignalIdentity;
         OriginalCoordinateSupport = originalCoordinateSupport;
+        ExpectedCoordinateSupport = expectedCoordinateSupport.IsDefault ? originalCoordinateSupport : expectedCoordinateSupport;
+        ExpectedCoordinateSupportComplete = ExpectedCoordinateSupport.Length == ExpectedSampleCount;
         NumericalDiagnostics = numericalDiagnostics;
         ReasonCode = reasonCode;
         SeriesResult = seriesResult;
@@ -146,6 +186,10 @@ public sealed class DescriptiveMetricValue
 
     public int SampleCount { get; }
 
+    public int ExpectedSampleCount { get; }
+
+    public int RealizedSampleCount => SampleCount;
+
     public int? Denominator { get; }
 
     public string NumericalUnit { get; }
@@ -155,6 +199,10 @@ public sealed class DescriptiveMetricValue
     public EffectiveSignalIdentity EffectiveSignalIdentity { get; }
 
     public ImmutableArray<ObservationCoordinateMapping> OriginalCoordinateSupport { get; }
+
+    public ImmutableArray<ObservationCoordinateMapping> ExpectedCoordinateSupport { get; }
+
+    public bool ExpectedCoordinateSupportComplete { get; }
 
     public ImmutableArray<DescriptiveNumericalDiagnostic> NumericalDiagnostics { get; }
 
@@ -218,7 +266,12 @@ public sealed class DescriptiveSeriesResult
         EffectiveSignalIdentity effectiveSignalIdentity,
         int differenceOrder,
         ImmutableArray<DescriptiveNumericalDiagnostic> numericalDiagnostics,
-        string? reasonCode)
+        string? reasonCode,
+        int? expectedOutputCount = null,
+        int? realizedOutputCount = null,
+        ImmutableArray<ObservationCoordinateMapping> expectedCoordinateSupport = default,
+        ImmutableArray<ObservationCoordinateMapping> realizedCoordinateSupport = default,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(metricIdentifier);
         ArgumentException.ThrowIfNullOrWhiteSpace(metricVersion);
@@ -231,6 +284,8 @@ public sealed class DescriptiveSeriesResult
             || !string.Equals(effectiveSignalIdentity.DomainFamilyIdentifier, signalDomainFamilyIdentifier, StringComparison.Ordinal)
             || points.IsDefault
             || numericalDiagnostics.IsDefault
+            || expectedOutputCount is < 0
+            || realizedOutputCount is < 0
             || (status == DescriptiveMetricStatus.Available && points.IsEmpty)
             || (status != DescriptiveMetricStatus.Available && !points.IsEmpty)
             || (status == DescriptiveMetricStatus.MathematicallyUndefined) != (reasonCode is not null))
@@ -238,8 +293,29 @@ public sealed class DescriptiveSeriesResult
             throw new ArgumentException("Descriptive series state and content are inconsistent.");
         }
 
+        ExpectedOutputCount = expectedOutputCount ?? points.Length;
+        RealizedOutputCount = realizedOutputCount ?? points.Length;
+        ExpectedCoordinateSupport = expectedCoordinateSupport.IsDefault
+            ? points.Select(point => point.SourceMapping).ToImmutableArray()
+            : expectedCoordinateSupport;
+        RealizedCoordinateSupport = realizedCoordinateSupport.IsDefault
+            ? points.Select(point => point.SourceMapping).ToImmutableArray()
+            : realizedCoordinateSupport;
+        ExpectedCoordinateSupportComplete = ExpectedCoordinateSupport.Length == ExpectedOutputCount;
+        RealizedCoordinateSupportComplete = RealizedCoordinateSupport.Length == RealizedOutputCount;
+        if (ExpectedOutputCount != Math.Max(0, inputObservationCount - differenceOrder)
+            || RealizedOutputCount > ExpectedOutputCount
+            || (ExpectedCoordinateSupport.Length != 0 && !ExpectedCoordinateSupportComplete)
+            || (RealizedCoordinateSupport.Length != 0 && !RealizedCoordinateSupportComplete)
+            || (status == DescriptiveMetricStatus.Available && (RealizedOutputCount != ExpectedOutputCount || points.Length != RealizedOutputCount))
+            || (status != DescriptiveMetricStatus.Available && !points.IsEmpty))
+        {
+            throw new ArgumentException("Expected and realized difference counts/support do not match the declared stencil.");
+        }
+
         for (int index = 0; index < points.Length; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             DescriptiveSeriesPoint point = points[index];
             double expectedEvaluationCoordinate = point.OriginalFittingEndpointCoordinate - (differenceOrder == 1 ? 0.5d : 1d);
             if (point.LocalNumericalIndex != index
@@ -274,6 +350,18 @@ public sealed class DescriptiveSeriesResult
 
     public int InputObservationCount { get; }
 
+    public int ExpectedOutputCount { get; }
+
+    public int RealizedOutputCount { get; }
+
+    public ImmutableArray<ObservationCoordinateMapping> ExpectedCoordinateSupport { get; }
+
+    public bool ExpectedCoordinateSupportComplete { get; }
+
+    public ImmutableArray<ObservationCoordinateMapping> RealizedCoordinateSupport { get; }
+
+    public bool RealizedCoordinateSupportComplete { get; }
+
     public string NumericalUnit { get; }
 
     public string SignalDomainFamilyIdentifier { get; }
@@ -306,7 +394,11 @@ public sealed class DescriptiveMetricOperationResult
             || succeeded == (errorCode is not null)
             || metrics.IsDefault
             || diagnostics.IsDefault
-            || numericContext is null)
+            || numericContext is null
+            || (succeeded && (metrics.Any(metric => metric.Status == DescriptiveMetricStatus.NumericalExecutionFailure)
+                || series?.Status == DescriptiveMetricStatus.NumericalExecutionFailure))
+            || (!succeeded && (metrics.Any(metric => metric.Status == DescriptiveMetricStatus.Available)
+                || series?.Status == DescriptiveMetricStatus.Available)))
         {
             throw new ArgumentException("Operation status and failure details are inconsistent.");
         }

@@ -57,7 +57,7 @@ public sealed class ObservationDomainPreparationIntegrationTests
                 fixture,
                 origin,
                 windowPolicy: ObservationWindowPolicy.RollingObservationCount,
-                rollingCount: 63,
+                rollingCount: 126,
                 warmupCount: configuration.RequiredWarmupObservationCount(ObservationWindowPolicy.RollingObservationCount));
             results[index] = await new SignalTransformationWorkflow().ExecuteAsync(
                 new SignalTransformationRequest(preparationRequest, configuration),
@@ -70,13 +70,40 @@ public sealed class ObservationDomainPreparationIntegrationTests
         foreach (SignalTransformationWorkflowResult outcome in results)
         {
             SignalTransformationResult transformed = Assert.IsType<SignalTransformationResult>(outcome.Result);
+            DescriptiveMetricOperationResult signal = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformed, new NumericContext());
+            DescriptiveMetricOperationResult first = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(transformed, new NumericContext());
+            DescriptiveMetricOperationResult second = TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(transformed, new NumericContext());
+            DescriptiveMetricOperationResult residuals = TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(transformed, new NumericContext());
+            var repeated = AnalyzeDescriptive(transformed);
             Assert.Equal(SignalTransformationStatus.Succeeded, outcome.Status);
             Assert.Equal(ObservationDomainPreparationStatus.Ready, outcome.PreparationStatus);
-            Assert.Equal(63, transformed.OriginalSeries.FittingValues.Length);
-            Assert.Equal(63, transformed.TransformedSignal.Count);
+            Assert.True(signal.Succeeded, signal.ErrorMessage);
+            Assert.True(first.Succeeded, first.ErrorMessage);
+            Assert.True(second.Succeeded, second.ErrorMessage);
+            Assert.True(residuals.Succeeded, residuals.ErrorMessage);
+            AssertEquivalent(signal, repeated.Signal);
+            AssertEquivalent(first, repeated.First);
+            AssertEquivalent(second, repeated.Second);
+            AssertEquivalent(residuals, repeated.Residuals);
+            Assert.Equal(126, transformed.OriginalSeries.FittingValues.Length);
+            Assert.Equal(126, transformed.TransformedSignal.Count);
             Assert.Equal(expectedMappings, transformed.TransformedSignal.SourceMappings.ToArray());
+            Assert.Equal(expectedMappings.Select(mapping => mapping.SourceRowNumber), transformed.TransformedSignal.SourceMappings.Select(mapping => mapping.SourceRowNumber));
             Assert.Equal(expectedTargets, transformed.ProspectiveTargets.ToArray());
-            Assert.Equal(fixture.Sessions.Skip(238).Take(63), transformed.TransformedSignal.SourceMappings.Select(item => item.OriginalSessionDate));
+            Assert.Equal(fixture.Sessions.Skip(175).Take(126), transformed.TransformedSignal.SourceMappings.Select(item => item.OriginalSessionDate));
+            Assert.Equal(Enumerable.Range(0, 126), Metric(signal, "aetherion.descriptive.signal.mean.v1").OriginalCoordinateSupport.Select(mapping => mapping.NumericalCoordinate));
+            Assert.Equal(126, Metric(signal, "aetherion.descriptive.signal.mean.v1").SampleCount);
+            Assert.Equal(125, first.Series!.ExpectedOutputCount);
+            Assert.Equal(125, first.Series.RealizedOutputCount);
+            Assert.Equal(Enumerable.Range(1, 125), first.Series.Points.Select(point => point.OriginalFittingEndpointCoordinate));
+            Assert.Equal(124, second.Series!.ExpectedOutputCount);
+            Assert.Equal(124, second.Series.RealizedOutputCount);
+            Assert.Equal(Enumerable.Range(2, 124), second.Series.Points.Select(point => point.OriginalFittingEndpointCoordinate));
+            Assert.Equal(transformed.TransformedSignal.EffectiveSignalIdentity, Metric(signal, "aetherion.descriptive.signal.mean.v1").EffectiveSignalIdentity);
+            Assert.Equal(transformed.TransformedSignal.SourceMappings, Metric(signal, "aetherion.descriptive.signal.mean.v1").OriginalCoordinateSupport);
+            Assert.Equal(transformed.TransformedSignal.SourceMappings.Select(mapping => mapping.OriginalSessionDate), Metric(signal, "aetherion.descriptive.signal.mean.v1").OriginalCoordinateSupport.Select(mapping => mapping.OriginalSessionDate));
+            Assert.Equal(transformed.ResidualSignal.EffectiveSignalIdentity, Metric(residuals, "aetherion.descriptive.residual.mean.v1").EffectiveSignalIdentity);
+            Assert.Equal(transformed.ResidualSignal.SourceMappings, Metric(residuals, "aetherion.descriptive.residual.mean.v1").OriginalCoordinateSupport);
             Assert.Equal(100.125m + 300, transformed.OriginalSeries.FittingValues[^1]);
         }
 
@@ -116,6 +143,12 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(4, expanded.OmittedFittingPrefixMappings.Length);
         Assert.Equal(Enumerable.Range(4, expanded.OriginalSeries.FittingValues.Length - 4), expanded.TransformedSignal.OriginalFittingRelativeCoordinates);
         Assert.Equal(fixture.Sessions[80], expanded.TransformedSignal.SourceMappings[^1].OriginalSessionDate);
+        DescriptiveMetricOperationResult first = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(expanded, new NumericContext());
+        DescriptiveMetricOperationResult second = TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(expanded, new NumericContext());
+        Assert.True(first.Succeeded, first.ErrorMessage);
+        Assert.True(second.Succeeded, second.ErrorMessage);
+        Assert.Equal(Enumerable.Range(5, expanded.TransformedSignal.Count - 1), first.Series!.Points.Select(point => point.OriginalFittingEndpointCoordinate));
+        Assert.Equal(Enumerable.Range(6, expanded.TransformedSignal.Count - 2), second.Series!.Points.Select(point => point.OriginalFittingEndpointCoordinate));
     }
 
     [Fact]
@@ -162,6 +195,12 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(first.TransformedSignal.SourceMappings.ToArray(), changed.TransformedSignal.SourceMappings.ToArray());
         Assert.Equal(first.ProspectiveTargets.ToArray(), changed.ProspectiveTargets.ToArray());
         Assert.All(first.TransformedSignal.SourceMappings, mapping => Assert.True(mapping.DataAvailableAtUtc <= cutoff));
+        var originalDescriptive = AnalyzeDescriptive(first);
+        var mutatedDescriptive = AnalyzeDescriptive(changed);
+        AssertEquivalent(originalDescriptive.Signal, mutatedDescriptive.Signal);
+        AssertEquivalent(originalDescriptive.First, mutatedDescriptive.First);
+        AssertEquivalent(originalDescriptive.Second, mutatedDescriptive.Second);
+        AssertEquivalent(originalDescriptive.Residuals, mutatedDescriptive.Residuals);
     }
 
     [Fact]
@@ -195,6 +234,17 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(
             initial.TransformedSignal.SourceMappings.Select(item => item.OriginalSessionDate),
             extended.TransformedSignal.SourceMappings.Take(initial.TransformedSignal.Count).Select(item => item.OriginalSessionDate));
+
+        DescriptiveMetricOperationResult initialDifferences = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(initial, new NumericContext());
+        DescriptiveMetricOperationResult extendedDifferences = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(extended, new NumericContext());
+        Assert.True(initialDifferences.Succeeded, initialDifferences.ErrorMessage);
+        Assert.True(extendedDifferences.Succeeded, extendedDifferences.ErrorMessage);
+        Assert.Equal(initialDifferences.Series!.Points.Select(point => point.OriginalFittingEndpointCoordinate),
+            extendedDifferences.Series!.Points.Take(initialDifferences.Series.Points.Length).Select(point => point.OriginalFittingEndpointCoordinate));
+        Assert.Equal(initialDifferences.Series.Points.Select(point => point.Value),
+            extendedDifferences.Series.Points.Take(initialDifferences.Series.Points.Length).Select(point => point.Value));
+        Assert.NotEqual(initialDifferences.Metrics.Single(metric => metric.Identifier == "aetherion.descriptive.signal.mean-absolute-first-difference.v1").ExpectedSampleCount,
+            extendedDifferences.Metrics.Single(metric => metric.Identifier == "aetherion.descriptive.signal.mean-absolute-first-difference.v1").ExpectedSampleCount);
     }
 
     [Fact]
@@ -234,10 +284,21 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.DoesNotContain(delayedResult.TransformedSignal.SourceMappings, item => item.OriginalSessionDate == delayedFixture.Sessions[280]);
         Assert.Contains(delayedResult.OriginalSeries.Diagnostics, item => item.Code.EndsWith("observation_unavailable_at_cutoff", StringComparison.Ordinal)
             && item.SessionDate == delayedFixture.Sessions[280]);
+        DescriptiveMetricOperationResult delayedDifferences = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(delayedResult, new NumericContext());
+        Assert.True(delayedDifferences.Succeeded, delayedDifferences.ErrorMessage);
+        Assert.DoesNotContain(delayedDifferences.Series!.Points, point => point.SourceMapping.OriginalSessionDate == delayedFixture.Sessions[280]);
         SignalTransformationResult gapResult = Assert.IsType<SignalTransformationResult>(gap.Result);
         Assert.Equal(new[] { gapFixture.Sessions[280] }, gapResult.OriginalSeries.MissingExpectedSessions.ToArray());
         Assert.DoesNotContain(gapResult.TransformedSignal.SourceMappings, item => item.OriginalSessionDate == gapFixture.Sessions[280]);
         Assert.Equal(63, gapResult.TransformedSignal.Count);
+        DescriptiveMetricOperationResult gapDifferences = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(gapResult, new NumericContext());
+        Assert.True(gapDifferences.Succeeded, gapDifferences.ErrorMessage);
+        Assert.DoesNotContain(gapDifferences.Series!.Points, point => point.SourceMapping.OriginalSessionDate == gapFixture.Sessions[280]);
+        Assert.Contains(gapDifferences.Series.Points.Zip(gapDifferences.Series.Points.Skip(1)), pair =>
+            pair.First.SourceMapping.OriginalSessionDate == gapFixture.Sessions[279]
+            && pair.Second.SourceMapping.OriginalSessionDate == gapFixture.Sessions[281]
+            && pair.Second.OriginalFittingEndpointCoordinate - pair.First.OriginalFittingEndpointCoordinate == 1);
+        Assert.Equal("USD/normalized-adjusted-close", gapDifferences.Metrics.Single(metric => metric.Identifier == "aetherion.descriptive.signal.first-difference.v1").NumericalUnit);
     }
 
     [Fact]
@@ -770,6 +831,80 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.DoesNotContain(diagnostic.Message, char.IsControl);
         Assert.DoesNotContain(controlOnly.Message, char.IsControl);
         Assert.False(string.IsNullOrWhiteSpace(controlOnly.Message));
+    }
+
+    private static (DescriptiveMetricOperationResult Signal, DescriptiveMetricOperationResult First, DescriptiveMetricOperationResult Second, DescriptiveMetricOperationResult Residuals) AnalyzeDescriptive(
+        SignalTransformationResult transformation)
+    {
+        NumericContext context = new();
+        return (
+            TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformation, context),
+            TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(transformation, context),
+            TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(transformation, context),
+            TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(transformation, context));
+    }
+
+    private static DescriptiveMetricValue Metric(DescriptiveMetricOperationResult result, string identifier) =>
+        Assert.Single(result.Metrics.Where(metric => metric.Identifier == identifier));
+
+    private static void AssertEquivalent(DescriptiveMetricOperationResult expected, DescriptiveMetricOperationResult actual)
+    {
+        Assert.Equal(expected.Succeeded, actual.Succeeded);
+        Assert.Equal(expected.ErrorCode, actual.ErrorCode);
+        Assert.Equal(expected.NumericContext, actual.NumericContext);
+        Assert.Equal(expected.Metrics.Length, actual.Metrics.Length);
+        for (int index = 0; index < expected.Metrics.Length; index++)
+        {
+            DescriptiveMetricValue left = expected.Metrics[index];
+            DescriptiveMetricValue right = actual.Metrics[index];
+            Assert.Equal(left.Identifier, right.Identifier);
+            Assert.Equal(left.Version, right.Version);
+            Assert.Equal(left.Status, right.Status);
+            Assert.Equal(left.Value, right.Value);
+            Assert.Equal(left.SampleCount, right.SampleCount);
+            Assert.Equal(left.ExpectedSampleCount, right.ExpectedSampleCount);
+            Assert.Equal(left.Denominator, right.Denominator);
+            Assert.Equal(left.NumericalUnit, right.NumericalUnit);
+            Assert.Equal(left.EffectiveSignalIdentity, right.EffectiveSignalIdentity);
+            Assert.Equal(left.OriginalCoordinateSupport.ToArray(), right.OriginalCoordinateSupport.ToArray());
+            Assert.Equal(left.ExpectedCoordinateSupport.ToArray(), right.ExpectedCoordinateSupport.ToArray());
+            Assert.Equal(left.ReasonCode, right.ReasonCode);
+        }
+
+        Assert.Equal(expected.Diagnostics.Select(item => (
+                item.AlgorithmDescriptor.Id,
+                item.AlgorithmDescriptor.Version,
+                item.EffectiveOptions,
+                item.WorkEstimateVersion,
+                item.EstimatedWorkUnits,
+                item.MemoryEstimateVersion,
+                item.EstimatedAdditionalMemoryBytes,
+                item.ErrorCode,
+                item.ErrorMessage,
+                Warnings: string.Join("|", item.Warnings.Select(warning => warning.Code + ":" + warning.Message)))),
+            actual.Diagnostics.Select(item => (
+                item.AlgorithmDescriptor.Id,
+                item.AlgorithmDescriptor.Version,
+                item.EffectiveOptions,
+                item.WorkEstimateVersion,
+                item.EstimatedWorkUnits,
+                item.MemoryEstimateVersion,
+                item.EstimatedAdditionalMemoryBytes,
+                item.ErrorCode,
+                item.ErrorMessage,
+                Warnings: string.Join("|", item.Warnings.Select(warning => warning.Code + ":" + warning.Message)))));
+        if (expected.Series is null || actual.Series is null)
+        {
+            Assert.Equal(expected.Series, actual.Series);
+            return;
+        }
+
+        Assert.Equal(expected.Series.MetricIdentifier, actual.Series.MetricIdentifier);
+        Assert.Equal(expected.Series.ExpectedOutputCount, actual.Series.ExpectedOutputCount);
+        Assert.Equal(expected.Series.RealizedOutputCount, actual.Series.RealizedOutputCount);
+        Assert.Equal(expected.Series.ExpectedCoordinateSupport.ToArray(), actual.Series.ExpectedCoordinateSupport.ToArray());
+        Assert.Equal(expected.Series.RealizedCoordinateSupport.ToArray(), actual.Series.RealizedCoordinateSupport.ToArray());
+        Assert.Equal(expected.Series.Points.ToArray(), actual.Series.Points.ToArray());
     }
 
     private static async Task<ObservationDomainPreparationResult> PrepareAsync(
