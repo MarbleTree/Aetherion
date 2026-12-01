@@ -93,10 +93,26 @@ public static class TensorSpaceDescriptiveMetricAdapter
             selection |= DescriptiveStatisticSelection.NetChange;
         }
 
-        NumericResult<DescriptiveStatisticsResult> calculation = new DescriptiveStatisticsAnalyzer().Analyze(
-            CreateSampledSeries(signal.Values, signal.NumericalUnit, numericContext, effectiveToken, checkpoint),
-            new DescriptiveStatisticsOptions(selection),
-            CreateEffectiveContext(numericContext, effectiveToken));
+        NumericResult<DescriptiveStatisticsResult> calculation;
+        try
+        {
+            calculation = new DescriptiveStatisticsAnalyzer().Analyze(
+                CreateSampledSeries(signal.Values, signal.NumericalUnit, numericContext, effectiveToken, checkpoint),
+                new DescriptiveStatisticsOptions(selection),
+                CreateEffectiveContext(numericContext, effectiveToken));
+        }
+        catch (ArithmeticException exception)
+        {
+            calculation = NumericResult<DescriptiveStatisticsResult>.Failure(
+                "aetherion.descriptive.statistics_arithmetic_failure",
+                exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            calculation = NumericResult<DescriptiveStatisticsResult>.Failure(
+                "aetherion.descriptive.statistics_operation_failure",
+                exception.Message);
+        }
         CheckCancellation(effectiveToken, "after-signal-statistics", checkpoint);
 
         DescriptiveNumericalDiagnostic diagnostic = StatisticsDiagnostic(calculation, selection);
@@ -176,6 +192,100 @@ public static class TensorSpaceDescriptiveMetricAdapter
         NumericContext numericContext,
         CancellationToken cancellationToken = default) =>
         AnalyzeResidualsCore(transformation, numericContext, cancellationToken, null);
+
+    public static DescriptiveScalarStatisticsResult AnalyzeScalarPopulation(
+        IReadOnlyList<double> values,
+        string numericalUnit,
+        NumericContext numericContext,
+        CancellationToken cancellationToken = default) =>
+        AnalyzeScalarPopulationCore(values, numericalUnit, numericContext, cancellationToken, null);
+
+    internal static DescriptiveScalarStatisticsResult AnalyzeScalarPopulationForTesting(
+        IReadOnlyList<double> values,
+        string numericalUnit,
+        NumericContext numericContext,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint checkpoint) =>
+        AnalyzeScalarPopulationCore(values, numericalUnit, numericContext, cancellationToken, checkpoint);
+
+    private static DescriptiveScalarStatisticsResult AnalyzeScalarPopulationCore(
+        IReadOnlyList<double> values,
+        string numericalUnit,
+        NumericContext numericContext,
+        CancellationToken cancellationToken,
+        DescriptiveMetricCheckpoint? checkpoint)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentException.ThrowIfNullOrWhiteSpace(numericalUnit);
+        ArgumentNullException.ThrowIfNull(numericContext);
+        if (values.Count <= 0 || values.Count > MaximumObservationCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(values), $"Numerical input count must be between 1 and {MaximumObservationCount}.");
+        }
+
+        using CancellationTokenSource? linked = CreateLinkedCancellationSource(cancellationToken, numericContext.CancellationToken);
+        CancellationToken effectiveToken = GetEffectiveToken(cancellationToken, numericContext.CancellationToken, linked);
+        EffectiveDescriptiveNumericContext effectiveSettings = EffectiveDescriptiveNumericContext.From(numericContext);
+        CheckCancellation(effectiveToken, "before-scalar-population-statistics", checkpoint);
+        NumericResult<DescriptiveStatisticsResult> calculation;
+        DescriptiveStatisticSelection selection = DescriptiveStatisticSelection.Minimum
+            | DescriptiveStatisticSelection.Maximum
+            | DescriptiveStatisticSelection.Mean;
+        try
+        {
+            calculation = new DescriptiveStatisticsAnalyzer().Analyze(
+                CreateSampledSeries(values, numericalUnit, numericContext, effectiveToken, checkpoint),
+                new DescriptiveStatisticsOptions(selection),
+                CreateEffectiveContext(numericContext, effectiveToken));
+        }
+        catch (ArithmeticException exception)
+        {
+            calculation = NumericResult<DescriptiveStatisticsResult>.Failure(
+                "aetherion.descriptive.statistics_arithmetic_failure",
+                exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            calculation = NumericResult<DescriptiveStatisticsResult>.Failure(
+                "aetherion.descriptive.statistics_operation_failure",
+                exception.Message);
+        }
+
+        CheckCancellation(effectiveToken, "after-scalar-population-statistics", checkpoint);
+        double? mean = null;
+        double? minimum = null;
+        double? maximum = null;
+        if (calculation.IsSuccess)
+        {
+            if (calculation.Value.Mean.TryGetValue(out double meanValue)
+                && calculation.Value.Minimum.TryGetValue(out double minimumValue)
+                && calculation.Value.Maximum.TryGetValue(out double maximumValue))
+            {
+                mean = meanValue;
+                minimum = minimumValue;
+                maximum = maximumValue;
+            }
+            else
+            {
+                calculation = NumericResult<DescriptiveStatisticsResult>.Failure(
+                    "aetherion.descriptive.statistics_required_summary_unavailable",
+                    "TensorSpace did not return every selected scalar summary.");
+            }
+        }
+
+        DescriptiveNumericalDiagnostic diagnostic = StatisticsDiagnostic(calculation, selection);
+        return new DescriptiveScalarStatisticsResult(
+            calculation.IsSuccess,
+            values.Count,
+            numericalUnit,
+            calculation.IsSuccess ? mean : null,
+            calculation.IsSuccess ? minimum : null,
+            calculation.IsSuccess ? maximum : null,
+            effectiveSettings,
+            [diagnostic],
+            calculation.IsSuccess ? null : calculation.ErrorCode ?? "aetherion.descriptive.statistics_failed",
+            calculation.IsSuccess ? null : calculation.ErrorMessage);
+    }
 
     internal static DescriptiveMetricOperationResult AnalyzeResidualsForTesting(
         SignalTransformationResult transformation,

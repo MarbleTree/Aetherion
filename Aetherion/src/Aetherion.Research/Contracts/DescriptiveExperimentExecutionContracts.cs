@@ -14,6 +14,13 @@ public enum ExperimentExecutionLifecycleStatus
     Incomplete = 4,
 }
 
+public enum AggregateSummaryStatus
+{
+    Available = 0,
+    NoDefinedValues = 1,
+    CalculationFailure = 2,
+}
+
 public enum ConfigurationExecutionStatus
 {
     NotAttemptedPreflightExcluded = 0,
@@ -63,7 +70,8 @@ public sealed record DescriptiveExperimentExecutionResourcePolicy
 {
     public const int HardMaximumConfigurationAttempts = 8_000;
     public const int AdapterInvocationsPerConfiguration = 5;
-    public const int HardMaximumNumericalAdapterInvocations = 40_000;
+    public const int HardMaximumAggregateStatisticsOperations = 80;
+    public const int HardMaximumNumericalAdapterInvocations = 40_080;
     public const int PrincipalSeriesValuesPerConfiguration = 501;
     public const int HardMaximumRetainedNumericalSeriesValues = 4_008_000;
     public const int RetainedCoordinateMappingsPerConfiguration = 2_508;
@@ -79,9 +87,12 @@ public sealed record DescriptiveExperimentExecutionResourcePolicy
     public const int HardMaximumRetainedMetricRecords = 176_000;
     public const int HardMaximumRetainedComparisonRecords = 12_000;
     public const int HardMaximumRetainedMatchedCoordinatePairs = 4_500_000;
-    public const int HardMaximumRetainedDiagnosticRecords = 2_560_000;
+    public const int HardMaximumRetainedDiagnosticRecords = 2_565_120;
+    public const int HardMaximumRetainedDiagnosticSummaryReferences = 1_024_000;
+    public const long HardMaximumRetainedDiagnosticWarningReferences = 164_167_680;
     public const int HardMaximumWarningsPerDiagnostic = 64;
     public const int HardMaximumRetainedAggregates = 80;
+    public const int HardMaximumExecutionFailureCodes = HardMaximumConfigurationAttempts + HardMaximumRetainedAggregates + 64;
 
     public DescriptiveExperimentExecutionResourcePolicy(
         int maximumConfigurationAttempts = HardMaximumConfigurationAttempts,
@@ -92,6 +103,8 @@ public sealed record DescriptiveExperimentExecutionResourcePolicy
         int maximumRetainedComparisonRecords = HardMaximumRetainedComparisonRecords,
         int maximumRetainedMatchedCoordinatePairs = HardMaximumRetainedMatchedCoordinatePairs,
         int maximumRetainedDiagnosticRecords = HardMaximumRetainedDiagnosticRecords,
+        int maximumRetainedDiagnosticSummaryReferences = HardMaximumRetainedDiagnosticSummaryReferences,
+        long maximumRetainedDiagnosticWarningReferences = HardMaximumRetainedDiagnosticWarningReferences,
         int maximumWarningsPerDiagnostic = HardMaximumWarningsPerDiagnostic,
         int maximumRetainedAggregates = HardMaximumRetainedAggregates)
     {
@@ -103,6 +116,8 @@ public sealed record DescriptiveExperimentExecutionResourcePolicy
         Validate(maximumRetainedComparisonRecords, 0, HardMaximumRetainedComparisonRecords, nameof(maximumRetainedComparisonRecords));
         Validate(maximumRetainedMatchedCoordinatePairs, 0, HardMaximumRetainedMatchedCoordinatePairs, nameof(maximumRetainedMatchedCoordinatePairs));
         Validate(maximumRetainedDiagnosticRecords, 0, HardMaximumRetainedDiagnosticRecords, nameof(maximumRetainedDiagnosticRecords));
+        Validate(maximumRetainedDiagnosticSummaryReferences, 0, HardMaximumRetainedDiagnosticSummaryReferences, nameof(maximumRetainedDiagnosticSummaryReferences));
+        Validate(maximumRetainedDiagnosticWarningReferences, 0, HardMaximumRetainedDiagnosticWarningReferences, nameof(maximumRetainedDiagnosticWarningReferences));
         Validate(maximumWarningsPerDiagnostic, 0, HardMaximumWarningsPerDiagnostic, nameof(maximumWarningsPerDiagnostic));
         Validate(maximumRetainedAggregates, 0, HardMaximumRetainedAggregates, nameof(maximumRetainedAggregates));
         MaximumConfigurationAttempts = maximumConfigurationAttempts;
@@ -113,6 +128,8 @@ public sealed record DescriptiveExperimentExecutionResourcePolicy
         MaximumRetainedComparisonRecords = maximumRetainedComparisonRecords;
         MaximumRetainedMatchedCoordinatePairs = maximumRetainedMatchedCoordinatePairs;
         MaximumRetainedDiagnosticRecords = maximumRetainedDiagnosticRecords;
+        MaximumRetainedDiagnosticSummaryReferences = maximumRetainedDiagnosticSummaryReferences;
+        MaximumRetainedDiagnosticWarningReferences = maximumRetainedDiagnosticWarningReferences;
         MaximumWarningsPerDiagnostic = maximumWarningsPerDiagnostic;
         MaximumRetainedAggregates = maximumRetainedAggregates;
     }
@@ -127,6 +144,8 @@ public sealed record DescriptiveExperimentExecutionResourcePolicy
     public int MaximumRetainedComparisonRecords { get; }
     public int MaximumRetainedMatchedCoordinatePairs { get; }
     public int MaximumRetainedDiagnosticRecords { get; }
+    public int MaximumRetainedDiagnosticSummaryReferences { get; }
+    public long MaximumRetainedDiagnosticWarningReferences { get; }
     public int MaximumWarningsPerDiagnostic { get; }
     public int MaximumRetainedAggregates { get; }
 
@@ -139,10 +158,20 @@ public sealed record DescriptiveExperimentExecutionResourcePolicy
         && MaximumRetainedComparisonRecords <= limits.MaximumRetainedComparisonRecords
         && MaximumRetainedMatchedCoordinatePairs <= limits.MaximumRetainedMatchedCoordinatePairs
         && MaximumRetainedDiagnosticRecords <= limits.MaximumRetainedDiagnosticRecords
+        && MaximumRetainedDiagnosticSummaryReferences <= limits.MaximumRetainedDiagnosticSummaryReferences
+        && MaximumRetainedDiagnosticWarningReferences <= limits.MaximumRetainedDiagnosticWarningReferences
         && MaximumWarningsPerDiagnostic <= limits.MaximumWarningsPerDiagnostic
         && MaximumRetainedAggregates <= limits.MaximumRetainedAggregates;
 
     private static void Validate(int value, int minimum, int maximum, string name)
+    {
+        if (value < minimum || value > maximum)
+        {
+            throw new ArgumentOutOfRangeException(name, $"Value must be between {minimum} and {maximum}.");
+        }
+    }
+
+    private static void Validate(long value, long minimum, long maximum, string name)
     {
         if (value < minimum || value > maximum)
         {
@@ -169,7 +198,8 @@ public sealed class NumericalDependencyEvidence
 {
     internal NumericalDependencyEvidence(
         string sourceCommit,
-        bool sourceWorkingTreeClean,
+        string sourceEvidenceProvenance,
+        bool buildTimeSourceWorkingTreeClean,
         string corePackageIdentity,
         string corePackageArchiveSha256,
         string coreResolvedPackageSha256,
@@ -182,31 +212,43 @@ public sealed class NumericalDependencyEvidence
         string processArchitecture,
         string operatingSystemArchitecture)
     {
+        ArgumentNullException.ThrowIfNull(coreAssembly);
+        ArgumentNullException.ThrowIfNull(signalProcessingAssembly);
+        NumericalDependencyBaseline baseline = NumericalDependencyBaseline.AcceptedTensorSpaceT5;
         if (sourceCommit != NumericalDependencyBaseline.AcceptedTensorSpaceT5SourceCommit
-            || !sourceWorkingTreeClean
+            || sourceEvidenceProvenance != NumericalDependencyBaseline.AcceptedBuildTimeSourceEvidenceProvenance
+            || buildTimeSourceWorkingTreeClean != NumericalDependencyBaseline.AcceptedBuildTimeSourceWorkingTreeClean
             || corePackageIdentity != "TensorSpace.Core/1.0.0"
-            || signalProcessingPackageIdentity != "TensorSpace.SignalProcessing/1.0.0")
+            || signalProcessingPackageIdentity != "TensorSpace.SignalProcessing/1.0.0"
+            || corePackageArchiveSha256 != baseline.CorePackageArchiveSha256
+            || coreResolvedPackageSha256 != baseline.CorePackageArchiveSha256
+            || signalProcessingPackageArchiveSha256 != baseline.SignalProcessingPackageArchiveSha256
+            || signalProcessingResolvedPackageSha256 != baseline.SignalProcessingPackageArchiveSha256
+            || coreAssembly.Sha256 != baseline.CoreAssemblySha256
+            || signalProcessingAssembly.Sha256 != baseline.SignalProcessingAssemblySha256)
         {
             throw new ArgumentException("Numerical dependency evidence does not identify the accepted TensorSpace T5 baseline.");
         }
 
         SourceCommit = sourceCommit;
-        SourceWorkingTreeClean = sourceWorkingTreeClean;
+        SourceEvidenceProvenance = sourceEvidenceProvenance;
+        BuildTimeSourceWorkingTreeClean = buildTimeSourceWorkingTreeClean;
         CorePackageIdentity = corePackageIdentity;
         CorePackageArchiveSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(corePackageArchiveSha256, nameof(corePackageArchiveSha256));
         CoreResolvedPackageSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(coreResolvedPackageSha256, nameof(coreResolvedPackageSha256));
         SignalProcessingPackageIdentity = signalProcessingPackageIdentity;
         SignalProcessingPackageArchiveSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(signalProcessingPackageArchiveSha256, nameof(signalProcessingPackageArchiveSha256));
         SignalProcessingResolvedPackageSha256 = DescriptiveExperimentSourceReference.RequireLowerSha256(signalProcessingResolvedPackageSha256, nameof(signalProcessingResolvedPackageSha256));
-        CoreAssembly = coreAssembly ?? throw new ArgumentNullException(nameof(coreAssembly));
-        SignalProcessingAssembly = signalProcessingAssembly ?? throw new ArgumentNullException(nameof(signalProcessingAssembly));
+        CoreAssembly = coreAssembly;
+        SignalProcessingAssembly = signalProcessingAssembly;
         RuntimeDescription = DescriptiveExperimentSourceReference.RequireText(runtimeDescription, nameof(runtimeDescription));
         ProcessArchitecture = DescriptiveExperimentSourceReference.RequireText(processArchitecture, nameof(processArchitecture));
         OperatingSystemArchitecture = DescriptiveExperimentSourceReference.RequireText(operatingSystemArchitecture, nameof(operatingSystemArchitecture));
     }
 
     public string SourceCommit { get; }
-    public bool SourceWorkingTreeClean { get; }
+    public string SourceEvidenceProvenance { get; }
+    public bool BuildTimeSourceWorkingTreeClean { get; }
     public string CorePackageIdentity { get; }
     public string CorePackageArchiveSha256 { get; }
     public string CoreResolvedPackageSha256 { get; }
@@ -263,7 +305,14 @@ public sealed class DescriptiveExperimentConfigurationExecution
                 ? status != ConfigurationExecutionStatus.NotAttemptedPreflightExcluded || transformation is not null || !operationArray.IsEmpty
                 : status == ConfigurationExecutionStatus.NotAttemptedPreflightExcluded)
             || (status == ConfigurationExecutionStatus.Succeeded
-                && (transformation is null || operationArray.Length != 4 || operationArray.Any(operation => !operation.Result.Succeeded)))
+                && (transformation is null
+                    || operationArray.Length != 4
+                    || operationArray.Any(operation => !operation.Result.Succeeded)
+                    || operationArray.Sum(operation => operation.Result.Metrics.Length) != 16
+                    || operationArray.SelectMany(operation => operation.Result.Metrics)
+                        .Select(metric => metric.Identifier)
+                        .Distinct(StringComparer.Ordinal)
+                        .Count() != 16))
             || (transformation is null && operationArray.Length > 0)
             || operationArray.Any(operation => transformation is null || !ReferenceEquals(operation.Result.SourceTransformationResult, transformation)))
         {
@@ -520,8 +569,18 @@ public sealed class PairedComparisonResult
             || TransformedExperimentIdentifier is not ("E02" or "E03" or "E04")
             || Supports.Length != 3
             || Supports.Select(support => support.Domain).Distinct().Count() != 3
+            || Supports.SingleOrDefault(support => support.Domain == MatchedSupportDomain.Levels)?.ExpectedCount != 126
+            || Supports.SingleOrDefault(support => support.Domain == MatchedSupportDomain.FirstDifferences)?.ExpectedCount != 125
+            || Supports.SingleOrDefault(support => support.Domain == MatchedSupportDomain.SecondDifferences)?.ExpectedCount != 124
             || Metrics.Length != 4
-            || Metrics.Select(metric => metric.Identifier).Distinct(StringComparer.Ordinal).Count() != Metrics.Length)
+            || Metrics.Select(metric => metric.Identifier).Distinct(StringComparer.Ordinal).Count() != Metrics.Length
+            || !Metrics.Select(metric => metric.Identifier).ToHashSet(StringComparer.Ordinal).SetEquals(
+                [
+                    DescriptiveExperimentComparisonEngine.RoughnessRatioMetric,
+                    DescriptiveExperimentComparisonEngine.RoughnessReductionMetric,
+                    DescriptiveExperimentComparisonEngine.NetChangeDifferenceMetric,
+                    DescriptiveExperimentComparisonEngine.DirectionAgreementMetric,
+                ]))
         {
             throw new ArgumentException("Paired comparison must be a complete E01-to-E02/E03/E04 result with three domain supports and four metrics.");
         }
@@ -548,9 +607,16 @@ public sealed class DescriptiveMetricAggregate
         int eligibleOriginCount,
         int attemptedOriginCount,
         int successfulOriginCount,
+        int preflightExcludedOriginCount,
+        int eligibleNotAttemptedOriginCount,
+        int attemptedFailedOriginCount,
         int definedMetricCount,
         int undefinedMetricCount,
-        int failedOrUnavailableMetricCount,
+        int successfulUnavailableMetricCount,
+        AggregateSummaryStatus summaryStatus,
+        string? summaryFailureCode,
+        EffectiveDescriptiveNumericContext? numericContext,
+        ImmutableArray<DescriptiveNumericalDiagnostic> numericalDiagnostics,
         double? mean,
         double? minimum,
         double? maximum)
@@ -558,13 +624,26 @@ public sealed class DescriptiveMetricAggregate
         ArgumentException.ThrowIfNullOrWhiteSpace(populationIdentifier);
         ArgumentException.ThrowIfNullOrWhiteSpace(metricIdentifier);
         ArgumentException.ThrowIfNullOrWhiteSpace(numericalUnit);
-        if (expectedOriginCount < 0 || eligibleOriginCount < 0 || attemptedOriginCount < 0 || successfulOriginCount < 0
-            || definedMetricCount < 0 || undefinedMetricCount < 0 || failedOrUnavailableMetricCount < 0
+        if (!Enum.IsDefined(summaryStatus)
+            || expectedOriginCount < 0 || eligibleOriginCount < 0 || attemptedOriginCount < 0 || successfulOriginCount < 0
+            || preflightExcludedOriginCount < 0 || eligibleNotAttemptedOriginCount < 0 || attemptedFailedOriginCount < 0
+            || definedMetricCount < 0 || undefinedMetricCount < 0 || successfulUnavailableMetricCount < 0
             || eligibleOriginCount > expectedOriginCount || attemptedOriginCount > eligibleOriginCount
             || successfulOriginCount > attemptedOriginCount
-            || checked(definedMetricCount + undefinedMetricCount + failedOrUnavailableMetricCount) != expectedOriginCount
-            || (definedMetricCount == 0) != (!mean.HasValue && !minimum.HasValue && !maximum.HasValue)
+            || preflightExcludedOriginCount != expectedOriginCount - eligibleOriginCount
+            || eligibleNotAttemptedOriginCount != eligibleOriginCount - attemptedOriginCount
+            || attemptedFailedOriginCount != attemptedOriginCount - successfulOriginCount
+            || checked(definedMetricCount + undefinedMetricCount + successfulUnavailableMetricCount) != successfulOriginCount
+            || checked(preflightExcludedOriginCount + eligibleNotAttemptedOriginCount + attemptedFailedOriginCount + successfulOriginCount) != expectedOriginCount
+            || numericalDiagnostics.IsDefault
+            || numericalDiagnostics.Length > DescriptiveExperimentExecutionResourcePolicy.MaximumDiagnosticsPerAdapterInvocation
             || mean.HasValue != minimum.HasValue || mean.HasValue != maximum.HasValue
+            || (summaryStatus == AggregateSummaryStatus.Available
+                && (definedMetricCount == 0 || summaryFailureCode is not null || numericContext is null || !mean.HasValue || numericalDiagnostics.IsEmpty))
+            || (summaryStatus == AggregateSummaryStatus.NoDefinedValues
+                && (definedMetricCount != 0 || summaryFailureCode is not null || numericContext is not null || mean.HasValue || !numericalDiagnostics.IsEmpty))
+            || (summaryStatus == AggregateSummaryStatus.CalculationFailure
+                && (definedMetricCount == 0 || string.IsNullOrWhiteSpace(summaryFailureCode) || numericContext is null || mean.HasValue))
             || (mean.HasValue && (!double.IsFinite(mean.Value) || !double.IsFinite(minimum!.Value) || !double.IsFinite(maximum!.Value) || minimum.Value > mean.Value || mean.Value > maximum.Value)))
         {
             throw new ArgumentException("Metric aggregate counts and summaries are inconsistent.");
@@ -577,9 +656,16 @@ public sealed class DescriptiveMetricAggregate
         EligibleOriginCount = eligibleOriginCount;
         AttemptedOriginCount = attemptedOriginCount;
         SuccessfulOriginCount = successfulOriginCount;
+        PreflightExcludedOriginCount = preflightExcludedOriginCount;
+        EligibleNotAttemptedOriginCount = eligibleNotAttemptedOriginCount;
+        AttemptedFailedOriginCount = attemptedFailedOriginCount;
         DefinedMetricCount = definedMetricCount;
         UndefinedMetricCount = undefinedMetricCount;
-        FailedOrUnavailableMetricCount = failedOrUnavailableMetricCount;
+        SuccessfulUnavailableMetricCount = successfulUnavailableMetricCount;
+        SummaryStatus = summaryStatus;
+        SummaryFailureCode = string.IsNullOrWhiteSpace(summaryFailureCode) ? null : summaryFailureCode.Trim();
+        NumericContext = numericContext;
+        NumericalDiagnostics = numericalDiagnostics;
         CoverageNumerator = definedMetricCount;
         CoverageDenominator = expectedOriginCount;
         Mean = mean;
@@ -594,9 +680,16 @@ public sealed class DescriptiveMetricAggregate
     public int EligibleOriginCount { get; }
     public int AttemptedOriginCount { get; }
     public int SuccessfulOriginCount { get; }
+    public int PreflightExcludedOriginCount { get; }
+    public int EligibleNotAttemptedOriginCount { get; }
+    public int AttemptedFailedOriginCount { get; }
     public int DefinedMetricCount { get; }
     public int UndefinedMetricCount { get; }
-    public int FailedOrUnavailableMetricCount { get; }
+    public int SuccessfulUnavailableMetricCount { get; }
+    public AggregateSummaryStatus SummaryStatus { get; }
+    public string? SummaryFailureCode { get; }
+    public EffectiveDescriptiveNumericContext? NumericContext { get; }
+    public ImmutableArray<DescriptiveNumericalDiagnostic> NumericalDiagnostics { get; }
     public int CoverageNumerator { get; }
     public int CoverageDenominator { get; }
     public double? Mean { get; }
@@ -604,14 +697,45 @@ public sealed class DescriptiveMetricAggregate
     public double? Maximum { get; }
 }
 
-public sealed record ConfigurationExecutionCoverage(
-    string ExperimentIdentifier,
-    int ExpectedOriginCount,
-    int EligibleOriginCount,
-    int AttemptedOriginCount,
-    int SuccessfulOriginCount,
-    int FailedOriginCount,
-    int PreflightExcludedOriginCount);
+public sealed record ConfigurationExecutionCoverage
+{
+    public ConfigurationExecutionCoverage(
+        string experimentIdentifier,
+        int expectedOriginCount,
+        int eligibleOriginCount,
+        int attemptedOriginCount,
+        int successfulOriginCount,
+        int failedOriginCount,
+        int preflightExcludedOriginCount)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(experimentIdentifier);
+        if (expectedOriginCount < 0 || eligibleOriginCount < 0 || attemptedOriginCount < 0
+            || successfulOriginCount < 0 || failedOriginCount < 0 || preflightExcludedOriginCount < 0
+            || eligibleOriginCount > expectedOriginCount || attemptedOriginCount > eligibleOriginCount
+            || successfulOriginCount > attemptedOriginCount || failedOriginCount > attemptedOriginCount
+            || checked(successfulOriginCount + failedOriginCount) != attemptedOriginCount
+            || preflightExcludedOriginCount != expectedOriginCount - eligibleOriginCount)
+        {
+            throw new ArgumentException("Configuration coverage counts do not reconcile.");
+        }
+
+        ExperimentIdentifier = experimentIdentifier.Trim();
+        ExpectedOriginCount = expectedOriginCount;
+        EligibleOriginCount = eligibleOriginCount;
+        AttemptedOriginCount = attemptedOriginCount;
+        SuccessfulOriginCount = successfulOriginCount;
+        FailedOriginCount = failedOriginCount;
+        PreflightExcludedOriginCount = preflightExcludedOriginCount;
+    }
+
+    public string ExperimentIdentifier { get; }
+    public int ExpectedOriginCount { get; }
+    public int EligibleOriginCount { get; }
+    public int AttemptedOriginCount { get; }
+    public int SuccessfulOriginCount { get; }
+    public int FailedOriginCount { get; }
+    public int PreflightExcludedOriginCount { get; }
+}
 
 public sealed class ExecutionCoverage
 {
@@ -629,7 +753,14 @@ public sealed class ExecutionCoverage
         if (scheduledCandidateCount < 0 || commonCohortEligibleCount < 0 || primaryRealizedOriginCount < 0
             || commonCohortEligibleCount > scheduledCandidateCount || primaryRealizedOriginCount > commonCohortEligibleCount
             || attemptedConfigurationCount < 0 || primaryComparisonCount < 0 || supplementaryComparisonCount < 0
-            || Configurations.Length != 4)
+            || Configurations.Length != 4
+            || !Configurations.Select(item => item.ExperimentIdentifier).SequenceEqual(
+                DescriptiveExperimentConfiguration.FixedMatrix.Select(item => item.ExperimentIdentifier),
+                StringComparer.Ordinal)
+            || Configurations.Any(item => item.ExpectedOriginCount != scheduledCandidateCount)
+            || checked(Configurations.Sum(item => item.AttemptedOriginCount)) != attemptedConfigurationCount
+            || primaryComparisonCount > checked(primaryRealizedOriginCount * 3)
+            || supplementaryComparisonCount > checked(scheduledCandidateCount * 3))
         {
             throw new ArgumentException("Execution coverage counts are inconsistent.");
         }
@@ -701,7 +832,7 @@ public sealed class DescriptiveExperimentExecutionResult
         ImmutableArray<string>.Builder failureBuilder = ImmutableArray.CreateBuilder<string>();
         foreach (string code in failureCodes)
         {
-            if (failureBuilder.Count >= DescriptiveExperimentExecutionResourcePolicy.HardMaximumConfigurationAttempts + 64)
+            if (failureBuilder.Count >= DescriptiveExperimentExecutionResourcePolicy.HardMaximumExecutionFailureCodes)
             {
                 throw new ArgumentException("Execution failure codes exceed the bounded result limit.", nameof(failureCodes));
             }
@@ -713,6 +844,7 @@ public sealed class DescriptiveExperimentExecutionResult
         FailureCodes = failureBuilder.ToImmutable();
         bool succeeded = status is ExperimentExecutionLifecycleStatus.Completed or ExperimentExecutionLifecycleStatus.CompletedWithFailures;
         if ((succeeded && (dependencyEvidence is null || executionPolicyIdentity is null || numericalResultIdentity is null || resultContentIdentity is null))
+            || (!succeeded && (executionPolicyIdentity is not null || numericalResultIdentity is not null || resultContentIdentity is not null))
             || (status == ExperimentExecutionLifecycleStatus.Completed && FailureCodes.Length != 0)
             || (status == ExperimentExecutionLifecycleStatus.CompletedWithFailures && FailureCodes.IsEmpty)
             || (status == ExperimentExecutionLifecycleStatus.Failed && FailureCodes.IsEmpty)
@@ -724,12 +856,95 @@ public sealed class DescriptiveExperimentExecutionResult
             throw new ArgumentException("Experiment execution lifecycle, evidence, identities, and retained results are inconsistent.");
         }
 
+        if (Coverage.ScheduledCandidateCount != Cohort.CandidateCount
+            || Coverage.CommonCohortEligibleCount != Cohort.CommonCohortEligibleCount
+            || Coverage.Configurations.Length != DescriptiveExperimentConfiguration.FixedMatrix.Length
+            || (succeeded && Aggregates.Length != DescriptiveExperimentExecutionResourcePolicy.HardMaximumRetainedAggregates))
+        {
+            throw new ArgumentException("Execution coverage and aggregate cardinality must match the authoritative cohort.");
+        }
+
         if (succeeded)
         {
+            HashSet<(string Population, string Metric)> aggregateKeys = [];
+            foreach (DescriptiveMetricAggregate aggregate in Aggregates)
+            {
+                if (!aggregateKeys.Add((aggregate.PopulationIdentifier, aggregate.MetricIdentifier)))
+                {
+                    throw new ArgumentException("Aggregate population/metric identifiers must be unique.");
+                }
+
+                int expected;
+                int eligible;
+                if (aggregate.PopulationIdentifier.StartsWith("configuration.", StringComparison.Ordinal))
+                {
+                    string experimentIdentifier = aggregate.PopulationIdentifier["configuration.".Length..];
+                    int configurationIndex = Array.FindIndex(
+                        DescriptiveExperimentConfiguration.FixedMatrix.ToArray(),
+                        item => item.ExperimentIdentifier == experimentIdentifier);
+                    if (configurationIndex < 0)
+                    {
+                        throw new ArgumentException("Configuration aggregate identifies an unsupported experiment.");
+                    }
+
+                    expected = Cohort.CandidateCount;
+                    eligible = Cohort.CandidateOrigins.Count(candidate =>
+                        candidate.Configurations[configurationIndex].EligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible);
+                }
+                else
+                {
+                    bool primary = aggregate.PopulationIdentifier.StartsWith("PrimaryRealizedCohort.", StringComparison.Ordinal);
+                    bool supplementary = aggregate.PopulationIdentifier.StartsWith("SupplementaryPairwise.", StringComparison.Ordinal);
+                    if (!primary && !supplementary)
+                    {
+                        throw new ArgumentException("Aggregate identifies an unsupported comparison population.");
+                    }
+
+                    string pair = aggregate.PopulationIdentifier[(aggregate.PopulationIdentifier.IndexOf('.') + 1)..];
+                    string[] identifiers = pair.Split("-", StringSplitOptions.RemoveEmptyEntries);
+                    if (identifiers.Length != 2)
+                    {
+                        throw new ArgumentException("Comparison aggregate identifies an unsupported experiment pair.");
+                    }
+
+                    int referenceIndex = Array.FindIndex(DescriptiveExperimentConfiguration.FixedMatrix.ToArray(), item => item.ExperimentIdentifier == identifiers[0]);
+                    int transformedIndex = Array.FindIndex(DescriptiveExperimentConfiguration.FixedMatrix.ToArray(), item => item.ExperimentIdentifier == identifiers[1]);
+                    if (referenceIndex != 0 || transformedIndex < 1)
+                    {
+                        throw new ArgumentException("Comparison aggregate identifies an unsupported experiment pair.");
+                    }
+
+                    expected = primary ? Cohort.CommonCohortEligibleCount : Cohort.CandidateCount;
+                    eligible = primary
+                        ? Cohort.CommonCohortEligibleCount
+                        : Cohort.CandidateOrigins.Count(candidate =>
+                            candidate.Configurations[referenceIndex].EligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible
+                            && candidate.Configurations[transformedIndex].EligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible);
+                }
+
+                if (aggregate.ExpectedOriginCount != expected || aggregate.EligibleOriginCount != eligible)
+                {
+                    throw new ArgumentException("Aggregate coverage denominator or eligibility count conflicts with its population.");
+                }
+            }
+
+            int primaryRealized = 0;
+            int attemptedConfigurations = 0;
             for (int candidateIndex = 0; candidateIndex < Candidates.Length; candidateIndex++)
             {
+                DescriptiveExperimentCandidateExecution candidate = Candidates[candidateIndex];
+                if (candidate.Preflight.CommonCohortMember && candidate.Configurations.All(configuration => configuration.Succeeded))
+                {
+                    primaryRealized = checked(primaryRealized + 1);
+                }
+
                 foreach (DescriptiveExperimentConfigurationExecution configuration in Candidates[candidateIndex].Configurations)
                 {
+                    if (configuration.Status is ConfigurationExecutionStatus.Succeeded or ConfigurationExecutionStatus.Failed)
+                    {
+                        attemptedConfigurations = checked(attemptedConfigurations + 1);
+                    }
+
                     if (configuration.Preflight.EligibilityStatus == DescriptiveExperimentEligibilityStatus.Excluded
                         ? configuration.Status != ConfigurationExecutionStatus.NotAttemptedPreflightExcluded
                         : configuration.Status is not (ConfigurationExecutionStatus.Succeeded or ConfigurationExecutionStatus.Failed))
@@ -739,12 +954,101 @@ public sealed class DescriptiveExperimentExecutionResult
                 }
             }
 
+            if (Coverage.PrimaryRealizedOriginCount != primaryRealized
+                || Coverage.AttemptedConfigurationCount != attemptedConfigurations
+                || Coverage.PrimaryComparisonCount != Comparisons.Count(comparison => comparison.Population == DescriptiveComparisonPopulation.PrimaryRealizedCohort)
+                || Coverage.SupplementaryComparisonCount != Comparisons.Count(comparison => comparison.Population == DescriptiveComparisonPopulation.SupplementaryPairwise)
+                || Coverage.PrimaryComparisonCount != checked(primaryRealized * 3))
+            {
+                throw new ArgumentException("Execution coverage does not match retained configuration outcomes.");
+            }
+
+            int[] realizedByConfiguration = new int[DescriptiveExperimentConfiguration.FixedMatrix.Length];
+            int[] failedByConfiguration = new int[DescriptiveExperimentConfiguration.FixedMatrix.Length];
+            for (int candidateIndex = 0; candidateIndex < Candidates.Length; candidateIndex++)
+            {
+                DescriptiveExperimentCandidateExecution candidate = Candidates[candidateIndex];
+                for (int configurationIndex = 0; configurationIndex < candidate.Configurations.Length; configurationIndex++)
+                {
+                    ConfigurationExecutionStatus configurationStatus = candidate.Configurations[configurationIndex].Status;
+                    if (configurationStatus == ConfigurationExecutionStatus.Succeeded) realizedByConfiguration[configurationIndex]++;
+                    if (configurationStatus == ConfigurationExecutionStatus.Failed) failedByConfiguration[configurationIndex]++;
+                }
+            }
+
+            foreach (DescriptiveExperimentCandidateExecution candidate in Candidates)
+            {
+                for (int configurationIndex = 1; configurationIndex < candidate.Configurations.Length; configurationIndex++)
+                {
+                    bool pairSucceeded = candidate.Configurations[0].Succeeded && candidate.Configurations[configurationIndex].Succeeded;
+                    int pairComparisonCount = Comparisons.Count(comparison =>
+                        comparison.Population == DescriptiveComparisonPopulation.SupplementaryPairwise
+                        && comparison.CandidateOrdinal == candidate.Preflight.CandidateOrdinal
+                        && comparison.TransformedExperimentIdentifier == candidate.Configurations[configurationIndex].Preflight.ExperimentIdentifier);
+                    if (pairComparisonCount != (pairSucceeded ? 1 : 0))
+                    {
+                        throw new ArgumentException("Supplementary comparisons must match all successful configuration pairs.");
+                    }
+                }
+            }
+
+            for (int configurationIndex = 0; configurationIndex < DescriptiveExperimentConfiguration.FixedMatrix.Length; configurationIndex++)
+            {
+                DescriptiveExperimentConfiguration configuration = DescriptiveExperimentConfiguration.FixedMatrix[configurationIndex];
+                ConfigurationExecutionCoverage configurationCoverage = Coverage.Configurations[configurationIndex];
+                int eligible = Cohort.CandidateOrigins.Count(candidate =>
+                    candidate.Configurations[configurationIndex].EligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible);
+                int attempted = checked(realizedByConfiguration[configurationIndex] + failedByConfiguration[configurationIndex]);
+                if (configurationCoverage.ExperimentIdentifier != configuration.ExperimentIdentifier
+                    || configurationCoverage.EligibleOriginCount != eligible
+                    || configurationCoverage.AttemptedOriginCount != attempted
+                    || configurationCoverage.SuccessfulOriginCount != realizedByConfiguration[configurationIndex]
+                    || configurationCoverage.FailedOriginCount != failedByConfiguration[configurationIndex]
+                    || configurationCoverage.PreflightExcludedOriginCount != Cohort.CandidateCount - eligible)
+                {
+                    throw new ArgumentException("Per-configuration coverage does not match retained outcomes.");
+                }
+            }
+
+            HashSet<(DescriptiveComparisonPopulation Population, int CandidateOrdinal, string Transformed)> comparisonKeys = [];
+            foreach (PairedComparisonResult comparison in Comparisons)
+            {
+                if (comparison.CandidateOrdinal >= Candidates.Length
+                    || !comparisonKeys.Add((comparison.Population, comparison.CandidateOrdinal, comparison.TransformedExperimentIdentifier)))
+                {
+                    throw new ArgumentException("Comparison membership must be unique and reference a retained candidate.");
+                }
+
+                DescriptiveExperimentCandidateExecution candidate = Candidates[comparison.CandidateOrdinal];
+                int transformedIndex = Array.FindIndex(
+                    DescriptiveExperimentConfiguration.FixedMatrix.ToArray(),
+                    item => item.ExperimentIdentifier == comparison.TransformedExperimentIdentifier);
+                bool pairSucceeded = transformedIndex >= 0
+                    && candidate.Configurations[0].Succeeded
+                    && candidate.Configurations[transformedIndex].Succeeded;
+                bool populationValid = comparison.Population switch
+                {
+                    DescriptiveComparisonPopulation.PrimaryRealizedCohort => candidate.Preflight.CommonCohortMember
+                        && candidate.Configurations.All(configuration => configuration.Succeeded),
+                    DescriptiveComparisonPopulation.SupplementaryPairwise => pairSucceeded,
+                    _ => false,
+                };
+                if (!populationValid
+                    || comparison.OriginSession != candidate.Preflight.ScheduledOriginDate
+                    || comparison.InformationCutoffUtc != candidate.Preflight.InformationCutoffUtc
+                    || comparison.FittingSupportIdentity != candidate.Preflight.FittingSupportIdentity)
+                {
+                    throw new ArgumentException("Comparison population membership conflicts with retained execution evidence.");
+                }
+            }
+
             bool hasConfigurationFailure = Candidates.SelectMany(candidate => candidate.Configurations)
                 .Any(configuration => configuration.Status == ConfigurationExecutionStatus.Failed);
             bool hasComparisonFailure = Comparisons.SelectMany(comparison => comparison.Metrics)
                 .Any(metric => metric.Status == ComparisonMetricStatus.CalculationFailure);
-            if (status == ExperimentExecutionLifecycleStatus.Completed && (hasConfigurationFailure || hasComparisonFailure)
-                || status == ExperimentExecutionLifecycleStatus.CompletedWithFailures && !hasConfigurationFailure && !hasComparisonFailure)
+            bool hasAggregateFailure = Aggregates.Any(aggregate => aggregate.SummaryStatus == AggregateSummaryStatus.CalculationFailure);
+            if (status == ExperimentExecutionLifecycleStatus.Completed && (hasConfigurationFailure || hasComparisonFailure || hasAggregateFailure)
+                || status == ExperimentExecutionLifecycleStatus.CompletedWithFailures && !hasConfigurationFailure && !hasComparisonFailure && !hasAggregateFailure)
             {
                 throw new ArgumentException("Completed lifecycle status must agree with terminal execution and comparison failures.", nameof(status));
             }

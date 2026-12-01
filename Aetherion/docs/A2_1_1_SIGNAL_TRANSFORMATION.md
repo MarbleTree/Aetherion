@@ -149,6 +149,12 @@ R1 verification on the accepted source commit `499e2dff34637386bdea82663d0871fe0
 
 These are observed hashes for the verified build, not a byte-identity requirement for future package archives. Package archive hashes are evidence for that build; specification identity pins the accepted source commit and package identities. The latest dependency-evidence JSON path and validation commands are recorded in the A2.1.2.1c migration entry; the 1b R1 evidence remains historical.
 
+### R1 dependency-evidence semantics
+
+The accepted source implementation identity and its clean-worktree verification are build-time facts from the accepted T5 verifier, not observations made by the runtime evidence provider. Aetherion execution evidence carries provenance `aetherion.tensorspace.accepted-build-baseline.inherited.v1` and the accepted build-time clean-source result; runtime consumers do not need a Git checkout. Runtime checks are separately fail-closed for `project.assets.json`, restore SHA-512 provenance, matching local-feed and resolved package archives, and the actual loaded TensorSpace assemblies. The provider hashes the Core and SignalProcessing DLL entries directly inside the matching verified `.nupkg` archives and compares these identities/hashes with the loaded assembly locations and bytes; it does not trust an extracted package-cache DLL as proof of archive contents.
+
+The SHA-256 values above identify the pinned accepted T5 package and assembly build. A package or assembly rebuilt from the same TensorSpace source commit is a different binary evidence item and requires explicit verification and approval; source commit equality does not approve an unverified binary. Independently generated package archives need not be byte-identical to a historical archive. The R1 verifier rerun, actual fresh restore/feed evidence, Aetherion experiment-consumer results, and execution identity vectors are recorded in `migration-log.md`; the earlier T4 and 1b/1c evidence remains historical and is not overwritten.
+
 Run this verifier only when local policy allows PowerShell script execution:
 
 ```powershell

@@ -17,19 +17,28 @@ public sealed class DescriptiveExperimentExecutionWorkflow
     private readonly ObservationDomainPreparationWorkflow preparationWorkflow = new();
     private readonly INumericalDependencyEvidenceProvider dependencyEvidenceProvider;
     private readonly Action<string, CancellationToken>? cancellationCheckpoint;
+    private readonly Func<string, DescriptiveExperimentOperationKind, SignalTransformationResult, NumericContext, CancellationToken, DescriptiveMetricOperationResult>? operationExecutor;
+    private readonly Func<IReadOnlyList<double>, string, NumericContext, CancellationToken, DescriptiveScalarStatisticsResult>? aggregationStatisticsAnalyzer;
+    private readonly Func<DescriptiveExperimentSpecification, bool>? supportedSpecificationValidator;
 
     public DescriptiveExperimentExecutionWorkflow()
-        : this(new TensorSpaceNumericalDependencyEvidenceProvider())
+        : this(new TensorSpaceNumericalDependencyEvidenceProvider(), null, null)
     {
     }
 
     internal DescriptiveExperimentExecutionWorkflow(
         INumericalDependencyEvidenceProvider dependencyEvidenceProvider,
-        Action<string, CancellationToken>? cancellationCheckpoint = null)
+        Action<string, CancellationToken>? cancellationCheckpoint = null,
+        Func<string, DescriptiveExperimentOperationKind, SignalTransformationResult, NumericContext, CancellationToken, DescriptiveMetricOperationResult>? operationExecutor = null,
+        Func<IReadOnlyList<double>, string, NumericContext, CancellationToken, DescriptiveScalarStatisticsResult>? aggregationStatisticsAnalyzer = null,
+        Func<DescriptiveExperimentSpecification, bool>? supportedSpecificationValidator = null)
     {
         ArgumentNullException.ThrowIfNull(dependencyEvidenceProvider);
         this.dependencyEvidenceProvider = dependencyEvidenceProvider;
         this.cancellationCheckpoint = cancellationCheckpoint;
+        this.operationExecutor = operationExecutor;
+        this.aggregationStatisticsAnalyzer = aggregationStatisticsAnalyzer;
+        this.supportedSpecificationValidator = supportedSpecificationValidator;
     }
 
     public async Task<DescriptiveExperimentExecutionResult> ExecuteAsync(
@@ -41,7 +50,7 @@ public sealed class DescriptiveExperimentExecutionWorkflow
         DescriptiveExperimentCohort cohort = preflight.Cohort!;
         DescriptiveExperimentSpecification specification = preflight.Specification;
         CheckCancellation(cancellationToken, "before-validation");
-        if (!ValidateSupportedSpecification(specification))
+        if (!(supportedSpecificationValidator ?? ValidateSupportedSpecification)(specification))
         {
             return FailedBeforeExecution(cohort, request.EffectiveExecutionLimits, "unsupported_experiment_policy", cancellationToken);
         }
@@ -174,6 +183,7 @@ public sealed class DescriptiveExperimentExecutionWorkflow
         List<string> failureCodes = [];
         int adapterInvocationCount = 0;
         int retainedDiagnosticCount = 0;
+        long retainedDiagnosticWarningReferenceCount = 0;
         for (int candidateIndex = 0; candidateIndex < cohort.CandidateOrigins.Length; candidateIndex++)
         {
             CheckCancellation(cancellationToken, "between-origins");
@@ -246,9 +256,19 @@ public sealed class DescriptiveExperimentExecutionWorkflow
                 if (!transformed.Succeeded || transformed.Result is null)
                 {
                     string failureCode = "transformation." + transformed.Status.ToString().ToLowerInvariant();
-                    ImmutableArray<string> diagnostics = BoundDiagnosticCodes(transformed.Diagnostics.Select(diagnostic => diagnostic.Code));
                     ImmutableArray<SignalTransformationDiagnostic> transformationDiagnostics = BoundTransformationDiagnostics(transformed.Diagnostics);
-                    retainedDiagnosticCount = checked(retainedDiagnosticCount + transformationDiagnostics.Length);
+                    ImmutableArray<string> diagnostics = BoundDiagnosticCodes(transformed.Diagnostics.Select(diagnostic => diagnostic.Code));
+                    if (checked(retainedDiagnosticCount + transformationDiagnostics.Length) > request.EffectiveExecutionLimits.MaximumRetainedDiagnosticRecords)
+                    {
+                        transformationDiagnostics = [];
+                        diagnostics = ["transformation_diagnostic_resource_limit_exceeded"];
+                        failureCode = "transformation_diagnostic_resource_limit_exceeded";
+                    }
+                    else
+                    {
+                        retainedDiagnosticCount = checked(retainedDiagnosticCount + transformationDiagnostics.Length);
+                    }
+
                     configurationRecords.Add(new DescriptiveExperimentConfigurationExecution(
                         configPreflight,
                         ConfigurationExecutionStatus.Failed,
@@ -269,7 +289,16 @@ public sealed class DescriptiveExperimentExecutionWorkflow
                 {
                     ImmutableArray<SignalTransformationDiagnostic> boundedDiagnostics = BoundTransformationDiagnostics(
                         transformation.Metadata.ExecutionDiagnostics);
-                    retainedDiagnosticCount = checked(retainedDiagnosticCount + boundedDiagnostics.Length);
+                    if (checked(retainedDiagnosticCount + boundedDiagnostics.Length) > request.EffectiveExecutionLimits.MaximumRetainedDiagnosticRecords)
+                    {
+                        boundedDiagnostics = [];
+                        transformationDiagnosticLimitFailure = "transformation_diagnostic_resource_limit_exceeded";
+                    }
+                    else
+                    {
+                        retainedDiagnosticCount = checked(retainedDiagnosticCount + boundedDiagnostics.Length);
+                    }
+
                     configurationRecords.Add(new DescriptiveExperimentConfigurationExecution(
                         configPreflight,
                         ConfigurationExecutionStatus.Failed,
@@ -312,16 +341,15 @@ public sealed class DescriptiveExperimentExecutionWorkflow
                 {
                     CheckCancellation(cancellationToken, "between-numerical-operations");
                     adapterInvocationCount = checked(adapterInvocationCount + 1);
-                    DescriptiveMetricOperationResult operationResult = operationKind switch
-                    {
-                        DescriptiveExperimentOperationKind.AnalyzeSignal => TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformation, numericContext, cancellationToken),
-                        DescriptiveExperimentOperationKind.AnalyzeFirstDifferences => TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(transformation, numericContext, cancellationToken),
-                        DescriptiveExperimentOperationKind.AnalyzeSecondDifferences => TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(transformation, numericContext, cancellationToken),
-                        DescriptiveExperimentOperationKind.AnalyzeResiduals => TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(transformation, numericContext, cancellationToken),
-                        _ => throw new InvalidOperationException("The fixed descriptive operation is unsupported."),
-                    };
+                    DescriptiveMetricOperationResult operationResult = operationExecutor is null
+                        ? ExecuteOperation(operationKind, transformation, numericContext, cancellationToken)
+                        : operationExecutor(configPreflight.ExperimentIdentifier, operationKind, transformation, numericContext, cancellationToken);
                     CheckCancellation(cancellationToken, "after-numerical-operation");
-                    string? diagnosticLimitFailure = ValidateOperationDiagnostics(operationResult, request.EffectiveExecutionLimits, ref retainedDiagnosticCount);
+                    string? diagnosticLimitFailure = ValidateOperationDiagnostics(
+                        operationResult,
+                        request.EffectiveExecutionLimits,
+                        ref retainedDiagnosticCount,
+                        ref retainedDiagnosticWarningReferenceCount);
                     if (diagnosticLimitFailure is not null)
                     {
                         operationFailure = diagnosticLimitFailure;
@@ -376,12 +404,22 @@ public sealed class DescriptiveExperimentExecutionWorkflow
         }
 
         CheckCancellation(cancellationToken, "before-aggregation");
-        ImmutableArray<DescriptiveMetricAggregate> aggregates = DescriptiveExperimentAggregation.Build(
+        DescriptiveExperimentAggregationBuildResult aggregation = DescriptiveExperimentAggregation.Build(
             cohort,
             executionRecords,
             comparisons,
-            cancellationToken);
+            numericContext,
+            request.EffectiveExecutionLimits,
+            cancellationToken,
+            cancellationCheckpoint,
+            aggregationStatisticsAnalyzer);
         CheckCancellation(cancellationToken, "after-aggregation");
+        adapterInvocationCount = checked(adapterInvocationCount + aggregation.StatisticsOperationCount);
+        retainedDiagnosticCount = checked(retainedDiagnosticCount + aggregation.DiagnosticReferenceCount);
+        retainedDiagnosticWarningReferenceCount = checked(
+            retainedDiagnosticWarningReferenceCount + aggregation.DiagnosticWarningReferenceCount);
+        failureCodes.AddRange(aggregation.FailureCodes);
+        ImmutableArray<DescriptiveMetricAggregate> aggregates = aggregation.Aggregates;
         bool comparisonFailure = comparisons.Any(comparison => comparison.Metrics.Any(metric => metric.Status == ComparisonMetricStatus.CalculationFailure));
         if (comparisonFailure) failureCodes.Add("comparison_metric_calculation_failure");
         ExperimentExecutionLifecycleStatus lifecycle = failureCodes.Count == 0
@@ -403,6 +441,7 @@ public sealed class DescriptiveExperimentExecutionWorkflow
         NumericalResultIdentity numericalResultIdentity = DescriptiveExperimentExecutionIdentity.CalculateNumericalResultIdentity(
             specification,
             executionRecords,
+            aggregates,
             evidence,
             cancellationToken);
         ResultContentIdentity resultContentIdentity = DescriptiveExperimentExecutionIdentity.CalculateResultContentIdentity(
@@ -603,6 +642,19 @@ public sealed class DescriptiveExperimentExecutionWorkflow
         && specification.NumericalDependency.CorePackageIdentity == "TensorSpace.Core/1.0.0"
         && specification.NumericalDependency.SignalProcessingPackageIdentity == "TensorSpace.SignalProcessing/1.0.0";
 
+    private static DescriptiveMetricOperationResult ExecuteOperation(
+        DescriptiveExperimentOperationKind operationKind,
+        SignalTransformationResult transformation,
+        NumericContext numericContext,
+        CancellationToken cancellationToken) => operationKind switch
+    {
+        DescriptiveExperimentOperationKind.AnalyzeSignal => TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformation, numericContext, cancellationToken),
+        DescriptiveExperimentOperationKind.AnalyzeFirstDifferences => TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(transformation, numericContext, cancellationToken),
+        DescriptiveExperimentOperationKind.AnalyzeSecondDifferences => TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(transformation, numericContext, cancellationToken),
+        DescriptiveExperimentOperationKind.AnalyzeResiduals => TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(transformation, numericContext, cancellationToken),
+        _ => throw new InvalidOperationException("The fixed descriptive operation is unsupported."),
+    };
+
     private static bool TryCalculateResourceBounds(
         DescriptiveExperimentCohort cohort,
         DescriptiveExperimentExecutionResourcePolicy limits,
@@ -611,7 +663,12 @@ public sealed class DescriptiveExperimentExecutionWorkflow
         failureCode = null;
         long configurationAttempts = cohort.CandidateOrigins.Sum(candidate =>
             (long)candidate.Configurations.Count(configuration => configuration.EligibilityStatus == DescriptiveExperimentEligibilityStatus.Eligible));
-        long adapterInvocations = checked(configurationAttempts * DescriptiveExperimentExecutionResourcePolicy.AdapterInvocationsPerConfiguration);
+        long aggregateStatisticsOperations = configurationAttempts == 0
+            ? 0
+            : DescriptiveExperimentExecutionResourcePolicy.HardMaximumAggregateStatisticsOperations;
+        long adapterInvocations = checked(
+            configurationAttempts * DescriptiveExperimentExecutionResourcePolicy.AdapterInvocationsPerConfiguration
+            + aggregateStatisticsOperations);
         long retainedValues = checked(configurationAttempts * DescriptiveExperimentExecutionResourcePolicy.PrincipalSeriesValuesPerConfiguration);
         long comparisonRecords = checked((long)cohort.CandidateCount * DescriptiveExperimentExecutionResourcePolicy.MaximumComparisonsPerCandidate);
         long coordinateMappings = checked(
@@ -625,7 +682,16 @@ public sealed class DescriptiveExperimentExecutionWorkflow
         long diagnosticRecords = checked(
             configurationAttempts
             * DescriptiveExperimentExecutionResourcePolicy.AdapterInvocationsWithDiagnosticsPerConfiguration
-            * DescriptiveExperimentExecutionResourcePolicy.MaximumDiagnosticsPerAdapterInvocation);
+            * DescriptiveExperimentExecutionResourcePolicy.MaximumDiagnosticsPerAdapterInvocation
+            + aggregateStatisticsOperations * DescriptiveExperimentExecutionResourcePolicy.MaximumDiagnosticsPerAdapterInvocation);
+        long diagnosticSummaryReferences = configurationAttempts == 0
+            ? 0
+            : checked(
+                configurationAttempts * (MaximumDiagnosticCodesPerConfiguration + 1L)
+                + DescriptiveExperimentExecutionResourcePolicy.HardMaximumRetainedAggregates
+                + MaximumDiagnosticCodesPerConfiguration);
+        long diagnosticWarningReferences = checked(
+            diagnosticRecords * limits.MaximumWarningsPerDiagnostic);
         if (configurationAttempts > limits.MaximumConfigurationAttempts
             || adapterInvocations > limits.MaximumNumericalAdapterInvocations
             || retainedValues > limits.MaximumRetainedNumericalSeriesValues
@@ -634,6 +700,8 @@ public sealed class DescriptiveExperimentExecutionWorkflow
             || comparisonRecords > limits.MaximumRetainedComparisonRecords
             || matchedCoordinatePairs > limits.MaximumRetainedMatchedCoordinatePairs
             || diagnosticRecords > limits.MaximumRetainedDiagnosticRecords
+            || diagnosticSummaryReferences > limits.MaximumRetainedDiagnosticSummaryReferences
+            || diagnosticWarningReferences > limits.MaximumRetainedDiagnosticWarningReferences
             || limits.MaximumRetainedAggregates < 80)
         {
             failureCode = "execution_resource_limit_exceeded";
@@ -662,18 +730,31 @@ public sealed class DescriptiveExperimentExecutionWorkflow
     private static string? ValidateOperationDiagnostics(
         DescriptiveMetricOperationResult result,
         DescriptiveExperimentExecutionResourcePolicy limits,
-        ref int retainedDiagnosticCount)
+        ref int retainedDiagnosticCount,
+        ref long retainedDiagnosticWarningReferenceCount)
     {
-        int diagnosticCount = result.Diagnostics.Length + result.Metrics.Sum(metric => metric.NumericalDiagnostics.Length);
+        int diagnosticCount = 0;
+        long warningReferenceCount = 0;
+        foreach (DescriptiveNumericalDiagnostic diagnostic in result.Diagnostics.Concat(result.Metrics.SelectMany(metric => metric.NumericalDiagnostics)))
+        {
+            diagnosticCount = checked(diagnosticCount + 1);
+            if (diagnostic.Warnings.Length > limits.MaximumWarningsPerDiagnostic)
+            {
+                return "numerical_diagnostic_resource_limit_exceeded";
+            }
+
+            warningReferenceCount = checked(warningReferenceCount + diagnostic.Warnings.Length);
+        }
+
         if (diagnosticCount > DescriptiveExperimentExecutionResourcePolicy.MaximumDiagnosticsPerAdapterInvocation
             || checked(retainedDiagnosticCount + diagnosticCount) > limits.MaximumRetainedDiagnosticRecords
-            || result.Diagnostics.Concat(result.Metrics.SelectMany(metric => metric.NumericalDiagnostics))
-                .Any(diagnostic => diagnostic.Warnings.Length > limits.MaximumWarningsPerDiagnostic))
+            || checked(retainedDiagnosticWarningReferenceCount + warningReferenceCount) > limits.MaximumRetainedDiagnosticWarningReferences)
         {
             return "numerical_diagnostic_resource_limit_exceeded";
         }
 
         retainedDiagnosticCount = checked(retainedDiagnosticCount + diagnosticCount);
+        retainedDiagnosticWarningReferenceCount = checked(retainedDiagnosticWarningReferenceCount + warningReferenceCount);
         return null;
     }
 

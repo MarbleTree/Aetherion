@@ -48,6 +48,8 @@ internal static class DescriptiveExperimentExecutionIdentity
         writer.Append(limits.MaximumRetainedComparisonRecords);
         writer.Append(limits.MaximumRetainedMatchedCoordinatePairs);
         writer.Append(limits.MaximumRetainedDiagnosticRecords);
+        writer.Append(limits.MaximumRetainedDiagnosticSummaryReferences);
+        writer.Append(limits.MaximumRetainedDiagnosticWarningReferences);
         writer.Append(limits.MaximumWarningsPerDiagnostic);
         writer.Append(limits.MaximumRetainedAggregates);
         return new ExperimentExecutionPolicyIdentity(writer.Finish("aetherion.a2.execution-policy.v1"));
@@ -56,18 +58,26 @@ internal static class DescriptiveExperimentExecutionIdentity
     public static NumericalResultIdentity CalculateNumericalResultIdentity(
         DescriptiveExperimentSpecification specification,
         IReadOnlyList<DescriptiveExperimentCandidateExecution> candidates,
+        IReadOnlyList<DescriptiveMetricAggregate> aggregates,
         NumericalDependencyEvidence evidence,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(specification);
         ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(aggregates);
         ArgumentNullException.ThrowIfNull(evidence);
         using IdentityHasher writer = new();
         writer.Append("aetherion.a2.numerical-result.v1");
         writer.Append(specification.SpecificationIdentity);
         writer.Append(evidence.SourceCommit);
+        writer.Append(evidence.SourceEvidenceProvenance);
+        writer.Append(evidence.BuildTimeSourceWorkingTreeClean);
         writer.Append(evidence.CorePackageIdentity);
+        writer.Append(evidence.CorePackageArchiveSha256);
+        writer.Append(evidence.CoreResolvedPackageSha256);
         writer.Append(evidence.SignalProcessingPackageIdentity);
+        writer.Append(evidence.SignalProcessingPackageArchiveSha256);
+        writer.Append(evidence.SignalProcessingResolvedPackageSha256);
         AppendAssemblyIdentity(writer, evidence.CoreAssembly);
         AppendAssemblyIdentity(writer, evidence.SignalProcessingAssembly);
         writer.Append(evidence.RuntimeDescription);
@@ -116,6 +126,13 @@ internal static class DescriptiveExperimentExecutionIdentity
                     AppendOperation(writer, operation.Result, cancellationToken);
                 }
             }
+        }
+
+        writer.Append(aggregates.Count);
+        foreach (DescriptiveMetricAggregate aggregate in aggregates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AppendAggregate(writer, aggregate, cancellationToken);
         }
 
         return new NumericalResultIdentity(writer.Finish("aetherion.a2.numerical-result.v1"));
@@ -215,19 +232,7 @@ internal static class DescriptiveExperimentExecutionIdentity
         foreach (DescriptiveMetricAggregate aggregate in aggregates)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            writer.Append(aggregate.PopulationIdentifier);
-            writer.Append(aggregate.MetricIdentifier);
-            writer.Append(aggregate.NumericalUnit);
-            writer.Append(aggregate.ExpectedOriginCount);
-            writer.Append(aggregate.EligibleOriginCount);
-            writer.Append(aggregate.AttemptedOriginCount);
-            writer.Append(aggregate.SuccessfulOriginCount);
-            writer.Append(aggregate.DefinedMetricCount);
-            writer.Append(aggregate.UndefinedMetricCount);
-            writer.Append(aggregate.FailedOrUnavailableMetricCount);
-            AppendNullableDouble(writer, aggregate.Mean);
-            AppendNullableDouble(writer, aggregate.Minimum);
-            AppendNullableDouble(writer, aggregate.Maximum);
+            AppendAggregate(writer, aggregate, cancellationToken);
         }
 
         writer.Append(coverage.ScheduledCandidateCount);
@@ -258,6 +263,49 @@ internal static class DescriptiveExperimentExecutionIdentity
 
         cancellationToken.ThrowIfCancellationRequested();
         return new ResultContentIdentity(writer.Finish("aetherion.a2.result-content.v1"));
+    }
+
+    private static void AppendAggregate(
+        IdentityHasher writer,
+        DescriptiveMetricAggregate aggregate,
+        CancellationToken cancellationToken)
+    {
+        writer.Append(aggregate.PopulationIdentifier);
+        writer.Append(aggregate.MetricIdentifier);
+        writer.Append(aggregate.NumericalUnit);
+        writer.Append(aggregate.ExpectedOriginCount);
+        writer.Append(aggregate.EligibleOriginCount);
+        writer.Append(aggregate.AttemptedOriginCount);
+        writer.Append(aggregate.SuccessfulOriginCount);
+        writer.Append(aggregate.PreflightExcludedOriginCount);
+        writer.Append(aggregate.EligibleNotAttemptedOriginCount);
+        writer.Append(aggregate.AttemptedFailedOriginCount);
+        writer.Append(aggregate.DefinedMetricCount);
+        writer.Append(aggregate.UndefinedMetricCount);
+        writer.Append(aggregate.SuccessfulUnavailableMetricCount);
+        writer.Append(aggregate.CoverageNumerator);
+        writer.Append(aggregate.CoverageDenominator);
+        writer.Append(aggregate.SummaryStatus.ToString());
+        writer.Append(aggregate.SummaryFailureCode ?? string.Empty);
+        AppendNumericContext(writer, aggregate.NumericContext);
+        AppendDiagnostics(writer, aggregate.NumericalDiagnostics, cancellationToken);
+        AppendNullableDouble(writer, aggregate.Mean);
+        AppendNullableDouble(writer, aggregate.Minimum);
+        AppendNullableDouble(writer, aggregate.Maximum);
+    }
+
+    private static void AppendNumericContext(IdentityHasher writer, EffectiveDescriptiveNumericContext? context)
+    {
+        writer.Append(context is not null);
+        if (context is null) return;
+        AppendNullableInt32(writer, context.Seed);
+        writer.Append(context.AbsoluteTolerance);
+        writer.Append(context.RelativeTolerance);
+        writer.Append(context.MaximumWorkUnits);
+        writer.Append(context.MaximumMemoryMegabytes);
+        writer.Append(context.MaximumWallClockTime?.Ticks ?? long.MinValue);
+        writer.Append(context.MissingValuePolicy);
+        writer.Append(context.InfiniteValuePolicy);
     }
 
     internal static string CalculateBinary64KnownAnswerIdentity(IEnumerable<double> values)

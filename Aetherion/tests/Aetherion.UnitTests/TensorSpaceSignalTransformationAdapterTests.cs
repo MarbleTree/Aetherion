@@ -687,6 +687,60 @@ public sealed class TensorSpaceSignalTransformationAdapterTests
     }
 
     [Fact]
+    public void ScalarPopulationStatistics_UseTensorSpaceForKnownAnswersAndLargeFiniteMeans()
+    {
+        (double[] Values, double Mean, double Minimum, double Maximum)[] fixtures =
+        [
+            ([7d], 7d, 7d, 7d),
+            ([-9d, 3d, 6d], 0d, -9d, 6d),
+            ([4d, 4d, 4d, 4d], 4d, 4d, 4d),
+            ([1.4e308d, 1.4e308d], 1.4e308d, 1.4e308d, 1.4e308d),
+        ];
+
+        foreach ((double[] values, double mean, double minimum, double maximum) in fixtures)
+        {
+            DescriptiveScalarStatisticsResult result = TensorSpaceDescriptiveMetricAdapter.AnalyzeScalarPopulation(
+                values,
+                "USD",
+                new NumericContext());
+
+            Assert.True(result.Succeeded, result.ErrorMessage);
+            Assert.Equal(values.Length, result.ObservationCount);
+            Assert.Equal("USD", result.NumericalUnit);
+            Assert.Equal(mean, result.Mean);
+            Assert.Equal(minimum, result.Minimum);
+            Assert.Equal(maximum, result.Maximum);
+            Assert.Single(result.Diagnostics);
+        }
+    }
+
+    [Fact]
+    public void ScalarPopulationStatistics_RejectEmptyAndExposeBudgetFailureAndCancellation()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => TensorSpaceDescriptiveMetricAdapter.AnalyzeScalarPopulation(
+            [],
+            "USD",
+            new NumericContext()));
+
+        DescriptiveScalarStatisticsResult failed = TensorSpaceDescriptiveMetricAdapter.AnalyzeScalarPopulation(
+            [1d, 2d, 3d],
+            "USD",
+            new NumericContext(budget: new NumericBudget(1, 1, TimeSpan.FromMinutes(1))));
+        Assert.False(failed.Succeeded);
+        Assert.NotNull(failed.ErrorCode);
+        Assert.Null(failed.Mean);
+        Assert.Single(failed.Diagnostics);
+
+        using CancellationTokenSource cancellation = new();
+        cancellation.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => TensorSpaceDescriptiveMetricAdapter.AnalyzeScalarPopulation(
+            [1d, 2d, 3d],
+            "USD",
+            new NumericContext(),
+            cancellation.Token));
+    }
+
+    [Fact]
     public void DescriptiveMetrics_CoverIndependentKnownAnswerSignalFamilies()
     {
         (decimal[] Input, double[] First, double[] Second)[] fixtures =

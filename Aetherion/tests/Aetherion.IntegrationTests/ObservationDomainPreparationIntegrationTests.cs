@@ -1021,7 +1021,7 @@ public sealed class ObservationDomainPreparationIntegrationTests
             && aggregate.MetricIdentifier == DescriptiveExperimentComparisonEngine.RoughnessRatioMetric);
         Assert.Equal(1, roughness.ExpectedOriginCount);
         Assert.Equal(1, roughness.UndefinedMetricCount);
-        Assert.Equal(0, roughness.FailedOrUnavailableMetricCount);
+        Assert.Equal(0, roughness.SuccessfulUnavailableMetricCount);
         Assert.Null(roughness.Mean);
         Assert.Equal(result.ExecutionPolicyIdentity!.Value, repeated.ExecutionPolicyIdentity!.Value);
         Assert.Equal(result.NumericalResultIdentity!.Value, repeated.NumericalResultIdentity!.Value);
@@ -1030,13 +1030,220 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.True(File.Exists(result.DependencyEvidence!.CoreAssembly.Location));
         Assert.True(File.Exists(result.DependencyEvidence.SignalProcessingAssembly.Location));
         Assert.Equal("499e2dff34637386bdea82663d0871fe08fe6392", result.DependencyEvidence.SourceCommit);
-        Assert.True(result.DependencyEvidence.SourceWorkingTreeClean);
+        Assert.Equal(NumericalDependencyBaseline.AcceptedBuildTimeSourceEvidenceProvenance, result.DependencyEvidence.SourceEvidenceProvenance);
+        Assert.True(result.DependencyEvidence.BuildTimeSourceWorkingTreeClean);
         Assert.Equal("TensorSpace.Core/1.0.0", result.DependencyEvidence.CorePackageIdentity);
         Assert.Equal("TensorSpace.SignalProcessing/1.0.0", result.DependencyEvidence.SignalProcessingPackageIdentity);
         Assert.Equal(result.DependencyEvidence.CorePackageArchiveSha256, result.DependencyEvidence.CoreResolvedPackageSha256);
         Assert.Equal(result.DependencyEvidence.SignalProcessingPackageArchiveSha256, result.DependencyEvidence.SignalProcessingResolvedPackageSha256);
         Assert.Equal("d8aac149904e9634299d1e8a69f982fc65c13f3989cebef225caa506f0620525", result.DependencyEvidence.CoreAssembly.Sha256);
         Assert.Equal("3923a46537755c9d260e3b6be28d357b697f9f76a719a88891a74b2469e9c3d7", result.DependencyEvidence.SignalProcessingAssembly.Sha256);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecutionContracts_RejectContradictoryRetainedEvidence()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        DescriptiveExperimentExecutionResult result = await new DescriptiveExperimentExecutionWorkflow(new TestDependencyEvidenceProvider())
+            .ExecuteAsync(new(preflight));
+        DescriptiveExperimentConfigurationExecution configuration = result.Candidates.Single().Configurations[0];
+
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentConfigurationExecution(
+            configuration.Preflight,
+            ConfigurationExecutionStatus.Succeeded,
+            configuration.Transformation,
+            configuration.Operations.Take(3),
+            []));
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentConfigurationExecution(
+            configuration.Preflight,
+            ConfigurationExecutionStatus.Succeeded,
+            configuration.Transformation,
+            configuration.Operations.Reverse(),
+            []));
+        Assert.Throws<ArgumentException>(() => new PairedComparisonResult(
+            result.Comparisons[0].Population,
+            result.Comparisons[0].CandidateOrdinal,
+            result.Comparisons[0].OriginSession,
+            result.Comparisons[0].InformationCutoffUtc,
+            result.Comparisons[0].FittingSupportIdentity,
+            result.Comparisons[0].OriginExperimentIdentifier,
+            result.Comparisons[0].TransformedExperimentIdentifier,
+            result.Comparisons[0].Supports,
+            result.Comparisons[0].Metrics.Take(3)));
+
+        Assert.Throws<ArgumentException>(() => new ConfigurationExecutionCoverage("E01", 2, 1, 1, 1, 0, 0));
+        DescriptiveMetricAggregate aggregate = result.Aggregates[0];
+        Assert.Throws<ArgumentException>(() => new DescriptiveMetricAggregate(
+            aggregate.PopulationIdentifier,
+            aggregate.MetricIdentifier,
+            aggregate.NumericalUnit,
+            aggregate.ExpectedOriginCount,
+            aggregate.EligibleOriginCount,
+            aggregate.AttemptedOriginCount,
+            aggregate.SuccessfulOriginCount,
+            aggregate.PreflightExcludedOriginCount,
+            aggregate.EligibleNotAttemptedOriginCount,
+            aggregate.AttemptedFailedOriginCount,
+            aggregate.DefinedMetricCount,
+            aggregate.UndefinedMetricCount,
+            aggregate.SuccessfulUnavailableMetricCount + 1,
+            aggregate.SummaryStatus,
+            aggregate.SummaryFailureCode,
+            aggregate.NumericContext,
+            aggregate.NumericalDiagnostics,
+            aggregate.Mean,
+            aggregate.Minimum,
+            aggregate.Maximum));
+
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentExecutionResult(
+            ExperimentExecutionLifecycleStatus.Completed,
+            result.Cohort,
+            result.Candidates,
+            result.Comparisons,
+            result.Aggregates,
+            result.Coverage,
+            result.DependencyEvidence,
+            result.ExecutionPolicyIdentity,
+            result.NumericalResultIdentity,
+            result.ResultContentIdentity,
+            ["contradictory.completed.failure"],
+            Guid.NewGuid()));
+        ExecutionCoverage incompleteComparisonCoverage = new(
+            result.Coverage.ScheduledCandidateCount,
+            result.Coverage.CommonCohortEligibleCount,
+            result.Coverage.PrimaryRealizedOriginCount,
+            result.Coverage.AttemptedConfigurationCount,
+            result.Coverage.Configurations,
+            0,
+            result.Coverage.SupplementaryComparisonCount);
+        Assert.Throws<ArgumentException>(() => new DescriptiveExperimentExecutionResult(
+            result.Status,
+            result.Cohort,
+            result.Candidates,
+            result.Comparisons,
+            result.Aggregates,
+            incompleteComparisonCoverage,
+            result.DependencyEvidence,
+            result.ExecutionPolicyIdentity,
+            result.NumericalResultIdentity,
+            result.ResultContentIdentity,
+            result.FailureCodes,
+            Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_FailedLaterOperationRetainsEvidenceButExcludesConfigurationMetricsFromAggregates()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        Assert.True(preflight.Succeeded, string.Join(";", preflight.DiagnosticCodes));
+
+        DescriptiveMetricOperationResult ExecuteInjected(
+            string configurationIdentifier,
+            DescriptiveExperimentOperationKind operation,
+            SignalTransformationResult transformation,
+            NumericContext numericContext,
+            CancellationToken cancellationToken)
+        {
+            if (configurationIdentifier == "E04" && operation == DescriptiveExperimentOperationKind.AnalyzeFirstDifferences)
+            {
+                return TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(
+                    transformation,
+                    new NumericContext(budget: new NumericBudget(1, 1, TimeSpan.FromMinutes(1))),
+                    cancellationToken);
+            }
+
+            return operation switch
+            {
+                DescriptiveExperimentOperationKind.AnalyzeSignal => TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(transformation, numericContext, cancellationToken),
+                DescriptiveExperimentOperationKind.AnalyzeFirstDifferences => TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(transformation, numericContext, cancellationToken),
+                DescriptiveExperimentOperationKind.AnalyzeSecondDifferences => TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(transformation, numericContext, cancellationToken),
+                DescriptiveExperimentOperationKind.AnalyzeResiduals => TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(transformation, numericContext, cancellationToken),
+                _ => throw new InvalidOperationException("Unexpected descriptive operation."),
+            };
+        }
+
+        DescriptiveExperimentExecutionResult result = await new DescriptiveExperimentExecutionWorkflow(
+            new TestDependencyEvidenceProvider(),
+            operationExecutor: ExecuteInjected)
+            .ExecuteAsync(new(preflight));
+
+        DescriptiveExperimentConfigurationExecution failedConfiguration = result.Candidates.Single().Configurations.Single(configuration =>
+            configuration.Preflight.ExperimentIdentifier == "E04");
+        Assert.Equal(ExperimentExecutionLifecycleStatus.CompletedWithFailures, result.Status);
+        Assert.Equal(ConfigurationExecutionStatus.Failed, failedConfiguration.Status);
+        Assert.Equal(2, failedConfiguration.Operations.Length);
+        Assert.True(failedConfiguration.Operations[0].Result.Succeeded);
+        Assert.False(failedConfiguration.Operations[1].Result.Succeeded);
+        Assert.Contains(failedConfiguration.Metrics, metric => metric.Identifier == "aetherion.descriptive.signal.mean.v1" && metric.Value.HasValue);
+
+        DescriptiveMetricAggregate e04SignalMean = result.Aggregates.Single(aggregate =>
+            aggregate.PopulationIdentifier == "configuration.E04"
+            && aggregate.MetricIdentifier == "aetherion.descriptive.signal.mean.v1");
+        Assert.Equal(1, e04SignalMean.ExpectedOriginCount);
+        Assert.Equal(1, e04SignalMean.EligibleOriginCount);
+        Assert.Equal(1, e04SignalMean.AttemptedOriginCount);
+        Assert.Equal(0, e04SignalMean.SuccessfulOriginCount);
+        Assert.Equal(1, e04SignalMean.AttemptedFailedOriginCount);
+        Assert.Equal(0, e04SignalMean.DefinedMetricCount);
+        Assert.Equal(AggregateSummaryStatus.NoDefinedValues, e04SignalMean.SummaryStatus);
+        Assert.Null(e04SignalMean.Mean);
+        Assert.Equal(0, result.Coverage.PrimaryRealizedOriginCount);
+        Assert.Empty(result.Comparisons.Where(comparison => comparison.Population == DescriptiveComparisonPopulation.PrimaryRealizedCohort));
+        Assert.Equal(
+            new[] { "E02", "E03" },
+            result.Comparisons
+                .Where(comparison => comparison.Population == DescriptiveComparisonPopulation.SupplementaryPairwise)
+                .Select(comparison => comparison.TransformedExperimentIdentifier)
+                .Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_AggregationFailureIsExplicitAndAffectsTerminalLifecycle()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        DescriptiveScalarStatisticsResult FailAggregateStatistics(
+            IReadOnlyList<double> values,
+            string unit,
+            NumericContext _,
+            CancellationToken cancellationToken) => TensorSpaceDescriptiveMetricAdapter.AnalyzeScalarPopulation(
+                values,
+                unit,
+                new NumericContext(budget: new NumericBudget(1, 1, TimeSpan.FromMinutes(1))),
+                cancellationToken);
+
+        DescriptiveExperimentExecutionResult result = await new DescriptiveExperimentExecutionWorkflow(
+            new TestDependencyEvidenceProvider(),
+            aggregationStatisticsAnalyzer: FailAggregateStatistics)
+            .ExecuteAsync(new(preflight));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.CompletedWithFailures, result.Status);
+        Assert.All(result.Candidates.Single().Configurations, configuration => Assert.Equal(ConfigurationExecutionStatus.Succeeded, configuration.Status));
+        Assert.Contains(result.FailureCodes, code => code.StartsWith("aggregation.", StringComparison.Ordinal));
+        Assert.Contains(result.Aggregates, aggregate => aggregate.SummaryStatus == AggregateSummaryStatus.CalculationFailure);
+        Assert.All(result.Aggregates.Where(aggregate => aggregate.SummaryStatus == AggregateSummaryStatus.CalculationFailure), aggregate =>
+        {
+            Assert.NotNull(aggregate.SummaryFailureCode);
+            Assert.Null(aggregate.Mean);
+            Assert.NotNull(aggregate.NumericContext);
+        });
     }
 
     [Fact]
@@ -1071,6 +1278,267 @@ public sealed class ObservationDomainPreparationIntegrationTests
             Assert.Equal(0d, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.RoughnessReductionMetric).Value);
             Assert.Equal(0d, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.NetChangeDifferenceMetric).Value);
             Assert.Equal(1d, comparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.DirectionAgreementMetric).Value);
+        }
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_ValidatesPositiveFinancialSignalFamiliesAndDistinctComparisonEvidence()
+    {
+        (string Name, Func<int, decimal> ValueAt)[] families =
+        [
+            ("constant", _ => 100m),
+            ("increasing-ramp", index => 100m + index * 0.25m),
+            ("decreasing-ramp", index => 140m - index * 0.25m),
+            ("alternating", index => index % 2 == 0 ? 101m : 99m),
+            ("sinusoidal", index => 100m + (decimal)Math.Round(Math.Sin(index * Math.PI / 6d), 6)),
+            ("isolated-spike", index => 100m + (index == 64 ? 9m : 0m)),
+            ("level-shift", index => index >= 65 ? 106m : 100m),
+            ("direction-reversal", index => index < 65 ? 100m + index * 0.1m : 106.5m - (index - 65) * 0.1m),
+            ("mixed-periodic-irregular", index => 100m + index * 0.1m + (decimal)Math.Round(Math.Sin(index * Math.PI / 6d) * 0.5d, 6) + new[] { -0.2m, 0.1m, 0.3m, -0.1m, 0.2m }[index % 5]),
+            ("fixed-irregular", index => 100m + new[] { 0m, 0.4m, -0.2m, 0.7m, 0.1m, -0.3m, 0.5m, -0.1m }[index % 8]),
+            ("noisy-increasing-ramp", index => 100m + index * 0.25m + (index % 2 == 0 ? 0.2m : -0.2m)),
+        ];
+
+        foreach ((string name, Func<int, decimal> valueAt) in families)
+        {
+            decimal[] adjustedCloses = Enumerable.Range(0, 130).Select(valueAt).ToArray();
+            Assert.All(adjustedCloses, value => Assert.True(value > 0m, $"{name} must represent positive adjusted-close values."));
+            using Fixture fixture = await CreateFixtureAsync(sessionCount: 130, adjustedCloseValues: adjustedCloses);
+            DateOnly origin = fixture.Sessions[^1];
+            DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+                fixture,
+                new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+            DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+                .PrepareAsync(new(fixture.StorePath, specification));
+            Assert.True(preflight.Succeeded, $"{name}: {string.Join(";", preflight.DiagnosticCodes)}");
+
+            DescriptiveExperimentExecutionResult result = await new DescriptiveExperimentExecutionWorkflow()
+                .ExecuteAsync(new(preflight));
+            Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, result.Status);
+            DescriptiveExperimentConfigurationExecution identity = result.Candidates.Single().Configurations[0];
+            double[] signal = adjustedCloses.Skip(4).Select(value => (double)value).ToArray();
+            double[] expectedFirst = Enumerable.Range(1, signal.Length - 1)
+                .Select(index => signal[index] - signal[index - 1])
+                .ToArray();
+            double[] expectedSecond = Enumerable.Range(2, signal.Length - 2)
+                .Select(index => signal[index] - 2d * signal[index - 1] + signal[index - 2])
+                .ToArray();
+            DescriptiveSeriesPoint[] firstPoints = identity.Operations[1].Result.Metrics
+                .Single(metric => metric.Identifier == "aetherion.descriptive.signal.first-difference.v1")
+                .SeriesResult!.Points.ToArray();
+            DescriptiveSeriesPoint[] secondPoints = identity.Operations[2].Result.Metrics
+                .Single(metric => metric.Identifier == "aetherion.descriptive.signal.second-difference.v1")
+                .SeriesResult!.Points.ToArray();
+
+            Assert.Equal(expectedFirst.Length, firstPoints.Length);
+            Assert.Equal(expectedSecond.Length, secondPoints.Length);
+            for (int index = 0; index < expectedFirst.Length; index++)
+            {
+                Assert.Equal(expectedFirst[index], firstPoints[index].Value, 11);
+            }
+            for (int index = 0; index < expectedSecond.Length; index++)
+            {
+                Assert.Equal(expectedSecond[index], secondPoints[index].Value, 10);
+            }
+        }
+
+        using Fixture noisyFixture = await CreateFixtureAsync(
+            sessionCount: 130,
+            adjustedCloseValues: Enumerable.Range(0, 130)
+                .Select(index => 100m + index * 0.25m + (index % 2 == 0 ? 0.2m : -0.2m))
+                .ToArray());
+        DateOnly noisyOrigin = noisyFixture.Sessions[^1];
+        DescriptiveExperimentSpecification noisySpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            noisyFixture,
+            new DescriptiveExperimentOriginSchedule(noisyOrigin, noisyOrigin, 1));
+        DescriptiveExperimentPreflightResult noisyPreflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(noisyFixture.StorePath, noisySpecification));
+        DescriptiveExperimentExecutionResult noisyResult = await new DescriptiveExperimentExecutionWorkflow()
+            .ExecuteAsync(new(noisyPreflight));
+        PairedComparisonResult noisyComparison = noisyResult.Comparisons.Single(comparison =>
+            comparison.Population == DescriptiveComparisonPopulation.PrimaryRealizedCohort
+            && comparison.TransformedExperimentIdentifier == "E02");
+        double roughnessReduction = noisyComparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.RoughnessReductionMetric).Value!.Value;
+        DescriptiveComparisonMetricResult noisyDirection = noisyComparison.Metrics.Single(metric => metric.Identifier == DescriptiveExperimentComparisonEngine.DirectionAgreementMetric);
+        Assert.True(roughnessReduction > 0d);
+        Assert.True(noisyDirection.Value is > 0d and < 1d);
+        Assert.Equal(125, noisyDirection.Denominator);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_ClassifiesAndCountsAllNineDirectionContingencyCells()
+    {
+        (DirectionClass Identity, DirectionClass Transformed, decimal PreviousChange, decimal CurrentChange)[] cases =
+        [
+            (DirectionClass.Down, DirectionClass.Down, -1m, -1m),
+            (DirectionClass.Down, DirectionClass.Flat, 1m, -1m),
+            (DirectionClass.Down, DirectionClass.Up, 3m, -1m),
+            (DirectionClass.Flat, DirectionClass.Down, -1m, 0m),
+            (DirectionClass.Flat, DirectionClass.Flat, 0m, 0m),
+            (DirectionClass.Flat, DirectionClass.Up, 1m, 0m),
+            (DirectionClass.Up, DirectionClass.Down, -3m, 1m),
+            (DirectionClass.Up, DirectionClass.Flat, -1m, 1m),
+            (DirectionClass.Up, DirectionClass.Up, 1m, 1m),
+        ];
+        decimal[] adjustedCloses = Enumerable.Repeat(100m, cases.Length * 130).ToArray();
+        for (int candidate = 0; candidate < cases.Length; candidate++)
+        {
+            int blockStart = candidate * 130;
+            int previousEndpoint = blockStart + 128;
+            int currentEndpoint = blockStart + 129;
+            adjustedCloses[previousEndpoint] = 100m + cases[candidate].PreviousChange;
+            adjustedCloses[currentEndpoint] = adjustedCloses[previousEndpoint] + cases[candidate].CurrentChange;
+        }
+
+        Assert.All(adjustedCloses, value => Assert.True(value > 0m));
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: adjustedCloses.Length, adjustedCloseValues: adjustedCloses);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(fixture.Sessions[129], fixture.Sessions[^1], 130));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        Assert.True(preflight.Succeeded, string.Join(";", preflight.DiagnosticCodes));
+        Assert.Equal(cases.Length, preflight.Cohort!.CommonCohortEligibleCount);
+
+        DescriptiveExperimentExecutionResult result = await new DescriptiveExperimentExecutionWorkflow()
+            .ExecuteAsync(new(preflight));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, result.Status);
+        for (int candidateOrdinal = 0; candidateOrdinal < cases.Length; candidateOrdinal++)
+        {
+            var (identity, transformed, _, _) = cases[candidateOrdinal];
+            PairedComparisonResult comparison = result.Comparisons.Single(item =>
+                item.Population == DescriptiveComparisonPopulation.PrimaryRealizedCohort
+                && item.CandidateOrdinal == candidateOrdinal
+                && item.TransformedExperimentIdentifier == "E02");
+            DescriptiveComparisonMetricResult agreement = comparison.Metrics.Single(metric =>
+                metric.Identifier == DescriptiveExperimentComparisonEngine.DirectionAgreementMetric);
+            int cell = DescriptiveExperimentComparisonEngine.DirectionContingencyCellIndex(identity, transformed);
+            Assert.True(agreement.DirectionContingencyCounts[cell] > 0, $"Missing actual direction cell {identity}/{transformed}.");
+        }
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_HandlesEmptyPrimaryCohortAndAllConfigurationsFailing()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DateOnly earlyOrigin = fixture.Sessions[128];
+        DescriptiveExperimentSpecification earlySpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(earlyOrigin, earlyOrigin, 1));
+        DescriptiveExperimentPreflightResult earlyPreflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, earlySpecification));
+        Assert.True(earlyPreflight.Succeeded, string.Join(";", earlyPreflight.DiagnosticCodes));
+        Assert.Equal(0, earlyPreflight.Cohort!.CommonCohortEligibleCount);
+
+        DescriptiveExperimentExecutionResult emptyPrimary = await new DescriptiveExperimentExecutionWorkflow(new TestDependencyEvidenceProvider())
+            .ExecuteAsync(new(earlyPreflight));
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, emptyPrimary.Status);
+        Assert.Equal(0, emptyPrimary.Coverage.PrimaryRealizedOriginCount);
+        Assert.Empty(emptyPrimary.Comparisons.Where(comparison => comparison.Population == DescriptiveComparisonPopulation.PrimaryRealizedCohort));
+        Assert.Equal(2, emptyPrimary.Comparisons.Count(comparison => comparison.Population == DescriptiveComparisonPopulation.SupplementaryPairwise));
+
+        DateOnly eligibleOrigin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification completeSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(eligibleOrigin, eligibleOrigin, 1));
+        DescriptiveExperimentPreflightResult completePreflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, completeSpecification));
+        DescriptiveMetricOperationResult FailEverySignalOperation(
+            string _,
+            DescriptiveExperimentOperationKind __,
+            SignalTransformationResult transformation,
+            NumericContext ___,
+            CancellationToken cancellationToken) => TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(
+                transformation,
+                new NumericContext(budget: new NumericBudget(1, 1, TimeSpan.FromMinutes(1))),
+                cancellationToken);
+
+        DescriptiveExperimentExecutionResult allFailed = await new DescriptiveExperimentExecutionWorkflow(
+            new TestDependencyEvidenceProvider(),
+            operationExecutor: FailEverySignalOperation)
+            .ExecuteAsync(new(completePreflight));
+        Assert.Equal(ExperimentExecutionLifecycleStatus.CompletedWithFailures, allFailed.Status);
+        Assert.All(allFailed.Candidates.Single().Configurations, configuration => Assert.Equal(ConfigurationExecutionStatus.Failed, configuration.Status));
+        Assert.Empty(allFailed.Comparisons);
+        Assert.Equal(0, allFailed.Coverage.PrimaryRealizedOriginCount);
+        Assert.All(allFailed.Aggregates.Where(aggregate => aggregate.PopulationIdentifier.StartsWith("configuration.", StringComparison.Ordinal)), aggregate =>
+        {
+            Assert.Equal(1, aggregate.ExpectedOriginCount);
+            Assert.Equal(1, aggregate.AttemptedFailedOriginCount);
+            Assert.Equal(0, aggregate.DefinedMetricCount);
+            Assert.Equal(AggregateSummaryStatus.NoDefinedValues, aggregate.SummaryStatus);
+        });
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_ReportsNegativeRoughnessReductionForWarmupDiscontinuity()
+    {
+        decimal[] adjustedCloses = Enumerable.Range(0, 130)
+            .Select(index => index < 4 ? 100m : 100m + (index - 4) * 0.1m)
+            .ToArray();
+        adjustedCloses[3] = 1_000m;
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: adjustedCloses.Length, adjustedCloseValues: adjustedCloses);
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        DescriptiveExperimentExecutionResult result = await new DescriptiveExperimentExecutionWorkflow()
+            .ExecuteAsync(new(preflight));
+        PairedComparisonResult comparison = result.Comparisons.Single(item =>
+            item.Population == DescriptiveComparisonPopulation.PrimaryRealizedCohort
+            && item.TransformedExperimentIdentifier == "E02");
+        DescriptiveComparisonMetricResult reduction = comparison.Metrics.Single(metric =>
+            metric.Identifier == DescriptiveExperimentComparisonEngine.RoughnessReductionMetric);
+
+        Assert.Equal(ComparisonMetricStatus.Defined, reduction.Status);
+        Assert.True(reduction.Value < 0d);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_AppendingFutureDataPreservesMatchedNumericsButChangesImportIdentity()
+    {
+        decimal[] prefix = Enumerable.Range(0, 130).Select(index => 100m + index * 0.1m).ToArray();
+        using Fixture originalFixture = await CreateFixtureAsync(sessionCount: prefix.Length, adjustedCloseValues: prefix);
+        using Fixture appendedFixture = await CreateFixtureAsync(
+            sessionCount: prefix.Length + 1,
+            adjustedCloseValues: [.. prefix, 777m]);
+        DateOnly origin = originalFixture.Sessions[129];
+        DescriptiveExperimentSpecification originalSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            originalFixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentSpecification appendedSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            appendedFixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult originalPreflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(originalFixture.StorePath, originalSpecification));
+        DescriptiveExperimentPreflightResult appendedPreflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(appendedFixture.StorePath, appendedSpecification));
+        DescriptiveExperimentExecutionResult original = await new DescriptiveExperimentExecutionWorkflow(new TestDependencyEvidenceProvider())
+            .ExecuteAsync(new(originalPreflight));
+        DescriptiveExperimentExecutionResult appended = await new DescriptiveExperimentExecutionWorkflow(new TestDependencyEvidenceProvider())
+            .ExecuteAsync(new(appendedPreflight));
+
+        Assert.NotEqual(originalSpecification.SpecificationIdentity, appendedSpecification.SpecificationIdentity);
+        Assert.NotEqual(original.ResultContentIdentity!.Value, appended.ResultContentIdentity!.Value);
+        for (int configurationIndex = 0; configurationIndex < 4; configurationIndex++)
+        {
+            DescriptiveExperimentConfigurationExecution originalConfiguration = original.Candidates.Single().Configurations[configurationIndex];
+            DescriptiveExperimentConfigurationExecution appendedConfiguration = appended.Candidates.Single().Configurations[configurationIndex];
+            Assert.Equal(originalConfiguration.Status, appendedConfiguration.Status);
+            Assert.Equal(originalConfiguration.Metrics.Length, appendedConfiguration.Metrics.Length);
+            for (int metricIndex = 0; metricIndex < originalConfiguration.Metrics.Length; metricIndex++)
+            {
+                DescriptiveMetricValue originalMetric = originalConfiguration.Metrics[metricIndex];
+                DescriptiveMetricValue appendedMetric = appendedConfiguration.Metrics[metricIndex];
+                Assert.Equal(originalMetric.Identifier, appendedMetric.Identifier);
+                Assert.Equal(originalMetric.Status, appendedMetric.Status);
+                Assert.Equal(originalMetric.Value, appendedMetric.Value);
+                Assert.Equal(originalMetric.OriginalCoordinateSupport.ToArray(), appendedMetric.OriginalCoordinateSupport.ToArray());
+                Assert.Equal(originalMetric.SeriesResult?.Points.ToArray(), appendedMetric.SeriesResult?.Points.ToArray());
+            }
         }
     }
 
@@ -1127,12 +1595,22 @@ public sealed class ObservationDomainPreparationIntegrationTests
             fabricated,
             [],
             preflight.ExecutionContext);
-        DescriptiveExperimentExecutionWorkflow workflow = new(new TestDependencyEvidenceProvider());
+        int numericalOperationCount = 0;
+        DescriptiveExperimentExecutionWorkflow workflow = new(
+            new TestDependencyEvidenceProvider(),
+            operationExecutor: (_, _, _, _, _) =>
+            {
+                numericalOperationCount = checked(numericalOperationCount + 1);
+                throw new InvalidOperationException("Numerical operations must not run after preflight resource rejection.");
+            });
 
         DescriptiveExperimentExecutionResult fabricatedResult = await workflow.ExecuteAsync(new(fabricatedPreflight));
         DescriptiveExperimentExecutionResult boundedResult = await workflow.ExecuteAsync(new(
             preflight,
             new DescriptiveExperimentExecutionResourcePolicy(maximumConfigurationAttempts: 0)));
+        DescriptiveExperimentExecutionResult diagnosticBoundedResult = await workflow.ExecuteAsync(new(
+            preflight,
+            new DescriptiveExperimentExecutionResourcePolicy(maximumRetainedDiagnosticRecords: 0)));
 
         Assert.Equal(ExperimentExecutionLifecycleStatus.Failed, fabricatedResult.Status);
         Assert.Contains("authoritative_schedule_mismatch", fabricatedResult.FailureCodes);
@@ -1141,12 +1619,409 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(ExperimentExecutionLifecycleStatus.Failed, boundedResult.Status);
         Assert.Contains("execution_resource_limit_exceeded", boundedResult.FailureCodes);
         Assert.Equal(0, boundedResult.Coverage.AttemptedConfigurationCount);
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Failed, diagnosticBoundedResult.Status);
+        Assert.Contains("execution_resource_limit_exceeded", diagnosticBoundedResult.FailureCodes);
+        Assert.Equal(0, diagnosticBoundedResult.Coverage.AttemptedConfigurationCount);
+        Assert.Equal(0, numericalOperationCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DescriptiveExperimentExecution_FittingOrWarmupSupportMismatchIsFatalBeforeNumericalWork(bool alterFittingSupport)
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        Assert.True(preflight.Succeeded, string.Join(";", preflight.DiagnosticCodes));
+
+        DescriptiveExperimentPreflightExecutionContext context = preflight.ExecutionContext!;
+        DescriptiveExperimentCandidateOrigin candidate = Assert.Single(preflight.Cohort!.CandidateOrigins);
+        DescriptiveExperimentFittingSupport fittingSupport = candidate.FittingSupport!;
+        if (alterFittingSupport)
+        {
+            ObservationDomainPreparationRequest admissionRequest = DescriptiveExperimentPreflightWorkflow.CreateAdmissionRequest(
+                context.HistoricalDataStoreDirectory,
+                specification);
+            ObservationDomainPreparationRequest configurationRequest = DescriptiveExperimentPreflightWorkflow.CreateConfigurationRequest(
+                context.HistoricalDataStoreDirectory,
+                specification,
+                admissionRequest,
+                origin,
+                candidate.InformationCutoffUtc,
+                specification.Configurations[0]);
+            ObservationDomainSeries originalSeries = new ObservationDomainPreparationWorkflow()
+                .PrepareAdmittedDatasetForPreflight(context.Dataset, configurationRequest, CancellationToken.None)
+                .Series!;
+            decimal[] alteredValues = originalSeries.FittingValues.ToArray();
+            alteredValues[0] += 1m;
+            ObservationDomainSeries alteredSeries = new(
+                alteredValues,
+                originalSeries.FittingMappings,
+                originalSeries.WarmupValues,
+                originalSeries.WarmupMappings,
+                originalSeries.ProspectiveTargets,
+                originalSeries.MissingExpectedSessions,
+                originalSeries.Diagnostics,
+                originalSeries.Metadata);
+            fittingSupport = new DescriptiveExperimentFittingSupport(alteredSeries);
+        }
+
+        const string alteredWarmupIdentity = "aetherion.a2.warmup-support.v1:0000000000000000000000000000000000000000000000000000000000000000";
+        ImmutableArray<DescriptiveExperimentConfigurationPreflight> configurations = candidate.Configurations
+            .Select(configuration => new DescriptiveExperimentConfigurationPreflight(
+                configuration.ExperimentIdentifier,
+                configuration.TransformationConfigurationIdentity,
+                configuration.RequiredFittingObservationCount,
+                configuration.RequiredWarmupObservationCount,
+                configuration.EligibilityStatus,
+                configuration.ExclusionReasonCode,
+                configuration.PreparationStatusCode,
+                configuration.DiagnosticCodes,
+                alterFittingSupport ? fittingSupport.FittingSupportIdentity : configuration.FittingSupportIdentity,
+                alterFittingSupport ? configuration.WarmupSupportIdentity : alteredWarmupIdentity,
+                configuration.DiagnosticCodesTruncated))
+            .ToImmutableArray();
+        DescriptiveExperimentCandidateOrigin alteredCandidate = new(
+            candidate.CandidateOrdinal,
+            candidate.ScheduledOriginDate,
+            candidate.InformationCutoffUtc,
+            configurations,
+            candidate.CommonCohortMember,
+            candidate.ExclusionReasonCodes,
+            fittingSupport);
+        DescriptiveExperimentCohort alteredCohort = DescriptiveExperimentCohort.Create(
+            specification,
+            preflight.Cohort.EffectiveResourcePolicy,
+            [origin],
+            [alteredCandidate]);
+        DescriptiveExperimentPreflightResult alteredPreflight = DescriptiveExperimentPreflightResult.Completed(
+            specification,
+            alteredCohort,
+            context);
+        DescriptiveExperimentExecutionWorkflow workflow = new(
+            new TestDependencyEvidenceProvider(),
+            operationExecutor: (_, _, _, _, _) => throw new InvalidOperationException("Numerical operations must not execute after support-integrity failure."));
+
+        DescriptiveExperimentExecutionResult result = await workflow.ExecuteAsync(new(alteredPreflight));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Failed, result.Status);
+        Assert.Contains("cohort_support_identity_mismatch", result.FailureCodes);
+        Assert.Equal(0, result.Coverage.AttemptedConfigurationCount);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_RejectsUnsupportedPolicyBeforeDependencyOrNumericalExecution()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        int numericalOperations = 0;
+        DescriptiveExperimentExecutionWorkflow workflow = new(
+            new FailingDependencyEvidenceProvider("unexpected_dependency_verification"),
+            operationExecutor: (_, _, _, _, _) =>
+            {
+                numericalOperations++;
+                throw new InvalidOperationException("Numerical operations must not execute for an unsupported policy.");
+            },
+            supportedSpecificationValidator: _ => false);
+
+        DescriptiveExperimentExecutionResult result = await workflow.ExecuteAsync(new(preflight));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Failed, result.Status);
+        Assert.Contains("unsupported_experiment_policy", result.FailureCodes);
+        Assert.Equal(0, numericalOperations);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_LoadedAssemblyEvidenceMismatchFailsClosed()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130);
+        DateOnly origin = fixture.Sessions[^1];
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        DescriptiveExperimentExecutionWorkflow workflow = new(
+            new FailingDependencyEvidenceProvider("loaded_assembly_hash_mismatch"),
+            operationExecutor: (_, _, _, _, _) => throw new InvalidOperationException("Numerical operations must not execute without verified assemblies."));
+
+        DescriptiveExperimentExecutionResult result = await workflow.ExecuteAsync(new(preflight));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Failed, result.Status);
+        Assert.Contains("dependency_verification.loaded_assembly_hash_mismatch", result.FailureCodes);
+        Assert.Equal(0, result.Coverage.AttemptedConfigurationCount);
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecution_FuturePriceMutationChangesImportIdentityButNotMatchedNumerics()
+    {
+        using Fixture original = await CreateFixtureAsync(sessionCount: 140);
+        using Fixture futureChanged = await CreateFixtureAsync(sessionCount: 140, alterPricesFromIndex: 135);
+        DateOnly origin = original.Sessions[129];
+        DescriptiveExperimentSpecification originalSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            original,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentSpecification changedSpecification = await CreateDescriptiveExperimentSpecificationAsync(
+            futureChanged,
+            new DescriptiveExperimentOriginSchedule(origin, origin, 1));
+        DescriptiveExperimentPreflightWorkflow preflightWorkflow = new();
+        DescriptiveExperimentPreflightResult originalPreflight = await preflightWorkflow.PrepareAsync(new(original.StorePath, originalSpecification));
+        DescriptiveExperimentPreflightResult changedPreflight = await preflightWorkflow.PrepareAsync(new(futureChanged.StorePath, changedSpecification));
+        DescriptiveExperimentExecutionWorkflow executionWorkflow = new(new TestDependencyEvidenceProvider());
+
+        DescriptiveExperimentExecutionResult originalResult = await executionWorkflow.ExecuteAsync(new(originalPreflight));
+        DescriptiveExperimentExecutionResult changedResult = await executionWorkflow.ExecuteAsync(new(changedPreflight));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, originalResult.Status);
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, changedResult.Status);
+        Assert.NotEqual(originalSpecification.Source.ContentFingerprint, changedSpecification.Source.ContentFingerprint);
+        Assert.NotEqual(originalSpecification.SpecificationIdentity, changedSpecification.SpecificationIdentity);
+        Assert.NotEqual(originalResult.Cohort.CohortIdentity, changedResult.Cohort.CohortIdentity);
+        for (int configurationIndex = 0; configurationIndex < DescriptiveExperimentResourcePolicy.FixedConfigurationCount; configurationIndex++)
+        {
+            DescriptiveExperimentConfigurationExecution originalConfiguration = originalResult.Candidates.Single().Configurations[configurationIndex];
+            DescriptiveExperimentConfigurationExecution changedConfiguration = changedResult.Candidates.Single().Configurations[configurationIndex];
+            Assert.Equal(
+                originalConfiguration.Transformation!.TransformedSignal.Values.ToArray(),
+                changedConfiguration.Transformation!.TransformedSignal.Values.ToArray());
+            Assert.Equal(
+                originalConfiguration.Metrics.Select(metric => (
+                    metric.Identifier,
+                    metric.Status,
+                    metric.Value,
+                    metric.SampleCount,
+                    metric.ExpectedSampleCount,
+                    metric.NumericalUnit)).ToArray(),
+                changedConfiguration.Metrics.Select(metric => (
+                    metric.Identifier,
+                    metric.Status,
+                    metric.Value,
+                    metric.SampleCount,
+                    metric.ExpectedSampleCount,
+                    metric.NumericalUnit)).ToArray());
+        }
+    }
+
+    [Fact]
+    public async Task DescriptiveExperimentExecutionIdentity_HasFixedEmptyCohortKnownAnswerVectors()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 130, importIdOverride: "import-00000000000000000000000000000000");
+        DateOnly weekend = new(2023, 1, 7);
+        DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
+            fixture,
+            new DescriptiveExperimentOriginSchedule(weekend, weekend, 1));
+        DescriptiveExperimentPreflightResult preflight = await new DescriptiveExperimentPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, specification));
+        Assert.True(preflight.Succeeded, string.Join(";", preflight.DiagnosticCodes));
+        Assert.Empty(preflight.Cohort!.CandidateOrigins);
+
+        NumericalDependencyBaseline baseline = NumericalDependencyBaseline.AcceptedTensorSpaceT5;
+        NumericalDependencyEvidence evidence = new(
+            baseline.SourceCommit,
+            NumericalDependencyBaseline.AcceptedBuildTimeSourceEvidenceProvenance,
+            NumericalDependencyBaseline.AcceptedBuildTimeSourceWorkingTreeClean,
+            baseline.CorePackageIdentity,
+            baseline.CorePackageArchiveSha256,
+            baseline.CorePackageArchiveSha256,
+            baseline.SignalProcessingPackageIdentity,
+            baseline.SignalProcessingPackageArchiveSha256,
+            baseline.SignalProcessingPackageArchiveSha256,
+            new NumericalAssemblyEvidence(
+                "TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+                "test-core.dll",
+                baseline.CoreAssemblySha256),
+            new NumericalAssemblyEvidence(
+                "TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+                "test-signal.dll",
+                baseline.SignalProcessingAssemblySha256),
+            ".NET test runtime",
+            "X64",
+            "X64");
+        DescriptiveExperimentExecutionResourcePolicy limits = DescriptiveExperimentExecutionResourcePolicy.Default;
+        ExperimentExecutionPolicyIdentity policy = DescriptiveExperimentExecutionIdentity.CalculateExecutionPolicyIdentity(
+            specification,
+            preflight.Cohort,
+            limits,
+            CancellationToken.None);
+        NumericalResultIdentity numerical = DescriptiveExperimentExecutionIdentity.CalculateNumericalResultIdentity(
+            specification,
+            [],
+            [],
+            evidence,
+            CancellationToken.None);
+        ExecutionCoverage coverage = new(
+            0,
+            0,
+            0,
+            0,
+            DescriptiveExperimentConfiguration.FixedMatrix.Select(configuration => new ConfigurationExecutionCoverage(
+                configuration.ExperimentIdentifier,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0)),
+            0,
+            0);
+        ResultContentIdentity content = DescriptiveExperimentExecutionIdentity.CalculateResultContentIdentity(
+            ExperimentExecutionLifecycleStatus.Completed,
+            preflight.Cohort,
+            [],
+            [],
+            [],
+            coverage,
+            policy,
+            numerical,
+            [],
+            CancellationToken.None);
+
+        Assert.Equal(
+            "aetherion.a2.descriptive-experiment-specification.v2:33e64ca4714ec1a877b399a2550f47c77fa54caad885e7cb7589317009b2b20b",
+            specification.SpecificationIdentity);
+        Assert.Equal(
+            "aetherion.a2.descriptive-preflight-cohort.v1:540f68d9a5406abab8871ba55eea4f13cc797caa5b9b55735f1211387cfcc878",
+            preflight.Cohort.CohortIdentity);
+        Assert.Equal(
+            "aetherion.a2.execution-policy.v1:aa35b54253030485127b3affdc9bba2a13a8673c4735f9651741e6d642fa6469",
+            policy.Value);
+        Assert.Equal(
+            "aetherion.a2.numerical-result.v1:9a3a1debc62e2d244aad60c37771ff90f994701bb45e84dd78a547972bce51d4",
+            numerical.Value);
+        Assert.Equal(
+            "aetherion.a2.result-content.v1:f17dbc9882746c642f025b30805fd42a31bdfc16f4ddd8dbae3dcd76ddd5ade0",
+            content.Value);
+
+        NumericalDependencyEvidence changedRuntimeEvidence = new(
+            evidence.SourceCommit,
+            evidence.SourceEvidenceProvenance,
+            evidence.BuildTimeSourceWorkingTreeClean,
+            evidence.CorePackageIdentity,
+            evidence.CorePackageArchiveSha256,
+            evidence.CoreResolvedPackageSha256,
+            evidence.SignalProcessingPackageIdentity,
+            evidence.SignalProcessingPackageArchiveSha256,
+            evidence.SignalProcessingResolvedPackageSha256,
+            evidence.CoreAssembly,
+            evidence.SignalProcessingAssembly,
+            ".NET alternate runtime",
+            "X64",
+            "X64");
+        NumericalResultIdentity changedNumerical = DescriptiveExperimentExecutionIdentity.CalculateNumericalResultIdentity(
+            specification,
+            [],
+            [],
+            changedRuntimeEvidence,
+            CancellationToken.None);
+        Assert.NotEqual(numerical.Value, changedNumerical.Value);
+        ResultContentIdentity changedLifecycle = DescriptiveExperimentExecutionIdentity.CalculateResultContentIdentity(
+            ExperimentExecutionLifecycleStatus.CompletedWithFailures,
+            preflight.Cohort,
+            [],
+            [],
+            [],
+            coverage,
+            policy,
+            numerical,
+            [],
+            CancellationToken.None);
+        Assert.NotEqual(content.Value, changedLifecycle.Value);
+    }
+
+    [Fact]
+    public async Task TensorSpaceDependencyVerificationHelpers_FailClosedOnMissingAndContradictoryEvidence()
+    {
+        string temporaryRoot = Path.Combine(Path.GetTempPath(), $"aetherion-dependency-evidence-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(temporaryRoot);
+        try
+        {
+            NumericalDependencyVerificationException missingRestore = Assert.Throws<NumericalDependencyVerificationException>(
+                () => TensorSpaceNumericalDependencyEvidenceProvider.FindProjectAssetsFile(temporaryRoot));
+            Assert.Equal("project_restore_evidence_unavailable", missingRestore.Code);
+
+            string packagePath = Path.Combine(temporaryRoot, "TensorSpace.Core.1.0.0.nupkg");
+            await File.WriteAllBytesAsync(packagePath, [1, 2, 3, 4]);
+            NumericalDependencyVerificationException packageHashMismatch = await Assert.ThrowsAsync<NumericalDependencyVerificationException>(
+                () => TensorSpaceNumericalDependencyEvidenceProvider.VerifyPackageArchiveHashAsync(
+                    packagePath,
+                    new string('0', 64),
+                    CancellationToken.None));
+            Assert.Equal("accepted_package_archive_hash_mismatch", packageHashMismatch.Code);
+
+            System.Reflection.Assembly coreAssembly = typeof(TensorSpace.Core.Execution.NumericContext).Assembly;
+            NumericalDependencyVerificationException loadedHashMismatch = await Assert.ThrowsAsync<NumericalDependencyVerificationException>(
+                () => TensorSpaceNumericalDependencyEvidenceProvider.VerifyAssemblyAsync(
+                    coreAssembly,
+                    coreAssembly.FullName!,
+                    new string('0', 64),
+                    CancellationToken.None));
+            Assert.Equal("loaded_assembly_hash_mismatch", loadedHashMismatch.Code);
+
+            System.Reflection.Assembly dynamicAssembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
+                new System.Reflection.AssemblyName("Aetherion.DependencyEvidence.Dynamic"),
+                System.Reflection.Emit.AssemblyBuilderAccess.Run);
+            NumericalDependencyVerificationException missingLocation = await Assert.ThrowsAsync<NumericalDependencyVerificationException>(
+                () => TensorSpaceNumericalDependencyEvidenceProvider.VerifyAssemblyAsync(
+                    dynamicAssembly,
+                    dynamicAssembly.FullName!,
+                    new string('0', 64),
+                    CancellationToken.None));
+            Assert.Equal("loaded_assembly_identity_or_location_unavailable", missingLocation.Code);
+
+            NumericalDependencyBaseline baseline = NumericalDependencyBaseline.AcceptedTensorSpaceT5;
+            NumericalAssemblyEvidence coreEvidence = new("TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", "test-core.dll", baseline.CoreAssemblySha256);
+            NumericalAssemblyEvidence signalEvidence = new("TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", "test-signal.dll", baseline.SignalProcessingAssemblySha256);
+            NumericalDependencyEvidence CreateEvidence(string sourceCommit, string provenance, bool clean) => new(
+                sourceCommit,
+                provenance,
+                clean,
+                baseline.CorePackageIdentity,
+                baseline.CorePackageArchiveSha256,
+                baseline.CorePackageArchiveSha256,
+                baseline.SignalProcessingPackageIdentity,
+                baseline.SignalProcessingPackageArchiveSha256,
+                baseline.SignalProcessingPackageArchiveSha256,
+                coreEvidence,
+                signalEvidence,
+                ".NET test runtime",
+                "X64",
+                "X64");
+
+            Assert.Throws<ArgumentException>(() => CreateEvidence(
+                new string('f', 40),
+                NumericalDependencyBaseline.AcceptedBuildTimeSourceEvidenceProvenance,
+                true));
+            Assert.Throws<ArgumentException>(() => CreateEvidence(
+                baseline.SourceCommit,
+                "contradictory-source-provenance",
+                true));
+            Assert.Throws<ArgumentException>(() => CreateEvidence(
+                baseline.SourceCommit,
+                NumericalDependencyBaseline.AcceptedBuildTimeSourceEvidenceProvenance,
+                false));
+        }
+        finally
+        {
+            Directory.Delete(temporaryRoot, recursive: true);
+        }
     }
 
     [Theory]
     [InlineData("during-cohort-validation")]
     [InlineData("before-transformation")]
     [InlineData("before-comparison")]
+    [InlineData("before-aggregate-statistics")]
+    [InlineData("after-aggregate-statistics")]
     [InlineData("before-final-publication")]
     public async Task DescriptiveExperimentExecution_CancellationAtDeterministicCheckpointsPropagates(string targetCheckpoint)
     {
@@ -1287,7 +2162,7 @@ public sealed class ObservationDomainPreparationIntegrationTests
     }
 
     [Fact]
-    public async Task DescriptiveExperimentPreflight_StrideUsesScheduledSessionsAndKeepsMissingOriginCandidate()
+    public async Task DescriptiveExperimentExecution_CompressesMissingSessionsAndKeepsMissingOriginCandidate()
     {
         using Fixture fixture = await CreateFixtureAsync(sessionCount: 140, omittedSessionIndices: [131]);
         DescriptiveExperimentSpecification specification = await CreateDescriptiveExperimentSpecificationAsync(
@@ -1308,6 +2183,17 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Contains(
             "aetherion.a2.observation_domain.missing_expected_session_compressed",
             cohort.CandidateOrigins[2].Configurations[3].DiagnosticCodes);
+
+        DescriptiveExperimentExecutionResult execution = await new DescriptiveExperimentExecutionWorkflow(new TestDependencyEvidenceProvider())
+            .ExecuteAsync(new(result));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, execution.Status);
+        Assert.Equal(ConfigurationExecutionStatus.NotAttemptedPreflightExcluded,
+            execution.Candidates[1].Configurations[0].Status);
+        Assert.All(execution.Candidates[0].Configurations.Concat(execution.Candidates[2].Configurations),
+            configuration => Assert.Equal(ConfigurationExecutionStatus.Succeeded, configuration.Status));
+        Assert.DoesNotContain(fixture.Sessions[131], execution.Candidates[2].Configurations[0]
+            .Transformation!.TransformedSignal.SourceMappings.Select(mapping => mapping.OriginalSessionDate));
     }
 
     [Fact]
@@ -1358,6 +2244,17 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(cutoff, candidate.InformationCutoffUtc);
         Assert.All(candidate.FittingSupport!.OriginalCoordinateMappings, mapping => Assert.True(mapping.DataAvailableAtUtc <= cutoff));
         Assert.DoesNotContain(fixture.Sessions[5], candidate.FittingSupport.OriginalCoordinateMappings.Select(mapping => mapping.OriginalSessionDate));
+
+        DescriptiveExperimentExecutionResult execution = await new DescriptiveExperimentExecutionWorkflow(new TestDependencyEvidenceProvider())
+            .ExecuteAsync(new(result));
+
+        Assert.Equal(ExperimentExecutionLifecycleStatus.Completed, execution.Status);
+        Assert.All(execution.Candidates.Single().Configurations, configuration =>
+        {
+            Assert.Equal(ConfigurationExecutionStatus.Succeeded, configuration.Status);
+            Assert.DoesNotContain(fixture.Sessions[5], configuration.Transformation!.TransformedSignal.SourceMappings
+                .Select(mapping => mapping.OriginalSessionDate));
+        });
     }
 
     [Fact]
@@ -1789,19 +2686,29 @@ public sealed class ObservationDomainPreparationIntegrationTests
             NumericalDependencyBaseline baseline = NumericalDependencyBaseline.AcceptedTensorSpaceT5;
             NumericalDependencyEvidence evidence = new(
                 baseline.SourceCommit,
-                true,
+                NumericalDependencyBaseline.AcceptedBuildTimeSourceEvidenceProvenance,
+                NumericalDependencyBaseline.AcceptedBuildTimeSourceWorkingTreeClean,
                 baseline.CorePackageIdentity,
                 baseline.CorePackageArchiveSha256,
                 baseline.CorePackageArchiveSha256,
                 baseline.SignalProcessingPackageIdentity,
                 baseline.SignalProcessingPackageArchiveSha256,
                 baseline.SignalProcessingPackageArchiveSha256,
-                new NumericalAssemblyEvidence("TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", "test-core.dll", new string('a', 64)),
-                new NumericalAssemblyEvidence("TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", "test-signal.dll", new string('b', 64)),
+                new NumericalAssemblyEvidence("TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", "test-core.dll", baseline.CoreAssemblySha256),
+                new NumericalAssemblyEvidence("TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", "test-signal.dll", baseline.SignalProcessingAssemblySha256),
                 ".NET test runtime",
                 "X64",
                 "X64");
             return Task.FromResult(evidence);
+        }
+    }
+
+    private sealed class FailingDependencyEvidenceProvider(string code) : INumericalDependencyEvidenceProvider
+    {
+        public Task<NumericalDependencyEvidence> VerifyAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromException<NumericalDependencyEvidence>(new NumericalDependencyVerificationException(code));
         }
     }
 

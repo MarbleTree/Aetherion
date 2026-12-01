@@ -7,6 +7,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
 
 $AcceptedTensorSpaceCommit = '499e2dff34637386bdea82663d0871fe08fe6392'
 $AetherionRoot = (Resolve-Path $AetherionRoot).Path
@@ -36,6 +37,61 @@ function Get-Sha256 {
 	}
 
 	return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+}
+
+function Get-PackageAssemblyEvidence {
+	param(
+		[Parameter(Mandatory = $true)][string]$PackagePath,
+		[Parameter(Mandatory = $true)][string]$AssemblyFileName
+	)
+
+	$packageStream = [System.IO.File]::OpenRead($PackagePath)
+	try {
+		$archive = [System.IO.Compression.ZipArchive]::new($packageStream, [System.IO.Compression.ZipArchiveMode]::Read)
+		try {
+			$entryPath = 'lib/net10.0/' + $AssemblyFileName
+			$entry = $archive.GetEntry($entryPath)
+			if ($null -eq $entry) {
+				throw "Verified package archive does not contain expected assembly entry $entryPath."
+			}
+
+			$entryStream = $entry.Open()
+			try {
+				$memoryStream = New-Object System.IO.MemoryStream
+				try {
+					$entryStream.CopyTo($memoryStream)
+					$assemblyBytes = $memoryStream.ToArray()
+				}
+				finally {
+					$memoryStream.Dispose()
+				}
+			}
+			finally {
+				$entryStream.Dispose()
+			}
+		}
+		finally {
+			$archive.Dispose()
+		}
+	}
+	finally {
+		$packageStream.Dispose()
+	}
+
+	$sha256 = [Security.Cryptography.SHA256]::Create()
+	try {
+		$assemblyHash = [BitConverter]::ToString($sha256.ComputeHash($assemblyBytes)).Replace('-', '').ToLowerInvariant()
+	}
+	finally {
+		$sha256.Dispose()
+	}
+
+	$assemblyIdentity = [Reflection.Assembly]::Load($assemblyBytes).GetName().FullName
+	return [ordered]@{
+		EntryPath = $entryPath
+		AssemblyIdentity = $assemblyIdentity
+		AssemblySha256 = $assemblyHash
+	}
 }
 
 $SourceCommit = (& git -C $TensorSpaceRoot rev-parse HEAD).Trim()
@@ -88,9 +144,9 @@ foreach ($PackageId in @('TensorSpace.Core', 'TensorSpace.SignalProcessing')) {
 		throw "Resolved isolated-cache package hash for $PackageId differs from the intended local-feed artifact."
 	}
 
-	$PackageAssembly = Join-Path (Join-Path $PackageCacheDirectory 'lib\net10.0') ($PackageId + '.dll')
-	$PackageAssemblyIdentity = [Reflection.AssemblyName]::GetAssemblyName($PackageAssembly).FullName
-	$PackageAssemblyHash = Get-Sha256 $PackageAssembly
+	$PackageAssemblyEvidence = Get-PackageAssemblyEvidence $PackageEvidence[$PackageId].PackagePath ($PackageId + '.dll')
+	$PackageAssemblyIdentity = $PackageAssemblyEvidence.AssemblyIdentity
+	$PackageAssemblyHash = $PackageAssemblyEvidence.AssemblySha256
 	$Consumers = @{}
 	foreach ($OutputDirectory in @($ConsumerOutput, $IntegrationConsumerOutput)) {
 		$ConsumerAssembly = Join-Path $OutputDirectory ($PackageId + '.dll')
@@ -110,6 +166,7 @@ foreach ($PackageId in @('TensorSpace.Core', 'TensorSpace.SignalProcessing')) {
 		PackagePathInIsolatedCache = $Library.Value.path
 		FeedPackageSha256 = $PackageEvidence[$PackageId].PackageSha256
 		ResolvedCachePackageSha256 = $CachedPackageHash
+		PackageAssemblyArchiveEntry = $PackageAssemblyEvidence.EntryPath
 		PackageAssemblyIdentity = $PackageAssemblyIdentity
 		PackageAssemblySha256 = $PackageAssemblyHash
 		AetherionConsumerAssemblies = $Consumers

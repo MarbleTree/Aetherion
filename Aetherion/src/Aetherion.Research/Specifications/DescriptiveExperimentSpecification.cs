@@ -362,6 +362,8 @@ public sealed record DescriptiveExperimentConfiguration
 public sealed record NumericalDependencyBaseline
 {
     public const string AcceptedTensorSpaceT5SourceCommit = "499e2dff34637386bdea82663d0871fe08fe6392";
+    public const string AcceptedBuildTimeSourceEvidenceProvenance = "aetherion.tensorspace.accepted-build-baseline.inherited.v1";
+    public const bool AcceptedBuildTimeSourceWorkingTreeClean = true;
 
     public NumericalDependencyBaseline(
         string sourceCommit,
@@ -383,6 +385,8 @@ public sealed record NumericalDependencyBaseline
     public string SignalProcessingPackageIdentity => "TensorSpace.SignalProcessing/1.0.0";
     public string CorePackageArchiveSha256 { get; }
     public string SignalProcessingPackageArchiveSha256 { get; }
+    public string CoreAssemblySha256 => "d8aac149904e9634299d1e8a69f982fc65c13f3989cebef225caa506f0620525";
+    public string SignalProcessingAssemblySha256 => "3923a46537755c9d260e3b6be28d357b697f9f76a719a88891a74b2469e9c3d7";
 
     public static NumericalDependencyBaseline AcceptedTensorSpaceT5 { get; } = new(
         AcceptedTensorSpaceT5SourceCommit,

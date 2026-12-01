@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using Aetherion.Analysis.Contracts;
+using Aetherion.Analysis.TensorSpace;
 using Aetherion.Research.Specifications;
+using TensorSpace.Core.Execution;
 
 namespace Aetherion.Research.Contracts;
 
@@ -24,16 +26,24 @@ internal static class DescriptiveExperimentAggregation
         "aetherion.descriptive.residual.maximum-absolute.v1",
     ];
 
-    public static ImmutableArray<DescriptiveMetricAggregate> Build(
+    public static DescriptiveExperimentAggregationBuildResult Build(
         DescriptiveExperimentCohort cohort,
         IReadOnlyList<DescriptiveExperimentCandidateExecution> candidates,
         IReadOnlyList<PairedComparisonResult> comparisons,
-        CancellationToken cancellationToken)
+        NumericContext numericContext,
+        DescriptiveExperimentExecutionResourcePolicy limits,
+        CancellationToken cancellationToken,
+        Action<string, CancellationToken>? cancellationCheckpoint = null,
+        Func<IReadOnlyList<double>, string, NumericContext, CancellationToken, DescriptiveScalarStatisticsResult>? statisticsAnalyzer = null)
     {
         ArgumentNullException.ThrowIfNull(cohort);
         ArgumentNullException.ThrowIfNull(candidates);
         ArgumentNullException.ThrowIfNull(comparisons);
+        ArgumentNullException.ThrowIfNull(numericContext);
+        ArgumentNullException.ThrowIfNull(limits);
         ImmutableArray<DescriptiveMetricAggregate>.Builder aggregates = ImmutableArray.CreateBuilder<DescriptiveMetricAggregate>(80);
+        AggregationAccounting accounting = new();
+        ImmutableArray<string>.Builder failureCodes = ImmutableArray.CreateBuilder<string>();
         foreach (DescriptiveExperimentConfiguration configuration in DescriptiveExperimentConfiguration.FixedMatrix)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -46,19 +56,24 @@ internal static class DescriptiveExperimentAggregation
                 int attempted = 0;
                 int successful = 0;
                 int undefined = 0;
-                int failed = 0;
+                int successfulUnavailable = 0;
                 List<double> values = [];
                 string unit = GetDefaultUnit(cohort, metricIdentifier);
                 foreach (DescriptiveExperimentCandidateExecution candidate in candidates)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    CheckCancellation(cancellationToken, "during-configuration-aggregation", cancellationCheckpoint);
                     DescriptiveExperimentConfigurationExecution execution = candidate.Configurations[configurationIndex];
                     if (execution.Status is ConfigurationExecutionStatus.Succeeded or ConfigurationExecutionStatus.Failed)
                     {
                         attempted = checked(attempted + 1);
                     }
 
-                    if (execution.Succeeded) successful = checked(successful + 1);
+                    if (execution.Status != ConfigurationExecutionStatus.Succeeded)
+                    {
+                        continue;
+                    }
+
+                    successful = checked(successful + 1);
                     DescriptiveMetricValue? metric = execution.Metrics.SingleOrDefault(item => item.Identifier == metricIdentifier);
                     if (metric?.Status == DescriptiveMetricStatus.Available && metric.Value.HasValue)
                     {
@@ -72,12 +87,12 @@ internal static class DescriptiveExperimentAggregation
                     }
                     else
                     {
-                        failed = checked(failed + 1);
+                        successfulUnavailable = checked(successfulUnavailable + 1);
                         if (metric is not null) unit = metric.NumericalUnit;
                     }
                 }
 
-                aggregates.Add(CreateAggregate(
+                DescriptiveMetricAggregate aggregate = CreateAggregate(
                     "configuration." + configuration.ExperimentIdentifier,
                     metricIdentifier,
                     unit,
@@ -85,9 +100,23 @@ internal static class DescriptiveExperimentAggregation
                     eligible,
                     attempted,
                     successful,
+                    expected - eligible,
+                    eligible - attempted,
+                    attempted - successful,
                     values,
                     undefined,
-                    failed));
+                    successfulUnavailable,
+                    numericContext,
+                    limits,
+                    cancellationToken,
+                    cancellationCheckpoint,
+                    accounting,
+                    statisticsAnalyzer);
+                aggregates.Add(aggregate);
+                if (aggregate.SummaryStatus == AggregateSummaryStatus.CalculationFailure)
+                {
+                    failureCodes.Add("aggregation." + configuration.ExperimentIdentifier + "." + metricIdentifier + "." + aggregate.SummaryFailureCode);
+                }
             }
         }
 
@@ -119,13 +148,12 @@ internal static class DescriptiveExperimentAggregation
                         && comparison.TransformedExperimentIdentifier == transformedIdentifier)
                     .ToArray();
                 int attempted = group.Length;
-                int successful = group.Count(comparison => comparison.Metrics.All(metric => metric.Status != ComparisonMetricStatus.CalculationFailure));
                 foreach (string metricIdentifier in comparisonMetrics)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    CheckCancellation(cancellationToken, "during-comparison-aggregation", cancellationCheckpoint);
                     int defined = 0;
                     int undefined = 0;
-                    int failed = 0;
+                    int successful = 0;
                     List<double> values = [];
                     string unit = GetComparisonUnit(cohort, metricIdentifier);
                     foreach (PairedComparisonResult comparison in group)
@@ -135,22 +163,19 @@ internal static class DescriptiveExperimentAggregation
                         if (metric.Status == ComparisonMetricStatus.Defined && metric.Value.HasValue)
                         {
                             defined = checked(defined + 1);
+                            successful = checked(successful + 1);
                             values.Add(metric.Value.Value);
                             unit = metric.NumericalUnit;
                         }
                         else if (metric.Status == ComparisonMetricStatus.MathematicallyUndefined)
                         {
                             undefined = checked(undefined + 1);
+                            successful = checked(successful + 1);
                             unit = metric.NumericalUnit;
-                        }
-                        else
-                        {
-                            failed = checked(failed + 1);
                         }
                     }
 
-                    failed = checked(failed + expected - group.Length);
-                    aggregates.Add(CreateAggregate(
+                    DescriptiveMetricAggregate aggregate = CreateAggregate(
                         population.ToString() + ".E01-" + transformedIdentifier,
                         metricIdentifier,
                         unit,
@@ -158,14 +183,33 @@ internal static class DescriptiveExperimentAggregation
                         eligible,
                         attempted,
                         successful,
+                        expected - eligible,
+                        eligible - attempted,
+                        attempted - successful,
                         values,
                         undefined,
-                        failed));
+                        0,
+                        numericContext,
+                        limits,
+                        cancellationToken,
+                        cancellationCheckpoint,
+                        accounting,
+                        statisticsAnalyzer);
+                    aggregates.Add(aggregate);
+                    if (aggregate.SummaryStatus == AggregateSummaryStatus.CalculationFailure)
+                    {
+                        failureCodes.Add("aggregation." + population + ".E01-" + transformedIdentifier + "." + metricIdentifier + "." + aggregate.SummaryFailureCode);
+                    }
                 }
             }
         }
 
-        return aggregates.ToImmutable();
+        return new DescriptiveExperimentAggregationBuildResult(
+            aggregates.ToImmutable(),
+            accounting.StatisticsOperationCount,
+            accounting.DiagnosticReferenceCount,
+            accounting.DiagnosticWarningReferenceCount,
+            failureCodes.ToImmutable());
     }
 
     private static DescriptiveMetricAggregate CreateAggregate(
@@ -176,35 +220,108 @@ internal static class DescriptiveExperimentAggregation
         int eligible,
         int attempted,
         int successful,
+        int preflightExcluded,
+        int eligibleNotAttempted,
+        int attemptedFailed,
         IReadOnlyList<double> values,
         int undefined,
-        int failed)
+        int successfulUnavailable,
+        NumericContext numericContext,
+        DescriptiveExperimentExecutionResourcePolicy limits,
+        CancellationToken cancellationToken,
+        Action<string, CancellationToken>? cancellationCheckpoint,
+        AggregationAccounting accounting,
+        Func<IReadOnlyList<double>, string, NumericContext, CancellationToken, DescriptiveScalarStatisticsResult>? statisticsAnalyzer)
     {
-        double? mean = null;
-        double? minimum = null;
-        double? maximum = null;
-        if (values.Count > 0)
+        if (values.Count == 0)
         {
-            double sum = 0d;
-            double compensation = 0d;
-            double low = values[0];
-            double high = values[0];
-            foreach (double value in values)
-            {
-                if (!double.IsFinite(value)) throw new InvalidOperationException("Cross-origin aggregation received a nonfinite metric value.");
-                double adjusted = value - compensation;
-                double next = sum + adjusted;
-                compensation = (next - sum) - adjusted;
-                sum = next;
-                low = Math.Min(low, value);
-                high = Math.Max(high, value);
-            }
+            return new DescriptiveMetricAggregate(
+                populationIdentifier,
+                metricIdentifier,
+                numericalUnit,
+                expected,
+                eligible,
+                attempted,
+                successful,
+                preflightExcluded,
+                eligibleNotAttempted,
+                attemptedFailed,
+                0,
+                undefined,
+                successfulUnavailable,
+                AggregateSummaryStatus.NoDefinedValues,
+                null,
+                null,
+                [],
+                null,
+                null,
+                null);
+        }
 
-            double average = sum / values.Count;
-            if (!double.IsFinite(average)) throw new InvalidOperationException("Cross-origin mean is nonfinite.");
-            mean = average;
-            minimum = low;
-            maximum = high;
+        CheckCancellation(cancellationToken, "before-aggregate-statistics", cancellationCheckpoint);
+        accounting.StatisticsOperationCount = checked(accounting.StatisticsOperationCount + 1);
+        DescriptiveScalarStatisticsResult statistics = statisticsAnalyzer is null
+            ? TensorSpaceDescriptiveMetricAdapter.AnalyzeScalarPopulation(values, numericalUnit, numericContext, cancellationToken)
+            : statisticsAnalyzer(values, numericalUnit, numericContext, cancellationToken);
+        CheckCancellation(cancellationToken, "after-aggregate-statistics", cancellationCheckpoint);
+        int diagnosticReferences = statistics.Diagnostics.Length;
+        int warningReferences = statistics.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length);
+        bool warningLimitExceeded = statistics.Diagnostics.Any(diagnostic =>
+            diagnostic.Warnings.Length > limits.MaximumWarningsPerDiagnostic);
+        if (diagnosticReferences > DescriptiveExperimentExecutionResourcePolicy.MaximumDiagnosticsPerAdapterInvocation
+            || warningLimitExceeded
+            || checked(accounting.DiagnosticReferenceCount + diagnosticReferences) > limits.MaximumRetainedDiagnosticRecords
+            || checked(accounting.DiagnosticWarningReferenceCount + warningReferences) > limits.MaximumRetainedDiagnosticWarningReferences)
+        {
+            return new DescriptiveMetricAggregate(
+                populationIdentifier,
+                metricIdentifier,
+                numericalUnit,
+                expected,
+                eligible,
+                attempted,
+                successful,
+                preflightExcluded,
+                eligibleNotAttempted,
+                attemptedFailed,
+                values.Count,
+                undefined,
+                successfulUnavailable,
+                AggregateSummaryStatus.CalculationFailure,
+                "aggregation_diagnostic_resource_limit_exceeded",
+                statistics.NumericContext,
+                [],
+                null,
+                null,
+                null);
+        }
+
+        accounting.DiagnosticReferenceCount = checked(accounting.DiagnosticReferenceCount + diagnosticReferences);
+        accounting.DiagnosticWarningReferenceCount = checked(accounting.DiagnosticWarningReferenceCount + warningReferences);
+
+        if (!statistics.Succeeded)
+        {
+            return new DescriptiveMetricAggregate(
+                populationIdentifier,
+                metricIdentifier,
+                numericalUnit,
+                expected,
+                eligible,
+                attempted,
+                successful,
+                preflightExcluded,
+                eligibleNotAttempted,
+                attemptedFailed,
+                values.Count,
+                undefined,
+                successfulUnavailable,
+                AggregateSummaryStatus.CalculationFailure,
+                statistics.ErrorCode ?? "aggregation_statistics_failed",
+                statistics.NumericContext,
+                statistics.Diagnostics,
+                null,
+                null,
+                null);
         }
 
         return new DescriptiveMetricAggregate(
@@ -215,12 +332,19 @@ internal static class DescriptiveExperimentAggregation
             eligible,
             attempted,
             successful,
+            preflightExcluded,
+            eligibleNotAttempted,
+            attemptedFailed,
             values.Count,
             undefined,
-            failed,
-            mean,
-            minimum,
-            maximum);
+            successfulUnavailable,
+            AggregateSummaryStatus.Available,
+            null,
+            statistics.NumericContext,
+            statistics.Diagnostics,
+            statistics.Mean,
+            statistics.Minimum,
+            statistics.Maximum);
     }
 
     private static string GetDefaultUnit(DescriptiveExperimentCohort cohort, string metricIdentifier)
@@ -237,4 +361,28 @@ internal static class DescriptiveExperimentAggregation
         _ => cohort.CandidateOrigins.FirstOrDefault(candidate => candidate.FittingSupport is not null)
             ?.FittingSupport?.Metadata.NumericalUnit ?? "value",
     };
+
+    private static void CheckCancellation(
+        CancellationToken cancellationToken,
+        string checkpoint,
+        Action<string, CancellationToken>? cancellationCheckpoint)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        cancellationCheckpoint?.Invoke(checkpoint, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private sealed class AggregationAccounting
+    {
+        public int StatisticsOperationCount { get; set; }
+        public int DiagnosticReferenceCount { get; set; }
+        public int DiagnosticWarningReferenceCount { get; set; }
+    }
 }
+
+internal sealed record DescriptiveExperimentAggregationBuildResult(
+    ImmutableArray<DescriptiveMetricAggregate> Aggregates,
+    int StatisticsOperationCount,
+    int DiagnosticReferenceCount,
+    int DiagnosticWarningReferenceCount,
+    ImmutableArray<string> FailureCodes);

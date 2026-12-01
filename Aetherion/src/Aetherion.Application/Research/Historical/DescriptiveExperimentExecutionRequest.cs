@@ -33,8 +33,6 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
 {
     private const string CoreAssemblyIdentity = "TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null";
     private const string SignalProcessingAssemblyIdentity = "TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null";
-    private const string CoreAssemblySha256 = "d8aac149904e9634299d1e8a69f982fc65c13f3989cebef225caa506f0620525";
-    private const string SignalProcessingAssemblySha256 = "3923a46537755c9d260e3b6be28d357b697f9f76a719a88891a74b2469e9c3d7";
     private const string CorePackageIdentity = "TensorSpace.Core/1.0.0";
     private const string SignalProcessingPackageIdentity = "TensorSpace.SignalProcessing/1.0.0";
 
@@ -45,6 +43,7 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
         {
             System.Reflection.Assembly coreAssembly = typeof(TensorSpace.Core.Execution.NumericContext).Assembly;
             System.Reflection.Assembly signalAssembly = typeof(TensorSpace.SignalProcessing.Smoothing.SimpleMovingAverageSmoother).Assembly;
+            NumericalDependencyBaseline baseline = NumericalDependencyBaseline.AcceptedTensorSpaceT5;
             string assetsPath = FindProjectAssetsFile(AppContext.BaseDirectory);
             await using FileStream assetsStream = File.OpenRead(assetsPath);
             using System.Text.Json.JsonDocument assets = await System.Text.Json.JsonDocument.ParseAsync(
@@ -53,25 +52,27 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
             ResolvedPackageEvidence corePackage = await VerifyPackageAsync(
                 assets.RootElement,
                 CorePackageIdentity,
+                baseline.CorePackageArchiveSha256,
                 "TensorSpace.Core.dll",
                 coreAssembly,
                 CoreAssemblyIdentity,
-                CoreAssemblySha256,
+                baseline.CoreAssemblySha256,
                 cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             ResolvedPackageEvidence signalPackage = await VerifyPackageAsync(
                 assets.RootElement,
                 SignalProcessingPackageIdentity,
+                baseline.SignalProcessingPackageArchiveSha256,
                 "TensorSpace.SignalProcessing.dll",
                 signalAssembly,
                 SignalProcessingAssemblyIdentity,
-                SignalProcessingAssemblySha256,
+                baseline.SignalProcessingAssemblySha256,
                 cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            NumericalDependencyBaseline baseline = NumericalDependencyBaseline.AcceptedTensorSpaceT5;
             return new NumericalDependencyEvidence(
                 baseline.SourceCommit,
-                true,
+                NumericalDependencyBaseline.AcceptedBuildTimeSourceEvidenceProvenance,
+                NumericalDependencyBaseline.AcceptedBuildTimeSourceWorkingTreeClean,
                 CorePackageIdentity,
                 corePackage.LocalFeedArchiveSha256,
                 corePackage.ResolvedArchiveSha256,
@@ -101,6 +102,7 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
     private static async Task<ResolvedPackageEvidence> VerifyPackageAsync(
         System.Text.Json.JsonElement assets,
         string packageIdentity,
+        string expectedArchiveSha256,
         string assemblyFileName,
         System.Reflection.Assembly loadedAssembly,
         string expectedAssemblyIdentity,
@@ -147,7 +149,11 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
             throw new NumericalDependencyVerificationException("resolved_package_hash_mismatch");
         }
 
-        string resolvedArchiveSha256 = await ComputeSha256Async(resolvedArchivePath, cancellationToken).ConfigureAwait(false);
+        string resolvedArchiveSha256 = await VerifyPackageArchiveHashAsync(
+            resolvedArchivePath,
+            expectedArchiveSha256,
+            cancellationToken).ConfigureAwait(false);
+
         string? localFeedArchiveSha256 = null;
         foreach (System.Text.Json.JsonProperty source in assets
             .GetProperty("project")
@@ -181,13 +187,15 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
             throw new NumericalDependencyVerificationException("local_feed_package_mismatch");
         }
 
-        string packageAssemblyPath = GetContainedPath(resolvedPackageDirectory, "lib/net10.0/" + assemblyFileName);
         NumericalAssemblyEvidence assemblyEvidence = await VerifyAssemblyAsync(
             loadedAssembly,
             expectedAssemblyIdentity,
             expectedAssemblySha256,
             cancellationToken).ConfigureAwait(false);
-        string packageAssemblySha256 = await ComputeSha256Async(packageAssemblyPath, cancellationToken).ConfigureAwait(false);
+        string packageAssemblySha256 = await ComputePackageAssemblySha256Async(
+            resolvedArchivePath,
+            assemblyFileName,
+            cancellationToken).ConfigureAwait(false);
         if (!string.Equals(packageAssemblySha256, assemblyEvidence.Sha256, StringComparison.Ordinal))
         {
             throw new NumericalDependencyVerificationException("package_assembly_hash_mismatch");
@@ -196,7 +204,7 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
         return new ResolvedPackageEvidence(localFeedArchiveSha256, resolvedArchiveSha256, assemblyEvidence);
     }
 
-    private static string FindProjectAssetsFile(string baseDirectory)
+    internal static string FindProjectAssetsFile(string baseDirectory)
     {
         DirectoryInfo? directory = new(baseDirectory);
         for (int depth = 0; directory is not null && depth < 16; depth++, directory = directory.Parent)
@@ -209,6 +217,26 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
         }
 
         throw new NumericalDependencyVerificationException("project_restore_evidence_unavailable");
+    }
+
+    private static async Task<string> ComputePackageAssemblySha256Async(
+        string archivePath,
+        string assemblyFileName,
+        CancellationToken cancellationToken)
+    {
+        await using FileStream archiveStream = new(
+            archivePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            64 * 1024,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        using System.IO.Compression.ZipArchive archive = new(archiveStream, System.IO.Compression.ZipArchiveMode.Read);
+        System.IO.Compression.ZipArchiveEntry entry = archive.GetEntry("lib/net10.0/" + assemblyFileName)
+            ?? throw new NumericalDependencyVerificationException("package_assembly_entry_missing");
+        await using Stream assemblyStream = entry.Open();
+        byte[] digest = await System.Security.Cryptography.SHA256.HashDataAsync(assemblyStream, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexStringLower(digest);
     }
 
     private static string GetContainedPath(string root, string relativePath)
@@ -238,15 +266,24 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
         return Convert.ToBase64String(digest);
     }
 
-    private static async Task<NumericalAssemblyEvidence> VerifyAssemblyAsync(
+    internal static async Task<NumericalAssemblyEvidence> VerifyAssemblyAsync(
         System.Reflection.Assembly assembly,
         string expectedIdentity,
         string expectedSha256,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(assembly);
         string? identity = assembly.FullName;
-        string location = assembly.Location;
+        string location;
+        try
+        {
+            location = assembly.Location;
+        }
+        catch (NotSupportedException)
+        {
+            throw new NumericalDependencyVerificationException("loaded_assembly_location_unsupported");
+        }
         if (!string.Equals(identity, expectedIdentity, StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(location)
             || !Path.IsPathFullyQualified(location)
@@ -265,6 +302,20 @@ internal sealed class TensorSpaceNumericalDependencyEvidenceProvider : INumerica
         }
 
         return new NumericalAssemblyEvidence(identity!, location, sha256);
+    }
+
+    internal static async Task<string> VerifyPackageArchiveHashAsync(
+        string archivePath,
+        string expectedArchiveSha256,
+        CancellationToken cancellationToken)
+    {
+        string actualSha256 = await ComputeSha256Async(archivePath, cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(actualSha256, expectedArchiveSha256, StringComparison.Ordinal))
+        {
+            throw new NumericalDependencyVerificationException("accepted_package_archive_hash_mismatch");
+        }
+
+        return actualSha256;
     }
 
     private sealed record ResolvedPackageEvidence(

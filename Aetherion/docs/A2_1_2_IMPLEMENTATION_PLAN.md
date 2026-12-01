@@ -1,6 +1,6 @@
 # A2.1.2 — Implementation Plan
 
-**Status:** A2.1.2.1a metrics, A2.1.2.1b R1 specification/preflight, and A2.1.2.1c bounded in-memory execution are implemented pending architectural and source-code review. Persistent artifacts, forecasting, market experiments, and visualization remain out of scope.
+**Status:** A2.1.2.1a metrics, A2.1.2.1b R1 specification/preflight, and A2.1.2.1c R1 bounded in-memory execution are implemented pending architectural and source-code review. Persistent artifacts, forecasting, market experiments, and visualization remain out of scope.
 
 ## Project and namespace ownership
 
@@ -70,6 +70,12 @@ For 1c acceptance and subsequent market research, retain these coverage gates:
 - Retain A1/A2-V regression tests and run full Release regressions in addition to focused tests before acceptance.
 
 Synthetic outputs are not market findings. Future market data must not be committed unless explicitly authorized; the previously examined SPY data is development-only.
+
+## A2.1.2.1c R1 disposition
+
+F1 reuses TensorSpace T5 descriptive statistics for cross-origin mean/minimum/maximum through the existing Analysis boundary, with equal-origin weighting, explicit failures, and cancellation. F2 retains partial operation evidence but excludes every non-Succeeded configuration from complete-configuration aggregates, preserving expected denominators and disjoint population counts. F3 applies checked preflight and runtime limits to retained scientific values, mapping references, diagnostics/warnings, summaries, operation calls, and result records, without claiming total-process-memory bounds. F4 separates approved source identity, inherited build-time source evidence, runtime package verification, and loaded-assembly verification; the runtime evidence path does not require Git. F5 adds experiment-runner coverage for scientific families, all direction contingency cells, exact boundaries, roughness/direction distinction, zero denominators, ordinary and aggregate failures, cancellation, empty/all-failed cohorts, strict delayed data, compressed gaps, support integrity failures, future mutation, append-prefix invariance, dependency mismatch, and constructor contracts.
+
+Execution identity additions are pre-acceptance corrections to the initial 1c execution identity schemas, not reinterpretations of accepted specification schemas v1/v2. Fixed vectors were independently recalculated from the documented little-endian length-prefixed UTF-8/integer/binary64 encoding. See the controlled-execution R1 record and migration log for exact test methods, vectors, build/verifier evidence, and remaining limitations.
 
 ## Gates and unresolved design choices
 
