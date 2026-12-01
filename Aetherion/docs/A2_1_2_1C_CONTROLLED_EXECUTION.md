@@ -1,10 +1,11 @@
 # Aetherion A2.1.2.1c — Controlled Descriptive Experiment Execution
 
-**Status:** R1 integrity refinements implemented; pending architectural and source-code review and milestone acceptance. This milestone adds bounded in-memory execution over the accepted A2.1.2.1b R1 preflight. It does not persist artifacts, run predictive experiments, or produce visualization.
+**Status:** Architecturally accepted at A2.1.2.1c R1; no standalone R2 is required. Historical implementation evidence is preserved. This milestone adds bounded in-memory execution over the accepted A2.1.2.1b R1 preflight. It does not persist artifacts, run predictive experiments, or produce visualization.
 
 ## Accepted baselines and scope
 
-- Aetherion A2.1.2.1b R1: `5912eb85029f913aec376d5784db1652bd49c5e3`; accepted regression baseline 599 passing tests (250 Unit, 232 Integration, 117 Research).
+- Aetherion A2.1.2.1b R1: `5912eb85029f913aec376d5784db1652bd49c5e3`; accepted regression baseline 587 passing tests.
+- Aetherion A2.1.2.1c: 599 passing tests; A2.1.2.1c R1: `36dcf423f6e9ce558917830f5d7f2de2857f45a9`, 618 passing tests (252 Unit, 249 Integration, 117 Research).
 - TensorSpace T5 source closure: `499e2dff34637386bdea82663d0871fe08fe6392`; source is separately verified at this exact commit with a clean worktree. TensorSpace source is unchanged.
 - E01–E04 remain Identity, trailing SMA-2, SMA-3, and SMA-5, with a 126-observation fit and exact warm-up 0/1/2/4.
 - The existing verified import, authoritative calendar admission and preparation workflow, signal transformation adapter, and descriptive metric adapter are reused. Numerical work remains behind the existing Aetherion Analysis boundary; calendar and financial eligibility remain Aetherion-owned.

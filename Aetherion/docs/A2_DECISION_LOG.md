@@ -1,6 +1,6 @@
 # Aetherion A2 Decision Log
 
-**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.1a, 1b R1, and 1c are implemented pending review and acceptance. Synthetic numerical fixtures are exercised; no real-market experiment or prediction has been run.
+**Status:** A2.0 design reconciliation is accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 is accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; 1c R1 is architecturally accepted; 1d synthetic integration/validation is complete pending architectural/source review. Prior 1a/1b R1 implementation and review status remains in their milestone records. No real-market experiment or prediction has been run.
 
 ## Reconciliation decision classification
 
@@ -176,7 +176,7 @@ The 1c contracts, resource formulas, matching rules, runtime package-verificatio
 
 ## Change control
 
-A2.0 and A2.1.1 R1 are accepted. A2.1.2.1a, 1b R1, and 1c are implemented pending review. No real-market experiment or prediction is authorized until architectural/source review, dependency verification, data authorization and scope gates are complete.
+A2.0 and A2.1.1 R1 are accepted; 1c R1 is architecturally accepted and 1d is complete pending review. Prior 1a/1b R1 implementation and review status remains as recorded in their milestone documents. No real-market experiment or prediction is authorized until the applicable architectural/source review, dependency verification, data authorization, and scope gates are complete.
 
 ## A2-V.3 R2 observation-domain decision
 
@@ -222,4 +222,13 @@ These are additive CLI composition/test corrections only. They do not alter acce
 - **Identity correction:** The initial 1c execution-policy/numerical-result/result-content schema labels were not accepted. R1 adds aggregate values/status/context/diagnostics and dependency provenance/hash fields to their appropriate identity domains, with independently reproduced known-answer vectors. This does not alter accepted specification schema v1 or v2. Canonical encoding is length-prefixed UTF-8 and little-endian fixed-width integers/binary64; negative zero is normalized, nonfinite values rejected, and paths/timing/random run IDs excluded.
 - **Terminal status:** A fully terminal run with configuration or aggregate calculation failures is `CompletedWithFailures`; a mathematically undefined metric by itself does not fail lifecycle. Fatal source/policy/dependency/integrity/resource rejection is `Failed`. Cancellation propagates and cannot publish a completed partial result.
 
-R1 remains limited to bounded, in-memory descriptive execution. No TensorSpace source/package change, persistence, CLI, visualization, forecast, significance test, optimization, or market experiment is authorized. Stop after commit/push for architectural and source-code review; do not begin A2.1.2.1d.
+R1 remains limited to bounded, in-memory descriptive execution. No TensorSpace source/package change, persistence, CLI, visualization, forecast, significance test, optimization, or market experiment is authorized. At the 1c R1 close, stop for architectural/source review before proceeding to 1d; the separately scoped 1d validation is recorded below.
+
+## A2.1.2.1d scientific integration and validation decisions
+
+- **Frozen synthetic study:** The accepted E01–E04 matrix, 126-observation fit, warm-up, eligibility, endpoint alignment, paired metrics and population accounting remain unchanged. Thirteen fixed positive synthetic fixture families use deterministic formulas and explicit metadata; the principal study follows verified import/reload, strict preflight, and controlled execution. Synthetic availability timestamps are fixture controls, not authenticated historical market availability.
+- **Independent validation boundary:** The Python standard-library oracle independently reconstructs fixture sources, transformations, residuals, raw difference stencils, metrics, matched comparisons/support/direction counts, and aggregate populations. It is validation-only and does not create an alternate production numerical library. The initial residual-sign smoke draft was discarded and corrected to the accepted `input - transformed` convention before the full study; no experimental controls changed.
+- **Populated identities:** A populated canonical fixture is independently encoded and checked against fixed known-answer vectors with fixed provenance/runtime inputs. Existing empty-cohort vectors and accepted identity schemas remain unchanged. Runtime/architecture-sensitive identities are not asserted portable across differing inputs.
+- **Dependency approval:** Keep currently approved TensorSpace package/archive and assembly hashes fail-closed. Accepted source commit and build-time clean-tree evidence, package archive identity, package-derived assembly identity, and runtime-loaded assembly identity remain distinct evidence. An independent rebuild may produce different archive bytes; such bytes require explicit verification and approval before runtime-baseline change.
+- **Resource evidence:** P01–P05 were measured in fresh Release processes with one warm-up and three repetitions. Allocation, sampled heap/working set, and retained-reference measurements are reported according to their methods; none establishes a total-process-memory guarantee. No timing assertion, optimization, or parallel execution was introduced.
+- **Disposition:** The independent oracle reconciled all 546 study comparisons and 1,040 aggregates. The accepted T5 verifier and 618-test Release regression passed with no failures/skips or build warnings/errors. A2.1.2.1d is complete pending architectural/source review. No real-market, predictive, trading, transformation-superiority, or statistical-significance claim is authorized; stop before A2.1.2.2a.

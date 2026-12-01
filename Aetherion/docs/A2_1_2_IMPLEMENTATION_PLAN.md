@@ -1,6 +1,6 @@
 # A2.1.2 — Implementation Plan
 
-**Status:** A2.1.2.1a metrics, A2.1.2.1b R1 specification/preflight, and A2.1.2.1c R1 bounded in-memory execution are implemented pending architectural and source-code review. Persistent artifacts, forecasting, market experiments, and visualization remain out of scope.
+**Status:** A2.1.2.1c R1 is architecturally accepted; no standalone R2 is required. A2.1.2.1d scientific integration and validation is complete and pending architectural/source-code review. Persistent artifacts, forecasting, market experiments, and visualization remain out of scope.
 
 ## Project and namespace ownership
 
@@ -77,6 +77,16 @@ F1 reuses TensorSpace T5 descriptive statistics for cross-origin mean/minimum/ma
 
 Execution identity additions are pre-acceptance corrections to the initial 1c execution identity schemas, not reinterpretations of accepted specification schemas v1/v2. Fixed vectors were independently recalculated from the documented little-endian length-prefixed UTF-8/integer/binary64 encoding. See the controlled-execution R1 record and migration log for exact test methods, vectors, build/verifier evidence, and remaining limitations.
 
+## A2.1.2.1d scientific integration and validation disposition
+
+- The accepted E01-E04 matrix, 126-observation fit, exact warm-up, eligibility/cutoff, direction policy, and cohort/aggregation rules remain frozen. No tuning or new numerical algorithm was introduced.
+- Thirteen explicitly defined positive synthetic signal families ran through the actual verified historical import, immutable artifact reload, strict preflight, and controlled runner. A validation-only Python oracle independently checked values, residuals, raw difference stencils, scalar metrics, all primary and supplementary pair metrics/support/units/mappings, direction counts, and aggregate populations.
+- A populated deterministic execution-policy/numerical-result/result-content known-answer input and independent standard-library reference were added; the accepted empty-cohort vectors and schemas remain unchanged. Runtime/architecture and dependency provenance are fixed for the recorded vector.
+- P01-P05 runner profiles were measured separately in Release. The observations distinguish allocation volume, managed-heap samples, retained-reference counts, and sampled working set; none is a total-process-memory guarantee.
+- The initial smoke-reference residual-sign mistake was discarded and corrected to the accepted `input - transformed` definition before the full study. No fixture or control changed; final independent comparison found no unresolved discrepancies.
+
+See [the integration/validation record](A2_1_2_1D_SCIENTIFIC_INTEGRATION_AND_VALIDATION.md), [frozen protocol](A2_1_2_1D_SYNTHETIC_EXPERIMENT_PROTOCOL.md), [scientific results](A2_1_2_1D_SCIENTIFIC_RESULTS.md), and [resource characterization](A2_1_2_1D_RESOURCE_CHARACTERIZATION.md). This validation is synthetic-only and authorizes no real-market experiment or A2.1.2.2 work.
+
 ## Gates and unresolved design choices
 
-The 1a/1b/1c source and contract review, data authorization, and approval remain gates before any market experiment. The 1b preflight alone does not create an execution result; 1c adds only an in-memory runner and synthetic verification. Scientific review is still required for the frozen direction policy, matched comparison, aggregation denominators and resource defaults. Data review must establish authorized source, history, adjustment vintages, availability evidence and any untouched evaluation period.
+The 1c R1 architectural acceptance is recorded; 1d scientific integration/validation remains pending architectural/source review. Prior 1a/1b R1 implementation and review status remains in their respective records. Review, data authorization, and scope approval remain gates before any market experiment. The 1b preflight alone does not create an execution result; 1c adds only an in-memory runner, and 1d validates it on synthetic inputs. Data review must establish authorized source, history, adjustment vintages, availability evidence and any untouched evaluation period.
