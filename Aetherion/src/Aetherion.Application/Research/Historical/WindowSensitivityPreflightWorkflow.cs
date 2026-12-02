@@ -1,7 +1,4 @@
 using System.Collections.Immutable;
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using Aetherion.Analysis.Contracts;
 using Aetherion.Application.HistoricalData;
 using Aetherion.Domain.Entities;
@@ -70,6 +67,24 @@ public sealed class WindowSensitivityPreflightWorkflow
         WindowSensitivityPreflightRequest request,
         CancellationToken cancellationToken = default)
     {
+        try
+        {
+            return await PrepareCoreAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (OverflowException)
+        {
+            return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, null, "retention_arithmetic_overflow");
+        }
+    }
+
+    private async Task<WindowSensitivityPreflightResult> PrepareCoreAsync(
+        WindowSensitivityPreflightRequest request,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(request);
         WindowSensitivitySpecificationRequest specificationRequest = request.SpecificationRequest;
         WindowSensitivityResourcePolicy resources = request.EffectiveResourcePolicy;
@@ -82,11 +97,6 @@ public sealed class WindowSensitivityPreflightWorkflow
         {
             return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, null, "exceptional_closure_limit");
         }
-        if (resources.MaximumPreparedObservations < 256)
-        {
-            return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, null, "prepared_observation_limit");
-        }
-
         HistoricalDatasetStoredImport imported;
         try
         {
@@ -152,6 +162,12 @@ public sealed class WindowSensitivityPreflightWorkflow
             return Failure(WindowSensitivityPreflightLifecycleStatus.UnsupportedCalendar, null, "calendar_range_unsupported");
         }
 
+        if (candidateSchedule.Length > resources.MaximumCandidateOrigins
+            || checked((long)candidateSchedule.Length * WindowSensitivityConfiguration.FixedMatrix.Length) > resources.MaximumConfigurationRecords)
+        {
+            return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, null, "candidate_or_configuration_limit");
+        }
+
         WindowSensitivitySpecification specification;
         try
         {
@@ -173,10 +189,13 @@ public sealed class WindowSensitivityPreflightWorkflow
         List<WindowSensitivityCandidatePreflight> candidates = new(candidateSchedule.Length);
         long fittingSnapshots = 0;
         long fittingEntries = 0;
+        long fittingSnapshotReferences = 0;
+        long prospectiveTargetReferences = 0;
         long warmupEntries = 0;
         long populationRecords = 0;
         long supportStates = 0;
-        long supportKeyEntries = 0;
+        long supportOperandOccurrences = 0;
+        long temporarySupportIndexOperandOccurrences = 0;
         long diagnosticReferences = 0;
         long warningReferences = 0;
         long temporaryPreparationEntries = 0;
@@ -207,11 +226,6 @@ public sealed class WindowSensitivityPreflightWorkflow
 
             ImmutableArray<WindowSensitivityConfigurationPreflight>.Builder cells = ImmutableArray.CreateBuilder<WindowSensitivityConfigurationPreflight>(16);
             WindowSensitivityFittingSupportSnapshot?[] windowSnapshots = new WindowSensitivityFittingSupportSnapshot?[4];
-            int admittedCountForCandidate = candidateExclusion is null
-                ? CountAdmitted(sourceObservations, scheduledOrigin.SessionDate, cutoff, specification.AdmissionMode)
-                : 0;
-            bool expandingGapExcluded = candidateExclusion is null
-                && HasRejectedGap(imported, sourceObservations, scheduledOrigin.SessionDate, cutoff, specification.AdmissionMode, specification.MissingSessionPolicy);
             for (int configurationIndex = 0; configurationIndex < 16; configurationIndex++)
             {
                 checkpoint(WindowSensitivityPreflightCheckpoint.BeforeCellPreparation, cancellationToken);
@@ -222,31 +236,7 @@ public sealed class WindowSensitivityPreflightWorkflow
                     continue;
                 }
 
-                int admittedCount = admittedCountForCandidate;
                 WindowSensitivityWindowDefinition window = configuration.Window;
-                if (window.Policy == WindowSensitivityWindowPolicy.ExpandingHistory)
-                {
-                    if (expandingGapExcluded)
-                    {
-                        string reason = DiagnosticPrefix + "gap_policy_exclusion";
-                        cells.Add(Excluded(configuration, reason, "MissingSessionsRejected", admittedCount, [], [], false));
-                        continue;
-                    }
-                    if (admittedCount < 256)
-                    {
-                        cells.Add(Excluded(configuration, DiagnosticPrefix + "expanding_minimum_not_met", "ExpandingMinimumNotMet", admittedCount, [], [], false));
-                        continue;
-                    }
-                    if (admittedCount > resources.MaximumExpandingFittingObservations)
-                    {
-                        return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "expanding_fitting_observation_limit");
-                    }
-                    if (admittedCount > resources.MaximumPreparedObservations)
-                    {
-                        return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "prepared_observation_limit");
-                    }
-                }
-
                 ObservationDomainPreparationRequest configurationRequest = CreateConfigurationRequest(
                     request.HistoricalDataStoreDirectory,
                     specificationRequest,
@@ -254,15 +244,59 @@ public sealed class WindowSensitivityPreflightWorkflow
                     cutoff,
                     configuration);
                 ObservationDomainPreparationResult prepared = preparationWorkflow.PrepareAdmittedDatasetForPreflight(dataset!, configurationRequest, cancellationToken);
-                if (prepared.Status == ObservationDomainPreparationStatus.Ready)
+                int? admittedCount = prepared.EligibleObservationCount;
+                if (prepared.Series is ObservationDomainSeries preparedSeries)
                 {
-                    ObservationDomainSeries series = prepared.Series!;
                     temporaryPreparationEntries = checked(temporaryPreparationEntries
-                        + series.FittingValues.Length
-                        + series.WarmupValues.Length);
+                        + preparedSeries.FittingValues.Length
+                        + preparedSeries.WarmupValues.Length);
                     if (temporaryPreparationEntries > resources.MaximumTemporaryPreparationMappingValueEntries)
                     {
                         return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "temporary_preparation_limit");
+                    }
+                }
+                if (window.Policy == WindowSensitivityWindowPolicy.ExpandingHistory)
+                {
+                    if (admittedCount is null)
+                    {
+                        if (prepared.Status == ObservationDomainPreparationStatus.ResourceLimit)
+                        {
+                            return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "prepared_observation_limit");
+                        }
+                        return Failure(WindowSensitivityPreflightLifecycleStatus.SupportIntegrityFailure, specification, "authoritative_admission_count_unavailable");
+                    }
+
+                    if (prepared.Status == ObservationDomainPreparationStatus.MissingSessionsRejected)
+                    {
+                        cells.Add(Excluded(configuration, DiagnosticPrefix + "gap_policy_exclusion", prepared.Status.ToString(), admittedCount, [], [], false));
+                        continue;
+                    }
+                    if (admittedCount.Value < specification.ExpandingExperimentalMinimum)
+                    {
+                        cells.Add(Excluded(configuration, DiagnosticPrefix + "expanding_minimum_not_met", "ExpandingMinimumNotMet", admittedCount, [], [], false));
+                        continue;
+                    }
+                    if (admittedCount.Value > resources.MaximumExpandingFittingObservations)
+                    {
+                        return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "expanding_fitting_observation_limit");
+                    }
+                    if (admittedCount.Value > resources.MaximumPreparedObservations)
+                    {
+                        return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "prepared_observation_limit");
+                    }
+                }
+
+                if (prepared.Status == ObservationDomainPreparationStatus.Ready)
+                {
+                    ObservationDomainSeries series = prepared.Series!;
+                    long preparedObservationCount = checked((long)series.FittingValues.Length + series.WarmupValues.Length);
+                    if (preparedObservationCount > resources.MaximumPreparedObservations)
+                    {
+                        return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "prepared_observation_limit");
+                    }
+                    if (admittedCount != series.FittingValues.Length && window.Policy == WindowSensitivityWindowPolicy.ExpandingHistory)
+                    {
+                        return Failure(WindowSensitivityPreflightLifecycleStatus.SupportIntegrityFailure, specification, "authoritative_admission_count_mismatch");
                     }
                     int windowIndex = configurationIndex / 4;
                     WindowSensitivityFittingSupportSnapshot snapshot = windowSnapshots[windowIndex] ??= new WindowSensitivityFittingSupportSnapshot(window, series, cancellationToken);
@@ -339,12 +373,14 @@ public sealed class WindowSensitivityPreflightWorkflow
                 {
                     fittingSnapshots = checked(fittingSnapshots + 1);
                     fittingEntries = checked(fittingEntries + windowSnapshots[windowIndex]!.AdmittedFittingCount);
+                    prospectiveTargetReferences = checked(prospectiveTargetReferences + windowSnapshots[windowIndex]!.ProspectiveTargets.Length);
                 }
             }
 
             for (int configurationIndex = 0; configurationIndex < 16; configurationIndex++)
             {
                 WindowSensitivityConfigurationPreflight cell = cells[configurationIndex];
+                if (cell.FittingSupport is not null) fittingSnapshotReferences = checked(fittingSnapshotReferences + 1);
                 if (cell.WarmupSupport is not null) warmupEntries = checked(warmupEntries + cell.WarmupSupport.Values.Length);
             }
             if (fittingSnapshots > resources.MaximumFittingSnapshots
@@ -359,7 +395,12 @@ public sealed class WindowSensitivityPreflightWorkflow
             ImmutableArray<WindowExpectedComparisonSupport> expectedSupports;
             try
             {
-                expectedSupports = BuildExpectedSupports(immutableCells, resources, ref supportKeyEntries, cancellationToken);
+                expectedSupports = BuildExpectedSupports(
+                    immutableCells,
+                    resources,
+                    ref supportOperandOccurrences,
+                    ref temporarySupportIndexOperandOccurrences,
+                    cancellationToken);
             }
             catch (WindowSensitivityResourceLimitException exception)
             {
@@ -382,14 +423,24 @@ public sealed class WindowSensitivityPreflightWorkflow
                 return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "diagnostic_reference_limit");
             }
             candidates.Add(new WindowSensitivityCandidatePreflight(
+                specification,
                 scheduledOrigin,
                 cutoff,
                 immutableCells,
                 populations,
                 expectedSupports,
-                exclusionReasons));
+                exclusionReasons,
+                cancellationToken));
         }
 
+        long fittingDecimalEntries = fittingEntries;
+        long fittingMappingReferences = fittingEntries;
+        long warmupDecimalEntries = warmupEntries;
+        long warmupMappingReferences = warmupEntries;
+        long supportPointObjects = candidates.Sum(candidate => candidate.ExpectedSupports.Sum(support => (long)support.OrderedKeys.Length));
+        long supportKeyReferences = supportPointObjects;
+        long supportSourceMappingReferences = supportOperandOccurrences;
+        long supportConfigurationReferences = supportOperandOccurrences;
         WindowSensitivityPreflightRetentionCounts actualCounts = new(
             candidates.Count,
             checked((long)candidates.Count * 16),
@@ -398,12 +449,27 @@ public sealed class WindowSensitivityPreflightWorkflow
             warmupEntries,
             populationRecords,
             supportStates,
-            supportKeyEntries,
+            fittingSnapshotReferences,
+            fittingDecimalEntries,
+            fittingMappingReferences,
+            warmupDecimalEntries,
+            warmupMappingReferences,
+            prospectiveTargetReferences,
+            supportPointObjects,
+            supportKeyReferences,
+            supportOperandOccurrences,
+            supportSourceMappingReferences,
+            supportConfigurationReferences,
             diagnosticReferences,
             warningReferences,
-            temporaryPreparationEntries);
+            temporaryPreparationEntries,
+            temporaryPreparationEntries,
+            temporaryPreparationEntries,
+            temporarySupportIndexOperandOccurrences);
         if (actualCounts.ConfigurationRecords > resources.MaximumConfigurationRecords
-            || actualCounts.ExpectedSupportKeyEntries > resources.MaximumExpectedSupportKeyEntries)
+            || actualCounts.ExpectedSupportOperandOccurrences > resources.MaximumExpectedSupportOperandOccurrences
+            || actualCounts.TemporarySupportIndexOperandOccurrences > resources.MaximumExpectedSupportOperandOccurrences
+            || actualCounts.ExpectedSupportOperandOccurrences > resources.MaximumExpectedSupportOperandOccurrences - actualCounts.TemporarySupportIndexOperandOccurrences)
         {
             return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "preflight_retention_limit");
         }
@@ -453,48 +519,6 @@ public sealed class WindowSensitivityPreflightWorkflow
             : 0,
         request.MissingSessionPolicy,
         request.AcceptQualityWarnings);
-
-    private static int CountAdmitted(
-        ImmutableArray<HistoricalDatasetObservation> observations,
-        DateOnly origin,
-        DateTimeOffset? cutoff,
-        DescriptiveExperimentAdmissionMode admissionMode)
-    {
-        int count = 0;
-        foreach (HistoricalDatasetObservation observation in observations)
-        {
-            if (observation.SessionDate > origin) break;
-            if (admissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
-                && observation.DataAvailableAtUtc > cutoff) continue;
-            count = checked(count + 1);
-        }
-        return count;
-    }
-
-    private static bool HasRejectedGap(
-        HistoricalDatasetStoredImport imported,
-        ImmutableArray<HistoricalDatasetObservation> observations,
-        DateOnly origin,
-        DateTimeOffset? cutoff,
-        DescriptiveExperimentAdmissionMode admissionMode,
-        ObservationGapPolicy gapPolicy)
-    {
-        if (gapPolicy != ObservationGapPolicy.Reject) return false;
-        DateOnly? firstAdmitted = null;
-        foreach (HistoricalDatasetObservation observation in observations)
-        {
-            if (observation.SessionDate > origin) break;
-            if (admissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime && observation.DataAvailableAtUtc > cutoff) continue;
-            firstAdmitted = observation.SessionDate;
-            break;
-        }
-        if (!firstAdmitted.HasValue) return false;
-        return imported.Result.QualityReport.Diagnostics.Any(diagnostic =>
-            diagnostic.Code == "data.missing_trading_session"
-            && diagnostic.SessionDate.HasValue
-            && diagnostic.SessionDate.Value >= firstAdmitted.Value
-            && diagnostic.SessionDate.Value <= origin);
-    }
 
     private static WindowSensitivityConfigurationPreflight Excluded(
         WindowSensitivityConfiguration configuration,
@@ -607,38 +631,18 @@ public sealed class WindowSensitivityPreflightWorkflow
     private static ImmutableArray<WindowExpectedComparisonSupport> BuildExpectedSupports(
         ImmutableArray<WindowSensitivityConfigurationPreflight> cells,
         WindowSensitivityResourcePolicy resources,
-        ref long retainedKeyEntries,
+        ref long retainedOperandOccurrences,
+        ref long temporarySupportIndexOperandOccurrences,
         CancellationToken cancellationToken)
     {
         ImmutableArray<WindowExpectedComparisonSupport>.Builder supports = ImmutableArray.CreateBuilder<WindowExpectedComparisonSupport>(88);
         foreach (string supportKey in WindowExpectedSupportKeys.ForCandidate)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string[] parts = supportKey.Split('-');
-            WindowExpectedSupportRole role;
-            WindowSupportDomain domain;
-            int[] configurationIndexes;
-            if (parts[0] == "C01")
-            {
-                role = WindowExpectedSupportRole.C01Pair;
-                int windowIndex = WindowIndex(parts[1]);
-                domain = Domain(string.Join('-', parts.Skip(4)));
-                configurationIndexes = [windowIndex * 4, (windowIndex * 4) + TransformationIndex(parts[3])];
-            }
-            else if (parts[0] == "C03")
-            {
-                role = WindowExpectedSupportRole.C03Pair;
-                int leftWindow = WindowIndex(parts[1]);
-                domain = Domain(string.Join('-', parts.Skip(4)));
-                int transformation = TransformationIndex(parts[3]);
-                configurationIndexes = [(leftWindow * 4) + transformation, 4 + transformation];
-            }
-            else
-            {
-                role = WindowExpectedSupportRole.Complete16Matrix;
-                domain = Domain(string.Join('-', parts.Skip(1)));
-                configurationIndexes = Enumerable.Range(0, 16).ToArray();
-            }
+            WindowExpectedSupportDefinition definition = WindowExpectedSupportKeys.GetDefinition(supportKey);
+            WindowExpectedSupportRole role = definition.Role;
+            WindowSupportDomain domain = definition.Domain;
+            int[] configurationIndexes = definition.ConfigurationIndexes.ToArray();
 
             bool allEligible = configurationIndexes.All(index => cells[index].EligibilityStatus == WindowSensitivityEligibilityStatus.Eligible);
             ImmutableArray<WindowExpectedSupportPoint> keys = [];
@@ -651,9 +655,19 @@ public sealed class WindowSensitivityPreflightWorkflow
             }
             else
             {
-                Dictionary<string, ExpectedSupportPointTemplate>[] indexed = configurationIndexes
-                    .Select(index => BuildExpectedPointTemplates(cells[index], index, domain, cancellationToken))
-                    .ToArray();
+                Dictionary<string, ExpectedSupportPointTemplate>[] indexed = new Dictionary<string, ExpectedSupportPointTemplate>[configurationIndexes.Length];
+                for (int index = 0; index < configurationIndexes.Length; index++)
+                {
+                    int configurationIndex = configurationIndexes[index];
+                    indexed[index] = BuildExpectedPointTemplates(
+                        cells[configurationIndex],
+                        configurationIndex,
+                        domain,
+                        ref temporarySupportIndexOperandOccurrences,
+                        retainedOperandOccurrences,
+                        resources.MaximumExpectedSupportOperandOccurrences,
+                        cancellationToken);
+                }
                 ImmutableArray<WindowExpectedSupportPoint>.Builder intersection = ImmutableArray.CreateBuilder<WindowExpectedSupportPoint>();
                 foreach (KeyValuePair<string, ExpectedSupportPointTemplate> first in indexed[0].OrderBy(entry => entry.Key, StringComparer.Ordinal))
                 {
@@ -666,17 +680,19 @@ public sealed class WindowSensitivityPreflightWorkflow
                         {
                             operands.Add(new WindowExpectedSupportOperand(
                                 operand.ConfigurationIndex,
-                                operand.LocalNumericalIndex,
+                                operand.ExpectedResultSeriesLocalIndex,
+                                operand.TransformedValueOperandLocalIndex,
                                 operand.FittingRelativeCoordinate,
+                                operand.ExpectedNumericalEvaluationCoordinate,
+                                operand.ExpectedAvailabilityCoordinate,
                                 operand.SourceMapping));
                         }
                     }
-                    long nextKeyEntries = checked(retainedKeyEntries + operands.Count);
-                    if (nextKeyEntries > resources.MaximumExpectedSupportKeyEntries)
+                    if (!TryAdd(ref retainedOperandOccurrences, operands.Count, resources.MaximumExpectedSupportOperandOccurrences)
+                        || temporarySupportIndexOperandOccurrences > resources.MaximumExpectedSupportOperandOccurrences - retainedOperandOccurrences)
                     {
-                        throw new WindowSensitivityResourceLimitException("expected_support_key_limit");
+                        throw new WindowSensitivityResourceLimitException("expected_support_operand_limit");
                     }
-                    retainedKeyEntries = nextKeyEntries;
                     intersection.Add(new WindowExpectedSupportPoint(first.Key, operands));
                 }
                 keys = intersection.ToImmutable();
@@ -700,6 +716,9 @@ public sealed class WindowSensitivityPreflightWorkflow
         WindowSensitivityConfigurationPreflight cell,
         int configurationIndex,
         WindowSupportDomain domain,
+        ref long temporarySupportIndexOperandOccurrences,
+        long retainedOperandOccurrences,
+        long maximumOperandOccurrences,
         CancellationToken cancellationToken)
     {
         WindowSensitivityFittingSupportSnapshot snapshot = cell.FittingSupport!;
@@ -717,59 +736,42 @@ public sealed class WindowSensitivityPreflightWorkflow
         for (int localIndex = 0; localIndex < pointCount; localIndex++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (!TryAdd(ref temporarySupportIndexOperandOccurrences, stencilWidth, maximumOperandOccurrences)
+                || retainedOperandOccurrences > maximumOperandOccurrences - temporarySupportIndexOperandOccurrences)
+            {
+                throw new WindowSensitivityResourceLimitException("expected_support_operand_limit");
+            }
             ImmutableArray<ExpectedTemplateOperand>.Builder operands = ImmutableArray.CreateBuilder<ExpectedTemplateOperand>(stencilWidth);
-            StringBuilder keyBuilder = new();
+            ImmutableArray<string>.Builder endpointIdentities = ImmutableArray.CreateBuilder<string>(stencilWidth);
+            int endpointCoordinate = checked(prefix + localIndex + stencilWidth - 1);
+            decimal evaluationCoordinate = endpointCoordinate - (domain switch
+            {
+                WindowSupportDomain.FirstDifferences => 0.5m,
+                WindowSupportDomain.SecondDifferences => 1m,
+                _ => 0m,
+            });
             for (int stencilIndex = 0; stencilIndex < stencilWidth; stencilIndex++)
             {
-                int fittingCoordinate = checked(prefix + localIndex + stencilIndex);
+                int transformedValueIndex = checked(localIndex + stencilIndex);
+                int fittingCoordinate = checked(prefix + transformedValueIndex);
                 ObservationCoordinateMapping mapping = snapshot.FittingMappings[fittingCoordinate];
-                if (stencilIndex > 0) keyBuilder.Append('>');
-                keyBuilder.Append(SourceEndpointKey(snapshot.Metadata, mapping));
+                endpointIdentities.Add(WindowSensitivityIdentity.CalculateSourceEndpointIdentity(snapshot.Metadata, mapping));
                 operands.Add(new ExpectedTemplateOperand(
                     configurationIndex,
                     localIndex,
+                    transformedValueIndex,
                     fittingCoordinate,
+                    evaluationCoordinate,
+                    endpointCoordinate,
                     mapping));
             }
-            string key = keyBuilder.ToString();
+            string key = WindowSensitivityIdentity.CalculateSourceStencilIdentity(domain, endpointIdentities.ToImmutable());
             if (!points.TryAdd(key, new ExpectedSupportPointTemplate(operands.ToImmutable())))
             {
                 throw new InvalidOperationException("Expected source endpoint or stencil identity was duplicated.");
             }
         }
         return points;
-    }
-
-    private static string SourceEndpointKey(ObservationDomainSeriesMetadata metadata, ObservationCoordinateMapping mapping)
-    {
-        string canonical = string.Join('\n',
-            metadata.HistoricalImportId,
-            metadata.HistoricalImportFingerprint,
-            metadata.SourceSha256,
-            metadata.SourceIdentifier,
-            metadata.DatasetIdentifier ?? "<null>",
-            metadata.Instrument.InstrumentId,
-            metadata.Instrument.Symbol,
-            metadata.Instrument.Exchange,
-            metadata.Instrument.Currency,
-            metadata.Instrument.AssetType.ToString(),
-            metadata.PriceBasis,
-            metadata.PriceAdjustmentPolicy.ToString(),
-            metadata.ProviderAdjustmentMethodology ?? "<null>",
-            metadata.CalendarIdentifier,
-            metadata.CalendarVersion,
-            metadata.AdmissionMode.ToString(),
-            metadata.GapPolicy.ToString(),
-            metadata.InformationCutoffUtc.HasValue ? CanonicalJsonEncoding.FormatUtcTimestamp(metadata.InformationCutoffUtc.Value) : "<null>",
-            mapping.OriginalSessionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            mapping.SourceRowNumber.ToString(CultureInfo.InvariantCulture),
-            mapping.DataAvailableAtUtc.HasValue ? CanonicalJsonEncoding.FormatUtcTimestamp(mapping.DataAvailableAtUtc.Value) : "<null>",
-            mapping.ProviderRevisionIdentifier ?? "<null>",
-            mapping.AvailabilityEvidence.ToString());
-        string digest = Convert.ToHexStringLower(SHA256.HashData(CanonicalJsonEncoding.StrictUtf8.GetBytes(canonical)));
-        return mapping.OriginalSessionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            + "|" + mapping.SourceRowNumber.ToString("D10", CultureInfo.InvariantCulture)
-            + "|" + digest;
     }
 
     private static bool DirectSupportMatches(
@@ -841,57 +843,51 @@ public sealed class WindowSensitivityPreflightWorkflow
     {
         long candidates = candidateCount;
         int expandingMaximum = resources.MaximumExpandingFittingObservations;
+        long maximumFittingEntries = checked(candidates * (63 + 126 + 252 + expandingMaximum));
+        long maximumWarmupEntries = checked(candidates * 21);
+        long maximumSupportOperands = checked(candidates * (34_856L + (24L * expandingMaximum)));
+        long maximumPreparationPairs = checked(candidates * (4L * (63 + 126 + 252 + expandingMaximum) + 21));
         return new WindowSensitivityPreflightRetentionCounts(
             candidates,
             checked(candidates * 16),
             checked(candidates * 4),
-            checked(candidates * (63 + 126 + 252 + expandingMaximum)),
-            checked(candidates * 21),
+            maximumFittingEntries,
+            maximumWarmupEntries,
             checked(candidates * 57),
             checked(candidates * 88),
-            checked(candidates * (34_856L + (24L * expandingMaximum))),
+            checked(candidates * 16),
+            maximumFittingEntries,
+            maximumFittingEntries,
+            maximumWarmupEntries,
+            maximumWarmupEntries,
+            checked(candidates * 20),
+            maximumSupportOperands,
+            maximumSupportOperands,
+            maximumSupportOperands,
+            maximumSupportOperands,
+            maximumSupportOperands,
             resources.MaximumDiagnosticReferenceOccurrences,
             resources.MaximumWarningReferenceOccurrences,
-            checked(candidates * (4L * (63 + 126 + 252 + expandingMaximum) + 21)));
+            maximumPreparationPairs,
+            maximumPreparationPairs,
+            maximumPreparationPairs,
+            resources.MaximumExpectedSupportOperandOccurrences);
     }
 
     private static bool TryAdd(ref long value, long increment, long maximum)
     {
-        value = checked(value + increment);
-        return value <= maximum;
+        if (increment < 0 || value < 0 || value > maximum || increment > maximum - value) return false;
+        value += increment;
+        return true;
     }
-
-    private static int WindowIndex(string windowIdentifier) => windowIdentifier switch
-    {
-        "W01" => 0,
-        "W02" => 1,
-        "W03" => 2,
-        "W04" => 3,
-        _ => throw new ArgumentOutOfRangeException(nameof(windowIdentifier)),
-    };
-
-    private static int TransformationIndex(string identifier) => identifier switch
-    {
-        "E01" => 0,
-        "E02" => 1,
-        "E03" => 2,
-        "E04" => 3,
-        _ => throw new ArgumentOutOfRangeException(nameof(identifier)),
-    };
-
-    private static WindowSupportDomain Domain(string identifier) => identifier switch
-    {
-        "levels" => WindowSupportDomain.Levels,
-        "residuals" => WindowSupportDomain.EndpointAlignedResiduals,
-        "first-differences" => WindowSupportDomain.FirstDifferences,
-        "second-differences" => WindowSupportDomain.SecondDifferences,
-        _ => throw new ArgumentOutOfRangeException(nameof(identifier)),
-    };
 
     private sealed record ExpectedTemplateOperand(
         int ConfigurationIndex,
-        int LocalNumericalIndex,
+        int ExpectedResultSeriesLocalIndex,
+        int TransformedValueOperandLocalIndex,
         int FittingRelativeCoordinate,
+        decimal ExpectedNumericalEvaluationCoordinate,
+        int ExpectedAvailabilityCoordinate,
         ObservationCoordinateMapping SourceMapping);
 
     private sealed record ExpectedSupportPointTemplate(ImmutableArray<ExpectedTemplateOperand> Operands);

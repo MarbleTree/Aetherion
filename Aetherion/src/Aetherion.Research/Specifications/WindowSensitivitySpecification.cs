@@ -126,7 +126,7 @@ public sealed class WindowSensitivityResourcePolicy
     public const long HardMaximumWarmupMappingValueEntries = 5_376;
     public const int HardMaximumOriginPopulationRecords = 14_592;
     public const int HardMaximumExpectedSupportStates = 22_528;
-    public const long HardMaximumExpectedSupportKeyEntries = 12_609_536;
+    public const long HardMaximumExpectedSupportOperandOccurrences = 12_609_536;
     public const long HardMaximumDiagnosticReferenceOccurrences = 100_000;
     public const long HardMaximumWarningReferenceOccurrences = 1_000_000;
     public const long HardMaximumTemporaryPreparationMappingValueEntries = 1_071_360;
@@ -143,7 +143,7 @@ public sealed class WindowSensitivityResourcePolicy
         long maximumWarmupMappingValueEntries = HardMaximumWarmupMappingValueEntries,
         int maximumOriginPopulationRecords = HardMaximumOriginPopulationRecords,
         int maximumExpectedSupportStates = HardMaximumExpectedSupportStates,
-        long maximumExpectedSupportKeyEntries = HardMaximumExpectedSupportKeyEntries,
+        long maximumExpectedSupportOperandOccurrences = HardMaximumExpectedSupportOperandOccurrences,
         long maximumDiagnosticReferenceOccurrences = HardMaximumDiagnosticReferenceOccurrences,
         long maximumWarningReferenceOccurrences = HardMaximumWarningReferenceOccurrences,
         int maximumScheduledSessions = HardMaximumScheduledSessions,
@@ -163,7 +163,7 @@ public sealed class WindowSensitivityResourcePolicy
         Validate(maximumTemporaryPreparationMappingValueEntries, HardMaximumTemporaryPreparationMappingValueEntries, nameof(maximumTemporaryPreparationMappingValueEntries));
         Validate(maximumFittingMappingValueEntries, HardMaximumFittingMappingValueEntries, nameof(maximumFittingMappingValueEntries));
         Validate(maximumWarmupMappingValueEntries, HardMaximumWarmupMappingValueEntries, nameof(maximumWarmupMappingValueEntries));
-        Validate(maximumExpectedSupportKeyEntries, HardMaximumExpectedSupportKeyEntries, nameof(maximumExpectedSupportKeyEntries));
+        Validate(maximumExpectedSupportOperandOccurrences, HardMaximumExpectedSupportOperandOccurrences, nameof(maximumExpectedSupportOperandOccurrences));
         Validate(maximumDiagnosticReferenceOccurrences, HardMaximumDiagnosticReferenceOccurrences, nameof(maximumDiagnosticReferenceOccurrences));
         Validate(maximumWarningReferenceOccurrences, HardMaximumWarningReferenceOccurrences, nameof(maximumWarningReferenceOccurrences));
         MaximumCandidateOrigins = maximumCandidateOrigins;
@@ -174,7 +174,7 @@ public sealed class WindowSensitivityResourcePolicy
         MaximumWarmupMappingValueEntries = maximumWarmupMappingValueEntries;
         MaximumOriginPopulationRecords = maximumOriginPopulationRecords;
         MaximumExpectedSupportStates = maximumExpectedSupportStates;
-        MaximumExpectedSupportKeyEntries = maximumExpectedSupportKeyEntries;
+        MaximumExpectedSupportOperandOccurrences = maximumExpectedSupportOperandOccurrences;
         MaximumDiagnosticReferenceOccurrences = maximumDiagnosticReferenceOccurrences;
         MaximumWarningReferenceOccurrences = maximumWarningReferenceOccurrences;
         MaximumScheduledSessions = maximumScheduledSessions;
@@ -191,7 +191,7 @@ public sealed class WindowSensitivityResourcePolicy
     public long MaximumWarmupMappingValueEntries { get; }
     public int MaximumOriginPopulationRecords { get; }
     public int MaximumExpectedSupportStates { get; }
-    public long MaximumExpectedSupportKeyEntries { get; }
+    public long MaximumExpectedSupportOperandOccurrences { get; }
     public long MaximumDiagnosticReferenceOccurrences { get; }
     public long MaximumWarningReferenceOccurrences { get; }
     public int MaximumScheduledSessions { get; }
@@ -210,7 +210,7 @@ public sealed class WindowSensitivityResourcePolicy
             && MaximumWarmupMappingValueEntries <= other.MaximumWarmupMappingValueEntries
             && MaximumOriginPopulationRecords <= other.MaximumOriginPopulationRecords
             && MaximumExpectedSupportStates <= other.MaximumExpectedSupportStates
-            && MaximumExpectedSupportKeyEntries <= other.MaximumExpectedSupportKeyEntries
+            && MaximumExpectedSupportOperandOccurrences <= other.MaximumExpectedSupportOperandOccurrences
             && MaximumDiagnosticReferenceOccurrences <= other.MaximumDiagnosticReferenceOccurrences
             && MaximumWarningReferenceOccurrences <= other.MaximumWarningReferenceOccurrences
             && MaximumScheduledSessions <= other.MaximumScheduledSessions
@@ -334,12 +334,6 @@ public sealed class WindowSensitivitySpecification
             }
             schedule.Add(origin);
             previous = origin.SessionDate;
-        }
-
-        if ((long)schedule.Count * WindowSensitivityConfiguration.FixedMatrix.Length > effectiveResourcePolicy.MaximumConfigurationRecords
-            || schedule.Count > effectiveResourcePolicy.MaximumCandidateOrigins)
-        {
-            throw new ArgumentException("Resolved schedule exceeds the effective preflight inventory.", nameof(authoritativeSchedule));
         }
 
         Source = request.Source;

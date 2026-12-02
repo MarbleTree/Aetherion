@@ -294,7 +294,8 @@ public sealed class ObservationDomainPreparationWorkflow
             }
 
             if (request.ResearchMode == HistoricalResearchMode.StrictPointInTime
-                && observation.DataAvailableAtUtc > request.InformationCutoffUtc)
+                && (!observation.DataAvailableAtUtc.HasValue
+                    || observation.DataAvailableAtUtc.Value > request.InformationCutoffUtc!.Value))
             {
                 continue;
             }
@@ -314,7 +315,8 @@ public sealed class ObservationDomainPreparationWorkflow
                 ObservationDomainPreparationStatus.OriginUnavailable,
                 "origin_not_eligible",
                 "The origin observation is not eligible under the selected research mode and information boundary.",
-                sourceQualityDiagnostics: sourceDiagnostics);
+                sourceQualityDiagnostics: sourceDiagnostics,
+                eligibleObservationCount: eligible.Length);
         }
 
         int fittingCount;
@@ -329,7 +331,8 @@ public sealed class ObservationDomainPreparationWorkflow
                     ObservationDomainPreparationStatus.ResourceLimit,
                     "resource_limit",
                     $"Expanding history exceeds the {MaximumPreparedObservationCount.ToString(CultureInfo.InvariantCulture)}-observation preparation limit.",
-                    sourceQualityDiagnostics: sourceDiagnostics);
+                    sourceQualityDiagnostics: sourceDiagnostics,
+                    eligibleObservationCount: fittingCount);
             }
         }
         else
@@ -341,7 +344,8 @@ public sealed class ObservationDomainPreparationWorkflow
                     ObservationDomainPreparationStatus.InsufficientHistory,
                     "insufficient_fitting_history",
                     $"The origin has {eligible.Length.ToString(CultureInfo.InvariantCulture)} eligible observations; exactly {fittingCount.ToString(CultureInfo.InvariantCulture)} are required.",
-                    sourceQualityDiagnostics: sourceDiagnostics);
+                    sourceQualityDiagnostics: sourceDiagnostics,
+                    eligibleObservationCount: eligible.Length);
             }
 
             fittingStartIndex = eligible.Length - fittingCount;
@@ -353,7 +357,8 @@ public sealed class ObservationDomainPreparationWorkflow
                 ObservationDomainPreparationStatus.ResourceLimit,
                 "resource_limit",
                 $"Prepared fitting and warm-up context may not exceed {MaximumPreparedObservationCount.ToString(CultureInfo.InvariantCulture)} observations.",
-                sourceQualityDiagnostics: sourceDiagnostics);
+                sourceQualityDiagnostics: sourceDiagnostics,
+                eligibleObservationCount: eligible.Length);
         }
 
         int warmupStartIndex = fittingStartIndex - request.WarmupObservationCount;
@@ -363,7 +368,8 @@ public sealed class ObservationDomainPreparationWorkflow
                 ObservationDomainPreparationStatus.InsufficientWarmup,
                 "insufficient_warmup_history",
                 $"The requested {request.WarmupObservationCount.ToString(CultureInfo.InvariantCulture)} warm-up observation(s) precede the available eligible history.",
-                sourceQualityDiagnostics: sourceDiagnostics);
+                sourceQualityDiagnostics: sourceDiagnostics,
+                eligibleObservationCount: eligible.Length);
         }
 
         DateOnly contextStart = eligible[warmupStartIndex].Source.SessionDate;
@@ -389,7 +395,8 @@ public sealed class ObservationDomainPreparationWorkflow
             return ObservationDomainPreparationResult.Failure(
                 ObservationDomainPreparationStatus.MissingSessionsRejected,
                 gapDiagnostics,
-                sourceDiagnostics);
+                sourceDiagnostics,
+                eligible.Length);
         }
 
         ImmutableArray<ObservationDomainDiagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<ObservationDomainDiagnostic>();
@@ -540,7 +547,7 @@ public sealed class ObservationDomainPreparationWorkflow
             missingSessions,
             diagnostics,
             metadata);
-        return ObservationDomainPreparationResult.Ready(series, sourceDiagnostics);
+        return ObservationDomainPreparationResult.Ready(series, sourceDiagnostics, eligible.Length);
     }
 
     private static ImmutableArray<ObservationDomainTarget> BuildProspectiveTargets(
@@ -606,14 +613,15 @@ public sealed class ObservationDomainPreparationWorkflow
         string code,
         string message,
         string? detail = null,
-        IEnumerable<MarketDataDiagnostic>? sourceQualityDiagnostics = null)
+        IEnumerable<MarketDataDiagnostic>? sourceQualityDiagnostics = null,
+        int? eligibleObservationCount = null)
     {
         string fullMessage = detail is null ? message : $"{message} {detail}";
         ObservationDomainDiagnostic diagnostic = new(
             DiagnosticPrefix + code,
             fullMessage,
             ObservationDomainDiagnosticSeverity.Error);
-        return ObservationDomainPreparationResult.Failure(status, diagnostic, sourceQualityDiagnostics);
+        return ObservationDomainPreparationResult.Failure(status, diagnostic, sourceQualityDiagnostics, eligibleObservationCount);
     }
 
     private sealed record EligibleObservation(

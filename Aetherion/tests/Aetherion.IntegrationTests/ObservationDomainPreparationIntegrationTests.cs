@@ -1022,13 +1022,397 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(new[] { 126, 126, 125, 124 }, candidate.ExpectedSupports
             .Where(support => support.SupportKey.StartsWith("C03-W04-W02-E01-", StringComparison.Ordinal))
             .Select(support => support.OrderedKeys.Length));
+        WindowExpectedSupportPoint firstAll16Difference = candidate.ExpectedSupports
+            .Single(support => support.SupportKey == "ALL16-first-differences")
+            .OrderedKeys
+            .OrderBy(point => point.OrderedOperands.First(operand => operand.ConfigurationIndex == 0).SourceMapping.OriginalSessionDate)
+            .First();
+        WindowExpectedSupportOperand shortWindowOperand = firstAll16Difference.OrderedOperands.First(operand => operand.ConfigurationIndex == 0);
+        WindowExpectedSupportOperand expandingOperand = firstAll16Difference.OrderedOperands.First(operand => operand.ConfigurationIndex == 12);
+        Assert.Equal(shortWindowOperand.SourceMapping.OriginalSessionDate, expandingOperand.SourceMapping.OriginalSessionDate);
+        Assert.Equal(shortWindowOperand.SourceMapping.NumericalCoordinate, shortWindowOperand.ExpectedResultSeriesLocalIndex);
+        Assert.Equal(expandingOperand.SourceMapping.NumericalCoordinate, expandingOperand.ExpectedResultSeriesLocalIndex);
+        Assert.Equal(shortWindowOperand.ExpectedResultSeriesLocalIndex, shortWindowOperand.TransformedValueOperandLocalIndex);
+        Assert.Equal(expandingOperand.ExpectedResultSeriesLocalIndex, expandingOperand.FittingRelativeCoordinate);
+        Assert.Equal(shortWindowOperand.SourceMapping.NumericalCoordinate + 0.5m, shortWindowOperand.ExpectedNumericalEvaluationCoordinate);
+        Assert.Equal(expandingOperand.SourceMapping.NumericalCoordinate + 0.5m, expandingOperand.ExpectedNumericalEvaluationCoordinate);
+        Assert.Equal(shortWindowOperand.SourceMapping.NumericalCoordinate + 1, shortWindowOperand.ExpectedAvailabilityCoordinate);
+        Assert.Equal(expandingOperand.SourceMapping.NumericalCoordinate + 1, expandingOperand.ExpectedAvailabilityCoordinate);
         Assert.Equal(1, result.ExpectedRetentionCounts!.CandidateRecords);
         Assert.Equal(1, result.ActualRetentionCounts!.CandidateRecords);
+        Assert.Equal(result.ActualRetentionCounts.ExpectedSupportOperandOccurrences, result.ActualRetentionCounts.ExpectedSupportSourceMappingReferences);
+        Assert.Equal(result.ActualRetentionCounts.ExpectedSupportOperandOccurrences, result.ActualRetentionCounts.ExpectedSupportConfigurationIndexReferences);
         Assert.Equal(
             candidate.Configurations.Sum(cell => cell.DiagnosticCodes.Length + cell.WarningCodes.Length) + candidate.ExclusionReasonCodes.Length,
             result.ActualRetentionCounts.DiagnosticReferenceOccurrences);
         Assert.Equal(candidate.Configurations.Sum(cell => cell.WarningCodes.Length), result.ActualRetentionCounts.WarningReferenceOccurrences);
         Assert.NotNull(result.PreflightIdentity);
+    }
+
+    [Fact]
+    public async Task WindowSensitivityCandidate_RejectsHashConsistentContradictoryMembershipAndSupport()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 300);
+        DateOnly origin = fixture.Sessions[^1];
+        WindowSensitivitySpecificationRequest request = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            new WindowSensitivityOriginScheduleRequest(origin, origin, 1, origin, includeTerminalScheduledOrigin: true));
+        WindowSensitivityPreflightResult result = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new WindowSensitivityPreflightRequest(fixture.StorePath, request));
+        WindowSensitivitySpecification specification = result.Specification!;
+        WindowSensitivityCandidatePreflight candidate = Assert.Single(result.Candidates);
+        WindowSensitivityFittingSupportSnapshot endpointSnapshot = candidate.Configurations[0].FittingSupport!;
+        ObservationCoordinateMapping originalMapping = endpointSnapshot.FittingMappings[0];
+        ObservationCoordinateMapping nullRevisionMapping = new(
+            originalMapping.NumericalCoordinate,
+            originalMapping.SourceRowNumber,
+            originalMapping.OriginalSessionDate,
+            originalMapping.DataAvailableAtUtc,
+            null,
+            originalMapping.AvailabilityEvidence);
+        ObservationCoordinateMapping sentinelRevisionMapping = new(
+            originalMapping.NumericalCoordinate,
+            originalMapping.SourceRowNumber,
+            originalMapping.OriginalSessionDate,
+            originalMapping.DataAvailableAtUtc,
+            "<null>",
+            originalMapping.AvailabilityEvidence);
+        Assert.NotEqual(
+            WindowSensitivityIdentity.CalculateSourceEndpointIdentity(endpointSnapshot.Metadata, nullRevisionMapping),
+            WindowSensitivityIdentity.CalculateSourceEndpointIdentity(endpointSnapshot.Metadata, sentinelRevisionMapping));
+
+        WindowPopulationEligibility population = candidate.Populations[0];
+        bool fabricatedMembership = !population.Eligible;
+        WindowPopulationEligibility hashConsistentPopulation = new(
+            population.PopulationKey,
+            fabricatedMembership,
+            WindowSensitivityIdentity.CalculatePopulationIdentity(
+                specification.SpecificationIdentity,
+                candidate.Origin.ScheduleOrdinal,
+                candidate.Origin.SessionDate,
+                population.PopulationKey,
+                fabricatedMembership));
+        ImmutableArray<WindowPopulationEligibility> fabricatedPopulations = candidate.Populations.SetItem(0, hashConsistentPopulation);
+        WindowPopulationEligibility wrongPopulationIdentity = new(
+            population.PopulationKey,
+            population.Eligible,
+            WindowSensitivityIdentity.PopulationSchemaIdentifier + ":" + new string('0', 64));
+        ImmutableArray<WindowPopulationEligibility> wrongIdentityPopulations = candidate.Populations.SetItem(0, wrongPopulationIdentity);
+
+        WindowExpectedComparisonSupport support = candidate.ExpectedSupports[0];
+        WindowExpectedSupportPoint point = support.OrderedKeys[0];
+        WindowExpectedSupportOperand operand = point.OrderedOperands[0];
+        WindowExpectedSupportOperand alteredOperand = new(
+            operand.ConfigurationIndex,
+            operand.ExpectedResultSeriesLocalIndex,
+            operand.TransformedValueOperandLocalIndex,
+            operand.FittingRelativeCoordinate,
+            operand.ExpectedNumericalEvaluationCoordinate + 1m,
+            operand.ExpectedAvailabilityCoordinate,
+            operand.SourceMapping);
+        WindowExpectedSupportPoint alteredPoint = new(point.AuthoritativeKey, point.OrderedOperands.SetItem(0, alteredOperand));
+        ImmutableArray<WindowExpectedSupportPoint> alteredPoints = support.OrderedKeys.SetItem(0, alteredPoint);
+        WindowExpectedComparisonSupport hashConsistentSupport = new(
+            support.SupportKey,
+            support.Role,
+            support.Domain,
+            support.ConfigurationIndexes,
+            support.ExpectedState,
+            support.UnavailableReasonCode,
+            alteredPoints,
+            WindowSensitivityIdentity.CalculateExpectedSupportIdentity(
+                support.SupportKey,
+                support.Role,
+                support.Domain,
+                support.ConfigurationIndexes,
+                support.ExpectedState,
+                support.UnavailableReasonCode,
+                alteredPoints));
+        ImmutableArray<WindowExpectedComparisonSupport> fabricatedSupports = candidate.ExpectedSupports.SetItem(0, hashConsistentSupport);
+        WindowExpectedSupportRole incorrectRole = WindowExpectedSupportRole.C03Pair;
+        WindowExpectedComparisonSupport hashConsistentWrongRole = new(
+            support.SupportKey,
+            incorrectRole,
+            support.Domain,
+            support.ConfigurationIndexes,
+            support.ExpectedState,
+            support.UnavailableReasonCode,
+            support.OrderedKeys,
+            WindowSensitivityIdentity.CalculateExpectedSupportIdentity(
+                support.SupportKey,
+                incorrectRole,
+                support.Domain,
+                support.ConfigurationIndexes,
+                support.ExpectedState,
+                support.UnavailableReasonCode,
+                support.OrderedKeys));
+        ImmutableArray<WindowExpectedComparisonSupport> wrongRoleSupports = candidate.ExpectedSupports.SetItem(0, hashConsistentWrongRole);
+        WindowExpectedSupportState unavailableState = WindowExpectedSupportState.Unavailable;
+        const string unavailableReason = "required_configuration_ineligible";
+        WindowExpectedComparisonSupport contradictoryUnavailable = new(
+            support.SupportKey,
+            support.Role,
+            support.Domain,
+            support.ConfigurationIndexes,
+            unavailableState,
+            unavailableReason,
+            [],
+            WindowSensitivityIdentity.CalculateExpectedSupportIdentity(
+                support.SupportKey,
+                support.Role,
+                support.Domain,
+                support.ConfigurationIndexes,
+                unavailableState,
+                unavailableReason,
+                []));
+        ImmutableArray<WindowExpectedComparisonSupport> unavailableSupports = candidate.ExpectedSupports.SetItem(0, contradictoryUnavailable);
+
+        WindowExpectedComparisonSupport RebuildSupport(
+            WindowExpectedComparisonSupport original,
+            WindowExpectedSupportRole role,
+            WindowSupportDomain domain,
+            ImmutableArray<int> configurationIndexes,
+            ImmutableArray<WindowExpectedSupportPoint> orderedKeys) =>
+            new(
+                original.SupportKey,
+                role,
+                domain,
+                configurationIndexes,
+                original.ExpectedState,
+                original.UnavailableReasonCode,
+                orderedKeys,
+                WindowSensitivityIdentity.CalculateExpectedSupportIdentity(
+                    original.SupportKey,
+                    role,
+                    domain,
+                    configurationIndexes,
+                    original.ExpectedState,
+                    original.UnavailableReasonCode,
+                    orderedKeys));
+
+        WindowExpectedComparisonSupport wrongDomain = RebuildSupport(
+            support,
+            support.Role,
+            WindowSupportDomain.EndpointAlignedResiduals,
+            support.ConfigurationIndexes,
+            support.OrderedKeys);
+        WindowExpectedComparisonSupport wrongConfigurationIndexes = RebuildSupport(
+            support,
+            support.Role,
+            support.Domain,
+            [0, 2],
+            support.OrderedKeys);
+        ImmutableArray<WindowExpectedSupportPoint> firstDifferencePoints = candidate.ExpectedSupports
+            .Single(item => item.SupportKey == "C01-W01-E01-E02-first-differences")
+            .OrderedKeys;
+        WindowExpectedSupportPoint firstDifferencePoint = firstDifferencePoints[0];
+        WindowExpectedComparisonSupport firstDifferenceSupport = candidate.ExpectedSupports
+            .Single(item => item.SupportKey == "C01-W01-E01-E02-first-differences");
+        ImmutableArray<WindowExpectedSupportPoint> shortStencilPoints = firstDifferencePoints.SetItem(
+            0,
+            new WindowExpectedSupportPoint(
+                firstDifferencePoint.AuthoritativeKey,
+                firstDifferencePoint.OrderedOperands.RemoveAt(0)));
+        WindowExpectedComparisonSupport wrongStencilWidth = RebuildSupport(
+            firstDifferenceSupport,
+            firstDifferenceSupport.Role,
+            firstDifferenceSupport.Domain,
+            firstDifferenceSupport.ConfigurationIndexes,
+            shortStencilPoints);
+        ImmutableArray<WindowExpectedSupportPoint> reversedStencilPoints = firstDifferencePoints.SetItem(
+            0,
+            new WindowExpectedSupportPoint(
+                firstDifferencePoint.AuthoritativeKey,
+                firstDifferencePoint.OrderedOperands
+                    .SetItem(0, firstDifferencePoint.OrderedOperands[1])
+                    .SetItem(1, firstDifferencePoint.OrderedOperands[0])));
+        WindowExpectedComparisonSupport wrongOperandOrdering = RebuildSupport(
+            firstDifferenceSupport,
+            firstDifferenceSupport.Role,
+            firstDifferenceSupport.Domain,
+            firstDifferenceSupport.ConfigurationIndexes,
+            reversedStencilPoints);
+        ObservationCoordinateMapping wrongSourceMapping = new(
+            operand.SourceMapping.NumericalCoordinate,
+            operand.SourceMapping.SourceRowNumber + 1,
+            operand.SourceMapping.OriginalSessionDate,
+            operand.SourceMapping.DataAvailableAtUtc,
+            operand.SourceMapping.ProviderRevisionIdentifier,
+            operand.SourceMapping.AvailabilityEvidence);
+        WindowExpectedSupportOperand wrongSourceOperand = new(
+            operand.ConfigurationIndex,
+            operand.ExpectedResultSeriesLocalIndex,
+            operand.TransformedValueOperandLocalIndex,
+            operand.FittingRelativeCoordinate,
+            operand.ExpectedNumericalEvaluationCoordinate,
+            operand.ExpectedAvailabilityCoordinate,
+            wrongSourceMapping);
+        WindowExpectedComparisonSupport wrongFittingCoordinate = RebuildSupport(
+            support,
+            support.Role,
+            support.Domain,
+            support.ConfigurationIndexes,
+            support.OrderedKeys.SetItem(0, new WindowExpectedSupportPoint(
+                point.AuthoritativeKey,
+                point.OrderedOperands.SetItem(0, new WindowExpectedSupportOperand(
+                    operand.ConfigurationIndex,
+                    operand.ExpectedResultSeriesLocalIndex,
+                    operand.TransformedValueOperandLocalIndex,
+                    operand.FittingRelativeCoordinate + 1,
+                    operand.ExpectedNumericalEvaluationCoordinate,
+                    operand.ExpectedAvailabilityCoordinate,
+                    operand.SourceMapping)))));
+        WindowExpectedComparisonSupport wrongAvailabilityCoordinate = RebuildSupport(
+            support,
+            support.Role,
+            support.Domain,
+            support.ConfigurationIndexes,
+            support.OrderedKeys.SetItem(0, new WindowExpectedSupportPoint(
+                point.AuthoritativeKey,
+                point.OrderedOperands.SetItem(0, new WindowExpectedSupportOperand(
+                    operand.ConfigurationIndex,
+                    operand.ExpectedResultSeriesLocalIndex,
+                    operand.TransformedValueOperandLocalIndex,
+                    operand.FittingRelativeCoordinate,
+                    operand.ExpectedNumericalEvaluationCoordinate,
+                    operand.ExpectedAvailabilityCoordinate + 1,
+                    operand.SourceMapping)))));
+        WindowExpectedComparisonSupport wrongSourceSupport = RebuildSupport(
+            support,
+            support.Role,
+            support.Domain,
+            support.ConfigurationIndexes,
+            support.OrderedKeys.SetItem(0, new WindowExpectedSupportPoint(
+                point.AuthoritativeKey,
+                point.OrderedOperands.SetItem(0, wrongSourceOperand))));
+
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            fabricatedPopulations,
+            candidate.ExpectedSupports,
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            wrongIdentityPopulations,
+            candidate.ExpectedSupports,
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            fabricatedSupports,
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            wrongRoleSupports,
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            unavailableSupports,
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            candidate.ExpectedSupports.SetItem(0, wrongDomain),
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            candidate.ExpectedSupports.SetItem(0, wrongConfigurationIndexes),
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            candidate.ExpectedSupports.SetItem(
+                candidate.ExpectedSupports.IndexOf(firstDifferenceSupport),
+                wrongStencilWidth),
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            candidate.ExpectedSupports.SetItem(
+                candidate.ExpectedSupports.IndexOf(firstDifferenceSupport),
+                wrongOperandOrdering),
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            candidate.ExpectedSupports.SetItem(0, wrongFittingCoordinate),
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            candidate.ExpectedSupports.SetItem(0, wrongAvailabilityCoordinate),
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            candidate.ExpectedSupports.SetItem(0, wrongSourceSupport),
+            candidate.ExclusionReasonCodes));
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            DateTimeOffset.UnixEpoch,
+            candidate.Configurations,
+            candidate.Populations,
+            candidate.ExpectedSupports,
+            candidate.ExclusionReasonCodes));
+
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            Enumerable.Repeat(population, int.MaxValue),
+            candidate.ExpectedSupports,
+            candidate.ExclusionReasonCodes));
+
+        WindowSensitivityPreflightRetentionCounts contradictoryCounts = result.ActualRetentionCounts! with { CandidateRecords = 0 };
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityPreflightResult(
+            WindowSensitivityPreflightLifecycleStatus.Completed,
+            specification,
+            [candidate],
+            [],
+            result.ExpectedRetentionCounts,
+            contradictoryCounts,
+            result.PreflightIdentity));
     }
 
     [Fact]
@@ -1136,6 +1520,127 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Empty(result.Candidates);
         Assert.Contains("aetherion.a2.window_preflight.prepared_observation_limit", result.DiagnosticCodes);
         Assert.Null(result.PreflightIdentity);
+    }
+
+    [Fact]
+    public async Task WindowSensitivityPreflight_AppliesReducedPreparedLimitOnlyToRequiredEligibleSupport()
+    {
+        using Fixture earlyFixture = await CreateFixtureAsync(sessionCount: 130);
+        DateOnly earlyOrigin = earlyFixture.Sessions[^1];
+        WindowSensitivityOriginScheduleRequest earlySchedule = new(earlyOrigin, earlyOrigin, 1, earlyOrigin, true);
+        WindowSensitivitySpecificationRequest exactLimitRequest = await CreateWindowSensitivitySpecificationRequestAsync(
+            earlyFixture,
+            earlySchedule,
+            new WindowSensitivityResourcePolicy(maximumPreparedObservations: 130));
+        WindowSensitivityPreflightResult exactLimit = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(earlyFixture.StorePath, exactLimitRequest));
+
+        Assert.True(exactLimit.Succeeded, string.Join(";", exactLimit.DiagnosticCodes));
+        WindowSensitivityCandidatePreflight earlyCandidate = Assert.Single(exactLimit.Candidates);
+        Assert.Equal(WindowSensitivityEligibilityStatus.Eligible, earlyCandidate.Configurations[7].EligibilityStatus);
+        Assert.Equal(126, earlyCandidate.Configurations[7].FittingSupport!.AdmittedFittingCount);
+        Assert.Equal(4, earlyCandidate.Configurations[7].WarmupSupport!.Values.Length);
+        Assert.All(earlyCandidate.Configurations.Skip(12), cell => Assert.Equal("aetherion.a2.window_preflight.expanding_minimum_not_met", cell.ExclusionReasonCode));
+
+        WindowSensitivitySpecificationRequest lowerLimitRequest = await CreateWindowSensitivitySpecificationRequestAsync(
+            earlyFixture,
+            earlySchedule,
+            new WindowSensitivityResourcePolicy(maximumPreparedObservations: 129));
+        WindowSensitivityPreflightResult lowerLimit = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(earlyFixture.StorePath, lowerLimitRequest));
+        Assert.Equal(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, lowerLimit.Status);
+        Assert.Contains("aetherion.a2.window_preflight.prepared_observation_limit", lowerLimit.DiagnosticCodes);
+
+        using Fixture mixedFixture = await CreateFixtureAsync(sessionCount: 256);
+        WindowSensitivityOriginScheduleRequest mixedSchedule = new(
+            mixedFixture.Sessions[129],
+            mixedFixture.Sessions[255],
+            126,
+            mixedFixture.Sessions[255],
+            true);
+        WindowSensitivitySpecificationRequest mixedRequest = await CreateWindowSensitivitySpecificationRequestAsync(
+            mixedFixture,
+            mixedSchedule,
+            new WindowSensitivityResourcePolicy(maximumCandidateOrigins: 2, maximumConfigurationRecords: 32, maximumPreparedObservations: 130));
+        WindowSensitivityPreflightResult mixed = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(mixedFixture.StorePath, mixedRequest));
+        Assert.Equal(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, mixed.Status);
+        Assert.Contains("aetherion.a2.window_preflight.prepared_observation_limit", mixed.DiagnosticCodes);
+        Assert.Empty(mixed.Candidates);
+    }
+
+    [Fact]
+    public async Task WindowSensitivityPreflight_ClassifiesEffectiveInventoryLimitsAndAcceptsEmptySchedule()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 256);
+        WindowSensitivityOriginScheduleRequest twoOrigins = new(
+            fixture.Sessions[129],
+            fixture.Sessions[255],
+            126,
+            fixture.Sessions[255],
+            true);
+
+        WindowSensitivitySpecificationRequest candidateLimited = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            twoOrigins,
+            new WindowSensitivityResourcePolicy(maximumCandidateOrigins: 1, maximumConfigurationRecords: 32));
+        WindowSensitivityPreflightResult candidateLimitResult = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, candidateLimited));
+        Assert.Equal(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, candidateLimitResult.Status);
+        Assert.Contains("aetherion.a2.window_preflight.candidate_origin_limit", candidateLimitResult.DiagnosticCodes);
+
+        WindowSensitivitySpecificationRequest configurationLimited = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            twoOrigins,
+            new WindowSensitivityResourcePolicy(maximumCandidateOrigins: 2, maximumConfigurationRecords: 16));
+        WindowSensitivityPreflightResult configurationLimitResult = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, configurationLimited));
+        Assert.Equal(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, configurationLimitResult.Status);
+        Assert.Contains("aetherion.a2.window_preflight.configuration_record_limit", configurationLimitResult.DiagnosticCodes);
+
+        DateOnly origin = fixture.Sessions[^1];
+        WindowSensitivityOriginScheduleRequest oneOrigin = new(origin, origin, 1, origin, true);
+        WindowSensitivitySpecificationRequest fittingAtLimit = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            oneOrigin,
+            new WindowSensitivityResourcePolicy(maximumFittingMappingValueEntries: 697));
+        WindowSensitivityPreflightResult fittingAtLimitResult = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, fittingAtLimit));
+        Assert.True(fittingAtLimitResult.Succeeded, string.Join(";", fittingAtLimitResult.DiagnosticCodes));
+
+        WindowSensitivitySpecificationRequest fittingLimited = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            oneOrigin,
+            new WindowSensitivityResourcePolicy(maximumFittingMappingValueEntries: 696));
+        WindowSensitivityPreflightResult fittingLimitResult = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, fittingLimited));
+        Assert.Equal(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, fittingLimitResult.Status);
+        Assert.Contains("aetherion.a2.window_preflight.support_retention_limit", fittingLimitResult.DiagnosticCodes);
+
+        WindowSensitivitySpecificationRequest warmupLimited = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            oneOrigin,
+            new WindowSensitivityResourcePolicy(maximumWarmupMappingValueEntries: 20));
+        WindowSensitivityPreflightResult warmupLimitResult = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, warmupLimited));
+        Assert.Equal(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, warmupLimitResult.Status);
+        Assert.Contains("aetherion.a2.window_preflight.support_retention_limit", warmupLimitResult.DiagnosticCodes);
+
+        WindowSensitivityOriginScheduleRequest emptySchedule = new(
+            origin.AddDays(10),
+            origin.AddDays(20),
+            1,
+            origin,
+            true);
+        WindowSensitivitySpecificationRequest emptyRequest = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            emptySchedule,
+            new WindowSensitivityResourcePolicy(maximumCandidateOrigins: 1, maximumConfigurationRecords: 16, maximumPreparedObservations: 130));
+        WindowSensitivityPreflightResult empty = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, emptyRequest));
+        Assert.True(empty.Succeeded, string.Join(";", empty.DiagnosticCodes));
+        Assert.Empty(empty.Candidates);
+        Assert.Empty(empty.Specification!.CandidateSchedule);
     }
 
     [Fact]

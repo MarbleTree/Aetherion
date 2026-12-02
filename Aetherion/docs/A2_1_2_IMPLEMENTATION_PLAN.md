@@ -96,7 +96,7 @@ The architect has approved the fixed 16-cell descriptive protocol, separate from
 | Stage | Scope | Gate |
 |---|---|---|
 | **A2.1.2.2a.0** | Protocol, comparisons/metrics, architecture/compatibility, resource analysis, and implementation plan; documentation only. | R1 dispositions recorded; stop for architectural review. |
-| **A2.1.2.2a.1** | Implemented candidate: separate specification and 16-cell multi-window preflight, exact rolling/expanding support, eligibility, identities, populations; no numerical execution. | Focused tests, 638-test full Release regression, and accepted T5 verification pass; separate architectural review/acceptance remains pending. |
+| **A2.1.2.2a.1** | Implemented candidate: separate specification and 16-cell multi-window preflight, exact rolling/expanding support, eligibility, identities, populations; no numerical execution. | Focused tests, 643-test full Release regression, independent identity vectors, and accepted T5 verification pass; separate architectural review/acceptance remains pending. |
 | **A2.1.2.2a.2** | Sequential controlled execution and C01/C02/C03 comparisons using accepted numerical components; no arbitrary experiment framework. | Separate acceptance after 2a.1 and dependency verification. |
 | **A2.1.2.2a.3** | Frozen deterministic synthetic study, independent oracle/negative tests, identity verification, and resource characterization. | Separate scientific and architectural acceptance; real-market research remains separately gated. |
 

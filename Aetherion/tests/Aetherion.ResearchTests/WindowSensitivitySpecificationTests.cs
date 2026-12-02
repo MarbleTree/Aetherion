@@ -92,6 +92,59 @@ public sealed class WindowSensitivitySpecificationTests
     }
 
     [Fact]
+    public void ExpectedSupportIdentity_BindsPopulatedDifferenceCoordinatesAndOrderedOperands()
+    {
+        ImmutableArray<WindowExpectedSupportPoint>.Builder points = ImmutableArray.CreateBuilder<WindowExpectedSupportPoint>(2);
+        DateOnly baseDate = new(2024, 2, 1);
+        for (int pointIndex = 0; pointIndex < 2; pointIndex++)
+        {
+            DateOnly endpointDate = baseDate.AddDays(7 + pointIndex);
+            int endpointRow = 8 + pointIndex;
+            ImmutableArray<WindowExpectedSupportOperand>.Builder operands = ImmutableArray.CreateBuilder<WindowExpectedSupportOperand>(4);
+            foreach (int configurationIndex in new[] { 0, 1 })
+            {
+                for (int stencilIndex = 0; stencilIndex < 2; stencilIndex++)
+                {
+                    int transformedIndex = 6 + stencilIndex;
+                    DateOnly sourceDate = endpointDate.AddDays(stencilIndex - 1);
+                    int sourceRow = endpointRow + stencilIndex - 1;
+                    ObservationCoordinateMapping mapping = new(
+                        transformedIndex,
+                        sourceRow,
+                        sourceDate,
+                        new DateTimeOffset(endpointDate.Year, endpointDate.Month, endpointDate.Day, 20, 0, 0, TimeSpan.Zero),
+                        null,
+                        ObservationAvailabilityEvidence.RetrospectiveAvailabilityKnown);
+                    operands.Add(new WindowExpectedSupportOperand(
+                        configurationIndex,
+                        6,
+                        transformedIndex,
+                        transformedIndex,
+                        6.5m,
+                        7,
+                        mapping));
+                }
+            }
+            string key = pointIndex == 0 ? "source:2024-02-01:7" : "source:2024-02-02:8";
+            points.Add(new WindowExpectedSupportPoint(key, operands));
+        }
+
+        ImmutableArray<WindowExpectedSupportPoint> orderedPoints = points.ToImmutable();
+        string identity = WindowSensitivityIdentity.CalculateExpectedSupportIdentity(
+            "C01-W01-E01-E02-first-differences",
+            WindowExpectedSupportRole.C01Pair,
+            WindowSupportDomain.FirstDifferences,
+            [0, 1],
+            WindowExpectedSupportState.Available,
+            null,
+            orderedPoints);
+
+        Assert.Equal(
+            "aetherion.a2.window-common-support.v1:3fcc9487016b8365d8993a197f956554b9e3704767771248792ef74888a99364",
+            identity);
+    }
+
+    [Fact]
     public void ExpectedSupportContract_RejectsIdentityThatDoesNotMatchItsContents()
     {
         Assert.Throws<ArgumentException>(() => new WindowExpectedComparisonSupport(
@@ -139,9 +192,24 @@ public sealed class WindowSensitivitySpecificationTests
         Assert.NotEqual(baseline.SpecificationIdentity, withoutTerminal.SpecificationIdentity);
         Assert.NotEqual(baseline.SpecificationIdentity, lowerBudget.SpecificationIdentity);
         Assert.Equal(
-            "aetherion.a2.window-sensitivity-specification.v1:d70cc010a3508019eee8953b82b5b5fe08cd24ae8e7a446c5af1d1b8ffaee4f1",
+            "aetherion.a2.window-sensitivity-specification.v1:0f8e68a91e99466cafc9c3cd09c0c4f1d46b8a8aedf8fe8145acbe59da88db67",
             baseline.SpecificationIdentity);
         Assert.Equal(WindowSensitivitySpecification.SchemaIdentifier + ":", baseline.SpecificationIdentity[..(WindowSensitivitySpecification.SchemaIdentifier.Length + 1)]);
+    }
+
+    [Fact]
+    public void PopulationIdentity_HasIndependentMatrix16KnownAnswer()
+    {
+        string identity = WindowSensitivityIdentity.CalculatePopulationIdentity(
+            "aetherion.a2.window-sensitivity-specification.v1:0f8e68a91e99466cafc9c3cd09c0c4f1d46b8a8aedf8fe8145acbe59da88db67",
+            0,
+            new DateOnly(2024, 1, 2),
+            "P-MATRIX16-REALIZED",
+            true);
+
+        Assert.Equal(
+            "aetherion.a2.window-sensitivity-population.v1:f8f15ab0775d16ac634993a0d3e740344390b76762cc3ed20328c03e39c68005",
+            identity);
     }
 
     [Fact]

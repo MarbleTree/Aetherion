@@ -14,6 +14,8 @@ public static class WindowSensitivityIdentity
     public const string FittingSupportSchemaIdentifier = "aetherion.a2.window-fitting-support.v1";
     public const string WarmupSupportSchemaIdentifier = "aetherion.a2.window-warmup-support.v1";
     public const string ExpectedSupportSchemaIdentifier = "aetherion.a2.window-common-support.v1";
+    public const string SourceEndpointSchemaIdentifier = "aetherion.a2.window-source-endpoint.v1";
+    public const string SourceStencilSchemaIdentifier = "aetherion.a2.window-source-stencil.v1";
     public const string PopulationSchemaIdentifier = "aetherion.a2.window-sensitivity-population.v1";
     public const string PreflightSchemaIdentifier = "aetherion.a2.window-sensitivity-preflight.v1";
 
@@ -298,8 +300,11 @@ public static class WindowSensitivityIdentity
                 WindowExpectedSupportOperand operand = key.OrderedOperands[operandIndex];
                 json.Append('{');
                 AppendNumber(json, "configurationIndex", operand.ConfigurationIndex, false);
-                AppendNumber(json, "localNumericalIndex", operand.LocalNumericalIndex);
+                AppendNumber(json, "expectedResultSeriesLocalIndex", operand.ExpectedResultSeriesLocalIndex);
+                AppendNumber(json, "transformedValueOperandLocalIndex", operand.TransformedValueOperandLocalIndex);
                 AppendNumber(json, "fittingRelativeCoordinate", operand.FittingRelativeCoordinate);
+                AppendRawNumber(json, "expectedNumericalEvaluationCoordinate", CanonicalJsonEncoding.NormalizeDecimal(operand.ExpectedNumericalEvaluationCoordinate));
+                AppendNumber(json, "expectedAvailabilityCoordinate", operand.ExpectedAvailabilityCoordinate);
                 AppendMappingEvidence(json, operand.SourceMapping);
                 json.Append('}');
             }
@@ -307,6 +312,56 @@ public static class WindowSensitivityIdentity
         }
         json.Append("]}");
         return Hash(ExpectedSupportSchemaIdentifier, json);
+    }
+
+    public static string CalculateSourceEndpointIdentity(ObservationDomainSeriesMetadata metadata, ObservationCoordinateMapping mapping)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(mapping);
+        StringBuilder json = new();
+        json.Append("{\"schema\":");
+        CanonicalJsonEncoding.AppendStringLiteral(json, SourceEndpointSchemaIdentifier);
+        AppendString(json, "importId", metadata.HistoricalImportId);
+        AppendString(json, "importFingerprint", metadata.HistoricalImportFingerprint);
+        AppendString(json, "sourceChecksum", metadata.SourceSha256);
+        AppendString(json, "sourceIdentifier", metadata.SourceIdentifier);
+        AppendNullableString(json, "datasetIdentifier", metadata.DatasetIdentifier);
+        AppendString(json, "instrumentId", metadata.Instrument.InstrumentId);
+        AppendString(json, "symbol", metadata.Instrument.Symbol);
+        AppendString(json, "exchange", metadata.Instrument.Exchange);
+        AppendString(json, "currency", metadata.Instrument.Currency);
+        AppendString(json, "assetType", metadata.Instrument.AssetType.ToString());
+        AppendString(json, "priceBasis", metadata.PriceBasis);
+        AppendString(json, "adjustmentPolicy", metadata.PriceAdjustmentPolicy.ToString());
+        AppendNullableString(json, "adjustmentMethodology", metadata.ProviderAdjustmentMethodology);
+        AppendString(json, "calendarIdentifier", metadata.CalendarIdentifier);
+        AppendString(json, "calendarVersion", metadata.CalendarVersion);
+        AppendString(json, "admissionMode", metadata.AdmissionMode.ToString());
+        AppendString(json, "gapPolicy", metadata.GapPolicy.ToString());
+        AppendNullableString(json, "cutoffUtc", metadata.InformationCutoffUtc.HasValue ? CanonicalJsonEncoding.FormatUtcTimestamp(metadata.InformationCutoffUtc.Value) : null);
+        AppendNumber(json, "sourceRow", mapping.SourceRowNumber);
+        AppendString(json, "sessionDate", FormatDate(mapping.OriginalSessionDate));
+        AppendNullableString(json, "availableAtUtc", mapping.DataAvailableAtUtc.HasValue ? CanonicalJsonEncoding.FormatUtcTimestamp(mapping.DataAvailableAtUtc.Value) : null);
+        AppendNullableString(json, "providerRevision", mapping.ProviderRevisionIdentifier);
+        AppendString(json, "availabilityEvidence", mapping.AvailabilityEvidence.ToString());
+        json.Append('}');
+        return Hash(SourceEndpointSchemaIdentifier, json);
+    }
+
+    public static string CalculateSourceStencilIdentity(WindowSupportDomain domain, ImmutableArray<string> orderedEndpointIdentities)
+    {
+        if (!Enum.IsDefined(domain) || orderedEndpointIdentities.IsDefaultOrEmpty || orderedEndpointIdentities.Length > 3)
+        {
+            throw new ArgumentException("Source stencil must contain one to three ordered endpoint identities.", nameof(orderedEndpointIdentities));
+        }
+        StringBuilder json = new();
+        json.Append("{\"schema\":");
+        CanonicalJsonEncoding.AppendStringLiteral(json, SourceStencilSchemaIdentifier);
+        AppendString(json, "domain", domain.ToString());
+        json.Append(",\"endpoints\":[");
+        AppendStrings(json, orderedEndpointIdentities);
+        json.Append("]}");
+        return Hash(SourceStencilSchemaIdentifier, json);
     }
 
     public static string CalculatePopulationIdentity(string canonicalPopulationJson)
@@ -430,7 +485,7 @@ public static class WindowSensitivityIdentity
         AppendNumber(json, "maximumWarmupMappingValueEntries", policy.MaximumWarmupMappingValueEntries);
         AppendNumber(json, "maximumOriginPopulationRecords", policy.MaximumOriginPopulationRecords);
         AppendNumber(json, "maximumExpectedSupportStates", policy.MaximumExpectedSupportStates);
-        AppendNumber(json, "maximumExpectedSupportKeyEntries", policy.MaximumExpectedSupportKeyEntries);
+        AppendNumber(json, "maximumExpectedSupportOperandOccurrences", policy.MaximumExpectedSupportOperandOccurrences);
         AppendNumber(json, "maximumDiagnosticReferenceOccurrences", policy.MaximumDiagnosticReferenceOccurrences);
         AppendNumber(json, "maximumWarningReferenceOccurrences", policy.MaximumWarningReferenceOccurrences);
         AppendNumber(json, "maximumScheduledSessions", policy.MaximumScheduledSessions);
@@ -457,10 +512,23 @@ public static class WindowSensitivityIdentity
         AppendNumber(json, "warmupMappingValueEntries", counts.WarmupMappingValueEntries);
         AppendNumber(json, "originPopulationRecords", counts.OriginPopulationRecords);
         AppendNumber(json, "expectedSupportStates", counts.ExpectedSupportStates);
-        AppendNumber(json, "expectedSupportKeyEntries", counts.ExpectedSupportKeyEntries);
+        AppendNumber(json, "fittingSnapshotReferences", counts.FittingSnapshotReferences);
+        AppendNumber(json, "fittingDecimalValueEntries", counts.FittingDecimalValueEntries);
+        AppendNumber(json, "fittingSourceMappingReferences", counts.FittingSourceMappingReferences);
+        AppendNumber(json, "warmupDecimalValueEntries", counts.WarmupDecimalValueEntries);
+        AppendNumber(json, "warmupSourceMappingReferences", counts.WarmupSourceMappingReferences);
+        AppendNumber(json, "prospectiveTargetMappingReferences", counts.ProspectiveTargetMappingReferences);
+        AppendNumber(json, "expectedSupportPointObjects", counts.ExpectedSupportPointObjects);
+        AppendNumber(json, "expectedSupportKeyReferences", counts.ExpectedSupportKeyReferences);
+        AppendNumber(json, "expectedSupportOperandOccurrences", counts.ExpectedSupportOperandOccurrences);
+        AppendNumber(json, "expectedSupportSourceMappingReferences", counts.ExpectedSupportSourceMappingReferences);
+        AppendNumber(json, "expectedSupportConfigurationIndexReferences", counts.ExpectedSupportConfigurationIndexReferences);
         AppendNumber(json, "diagnosticReferenceOccurrences", counts.DiagnosticReferenceOccurrences);
         AppendNumber(json, "warningReferenceOccurrences", counts.WarningReferenceOccurrences);
         AppendNumber(json, "temporaryPreparationMappingValueEntries", counts.TemporaryPreparationMappingValueEntries);
+        AppendNumber(json, "temporaryPreparationDecimalValueEntries", counts.TemporaryPreparationDecimalValueEntries);
+        AppendNumber(json, "temporaryPreparationSourceMappingReferences", counts.TemporaryPreparationSourceMappingReferences);
+        AppendNumber(json, "temporarySupportIndexOperandOccurrences", counts.TemporarySupportIndexOperandOccurrences);
     }
 
     private static void AppendMapping(StringBuilder json, ObservationCoordinateMapping mapping, decimal value)
