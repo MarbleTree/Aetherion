@@ -1,6 +1,6 @@
 # A2.1.2 — Implementation Plan
 
-**Status:** A2.1.2.1c R1 and A2.1.2.1d R1 are architecturally accepted; no standalone R2 is required. A2.1.2.2a.0 protocol decisions are architect-approved; this R1 is a documentation-only refinement recording F1–F6 and exact provisional resource inventories. No implementation stage is authorized. Persistent artifacts, forecasting, market experiments, and visualization remain out of scope.
+**Status:** A2.1.2.1c R1 and A2.1.2.1d R1 are architecturally accepted; no standalone R2 is required. A2.1.2.2a.0 R1 protocol/architecture is accepted at `ee2a4c8611484a49361e4f9d910febf836a98656`. A2.1.2.2a.1 has an implementation candidate pending review; it is not architecturally accepted. Persistent artifacts, forecasting, market experiments, and visualization remain out of scope.
 
 ## Project and namespace ownership
 
@@ -96,7 +96,7 @@ The architect has approved the fixed 16-cell descriptive protocol, separate from
 | Stage | Scope | Gate |
 |---|---|---|
 | **A2.1.2.2a.0** | Protocol, comparisons/metrics, architecture/compatibility, resource analysis, and implementation plan; documentation only. | R1 dispositions recorded; stop for architectural review. |
-| **A2.1.2.2a.1** | Separate specification and 16-cell multi-window preflight, exact rolling/expanding support, eligibility, identities, populations; no numerical execution. | Unstarted; requires separate acceptance after this review. |
+| **A2.1.2.2a.1** | Implemented candidate: separate specification and 16-cell multi-window preflight, exact rolling/expanding support, eligibility, identities, populations; no numerical execution. | Focused tests, 638-test full Release regression, and accepted T5 verification pass; separate architectural review/acceptance remains pending. |
 | **A2.1.2.2a.2** | Sequential controlled execution and C01/C02/C03 comparisons using accepted numerical components; no arbitrary experiment framework. | Separate acceptance after 2a.1 and dependency verification. |
 | **A2.1.2.2a.3** | Frozen deterministic synthetic study, independent oracle/negative tests, identity verification, and resource characterization. | Separate scientific and architectural acceptance; real-market research remains separately gated. |
 
@@ -104,4 +104,4 @@ See [training-window protocol](A2_1_2_2A_TRAINING_WINDOW_PROTOCOL.md), [comparis
 
 ## Gates and unresolved design choices
 
-The 1c R1 and 1d R1 architectural acceptances are recorded; no standalone 1d R2 is required. Prior 1a/1b R1 implementation and review status remains in their respective records. The A2.1.2.2a.0 R1 documentation refinement does not authorize 2a.1, a scientific study, or real-market execution; stop for architectural review. Review, data authorization, and scope approval remain gates before any market experiment. The 1b preflight alone does not create an execution result; 1c adds only an in-memory runner, and 1d validates it on synthetic inputs. Data review must establish authorized source, history, adjustment vintages, availability evidence and any untouched evaluation period.
+The 1c R1 and 1d R1 architectural acceptances are recorded; no standalone 1d R2 is required. Prior 1a/1b R1 implementation and review status remains in their respective records. The 2a.0 R1 baseline is accepted; the 2a.1 implementation candidate remains pending review and is not accepted. No scientific study or real-market execution was performed. Review, data authorization, and scope approval remain gates before any market experiment. The 1b preflight alone does not create an execution result; 1c adds only an in-memory runner, and 1d validates it on synthetic inputs. Data review must establish authorized source, history, adjustment vintages, availability evidence and any untouched evaluation period.

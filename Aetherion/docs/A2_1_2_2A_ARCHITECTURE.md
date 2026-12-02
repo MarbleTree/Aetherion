@@ -86,3 +86,9 @@ Different support identities across different window policies are expected. Cont
 ## Scope boundary
 
 This accepted architecture adds no production code and makes no execution claim. Implementation requires the separate staged gates in the plan. No arbitrary framework, parallel execution, persistence, CLI, market data experiment, numerical algorithm, forecast, FFT, fit, seasonal/regime analysis, strategy, optimization, visualization, or UI is introduced.
+
+## A2.1.2.2a.1 implementation status and ownership
+
+The preceding scope paragraph is the historical 2a.0 architecture decision. The separately authorized 2a.1 implementation candidate is recorded in [the preflight specification](A2_1_2_2A_1_SPECIFICATION_AND_PREFLIGHT.md). Research owns the new fixed-purpose specification, resource, identity, and immutable preflight/support/population contracts. Application owns verified-import orchestration, calendar-resolved scheduling, per-cell preparation composition, integrity reconciliation, expected support, resource enforcement, cancellation, and publication. Analysis reuses transformation configuration/effective-signal identities; TensorSpace and the accepted rolling-126 runner are unchanged.
+
+No numerical adapter is invoked. C02 uses independent complete cell support; C03 pair-specific and all-16 support remain distinct; 57 unique population records are retained per candidate. The implementation and tests remain pending architectural review, and all 2a.2 numerical operations, aggregate rows, result identities, persistence, and scientific execution remain deferred.

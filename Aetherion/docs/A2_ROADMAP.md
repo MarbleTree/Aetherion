@@ -1,6 +1,6 @@
 # Aetherion A2 Research Roadmap
 
-**Status: A2.0 design reconciliation accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.1c R1 and A2.1.2.1d R1 are architecturally accepted, with no standalone 1d R2 required. A2.1.2.2a.0 protocol decisions are architect-approved; R1 documentation records F1–F6 and exact provisional inventories. No implementation stage, real-market experiment, or prediction has begun.** Baseline: accepted A2-V.4 R1 at `74b213d0c109775503c6a1259e584c82e3e2af2b`. Main A2 and A2-V milestone identifiers remain unchanged. Further execution is conditional on the relevant review, data, and acceptance gates.
+**Status: A2.0 design reconciliation accepted at `713fdf9dda7a862720c4529231228100a315a700`; A2.1.1 R1 accepted at `6cabab044c8869839e672472f46ee6f7a64ebf12`; A2.1.2.1c R1 and A2.1.2.1d R1 are architecturally accepted, with no standalone 1d R2 required. A2.1.2.2a.0 R1 is architecturally accepted at `ee2a4c8611484a49361e4f9d910febf836a98656`; A2.1.2.2a.1 has an implementation candidate pending review and is not accepted. No scientific or real-market experiment or prediction has begun.** Baseline: accepted A2-V.4 R1 at `74b213d0c109775503c6a1259e584c82e3e2af2b`. Main A2 and A2-V milestone identifiers remain unchanged. Further execution is conditional on the relevant review, data, and acceptance gates.
 
 ## Reconciled proposed execution sequence
 
@@ -71,3 +71,7 @@ A2.0, A2.1.1 R1, A2.1.2.1c R1, A2.1.2.1d R1, and the A2.1.2.2a.0 protocol decisi
 ## Separate proposed workstream: A2-V
 
 A2-V is a separate workstream and does not change A2.0–A2.6 research semantics. A2-V.0–A2-V.4 R1 are accepted at baseline `74b213d0c109775503c6a1259e584c82e3e2af2b`; the authorized SPY replay corrected its per-import exceptional-closure declaration without changing `us-equity/1.0`. A2-V.5/A2-V.6 remain proposed and require the A2 modular design/review gates. See [A2-V roadmap](A2_V_ROADMAP.md) and [repository roadmap](ROADMAP.md).
+
+## A2.1.2.2a.1 preflight status
+
+The 2a.0 accepted baseline is unchanged. The 2a.1 implementation candidate adds a fixed-purpose 16-cell resolved specification, authoritative calendar schedule, verified-import preflight, independent eligibility, shared fitting snapshots, expected support/population evidence, and bounded cancellation/resource handling. It performs no transformations, metrics, comparisons, aggregates, or scientific study. The 638-test Release regression and T5 dependency verification passed; review/acceptance remain pending. See the [preflight specification](A2_1_2_2A_1_SPECIFICATION_AND_PREFLIGHT.md) and [identity/resource contract](A2_1_2_2A_1_IDENTITY_AND_RESOURCE_CONTRACTS.md).

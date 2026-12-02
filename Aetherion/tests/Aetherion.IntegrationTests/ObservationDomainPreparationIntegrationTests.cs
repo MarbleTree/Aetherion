@@ -973,6 +973,263 @@ public sealed class ObservationDomainPreparationIntegrationTests
     }
 
     [Fact]
+    public async Task WindowSensitivityPreflight_SharesWindowSnapshotsAndBuildsExpectedSupportWithoutExecution()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 300);
+        DateOnly origin = fixture.Sessions[^1];
+        WindowSensitivitySpecificationRequest specification = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            new WindowSensitivityOriginScheduleRequest(origin, origin, 1, origin, includeTerminalScheduledOrigin: true));
+
+        WindowSensitivityPreflightResult result = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new WindowSensitivityPreflightRequest(fixture.StorePath, specification));
+
+        Assert.True(result.Succeeded, string.Join(";", result.DiagnosticCodes));
+        Assert.Equal(WindowSensitivityPreflightLifecycleStatus.Completed, result.Status);
+        WindowSensitivityCandidatePreflight candidate = Assert.Single(result.Candidates);
+        Assert.Equal(16, candidate.Configurations.Length);
+        Assert.All(candidate.Configurations, cell => Assert.Equal(WindowSensitivityEligibilityStatus.Eligible, cell.EligibilityStatus));
+        Assert.Equal(57, candidate.Populations.Length);
+        Assert.All(candidate.Populations, population => Assert.Equal(WindowPopulationRealizedState.NotEvaluated, population.RealizedState));
+        Assert.Equal(88, candidate.ExpectedSupports.Length);
+        Assert.All(candidate.ExpectedSupports, support => Assert.Equal(WindowRealizedSupportState.NotEvaluated, support.RealizedState));
+
+        for (int windowIndex = 0; windowIndex < 4; windowIndex++)
+        {
+            WindowSensitivityFittingSupportSnapshot shared = Assert.IsType<WindowSensitivityFittingSupportSnapshot>(candidate.Configurations[windowIndex * 4].FittingSupport);
+            Assert.All(candidate.Configurations.Skip(windowIndex * 4).Take(4), cell => Assert.Same(shared, cell.FittingSupport));
+            Assert.Equal(windowIndex == 3 ? 300 : new[] { 63, 126, 252 }[windowIndex], shared.AdmittedFittingCount);
+            Assert.Equal(
+                windowIndex == 3 ? new[] { 0, 0, 0, 0 } : new[] { 0, 1, 2, 4 },
+                candidate.Configurations.Skip(windowIndex * 4).Take(4).Select(cell => cell.WarmupSupport!.Values.Length));
+            Assert.Equal(
+                windowIndex == 3 ? new[] { 300, 299, 298, 296 } : Enumerable.Repeat(shared.AdmittedFittingCount, 4),
+                candidate.Configurations.Skip(windowIndex * 4).Take(4).Select(cell => cell.ExpectedOutputLength));
+            Assert.Equal(
+                windowIndex == 3 ? new[] { 0, 1, 2, 4 } : new[] { 0, 0, 0, 0 },
+                candidate.Configurations.Skip(windowIndex * 4).Take(4).Select(cell => cell.ExpectedOmittedPrefix));
+        }
+
+        Assert.NotSame(candidate.Configurations[0].FittingSupport, candidate.Configurations[4].FittingSupport);
+        Assert.NotEqual(candidate.Configurations[0].FittingSupport!.FittingSupportIdentity, candidate.Configurations[4].FittingSupport!.FittingSupportIdentity);
+        Assert.Equal(4, candidate.Configurations.Take(4).Select(cell => cell.WarmupSupport!.WarmupSupportIdentity).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(new[] { 63, 63, 62, 61 }, candidate.ExpectedSupports
+            .Where(support => support.SupportKey.StartsWith("ALL16-", StringComparison.Ordinal))
+            .Select(support => support.OrderedKeys.Length));
+        Assert.Equal(new[] { 126, 126, 125, 124 }, candidate.ExpectedSupports
+            .Where(support => support.SupportKey.StartsWith("C03-W03-W02-E01-", StringComparison.Ordinal))
+            .Select(support => support.OrderedKeys.Length));
+        Assert.Equal(new[] { 126, 126, 125, 124 }, candidate.ExpectedSupports
+            .Where(support => support.SupportKey.StartsWith("C03-W04-W02-E01-", StringComparison.Ordinal))
+            .Select(support => support.OrderedKeys.Length));
+        Assert.Equal(1, result.ExpectedRetentionCounts!.CandidateRecords);
+        Assert.Equal(1, result.ActualRetentionCounts!.CandidateRecords);
+        Assert.Equal(
+            candidate.Configurations.Sum(cell => cell.DiagnosticCodes.Length + cell.WarningCodes.Length) + candidate.ExclusionReasonCodes.Length,
+            result.ActualRetentionCounts.DiagnosticReferenceOccurrences);
+        Assert.Equal(candidate.Configurations.Sum(cell => cell.WarningCodes.Length), result.ActualRetentionCounts.WarningReferenceOccurrences);
+        Assert.NotNull(result.PreflightIdentity);
+    }
+
+    [Fact]
+    public async Task WindowSensitivityPreflight_AppliesIndependentEligibilityAtThe255And256ObservationBoundary()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 256);
+        WindowSensitivitySpecificationRequest specification = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            new WindowSensitivityOriginScheduleRequest(fixture.Sessions[254], fixture.Sessions[255], 1, fixture.Sessions[255], false),
+            new WindowSensitivityResourcePolicy(maximumCandidateOrigins: 2, maximumConfigurationRecords: 32));
+
+        WindowSensitivityPreflightResult result = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new WindowSensitivityPreflightRequest(fixture.StorePath, specification));
+
+        Assert.True(result.Succeeded, string.Join(";", result.DiagnosticCodes));
+        Assert.Equal(2, result.Candidates.Length);
+        WindowSensitivityCandidatePreflight at255 = result.Candidates[0];
+        WindowSensitivityCandidatePreflight at256 = result.Candidates[1];
+        Assert.Equal(11, at255.Configurations.Count(cell => cell.EligibilityStatus == WindowSensitivityEligibilityStatus.Eligible));
+        Assert.Equal(5, at255.Configurations.Count(cell => cell.EligibilityStatus == WindowSensitivityEligibilityStatus.Excluded));
+        Assert.All(at256.Configurations, cell => Assert.Equal(WindowSensitivityEligibilityStatus.Eligible, cell.EligibilityStatus));
+        Assert.Equal(WindowSensitivityEligibilityStatus.Excluded, at255.Configurations[11].EligibilityStatus);
+        Assert.Equal(WindowSensitivityEligibilityStatus.Excluded, at255.Configurations[12].EligibilityStatus);
+        Assert.Equal(WindowSensitivityEligibilityStatus.Excluded, at255.Configurations[13].EligibilityStatus);
+        Assert.Equal(WindowSensitivityEligibilityStatus.Excluded, at255.Configurations[14].EligibilityStatus);
+        Assert.Equal(WindowSensitivityEligibilityStatus.Excluded, at255.Configurations[15].EligibilityStatus);
+        Assert.Equal(256, at256.Configurations[12].FittingSupport!.AdmittedFittingCount);
+        Assert.Empty(at256.Configurations[15].WarmupSupport!.Values);
+        Assert.Equal(4, at256.Configurations[15].ExpectedOmittedPrefix);
+    }
+
+    [Fact]
+    public async Task WindowSensitivityPreflight_EvaluatesEveryCellAtEachCountAndWarmupThreshold()
+    {
+        foreach ((int firstCount, int lastCount) in new[] { (62, 67), (125, 130), (251, 256), (599, 600) })
+        {
+            using Fixture fixture = await CreateFixtureAsync(sessionCount: lastCount);
+            int candidateCount = lastCount - firstCount + 1;
+            WindowSensitivitySpecificationRequest specification = await CreateWindowSensitivitySpecificationRequestAsync(
+                fixture,
+                new WindowSensitivityOriginScheduleRequest(
+                    fixture.Sessions[firstCount - 1],
+                    fixture.Sessions[lastCount - 1],
+                    1,
+                    fixture.Sessions[lastCount - 1],
+                    false),
+                new WindowSensitivityResourcePolicy(
+                    maximumCandidateOrigins: candidateCount,
+                    maximumConfigurationRecords: candidateCount * WindowSensitivityConfiguration.FixedMatrix.Length));
+
+            WindowSensitivityPreflightResult result = await new WindowSensitivityPreflightWorkflow()
+                .PrepareAsync(new WindowSensitivityPreflightRequest(fixture.StorePath, specification));
+
+            Assert.True(result.Succeeded, string.Join(";", result.DiagnosticCodes));
+            Assert.Equal(candidateCount, result.Candidates.Length);
+            foreach (WindowSensitivityCandidatePreflight candidate in result.Candidates)
+            {
+                int admittedCount = fixture.Sessions.IndexOf(candidate.Origin.SessionDate) + 1;
+                for (int configurationIndex = 0; configurationIndex < 16; configurationIndex++)
+                {
+                    WindowSensitivityConfiguration configuration = WindowSensitivityConfiguration.FixedMatrix[configurationIndex];
+                    bool expectedEligible = configuration.Window.Policy == WindowSensitivityWindowPolicy.ExpandingHistory
+                        ? admittedCount is >= 256 and <= 600
+                        : admittedCount >= configuration.Window.FittingCount!.Value + configuration.RequiredRollingWarmup;
+                    Assert.True(
+                        expectedEligible == (candidate.Configurations[configurationIndex].EligibilityStatus == WindowSensitivityEligibilityStatus.Eligible),
+                        $"Expected count {admittedCount}, cell {configuration.WindowIdentifier}-{configuration.ExperimentIdentifier}, fitting {candidate.Configurations[configurationIndex].FittingSupport?.AdmittedFittingCount}, warm-up {candidate.Configurations[configurationIndex].WarmupSupport?.Values.Length}, reason {candidate.Configurations[configurationIndex].ExclusionReasonCode}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task WindowSensitivityPreflight_RejectsExpandingHistoryAboveThe600ObservationCeiling()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 601);
+        DateOnly origin = fixture.Sessions[^1];
+        WindowSensitivitySpecificationRequest specification = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            new WindowSensitivityOriginScheduleRequest(origin, origin, 1, origin, true));
+
+        WindowSensitivityPreflightResult result = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new WindowSensitivityPreflightRequest(fixture.StorePath, specification));
+
+        Assert.Equal(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, result.Status);
+        Assert.Empty(result.Candidates);
+        Assert.Contains("aetherion.a2.window_preflight.expanding_fitting_observation_limit", result.DiagnosticCodes);
+        Assert.Null(result.PreflightIdentity);
+    }
+
+    [Fact]
+    public async Task WindowSensitivityPreflight_EnforcesLowerEffectivePreparedObservationLimitForExpandingHistory()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 301);
+        DateOnly origin = fixture.Sessions[^1];
+        WindowSensitivitySpecificationRequest specification = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            new WindowSensitivityOriginScheduleRequest(origin, origin, 1, origin, true),
+            new WindowSensitivityResourcePolicy(maximumPreparedObservations: 300));
+
+        WindowSensitivityPreflightResult result = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new WindowSensitivityPreflightRequest(fixture.StorePath, specification));
+
+        Assert.Equal(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, result.Status);
+        Assert.Empty(result.Candidates);
+        Assert.Contains("aetherion.a2.window_preflight.prepared_observation_limit", result.DiagnosticCodes);
+        Assert.Null(result.PreflightIdentity);
+    }
+
+    [Fact]
+    public async Task WindowSensitivityPreflight_StrictAdmissionUsesTheExactCandidateCutoffAndSeparateWarmup()
+    {
+        using Fixture fixture = await CreateFixtureAsync(
+            sessionCount: 273,
+            includeAvailability: true,
+            availabilityOverrideIndex: 249,
+            availabilityOverride: new DateTimeOffset(2023, 1, 3, 23, 0, 0, TimeSpan.Zero),
+            startingSession: FirstSessionForOrdinal(249, new DateOnly(2022, 12, 29)));
+        WindowSensitivitySpecificationRequest specification = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            new WindowSensitivityOriginScheduleRequest(fixture.Sessions[251], fixture.Sessions[272], 21, fixture.Sessions[272], true),
+            new WindowSensitivityResourcePolicy(maximumCandidateOrigins: 2, maximumConfigurationRecords: 32),
+            admissionMode: DescriptiveExperimentAdmissionMode.StrictPointInTime);
+
+        WindowSensitivityPreflightResult result = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new WindowSensitivityPreflightRequest(fixture.StorePath, specification));
+
+        Assert.True(result.Succeeded, string.Join(";", result.DiagnosticCodes));
+        Assert.Equal(2, result.Candidates.Length);
+        WindowSensitivityCandidatePreflight at251 = result.Candidates[0];
+        Assert.Equal(new DateOnly(2023, 1, 3), fixture.Sessions[251]);
+        Assert.Equal(new DateOnly(2023, 2, 2), fixture.Sessions[272]);
+        Assert.Equal(new DateTimeOffset(2023, 1, 3, 22, 0, 0, TimeSpan.Zero), at251.InformationCutoffUtc);
+        Assert.Equal(
+            fixture.Sessions.Skip(188).Take(61).Concat([fixture.Sessions[250], fixture.Sessions[251]]),
+            at251.Configurations[0].FittingSupport!.FittingMappings.Select(mapping => mapping.OriginalSessionDate));
+        Assert.Equal(
+            fixture.Sessions.Skip(184).Take(4),
+            at251.Configurations[3].WarmupSupport!.Mappings.Select(mapping => mapping.OriginalSessionDate));
+        Assert.Equal(
+            fixture.Sessions.Skip(125).Take(124).Concat([fixture.Sessions[250], fixture.Sessions[251]]),
+            at251.Configurations[4].FittingSupport!.FittingMappings.Select(mapping => mapping.OriginalSessionDate));
+        Assert.Equal(
+            fixture.Sessions.Skip(121).Take(4),
+            at251.Configurations[7].WarmupSupport!.Mappings.Select(mapping => mapping.OriginalSessionDate));
+        Assert.All(at251.Configurations.Skip(8), cell => Assert.Equal(WindowSensitivityEligibilityStatus.Excluded, cell.EligibilityStatus));
+        Assert.Contains(fixture.Sessions[249], result.Candidates[1].Configurations[0].FittingSupport!.FittingMappings.Select(mapping => mapping.OriginalSessionDate));
+    }
+
+    [Fact]
+    public async Task WindowSensitivityPreflight_RejectsGapsOnlyInAffectedSupportsAndCompressionPreservesPhysicalRows()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 300, omittedSessionIndices: [180]);
+        WindowSensitivityOriginScheduleRequest schedule = new(fixture.Sessions[243], fixture.Sessions[243], 1, fixture.Sessions[243], false);
+        WindowSensitivitySpecificationRequest rejecting = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            schedule,
+            gapPolicy: ObservationGapPolicy.Reject);
+        WindowSensitivitySpecificationRequest compressing = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            schedule,
+            gapPolicy: ObservationGapPolicy.CompressEligibleObservations);
+
+        WindowSensitivityPreflightWorkflow workflow = new();
+        WindowSensitivityPreflightResult rejected = await workflow.PrepareAsync(new(fixture.StorePath, rejecting));
+        WindowSensitivityPreflightResult compressed = await workflow.PrepareAsync(new(fixture.StorePath, compressing));
+
+        Assert.True(rejected.Succeeded, string.Join(";", rejected.DiagnosticCodes));
+        Assert.True(compressed.Succeeded, string.Join(";", compressed.DiagnosticCodes));
+        WindowSensitivityCandidatePreflight rejectedCandidate = Assert.Single(rejected.Candidates);
+        WindowSensitivityCandidatePreflight compressedCandidate = Assert.Single(compressed.Candidates);
+        Assert.Equal(WindowSensitivityEligibilityStatus.Eligible, rejectedCandidate.Configurations[0].EligibilityStatus);
+        Assert.Equal(WindowSensitivityEligibilityStatus.Excluded, rejectedCandidate.Configurations[4].EligibilityStatus);
+        Assert.Equal(WindowSensitivityEligibilityStatus.Eligible, compressedCandidate.Configurations[4].EligibilityStatus);
+        ImmutableArray<ObservationCoordinateMapping> fittingMappings = compressedCandidate.Configurations[4].FittingSupport!.FittingMappings;
+        Assert.Equal(126, fittingMappings.Length);
+        Assert.DoesNotContain(fixture.Sessions[180], fittingMappings.Select(mapping => mapping.OriginalSessionDate));
+        Assert.Equal(182, Assert.Single(fittingMappings, mapping => mapping.OriginalSessionDate == fixture.Sessions[181]).SourceRowNumber);
+    }
+
+    [Fact]
+    public async Task WindowSensitivityPreflight_PropagatesCancellationBeforePublication()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 300);
+        DateOnly origin = fixture.Sessions[^1];
+        WindowSensitivitySpecificationRequest specification = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            new WindowSensitivityOriginScheduleRequest(origin, origin, 1, origin, true));
+        WindowSensitivityPreflightWorkflow workflow = new((checkpoint, token) =>
+        {
+            if (checkpoint == WindowSensitivityPreflightCheckpoint.BeforePublication)
+            {
+                throw new OperationCanceledException(token);
+            }
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => workflow.PrepareAsync(
+            new WindowSensitivityPreflightRequest(fixture.StorePath, specification)));
+    }
+
+    [Fact]
     public async Task DescriptiveExperimentExecution_ProducesMatchedConstantSignalResultsAndRepeatableIdentities()
     {
         using Fixture fixture = await CreateFixtureAsync(
@@ -2518,6 +2775,53 @@ public sealed class ObservationDomainPreparationIntegrationTests
                 30_000));
     }
 
+    private static async Task<WindowSensitivitySpecificationRequest> CreateWindowSensitivitySpecificationRequestAsync(
+        Fixture fixture,
+        WindowSensitivityOriginScheduleRequest schedule,
+        WindowSensitivityResourcePolicy? resourcePolicy = null,
+        DescriptiveExperimentAdmissionMode admissionMode = DescriptiveExperimentAdmissionMode.Retrospective,
+        ObservationGapPolicy gapPolicy = ObservationGapPolicy.CompressEligibleObservations)
+    {
+        HistoricalDatasetStoredImport imported = await new HistoricalDatasetArtifactStore(fixture.StorePath)
+            .GetAsync(fixture.ImportId, CancellationToken.None);
+        HistoricalDatasetImportSpecification source = imported.Result.Specification;
+        return new WindowSensitivitySpecificationRequest(
+            new DescriptiveExperimentSourceReference(
+                imported.ImportId,
+                imported.Result.ResearchFingerprint.Value,
+                imported.Result.SourceSha256,
+                source.Instrument,
+                source.SourceIdentifier!,
+                source.DatasetIdentifier,
+                ObservationDomainSeriesMetadata.PriceBasisIdentifier,
+                source.PriceAdjustmentPolicy,
+                source.ProviderAdjustmentMethodology,
+                source.AvailabilityPolicy.ToString(),
+                imported.Result.ReadinessAssessment.HistoricalEvidenceIndependentlyVerified,
+                source.ProviderRevisionIdentifier,
+                source.SourceRetrievedAtUtc),
+            admissionMode,
+            admissionMode == DescriptiveExperimentAdmissionMode.StrictPointInTime
+                ? DescriptiveExperimentSpecification.StrictOriginCutoffPolicyIdentifier
+                : DescriptiveExperimentSpecification.RetrospectiveNullCutoffPolicyIdentifier,
+            source.CalendarIdentifier,
+            source.CalendarVersion,
+            source.ExceptionalCalendarClosures,
+            gapPolicy,
+            true,
+            schedule,
+            resourcePolicy ?? new WindowSensitivityResourcePolicy(maximumCandidateOrigins: 1, maximumConfigurationRecords: 16),
+            new DescriptiveExperimentNumericSettings(
+                17,
+                1e-10,
+                1e-8,
+                DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+                DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
+                10_000_000,
+                100_000_000,
+                30_000));
+    }
+
     private static async Task<ObservationDomainPreparationResult> PrepareAsync(
         Fixture fixture,
         DateOnly origin,
@@ -2566,14 +2870,15 @@ public sealed class ObservationDomainPreparationIntegrationTests
         string? providerRevisionOverride = null,
         bool swapFirstTwoSourceRows = false,
         string? importIdOverride = null,
-        IReadOnlyList<decimal>? adjustedCloseValues = null)
+        IReadOnlyList<decimal>? adjustedCloseValues = null,
+        DateOnly? startingSession = null)
     {
         string root = Path.Combine(Path.GetTempPath(), $"aetherion-observation-domain-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
         string storePath = Path.Combine(root, "historical-store");
         DateOnly[] closures = (exceptionalClosures ?? []).ToArray();
         UsEquityTradingCalendar calendar = new("NYSE", closures);
-        List<DateOnly> sessions = [new DateOnly(2023, 1, 3)];
+        List<DateOnly> sessions = [startingSession ?? new DateOnly(2023, 1, 3)];
         for (int index = 1; index < sessionCount; index++)
         {
             sessions.Add(calendar.NextTradingSession(sessions[^1]));
@@ -2722,6 +3027,14 @@ public sealed class ObservationDomainPreparationIntegrationTests
         }
 
         return session;
+    }
+
+    private static DateOnly FirstSessionForOrdinal(int ordinal, DateOnly sessionAtOrdinal)
+    {
+        UsEquityTradingCalendar calendar = new("NYSE");
+        DateOnly first = sessionAtOrdinal;
+        for (int index = 0; index < ordinal; index++) first = calendar.PreviousTradingSession(first);
+        return first;
     }
 
     private sealed class Fixture : IDisposable

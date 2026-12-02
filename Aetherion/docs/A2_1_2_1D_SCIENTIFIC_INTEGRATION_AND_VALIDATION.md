@@ -79,3 +79,5 @@ The verification used the locally permitted PowerShell execution policy (`LocalM
 - **Regression:** `dotnet test .\Aetherion\Aetherion.slnx --configuration Release --no-restore -m:1` passed **618/618** (252 Unit, 249 Integration, 117 Research; 0 failed, 0 skipped). The T5 verifier separately performed the isolated dependency restoration. The Release solution build and validation-tool build reported 0 warnings and 0 errors.
 
 Exact package/assembly hashes, scientific fingerprints, selected observations, identity vectors, and known limitations are in the linked dependency, evidence, results, and resource documents. Generated package archives, isolated caches, full study JSON, full identity JSON, and machine-specific dependency evidence are temporary/local only; no generated binary or large result dump is committed.
+
+The later A2.1.2.2a.1 specification/preflight candidate treats this record as the accepted regression and dependency baseline, without changing its vectors, frozen S01–S13 evidence, or TensorSpace approval policy. The 2a.1 candidate is separately reviewed and is not an extension or reinterpretation of the rolling-126 runner.

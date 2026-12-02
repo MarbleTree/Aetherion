@@ -144,3 +144,9 @@ The existing immutable preparation API already supports `ExpandingHistory` and `
 ## Scope and next gate
 
 A2.1.2.2a.0 is documentation-only. Do not change production C#, adapters, existing contracts/tests, TensorSpace, A1 identities, artifacts, CLI, or runner; do not execute the synthetic fixture proposal or measure its performance. Stop for architectural and scientific protocol review. Later stages are separate acceptance gates in [the implementation plan](A2_1_2_2A_IMPLEMENTATION_PLAN.md).
+
+## A2.1.2.2a.1 implementation clarifications
+
+The preceding status and scope paragraphs describe the accepted 2a.0 protocol-only stage. They are superseded for the separately authorized 2a.1 implementation by [the specification and preflight record](A2_1_2_2A_1_SPECIFICATION_AND_PREFLIGHT.md). The resolved request now binds the calendar-resolved ordered schedule and explicit terminal policy. The fixed matrix and resource policies are immutable; candidate and cell order is deterministic; ordinary per-cell exclusions do not invalidate independently eligible cells; fatal source/support mismatch, effective resource rejection, and cancellation do not publish a completed result.
+
+Clarifications adopted for this implementation: W04 has zero external warm-up and uses a separate 0/1/2/4 expanding omitted-prefix contract; expected support domains are levels, endpoint-aligned residuals, first differences, and second differences; C03 primary and supplementary support roles are distinct; the matrix population is one shared unique key, yielding 57 rather than 58 distinct population keys; and effective experiment-wide diagnostic/warning limits are 100,000/1,000,000 references. Detailed canonical schemas, actual ownership, independently calculated known answers, tests, and limitations are in [the identity and resource contract](A2_1_2_2A_1_IDENTITY_AND_RESOURCE_CONTRACTS.md). No numerical or scientific experiment has been executed.

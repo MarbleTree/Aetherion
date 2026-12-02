@@ -159,3 +159,13 @@ Do not pool raw observations across windows/origins or give long windows greater
 ## Numerical validation criteria
 
 Independently verify exact support membership, endpoint/stencil source mapping, IDs, units, metric inventories, count reconciliation, statuses, denominator, and direction contingency cells. Numeric values are checked under the frozen tolerance in the protocol, while repeated adapter calls over identical complete inputs under the identical accepted runtime and numerical context must be bitwise invariant. A failed operation, missing support, empty support, or mathematical undefined result is not rounded into a successful number. Refer to [the training-window protocol](A2_1_2_2A_TRAINING_WINDOW_PROTOCOL.md) and [architecture](A2_1_2_2A_ARCHITECTURE.md).
+
+## A2.1.2.2a.1 support and population clarifications
+
+The implementation candidate and exact object representation are documented in [the 2a.1 preflight record](A2_1_2_2A_1_SPECIFICATION_AND_PREFLIGHT.md) and [identity/resource contract](A2_1_2_2A_1_IDENTITY_AND_RESOURCE_CONTRACTS.md). During preflight, C01 expected support is retained for 12 within-window identity-versus-SMA pairs over levels, residuals, and first differences. C03 retains 12 same-transformation cross-window pair supports over all four domains plus a separate complete-16 support over those domains. C02 retains each side's independent full-window cell support and does not intersect or crop the series. No realized support or comparison arithmetic is generated.
+
+**N1 correction:** C01 matched-support roughness later requires the actual matched first-difference population. Reuse of full-series RMS is valid only after exact support and numerical-operation equivalence is demonstrated. The 34,640 invocation estimate elsewhere in the R1 proposal remains provisional, not an accepted execution ceiling; reconcile C01 and C03 operations before 2a.2.
+
+**N2 correction:** primary C03 summaries are complete-16 eligible/realized and select the all-16 domain keys for the designated pair. Supplementary C03 summaries use the pair-specific eligibility and support. Keep both support identities and distinct aggregate roles; a pair-specific superset is not a substitute for matrix-wide support.
+
+**N4 correction:** there are 57 unique membership keys (16 individual, 4 within-window complete-four, 12 C01, 12 C02, 12 C03, one shared matrix key), not 58 unique keys. C02/C03 family associations reference the one shared matrix membership record where applicable. At 256 candidates the unique origin-population maximum is 14,592.
