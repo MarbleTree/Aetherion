@@ -481,7 +481,7 @@ public sealed class WindowSensitivityPreflightWorkflow
         return WindowSensitivityPreflightResult.Completed(specification, immutableCandidates, expectedCounts, actualCounts, preflightIdentity);
     }
 
-    private static ObservationDomainPreparationRequest CreateAdmissionRequest(string store, WindowSensitivitySpecificationRequest request) => new(
+    internal static ObservationDomainPreparationRequest CreateAdmissionRequest(string store, WindowSensitivitySpecificationRequest request) => new(
         store,
         request.Source.HistoricalImportId,
         request.Source.Instrument.InstrumentId,
@@ -496,7 +496,7 @@ public sealed class WindowSensitivityPreflightWorkflow
         request.MissingSessionPolicy,
         request.AcceptQualityWarnings);
 
-    private static ObservationDomainPreparationRequest CreateConfigurationRequest(
+    internal static ObservationDomainPreparationRequest CreateConfigurationRequest(
         string store,
         WindowSensitivitySpecificationRequest request,
         DateOnly origin,
@@ -571,7 +571,7 @@ public sealed class WindowSensitivityPreflightWorkflow
     private static WindowSensitivityPreflightResult Failure(WindowSensitivityPreflightLifecycleStatus status, WindowSensitivitySpecification? specification, string code) =>
         WindowSensitivityPreflightResult.Failure(status, specification, DiagnosticPrefix + code);
 
-    private static string? FindSourceMismatch(HistoricalDatasetStoredImport imported, WindowSensitivitySpecificationRequest request)
+    internal static string? FindSourceMismatch(HistoricalDatasetStoredImport imported, WindowSensitivitySpecificationRequest request)
     {
         HistoricalDatasetImportResult result = imported.Result;
         HistoricalDatasetImportSpecification actual = result.Specification;
@@ -774,7 +774,7 @@ public sealed class WindowSensitivityPreflightWorkflow
         return points;
     }
 
-    private static bool DirectSupportMatches(
+    internal static bool DirectSupportMatches(
         WindowSensitivityFittingSupportSnapshot snapshot,
         WindowSensitivityWindowDefinition window,
         ObservationDomainSeries series,

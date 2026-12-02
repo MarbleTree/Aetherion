@@ -1,6 +1,6 @@
 # Aetherion A2.1.2.2a.1 — Specification and Multi-Window Preflight
 
-**Status: Implementation candidate; review and architectural acceptance pending.** This milestone adds specification, scheduling, verified-import preflight, eligibility and expected-support evidence only. It does not execute transformations, metrics, comparisons, aggregates, or the L01–L15 study. It does not modify TensorSpace or the accepted rolling-126 runner.
+**Status: A2.1.2.2a.1 R1 architecturally accepted at `b650a900caacebecbe0cef2b5e3461a4aa61759c`.** This milestone adds specification, scheduling, verified-import preflight, eligibility and expected-support evidence only. It does not execute transformations, metrics, comparisons, aggregates, or the L01–L15 study. It does not modify TensorSpace or the accepted rolling-126 runner.
 
 ## Baselines and disposition
 
@@ -8,7 +8,7 @@
 - A2.1.2.1d R1 accepted at `ce76067c049796a0b31863e3fa9dd55a952f236c`.
 - TensorSpace T5 accepted source baseline: `499e2dff34637386bdea82663d0871fe08fe6392`.
 - Earlier accepted regression baseline: 618 tests (252 Unit, 249 Integration, 117 Research). The R1-under-refinement baseline was 638 tests (252 Unit, 262 Integration, 124 Research); the final Release result is recorded below.
-- A2.1.2.2a.0 is architecturally accepted; no standalone R2 is required. This 2a.1 implementation is not marked accepted until review.
+- A2.1.2.2a.0 and A2.1.2.2a.1 R1 are architecturally accepted; 2a.1 R1 is accepted at `b650a900caacebecbe0cef2b5e3461a4aa61759c`, and no standalone R2 is required.
 
 ## Ownership and workflow
 
@@ -101,4 +101,4 @@ Focused Release results: 9 Research tests and 16 Integration tests passed (0 fai
 
 Full Release regression: `dotnet test .\Aetherion.slnx --configuration Release --no-restore -m:1 --verbosity minimal` passed **643/643** (252 Unit, 265 Integration, 126 Research; 0 failed, 0 skipped), an increase of five over the reported 638-test R1 baseline. The accepted T5 verifier passed its 13 Unit, 9 Integration, and 1 focused execution test; its build reported 0 warnings and 0 errors. Core/SignalProcessing package archives matched `b6ec08f72388552a85ae23bc85ae2c05e2f86142417ff421ae5927d5760fe74f` and `a486d219c990be2a7fd2b562dc003b6ac326ce5608558b1782abc059f739e642`; package and Unit/Integration consumer assembly hashes matched `d8aac149904e9634299d1e8a69f982fc65c13f3989cebef225caa506f0620525` and `3923a46537755c9d260e3b6be28d357b697f9f76a719a88891a74b2469e9c3d7`. No new numerical adapter invocation, numerical experiment, or performance study was run.
 
-Known limits: this is not numerical execution; no adapter invocation, realized support, C02 arithmetic, C03 pointwise difference/mean, aggregate, scientific study, market-data claim, performance measurement, total-process-memory guarantee, persistence, CLI, or artifact family is introduced. C02 retains independent cell support rather than duplicated matched-key arrays. T5 dependency verification and full baseline compatibility are required before review/acceptance.
+Known limits of 2a.1: it is not numerical execution; no adapter invocation, realized support, C02 arithmetic, C03 pointwise difference/mean, aggregate, scientific study, market-data claim, performance measurement, total-process-memory guarantee, persistence, CLI, or artifact family is introduced. C02 retains independent cell support rather than duplicated matched-key arrays. T5 dependency verification and full baseline compatibility remain required at 2a.2 execution review.

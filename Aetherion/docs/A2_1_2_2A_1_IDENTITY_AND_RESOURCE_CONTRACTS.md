@@ -1,6 +1,6 @@
 # Aetherion A2.1.2.2a.1 — Identity and Resource Contracts
 
-**Status: Implementation candidate; review and architectural acceptance pending.** This companion records the implemented preflight identities and retention model. It does not define numerical-result, result-content, run, artifact, or realized-execution identities; those belong to 2a.2 or later.
+**Status: A2.1.2.2a.1 R1 architecturally accepted at `b650a900caacebecbe0cef2b5e3461a4aa61759c`.** This companion records the implemented preflight identities and retention model. It does not define numerical-result, result-content, run, artifact, or realized-execution identities; those belong to 2a.2 or later.
 
 ## Canonical identity families
 
@@ -64,15 +64,17 @@ Structural maxima and effective request policy are separate. Requests may lower 
 | Expected support source-mapping references | 12,609,536 | One source mapping reference per operand occurrence |
 | Expected support configuration-index references | 12,609,536 | One configuration-index reference per operand occurrence |
 | Temporary preparation mapping/value occurrences | 1,071,360 | `256×(4×(63+126+252+600)+21)`; separately counts decimal values and source-mapping references, not bytes |
-| Temporary support-index operand occurrences | 12,609,536 | Effective cap; counted in addition to retained expected-support operand occurrences against the same effective budget |
+| Cumulative temporary support-index operand construction occurrences | 12,609,536 | Structural upper bound for input work; actual construction count is separately measured and shares the existing combined effective cap with retained expected-support operand occurrences |
 | Diagnostic-reference occurrences | 100,000 | Effective experiment-wide default/structural maximum |
 | Warning-reference occurrences | 1,000,000 | Effective experiment-wide default/structural maximum; warning refs also contribute to diagnostic refs |
 
-Expected count fields describe bounded preflight evidence inventories, not allocated bytes. The implementation uses one fitting snapshot per eligible window/origin, per-cell warm-up objects, fixed candidate/cell/population/support records, ordered support key/operand references, and bounded code arrays. Temporary independently prepared fitting arrays are released after reconciliation; eligible cells retain references to the shared snapshot rather than a second fitting array. Snapshot and support identity generation may use temporary serialization buffers, which are not claimed as retained-object counts or total-process memory.
+Expected count fields describe bounded preflight evidence inventories, not allocated bytes. The implementation uses one fitting snapshot per eligible window/origin, per-cell warm-up objects, fixed candidate/cell/population/support records, ordered support key/operand references, and bounded code arrays. Temporary independently prepared fitting arrays are released after reconciliation; eligible cells retain references to the shared snapshot rather than a second fitting array. Snapshot and support identity generation may use temporary serialization buffers, which are not claimed as retained-object counts or total-process memory. The preflight policy field `MaximumExpectedSupportOperandOccurrences` and its v1 identity meaning are unchanged: the workflow checks cumulative temporary index construction and retained expected-support operands together against this one cap. It therefore is not a pure retention cap, a temporary-construction-only cap, or a peak-live-scratch cap. Peak simultaneously live index entries are not separately measured by this preflight implementation. At the maximum structural support inventory, temporary construction and retained support can each approach their independent structural bound, so 256 candidate origins are not guaranteed feasible under the default combined cap. This correction does not raise an effective limit or reinterpret an existing identity.
 
 C02 retains independent per-cell full-window support and lengths; it does not allocate matched/intersection keys. C03 pair support and all-16 primary support are distinct roles. Shared all-16 evidence is referenced where exact evidence matches; primary and supplementary C03 summaries cannot substitute one support role for the other. The 1,872 future aggregate-row inventory remains a later-stage design target and is not materialized here.
 
 Checked arithmetic guards products, sums, and cumulative increments; overflow at the workflow boundary is an explicit `ResourceLimit`, while cancellation propagates unchanged. Structural checks precede candidate/cell materialization where possible. Cumulative fitting, warm-up, temporary preparation, support point/key/operand, diagnostic, warning, population, and state limits fail without publishing candidate records or a successful identity. Actual retention counts are reconstructed from retained evidence and reconciled exactly by completed-result construction. Diagnostic code lists keep bounded per-owner rules and truncation flags; experiment-wide caps do not silently discard scientific evidence. These limits are operational retention caps only: they are not wall-clock, process-memory, or total-allocation guarantees.
+
+For 2a.2, the new execution-policy schema must separately inventory cumulative validation/reconstruction and support-index work, retained realized support references, peak logical temporary-index entries, and comparison/numerical scratch entries. It must also include identity-generation passes and buffers. These execution-stage dimensions are additional policy fields; they do not alter the accepted preflight specification identity or the meaning/default of its v1 combined cap.
 
 ## C03 selection contract for later execution
 
@@ -87,6 +89,10 @@ C01 must compute roughness from actual matched first-difference populations; ful
 - The fixed window identities are additional schema families; no existing schema is repurposed.
 - Realized support membership, operation attempts/results, C01/C02/C03 numerical values, aggregates, numerical-result identity, result-content identity, run identity, persistence, and artifact compatibility are deferred.
 - TensorSpace package and assembly approval hashes are not modified. No package is silently rebuilt and approved.
+
+## A2.1.2.2a.1 R1 acceptance and carry-forward
+
+R1 is architecturally accepted at `b650a900caacebecbe0cef2b5e3461a4aa61759c`; no standalone R2 is required. N1 is disposed as documented above without changing the resource-policy v1 identity. N2 is fixed with an independently bounded consumed-element count and a repeated-diagnostic enumerable regression test. The independent Python encoder and all 43 frozen vectors remain; complete independent study-level verification is deferred explicitly to 2a.3.
 
 ## Verification record
 

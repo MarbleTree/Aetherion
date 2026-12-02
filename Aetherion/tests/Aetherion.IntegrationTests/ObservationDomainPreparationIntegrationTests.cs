@@ -1050,6 +1050,114 @@ public sealed class ObservationDomainPreparationIntegrationTests
     }
 
     [Fact]
+    public async Task WindowSensitivityExecution_CompletesFixedMatrixAndUsesMatchedRollingRmsSupport()
+    {
+        decimal[] prices = Enumerable.Range(0, 300).Select(index => 100m + index).ToArray();
+        prices[237] = 10_000m;
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 300, adjustedCloseValues: prices);
+        DateOnly origin = fixture.Sessions[^1];
+        WindowSensitivityPreflightRequest preflightRequest = new(
+            fixture.StorePath,
+            await CreateWindowSensitivitySpecificationRequestAsync(
+                fixture,
+                new WindowSensitivityOriginScheduleRequest(origin, origin, 1, origin, includeTerminalScheduledOrigin: true)));
+        WindowSensitivityPreflightResult preflight = await new WindowSensitivityPreflightWorkflow().PrepareAsync(preflightRequest);
+        Assert.True(preflight.Succeeded, string.Join(";", preflight.DiagnosticCodes));
+
+        WindowSensitivityExecutionWorkflow executionWorkflow = new(
+            new TestDependencyEvidenceProvider(),
+            static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested());
+        WindowSensitivityExecutionResult result = await executionWorkflow.ExecuteAsync(
+            new WindowSensitivityExecutionRequest(preflightRequest, preflight));
+
+        Assert.True(result.Succeeded, string.Join(";", result.FailureCodes));
+        Assert.Equal(WindowSensitivityExecutionLifecycleStatus.Completed, result.Status);
+        WindowSensitivityCandidateExecution candidate = Assert.Single(result.Candidates);
+        Assert.Equal(16, candidate.Configurations.Length);
+        Assert.All(candidate.Configurations, cell => Assert.Equal(WindowSensitivityCellExecutionStatus.Succeeded, cell.Status));
+        Assert.Equal(57, candidate.Populations.Length);
+        Assert.Equal(88, candidate.RealizedSupports.Length);
+        Assert.Equal(12, candidate.C01Comparisons.Length);
+        Assert.Equal(12, candidate.C02Comparisons.Length);
+        Assert.Equal(24, candidate.C03Comparisons.Length);
+        Assert.Equal(1_872, result.Aggregates.Length);
+        Assert.All(candidate.C02Comparisons, comparison => Assert.Equal(14, comparison.Metrics.Length));
+        Assert.Equal(
+            new[] { 63, 63, 62, 61 },
+            candidate.RealizedSupports.Where(support => support.Expected.SupportKey.StartsWith("ALL16-", StringComparison.Ordinal))
+                .Select(support => support.Points.Length));
+        Assert.Equal(
+            new[] { 126, 126, 125, 124 },
+            candidate.RealizedSupports.Where(support => support.Expected.SupportKey.StartsWith("C03-W03-W02-E01-", StringComparison.Ordinal))
+                .Select(support => support.Points.Length));
+        Assert.Equal(
+            new[] { 63, 63, 63, 63 },
+            candidate.Configurations.Take(4).Select(cell => cell.Transformation!.TransformedSignal.Count));
+        Assert.Equal(
+            new[] { 300, 299, 298, 296 },
+            candidate.Configurations.Skip(12).Take(4).Select(cell => cell.Transformation!.TransformedSignal.Count));
+        Assert.Equal(2_383_872, WindowSensitivityExecutionResourcePolicy.HardMaximumC01MatchedPoints);
+        Assert.Equal(1_281_024, WindowSensitivityExecutionResourcePolicy.HardMaximumC03PrimaryPoints);
+        Assert.StartsWith(WindowSensitivityExecutionIdentity.ExecutionPolicySchema + ":", result.ExecutionPolicyIdentity, StringComparison.Ordinal);
+        Assert.StartsWith(WindowSensitivityExecutionIdentity.NumericalResultSchema + ":", result.NumericalResultIdentity, StringComparison.Ordinal);
+        Assert.StartsWith(WindowSensitivityExecutionIdentity.ResultContentSchema + ":", result.ResultContentIdentity, StringComparison.Ordinal);
+
+        WindowSensitivityRealizedSupport matchedDifferences = candidate.RealizedSupports.Single(support =>
+            support.Expected.SupportKey == "C01-W01-E01-E02-first-differences");
+        int identityConfiguration = 0;
+        int smaConfiguration = 1;
+        double[] identityDifferences = matchedDifferences.Points.Select(point => point.ValueFor(identityConfiguration)).ToArray();
+        DescriptiveScalarRmsResult identityRms = TensorSpaceDescriptiveMetricAdapter.AnalyzeRmsPopulation(
+            identityDifferences,
+            candidate.Configurations[identityConfiguration].Transformation!.TransformedSignal.NumericalUnit,
+            preflight.Specification!.NumericSettings.CreateNumericContext(CancellationToken.None));
+        DescriptiveMetricValue smaRms = candidate.Configurations[smaConfiguration].ScalarMetrics.Single(metric =>
+            metric.Identifier == "aetherion.descriptive.signal.rms-first-difference.v1");
+        WindowSensitivityComparisonMetric roughnessRatio = candidate.C01Comparisons[0].Metrics.Single(metric =>
+            metric.Identifier == DescriptiveExperimentComparisonEngine.RoughnessRatioMetric);
+        Assert.True(identityRms.Succeeded, identityRms.ErrorMessage);
+        Assert.Equal(smaRms.Value!.Value / identityRms.RootMeanSquare!.Value, roughnessRatio.Value!.Value, 12);
+
+        WindowSensitivityC03Comparison pairC03 = candidate.C03Comparisons.Single(comparison =>
+            !comparison.Primary && comparison.AlternateWindow == "W03" && comparison.Transformation == "E01");
+        WindowSensitivityC03Comparison primaryC03 = candidate.C03Comparisons.Single(comparison =>
+            comparison.Primary && comparison.AlternateWindow == "W03" && comparison.Transformation == "E01");
+        WindowSensitivityC03DomainSummary pairLevels = pairC03.Domains.Single(domain => domain.Domain == WindowSupportDomain.Levels);
+        WindowSensitivityC03DomainSummary primaryLevels = primaryC03.Domains.Single(domain => domain.Domain == WindowSupportDomain.Levels);
+        Assert.Equal(126, pairLevels.RealizedCount);
+        Assert.Equal(63, primaryLevels.RealizedCount);
+        Assert.Equal(pairLevels.Points.Average(point => point.SignedDifference), pairLevels.Metric.Value!.Value, 12);
+        Assert.Equal(primaryLevels.Points.Average(point => point.SignedDifference), primaryLevels.Metric.Value!.Value, 12);
+        Assert.All(pairLevels.Points, point =>
+        {
+            Assert.Equal(WindowSensitivityPredicateState.EstablishedTrue, point.AuthoritativeEndpointMatch);
+            Assert.Equal(WindowSensitivityPredicateState.EstablishedTrue, point.CompleteOrderedStencilMatch);
+            Assert.Equal(WindowSensitivityPredicateState.EstablishedTrue, point.LocalTransformationContextMatch);
+            Assert.Equal(WindowSensitivityPredicateState.EstablishedTrue, point.NumericalAgreement);
+            Assert.False(point.UnexpectedExactAgreementViolation);
+        });
+
+        WindowSensitivityPreflightRequest conflictingRequest = new(
+            fixture.StorePath,
+            await CreateWindowSensitivitySpecificationRequestAsync(
+                fixture,
+                new WindowSensitivityOriginScheduleRequest(fixture.Sessions[^2], fixture.Sessions[^2], 1, fixture.Sessions[^2], includeTerminalScheduledOrigin: true)));
+        int numericalStartCheckpoints = 0;
+        WindowSensitivityExecutionWorkflow rejectingWorkflow = new(
+            new TestDependencyEvidenceProvider(),
+            (checkpoint, cancellationToken) =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (checkpoint == WindowSensitivityExecutionCheckpoint.BeforeCellExecution) numericalStartCheckpoints++;
+            });
+        WindowSensitivityExecutionResult rejected = await rejectingWorkflow.ExecuteAsync(
+            new WindowSensitivityExecutionRequest(conflictingRequest, preflight));
+        Assert.Equal(WindowSensitivityExecutionLifecycleStatus.Failed, rejected.Status);
+        Assert.Contains("authoritative_schedule_or_specification_mismatch", Assert.Single(rejected.FailureCodes), StringComparison.Ordinal);
+        Assert.Equal(0, numericalStartCheckpoints);
+    }
+
+    [Fact]
     public async Task WindowSensitivityCandidate_RejectsHashConsistentContradictoryMembershipAndSupport()
     {
         using Fixture fixture = await CreateFixtureAsync(sessionCount: 300);
@@ -1404,6 +1512,23 @@ public sealed class ObservationDomainPreparationIntegrationTests
             candidate.ExpectedSupports,
             candidate.ExclusionReasonCodes));
 
+        int consumedDiagnosticCodes = 0;
+        IEnumerable<string> repeatedDiagnosticCodes = Enumerable.Repeat("aetherion.a2.preflight.repeated", int.MaxValue)
+            .Select(code =>
+            {
+                consumedDiagnosticCodes++;
+                return code;
+            });
+        Assert.Throws<ArgumentException>(() => new WindowSensitivityCandidatePreflight(
+            specification,
+            candidate.Origin,
+            candidate.InformationCutoffUtc,
+            candidate.Configurations,
+            candidate.Populations,
+            candidate.ExpectedSupports,
+            repeatedDiagnosticCodes));
+        Assert.Equal(65, consumedDiagnosticCodes);
+
         WindowSensitivityPreflightRetentionCounts contradictoryCounts = result.ActualRetentionCounts! with { CandidateRecords = 0 };
         Assert.Throws<ArgumentException>(() => new WindowSensitivityPreflightResult(
             WindowSensitivityPreflightLifecycleStatus.Completed,
@@ -1641,6 +1766,18 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.True(empty.Succeeded, string.Join(";", empty.DiagnosticCodes));
         Assert.Empty(empty.Candidates);
         Assert.Empty(empty.Specification!.CandidateSchedule);
+
+        WindowSensitivityExecutionWorkflow executionWorkflow = new(
+            new TestDependencyEvidenceProvider(),
+            static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested());
+        WindowSensitivityExecutionResult execution = await executionWorkflow.ExecuteAsync(
+            new WindowSensitivityExecutionRequest(new(fixture.StorePath, emptyRequest), empty));
+        Assert.True(execution.Succeeded, string.Join(";", execution.FailureCodes));
+        Assert.Empty(execution.Candidates);
+        Assert.Equal(1_872, execution.Aggregates.Length);
+        Assert.All(execution.Aggregates, aggregate => Assert.Equal(AggregateSummaryStatus.NoDefinedValues, aggregate.SummaryStatus));
+        Assert.Equal(0, execution.ActualRetentionCounts.AdapterInvocations);
+        Assert.Equal(0, execution.ActualRetentionCounts.TensorSpaceOperations);
     }
 
     [Fact]

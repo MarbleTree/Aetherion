@@ -200,6 +200,71 @@ public static class TensorSpaceDescriptiveMetricAdapter
         CancellationToken cancellationToken = default) =>
         AnalyzeScalarPopulationCore(values, numericalUnit, numericContext, cancellationToken, null);
 
+    public static DescriptiveScalarRmsResult AnalyzeRmsPopulation(
+        IReadOnlyList<double> values,
+        string numericalUnit,
+        NumericContext numericContext,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentException.ThrowIfNullOrWhiteSpace(numericalUnit);
+        ArgumentNullException.ThrowIfNull(numericContext);
+        if (values.Count <= 0 || values.Count > MaximumObservationCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(values), $"Numerical input count must be between 1 and {MaximumObservationCount}.");
+        }
+
+        using CancellationTokenSource? linked = CreateLinkedCancellationSource(cancellationToken, numericContext.CancellationToken);
+        CancellationToken effectiveToken = GetEffectiveToken(cancellationToken, numericContext.CancellationToken, linked);
+        EffectiveDescriptiveNumericContext effectiveSettings = EffectiveDescriptiveNumericContext.From(numericContext);
+        CheckCancellation(effectiveToken, "before-rms-population-statistics", null);
+        DescriptiveStatisticSelection selection = DescriptiveStatisticSelection.RootMeanSquare;
+        NumericResult<DescriptiveStatisticsResult> calculation;
+        try
+        {
+            calculation = new DescriptiveStatisticsAnalyzer().Analyze(
+                CreateSampledSeries(values, numericalUnit, numericContext, effectiveToken, null),
+                new DescriptiveStatisticsOptions(selection),
+                CreateEffectiveContext(numericContext, effectiveToken));
+        }
+        catch (ArithmeticException exception)
+        {
+            calculation = NumericResult<DescriptiveStatisticsResult>.Failure(
+                "aetherion.descriptive.statistics_arithmetic_failure",
+                exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            calculation = NumericResult<DescriptiveStatisticsResult>.Failure(
+                "aetherion.descriptive.statistics_operation_failure",
+                exception.Message);
+        }
+
+        CheckCancellation(effectiveToken, "after-rms-population-statistics", null);
+        double? rms = null;
+        if (calculation.IsSuccess && calculation.Value.RootMeanSquare.TryGetValue(out double value))
+        {
+            rms = value;
+        }
+        else if (calculation.IsSuccess)
+        {
+            calculation = NumericResult<DescriptiveStatisticsResult>.Failure(
+                "aetherion.descriptive.statistics_rms_unavailable",
+                "TensorSpace did not return the requested root-mean-square statistic.");
+        }
+
+        DescriptiveNumericalDiagnostic diagnostic = StatisticsDiagnostic(calculation, selection);
+        return new DescriptiveScalarRmsResult(
+            calculation.IsSuccess,
+            values.Count,
+            numericalUnit,
+            calculation.IsSuccess ? rms : null,
+            effectiveSettings,
+            [diagnostic],
+            calculation.IsSuccess ? null : calculation.ErrorCode ?? "aetherion.descriptive.statistics_failed",
+            calculation.IsSuccess ? null : calculation.ErrorMessage);
+    }
+
     internal static DescriptiveScalarStatisticsResult AnalyzeScalarPopulationForTesting(
         IReadOnlyList<double> values,
         string numericalUnit,

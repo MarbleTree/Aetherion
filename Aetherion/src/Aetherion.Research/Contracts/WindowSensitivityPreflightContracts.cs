@@ -497,8 +497,10 @@ public sealed class WindowSensitivityCandidatePreflight
     {
         ArgumentNullException.ThrowIfNull(values);
         ImmutableArray<string>.Builder items = ImmutableArray.CreateBuilder<string>();
+        int consumed = 0;
         foreach (string value in values)
         {
+            if (consumed++ >= 64) throw new ArgumentException("Candidate diagnostics exceed 64 consumed codes.", parameterName);
             if (items.Count >= 64) throw new ArgumentException("Candidate diagnostics exceed 64 codes.", parameterName);
             string normalized = DescriptiveExperimentSourceReference.RequireText(value, parameterName);
             if (!items.Contains(normalized)) items.Add(normalized);
