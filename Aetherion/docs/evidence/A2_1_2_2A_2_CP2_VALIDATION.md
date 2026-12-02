@@ -1,6 +1,6 @@
 # Aetherion A2.1.2.2a.2 CP2 — Validation Evidence
 
-**Status:** CP2 implementation candidate for final architectural review; not accepted. The populated independent scientific identity oracle remains an explicit limitation. Do not merge into `main` or begin A2.1.2.2a.3.
+**Status:** This report preserves the CP2 implementation-candidate validation evidence for commit `462c9484410af8926ae94d8ed4d1c3b0cf061d76`. The architect has since conditionally accepted CP2 as an engineering checkpoint and transferred populated independent scientific identity verification to CF1, the mandatory first gate of 2a.3. See the disposition addendum below; the historical limitation and test evidence remain unchanged.
 
 ## Baselines
 
@@ -59,8 +59,22 @@ The approved C01 allowance is a maximum, not a recalculation requirement. RMS re
 | `scripts\Verify-TensorSpaceT5.ps1` | Passed. Release build 0 warnings/errors; focused verifier tests Unit 13/13, Integration 9/9, execution 1/1; accepted hashes matched. |
 | `dotnet test .\Aetherion\Aetherion.slnx --configuration Release --no-restore -m:1` | Passed 666/666: Unit 254, Integration 278, Research 134; 0 failures/skips. |
 
-## Remaining limitation and disposition
+## Historical limitation at validation time
 
-A complete independently reconstructed populated scientific execution fixture/reference has not been completed. No Python reference reconstructs one production fixture spanning candidate/configuration evidence, transformed levels, residuals, first/second differences, all metric states, realized supports/populations, C01/C02/C03 comparisons, complete aggregate records, and operation attempt/outcome evidence. Empty policy/numerical traces, support/population vectors, and focused result-content vectors do not satisfy that requirement. This remains an explicit CP2 limitation for architectural disposition and must not be reported as completed populated-identity verification.
+A complete independently reconstructed populated scientific execution fixture/reference had not been completed when this validation report was produced. No Python reference reconstructed one production fixture spanning candidate/configuration evidence, transformed levels, residuals, first/second differences, all metric states, realized supports/populations, C01/C02/C03 comparisons, complete aggregate records, and operation attempt/outcome evidence. Empty policy/numerical traces, support/population vectors, and focused result-content vectors do not satisfy that requirement. This remains outstanding; it must not be reported as completed populated-identity verification.
 
-Preserve the source and bounded diagnostic evidence for final review on the existing draft branch. CP2 remains unaccepted. Do not merge into `main`, change accepted dependency baselines, begin A2.1.2.2a.3, or run the complete L01–L15 study.
+## 2026-12-02 — Conditional CP2 architectural disposition
+
+The architect conditionally accepted CP2 as the controlled numerical execution engineering checkpoint. The reported Release baseline is 254/254 Unit, 278/278 Integration, and 134/134 Research (666/666 total; zero failures or skips). The accepted TensorSpace T5 dependency, package and assembly hashes remain unchanged.
+
+| State | Evidence / disposition |
+|---|---|
+| Implemented | Controlled numerical execution, resource/cancellation enforcement, comparison and aggregate production, identity families, and bounded diagnostics are present in the CP2 implementation. |
+| Tested | The focused tests and full 666-test Release suite listed above passed. |
+| Independently verified | Primitive canonical encoding; corrected semantic fixture; execution-policy identity; empty numerical-result identity; four realized-support states; separate realized-population identity; accepted 43 preflight vectors. |
+| Conditionally accepted | CP2 as an engineering checkpoint only; no production numerical behavior or accepted dependency baseline is changed by this documentation disposition. |
+| Outstanding scientific validation | CF1: independent populated scientific execution identity verification. This sequencing decision is not a waiver and is not a claim that the complete experiment has been independently validated. |
+
+CF1 is the mandatory first validation gate of A2.1.2.2a.3. It must build a bounded semantic evidence exporter and independent reference that reconstruct candidate/configuration evidence; fitting and warm-up identities; transformed levels, residuals, first/second differences and scalar metrics; expected/realized supports and populations; C01/C02/C03 comparisons; complete aggregate records; operation attempt/outcome evidence; numerical-result and result-content identities; and nested identity dependencies, including operational-budget invariance for otherwise identical populated successful results. CF1 must pass before the complete L01–L15 study. Do not defer it beyond 2a.3, claim the populated experiment independently validated, or begin 2a.3 implementation before the architect's detailed assignment.
+
+At the time this historical validation report was prepared, preserve the source and bounded diagnostic evidence for final review on the existing draft branch; CP2 acceptance was still pending. That earlier status is superseded by the conditional engineering acceptance above. Do not merge into `main`, change accepted dependency baselines, or begin 2a.3 before the architect's detailed assignment and CF1 gate.

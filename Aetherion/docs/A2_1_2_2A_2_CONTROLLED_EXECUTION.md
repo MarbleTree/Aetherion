@@ -1,6 +1,6 @@
 # Aetherion A2.1.2.2a.2 — Controlled Execution
 
-**Status: CP2 implementation candidate; review pending. This is descriptive research, not forecasting or investment-strategy development. Do not treat this document as architectural acceptance. Stop before A2.1.2.2a.3.**
+**Status: CP2 is conditionally accepted as the controlled numerical execution engineering checkpoint.** Implementation and regression evidence do not establish independent validation of a populated scientific execution. That requirement is carried as CF1, the mandatory first validation gate of A2.1.2.2a.3. This is descriptive research, not forecasting or investment-strategy development. Do not begin 2a.3 implementation before the architect's detailed assignment.
 
 ## Scope and accepted dependencies
 
@@ -95,4 +95,4 @@ The corrected F1–F5 formulas and detailed evidence accounting are recorded in 
 
 ## Known-answer and regression gates
 
-The accepted A2.1.2.2a.1 Python reference encoder and all 43 vectors remain unchanged. Bounded CP2 production traces match the independent policy/numerical encoders, and all four realized-support availability-state vectors have independent known answers; details are in the [identity/resource contract](A2_1_2_2A_2_IDENTITY_AND_RESOURCE_CONTRACTS.md). Numerical-result identity binds successful numerical semantics, while resource limits, diagnostic estimates/messages and lifecycle evidence are separated into execution-policy/result-content identities. A complete independently reconstructed populated scientific execution identity remains an unresolved CP2 gate; the empty, primitive, support and operation-focused vectors are not substitutes. Full study-level L01–L15 verification and any real-market study remain outside this milestone. Do not start A2.1.2.2a.3.
+The accepted A2.1.2.2a.1 Python reference encoder and all 43 vectors remain unchanged. Bounded CP2 production traces match the independent policy/numerical encoders, and all four realized-support availability-state vectors have independent known answers; details are in the [identity/resource contract](A2_1_2_2A_2_IDENTITY_AND_RESOURCE_CONTRACTS.md). Numerical-result identity binds successful numerical semantics, while resource limits, diagnostic estimates/messages and lifecycle evidence are separated into execution-policy/result-content identities. CP2 is conditionally accepted as an engineering checkpoint, not as independent scientific validation. CF1 requires a semantic evidence exporter and independent populated execution reference, and must pass before the complete L01–L15 study. Do not claim that study independently validated or begin 2a.3 before the detailed assignment.

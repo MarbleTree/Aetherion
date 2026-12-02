@@ -1,6 +1,13 @@
 # Aetherion A2.1.2.2a.2 — Identity and Resource Contracts
 
-**Status: CP2 implementation candidate; review pending.** New 2a.2 execution identity schema v1 is a draft finalized for this candidate, not an accepted identity contract. Accepted A2.1.2.2a.1 preflight schemas/vectors, accepted 1b/1c/1d and A1 identities, and rolling-126 behavior remain unchanged.
+**Status: CP2 is conditionally accepted as the controlled execution engineering checkpoint.** The 2a.2 execution identity schemas remain subject to correction if CF1 populated independent validation demonstrates a defect; they are not accepted as scientifically verified by the empty/state vectors. Accepted A2.1.2.2a.1 preflight schemas/vectors, accepted 1b/1c/1d and A1 identities, and rolling-126 behavior remain unchanged.
+
+| State | Scope |
+|---|---|
+| Implemented and tested | Typed canonical encoding, execution-policy and numerical-result identities, realized-support/population identities, execution ordering, and result-content operation evidence. |
+| Independently verified | Primitive contract; corrected raw semantic fixture; execution-policy identity; empty numerical-result identity; four realized-support state vectors; realized-population identity; accepted 43 preflight vectors. |
+| Conditionally accepted | CP2 controlled numerical execution engineering, subject to the carry-forward gate below. |
+| Outstanding scientific validation | CF1: independent populated scientific execution identity verification, mandatory first gate in 2a.3 and required before L01–L15 study execution. |
 
 ## Identity families and semantics
 
@@ -47,7 +54,7 @@ The policy trace contains all 16 dependency fields in declared order: every fiel
 
 Primitive checks cover Null versus empty string/zero, nullable Int32 and Double, Int32 versus Int64, Boolean versus integer, Enum versus integer, strict UTF-8/non-ASCII and invalid-surrogate rejection, DateOnly min/max, normalized positive/negative zero, and nonfinite binary64 rejection. Local transformation-context identity remains the deliberate exception: it appends exact input `DoubleToInt64Bits` as Int64 and does not normalize input bits.
 
-All four realized-support traces match the independent typed encoder field-for-field, including expected-support identities, ordered operand/configuration indexes, local indexes and evaluated values. The empty/policy/population/support and primitive vectors still do not constitute a complete populated scientific execution reference spanning candidates, transformed levels, residuals, differences, comparisons, all aggregates and operation evidence. That populated execution reference remains an open CP2 requirement; do not claim focused vectors or 43 preflight vectors prove it. Full field-level L01–L15 study verification remains an explicit A2.1.2.2a.3 requirement and is not started.
+All four realized-support traces match the independent typed encoder field-for-field, including expected-support identities, ordered operand/configuration indexes, local indexes and evaluated values. The empty/policy/population/support and primitive vectors do not constitute a complete populated scientific execution reference spanning candidates, transformed levels, residuals, differences, comparisons, all aggregates and operation evidence. The architect conditionally accepts CP2 engineering and transfers this outstanding verification as CF1 to the first mandatory gate of A2.1.2.2a.3. CF1 must pass before the complete L01–L15 study; this sequencing decision does not waive scientific validation. Do not claim focused vectors or 43 preflight vectors prove a populated execution.
 
 ## Preflight resource compatibility (N1–N3)
 
@@ -117,4 +124,4 @@ These are logical limits, not process-memory or elapsed-time guarantees. They in
 
 ## Review and deferred work
 
-CP1 dependency recovery is approved and preserved; the verifier uses accepted T5 package and assembly hashes without bypasses or new approvals. The C01 matched-RMS resource increase is approved: 3,840 RMS operations, 50,768 adapter calls and 71,248 reservations. No accepted preflight resource identity changes. CP2 remains pending architectural review. Do not start A2.1.2.2a.3; its independent full study-level oracle, complete L01–L15 production/reference exercise and scientific study remain deferred.
+CP1 dependency recovery is approved and preserved; the verifier uses accepted T5 package and assembly hashes without bypasses or new approvals. The C01 matched-RMS resource increase is approved: 3,840 RMS operations, 50,768 adapter calls and 71,248 reservations. No accepted preflight resource identity changes. CP2 is conditionally accepted as an engineering checkpoint. CF1 must begin 2a.3: implement a bounded semantic evidence exporter and independent reference for populated candidate/configuration evidence, preparation identities, transformed/residual/difference series, metrics, expected/realized supports and populations, C01/C02/C03 comparisons, complete aggregates, operation attempts/outcomes, numerical-result identity, result-content identity, and populated successful-result budget invariance. Pass CF1 before L01–L15 execution. Wait for the architect's detailed 2a.3 assignment; no 2a.3 implementation has started.
