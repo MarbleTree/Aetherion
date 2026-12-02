@@ -196,6 +196,7 @@ public sealed class WindowSensitivityPreflightWorkflow
         long supportStates = 0;
         long supportOperandOccurrences = 0;
         long temporarySupportIndexOperandOccurrences = 0;
+        long peakTemporarySupportIndexEntries = 0;
         long diagnosticReferences = 0;
         long warningReferences = 0;
         long temporaryPreparationEntries = 0;
@@ -271,11 +272,12 @@ public sealed class WindowSensitivityPreflightWorkflow
                         cells.Add(Excluded(configuration, DiagnosticPrefix + "gap_policy_exclusion", prepared.Status.ToString(), admittedCount, [], [], false));
                         continue;
                     }
-                    if (admittedCount.Value < specification.ExpandingExperimentalMinimum)
+                    if (IsExpandingMinimumNotMet(configuration, prepared.Status, admittedCount, specification.ExpandingExperimentalMinimum))
                     {
                         cells.Add(Excluded(configuration, DiagnosticPrefix + "expanding_minimum_not_met", "ExpandingMinimumNotMet", admittedCount, [], [], false));
                         continue;
                     }
+
                     if (admittedCount.Value > resources.MaximumExpandingFittingObservations)
                     {
                         return Failure(WindowSensitivityPreflightLifecycleStatus.ResourceLimit, specification, "expanding_fitting_observation_limit");
@@ -400,6 +402,7 @@ public sealed class WindowSensitivityPreflightWorkflow
                     resources,
                     ref supportOperandOccurrences,
                     ref temporarySupportIndexOperandOccurrences,
+                    ref peakTemporarySupportIndexEntries,
                     cancellationToken);
             }
             catch (WindowSensitivityResourceLimitException exception)
@@ -465,7 +468,10 @@ public sealed class WindowSensitivityPreflightWorkflow
             temporaryPreparationEntries,
             temporaryPreparationEntries,
             temporaryPreparationEntries,
-            temporarySupportIndexOperandOccurrences);
+            temporarySupportIndexOperandOccurrences)
+        {
+            PeakTemporarySupportIndexOperandEntries = peakTemporarySupportIndexEntries,
+        };
         if (actualCounts.ConfigurationRecords > resources.MaximumConfigurationRecords
             || actualCounts.ExpectedSupportOperandOccurrences > resources.MaximumExpectedSupportOperandOccurrences
             || actualCounts.TemporarySupportIndexOperandOccurrences > resources.MaximumExpectedSupportOperandOccurrences
@@ -633,6 +639,7 @@ public sealed class WindowSensitivityPreflightWorkflow
         WindowSensitivityResourcePolicy resources,
         ref long retainedOperandOccurrences,
         ref long temporarySupportIndexOperandOccurrences,
+        ref long peakTemporarySupportIndexEntries,
         CancellationToken cancellationToken)
     {
         ImmutableArray<WindowExpectedComparisonSupport>.Builder supports = ImmutableArray.CreateBuilder<WindowExpectedComparisonSupport>(88);
@@ -655,7 +662,15 @@ public sealed class WindowSensitivityPreflightWorkflow
             }
             else
             {
+                int stencilWidth = domain switch
+                {
+                    WindowSupportDomain.Levels or WindowSupportDomain.EndpointAlignedResiduals => 1,
+                    WindowSupportDomain.FirstDifferences => 2,
+                    WindowSupportDomain.SecondDifferences => 3,
+                    _ => throw new ArgumentOutOfRangeException(nameof(domain)),
+                };
                 Dictionary<string, ExpectedSupportPointTemplate>[] indexed = new Dictionary<string, ExpectedSupportPointTemplate>[configurationIndexes.Length];
+                long retainedIndexEntries = 0;
                 for (int index = 0; index < configurationIndexes.Length; index++)
                 {
                     int configurationIndex = configurationIndexes[index];
@@ -664,9 +679,12 @@ public sealed class WindowSensitivityPreflightWorkflow
                         configurationIndex,
                         domain,
                         ref temporarySupportIndexOperandOccurrences,
+                        retainedIndexEntries,
+                        ref peakTemporarySupportIndexEntries,
                         retainedOperandOccurrences,
                         resources.MaximumExpectedSupportOperandOccurrences,
                         cancellationToken);
+                    retainedIndexEntries = checked(retainedIndexEntries + (long)indexed[index].Count * stencilWidth);
                 }
                 ImmutableArray<WindowExpectedSupportPoint>.Builder intersection = ImmutableArray.CreateBuilder<WindowExpectedSupportPoint>();
                 foreach (KeyValuePair<string, ExpectedSupportPointTemplate> first in indexed[0].OrderBy(entry => entry.Key, StringComparer.Ordinal))
@@ -717,6 +735,8 @@ public sealed class WindowSensitivityPreflightWorkflow
         int configurationIndex,
         WindowSupportDomain domain,
         ref long temporarySupportIndexOperandOccurrences,
+        long retainedIndexEntries,
+        ref long peakTemporarySupportIndexEntries,
         long retainedOperandOccurrences,
         long maximumOperandOccurrences,
         CancellationToken cancellationToken)
@@ -770,6 +790,9 @@ public sealed class WindowSensitivityPreflightWorkflow
             {
                 throw new InvalidOperationException("Expected source endpoint or stencil identity was duplicated.");
             }
+            peakTemporarySupportIndexEntries = Math.Max(
+                peakTemporarySupportIndexEntries,
+                checked(retainedIndexEntries + (long)points.Count * stencilWidth));
         }
         return points;
     }
@@ -798,6 +821,16 @@ public sealed class WindowSensitivityPreflightWorkflow
         }
         return true;
     }
+
+    internal static bool IsExpandingMinimumNotMet(
+        WindowSensitivityConfiguration configuration,
+        ObservationDomainPreparationStatus preparationStatus,
+        int? admittedObservationCount,
+        int expandingExperimentalMinimum) =>
+        configuration.Window.Policy == WindowSensitivityWindowPolicy.ExpandingHistory
+        && preparationStatus == ObservationDomainPreparationStatus.Ready
+        && admittedObservationCount.HasValue
+        && admittedObservationCount.Value < expandingExperimentalMinimum;
 
     private static bool MetadataSupportMatches(ObservationDomainSeriesMetadata left, ObservationDomainSeriesMetadata right) =>
         left.Instrument == right.Instrument

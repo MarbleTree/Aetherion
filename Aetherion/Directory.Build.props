@@ -8,7 +8,7 @@
 	<AnalysisLevel>latest</AnalysisLevel>
 	<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 	<Deterministic>true</Deterministic>
-	<TensorSpaceLocalPackageFeed Condition="'$(TensorSpaceLocalPackageFeed)' == ''">$(MSBuildThisFileDirectory)..\TensorSpace\artifacts\packages</TensorSpaceLocalPackageFeed>
+	<TensorSpaceLocalPackageFeed Condition="'$(TensorSpaceLocalPackageFeed)' == ''">$(MSBuildThisFileDirectory)TensorSpace\artifacts\packages</TensorSpaceLocalPackageFeed>
 	<RestoreAdditionalProjectSources Condition="'$(TensorSpaceLocalPackageFeed)' != ''">$(RestoreAdditionalProjectSources);$(TensorSpaceLocalPackageFeed)</RestoreAdditionalProjectSources>
   </PropertyGroup>
 </Project>

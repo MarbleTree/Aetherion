@@ -1,0 +1,194 @@
+{
+  "specificationIdentity": "aetherion.a2.window-sensitivity-specification.v1:86bae568057fa6597fc9a396b1650187243aef85ef15abccbd5050e8bb192a9d",
+  "preflightIdentity": "aetherion.a2.window-sensitivity-preflight.v1:58b6c94a05bfbb46ddecb9f4e4c4a8c46425e0bd033eef1ba4da18bf91df3cec",
+  "numericSettings": [
+    { "path": "numericSettings.AbsoluteTolerance", "declaredType": "System.Double", "nullable": false, "value": 1e-10 },
+    { "path": "numericSettings.RelativeTolerance", "declaredType": "System.Double", "nullable": false, "value": 1e-8 },
+    { "path": "numericSettings.RandomSeed", "declaredType": "System.Nullable<System.Int32>", "nullable": true, "value": 17 },
+    { "path": "numericSettings.MissingValuePolicyIdentifier", "declaredType": "System.String", "nullable": false, "value": "tensorspace.core.data.missing-value-policy.reject-missing.v1" },
+    { "path": "numericSettings.InfiniteValuePolicyIdentifier", "declaredType": "System.String", "nullable": false, "value": "tensorspace.core.data.infinite-value-policy.reject-infinity.v1" },
+    { "path": "numericSettings.MaximumWorkUnits", "declaredType": "System.Int64", "nullable": false, "value": 10000000 },
+    { "path": "numericSettings.MaximumMemoryBytes", "declaredType": "System.Int64", "nullable": false, "value": 100000000 },
+    { "path": "numericSettings.EffectiveMaximumMemoryBytes", "declaredType": "System.Int64", "nullable": false, "value": 99614720 },
+    { "path": "numericSettings.MaximumExecutionMilliseconds", "declaredType": "System.Int64", "nullable": false, "value": 30000 }
+  ],
+  "dependencyEvidence": [
+    { "path": "dependencyEvidence.SourceCommit", "declaredType": "System.String", "nullable": false, "value": "499e2dff34637386bdea82663d0871fe08fe6392" },
+    { "path": "dependencyEvidence.SourceEvidenceProvenance", "declaredType": "System.String", "nullable": false, "value": "aetherion.tensorspace.accepted-build-baseline.inherited.v1" },
+    { "path": "dependencyEvidence.BuildTimeSourceWorkingTreeClean", "declaredType": "System.Boolean", "nullable": false, "value": true },
+    { "path": "dependencyEvidence.CorePackageIdentity", "declaredType": "System.String", "nullable": false, "value": "TensorSpace.Core/1.0.0" },
+    { "path": "dependencyEvidence.CorePackageArchiveSha256", "declaredType": "System.String", "nullable": false, "value": "b6ec08f72388552a85ae23bc85ae2c05e2f86142417ff421ae5927d5760fe74f" },
+    { "path": "dependencyEvidence.CoreResolvedPackageSha256", "declaredType": "System.String", "nullable": false, "value": "b6ec08f72388552a85ae23bc85ae2c05e2f86142417ff421ae5927d5760fe74f" },
+    { "path": "dependencyEvidence.SignalProcessingPackageIdentity", "declaredType": "System.String", "nullable": false, "value": "TensorSpace.SignalProcessing/1.0.0" },
+    { "path": "dependencyEvidence.SignalProcessingPackageArchiveSha256", "declaredType": "System.String", "nullable": false, "value": "a486d219c990be2a7fd2b562dc003b6ac326ce5608558b1782abc059f739e642" },
+    { "path": "dependencyEvidence.SignalProcessingResolvedPackageSha256", "declaredType": "System.String", "nullable": false, "value": "a486d219c990be2a7fd2b562dc003b6ac326ce5608558b1782abc059f739e642" },
+    { "path": "dependencyEvidence.CoreAssembly.AssemblyIdentity", "declaredType": "System.String", "nullable": false, "value": "TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" },
+    { "path": "dependencyEvidence.CoreAssembly.Sha256", "declaredType": "System.String", "nullable": false, "value": "d8aac149904e9634299d1e8a69f982fc65c13f3989cebef225caa506f0620525" },
+    { "path": "dependencyEvidence.SignalProcessingAssembly.AssemblyIdentity", "declaredType": "System.String", "nullable": false, "value": "TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" },
+    { "path": "dependencyEvidence.SignalProcessingAssembly.Sha256", "declaredType": "System.String", "nullable": false, "value": "3923a46537755c9d260e3b6be28d357b697f9f76a719a88891a74b2469e9c3d7" },
+    { "path": "dependencyEvidence.RuntimeDescription", "declaredType": "System.String", "nullable": false, "value": ".NET test runtime" },
+    { "path": "dependencyEvidence.ProcessArchitecture", "declaredType": "System.String", "nullable": false, "value": "X64" },
+    { "path": "dependencyEvidence.OperatingSystemArchitecture", "declaredType": "System.String", "nullable": false, "value": "X64" }
+  ],
+  "resourcePolicy": [
+    { "path": "resourcePolicy.MaximumConfigurationAttempts", "declaredType": "System.Int32", "nullable": false, "value": 4096 },
+    { "path": "resourcePolicy.MaximumAdapterInvocations", "declaredType": "System.Int32", "nullable": false, "value": 50768 },
+    { "path": "resourcePolicy.MaximumTensorSpaceOperations", "declaredType": "System.Int32", "nullable": false, "value": 71248 },
+    { "path": "resourcePolicy.MaximumRetainedSeriesValues", "declaredType": "System.Int64", "nullable": false, "value": 4244480 },
+    { "path": "resourcePolicy.MaximumReconstructedPreparationEntries", "declaredType": "System.Int64", "nullable": false, "value": 1071360 },
+    { "path": "resourcePolicy.MaximumComparisonRecords", "declaredType": "System.Int32", "nullable": false, "value": 12288 },
+    { "path": "resourcePolicy.MaximumComparisonPoints", "declaredType": "System.Int64", "nullable": false, "value": 5000000 },
+    { "path": "resourcePolicy.MaximumC01MatchedPoints", "declaredType": "System.Int64", "nullable": false, "value": 2383872 },
+    { "path": "resourcePolicy.MaximumC03PairSpecificPoints", "declaredType": "System.Int64", "nullable": false, "value": 1281024 },
+    { "path": "resourcePolicy.MaximumC03PrimaryPoints", "declaredType": "System.Int64", "nullable": false, "value": 764928 },
+    { "path": "resourcePolicy.MaximumAggregateRecords", "declaredType": "System.Int32", "nullable": false, "value": 1872 },
+    { "path": "resourcePolicy.MaximumAggregateOriginSlots", "declaredType": "System.Int64", "nullable": false, "value": 479232 },
+    { "path": "resourcePolicy.MaximumDiagnosticReferences", "declaredType": "System.Int64", "nullable": false, "value": 100000 },
+    { "path": "resourcePolicy.MaximumWarningReferences", "declaredType": "System.Int64", "nullable": false, "value": 1000000 },
+    { "path": "resourcePolicy.MaximumAuthoritativePreflightRevalidationEntries", "declaredType": "System.Int64", "nullable": false, "value": 1071360 },
+    { "path": "resourcePolicy.MaximumFittingSnapshotDecimalValues", "declaredType": "System.Int64", "nullable": false, "value": 266496 },
+    { "path": "resourcePolicy.MaximumWarmupDecimalValues", "declaredType": "System.Int64", "nullable": false, "value": 5376 },
+    { "path": "resourcePolicy.MaximumRetainedOriginalSeriesValues", "declaredType": "System.Int64", "nullable": false, "value": 1071360 },
+    { "path": "resourcePolicy.MaximumRealizedSupportRecords", "declaredType": "System.Int64", "nullable": false, "value": 22528 },
+    { "path": "resourcePolicy.MaximumRealizedSupportPointRecords", "declaredType": "System.Int64", "nullable": false, "value": 3734784 },
+    { "path": "resourcePolicy.MaximumRealizedSupportOperandOccurrences", "declaredType": "System.Int64", "nullable": false, "value": 12609536 },
+    { "path": "resourcePolicy.MaximumSourceMappingReferenceOccurrences", "declaredType": "System.Int64", "nullable": false, "value": 173523200 },
+    { "path": "resourcePolicy.MaximumMetricRecords", "declaredType": "System.Int64", "nullable": false, "value": 147280 },
+    { "path": "resourcePolicy.MaximumComparisonMetricRecords", "declaredType": "System.Int64", "nullable": false, "value": 79872 },
+    { "path": "resourcePolicy.MaximumC02MetricRecords", "declaredType": "System.Int64", "nullable": false, "value": 43008 },
+    { "path": "resourcePolicy.MaximumC02ScalarValueOccurrences", "declaredType": "System.Int64", "nullable": false, "value": 129024 },
+    { "path": "resourcePolicy.MaximumScalarValueOccurrences", "declaredType": "System.Int64", "nullable": false, "value": 708080 },
+    { "path": "resourcePolicy.MaximumC03ComparisonOperandOccurrences", "declaredType": "System.Int64", "nullable": false, "value": 7127040 },
+    { "path": "resourcePolicy.MaximumC03PrimaryPairOperandOccurrences", "declaredType": "System.Int64", "nullable": false, "value": 2660352 },
+    { "path": "resourcePolicy.MaximumC03MeanRecords", "declaredType": "System.Int64", "nullable": false, "value": 24576 },
+    { "path": "resourcePolicy.MaximumC01MatchedRmsOperations", "declaredType": "System.Int32", "nullable": false, "value": 3840 },
+    { "path": "resourcePolicy.MaximumLocalTransformationContextIdentityCalculations", "declaredType": "System.Int64", "nullable": false, "value": 7127040 },
+    { "path": "resourcePolicy.MaximumC01RmsScratchValueOccurrences", "declaredType": "System.Int64", "nullable": false, "value": 2383872 },
+    { "path": "resourcePolicy.MaximumPeakTemporarySupportIndexOperandEntries", "declaredType": "System.Int32", "nullable": false, "value": 12375 },
+    { "path": "resourcePolicy.MaximumPeakC01RmsScratchValues", "declaredType": "System.Int32", "nullable": false, "value": 598 },
+    { "path": "resourcePolicy.MaximumPeakC01RmsScratchEntries", "declaredType": "System.Int32", "nullable": false, "value": 1196 },
+    { "path": "resourcePolicy.MaximumPeakC01DirectionScratchEntries", "declaredType": "System.Int32", "nullable": false, "value": 1209 },
+    { "path": "resourcePolicy.MaximumPeakC03MeanScratchValues", "declaredType": "System.Int32", "nullable": false, "value": 126 },
+    { "path": "resourcePolicy.MaximumPeakAggregateScratchEntries", "declaredType": "System.Int32", "nullable": false, "value": 512 },
+    { "path": "resourcePolicy.MaximumIdentityEncodingBufferBytes", "declaredType": "System.Int32", "nullable": false, "value": 4096 }
+  ],
+  "candidateCount": 0,
+  "aggregateCount": 0,
+  "realizedSupportCases": [
+    {
+      "name": "available",
+      "supportKey": "support-fixture",
+      "role": "C01Pair",
+      "domain": "Levels",
+      "configurationIndexes": [0],
+      "expectedState": "Available",
+      "expectedUnavailableReason": null,
+      "expectedKeys": [{
+        "authoritativeKey": "k001",
+        "operands": [{
+          "configurationIndex": 0,
+          "expectedResultSeriesLocalIndex": 0,
+          "transformedValueOperandLocalIndex": 0,
+          "fittingRelativeCoordinate": 0,
+          "expectedNumericalEvaluationCoordinate": 0,
+          "expectedAvailabilityCoordinate": 0,
+          "sourceMapping": {
+            "sourceRow": 7,
+            "sessionDate": "2024-01-02",
+            "availableAtUtc": null,
+            "providerRevision": null,
+            "availabilityEvidence": "RetrospectiveAvailabilityUnknown"
+          }
+        }]
+      }],
+      "realizedState": { "name": "Available", "numericValue": 0 },
+      "realizedReason": null,
+      "expectedKnownAnswer": "aetherion.a2.window-common-support.v1:03008bc52219c7b2294bd08d6dd9f423b9642d65c213daac7ecb3944b55cafc6",
+      "knownAnswer": "aetherion.a2.window-realized-support.v1:99055d89a8536407af4d1f5ea0f66fce3d74555789a6967534190367c0d9afef",
+      "points": [{
+        "authoritativeKey": "k001",
+        "operands": [{ "configurationIndex": 0, "localIndex": 0, "value": 1.25 }],
+        "evaluatedValues": [{ "configurationIndex": 0, "resultSeriesLocalIndex": 0, "value": 1.25 }]
+      }]
+    },
+    {
+      "name": "defined-empty",
+      "supportKey": "support-fixture",
+      "role": "C01Pair",
+      "domain": "Levels",
+      "configurationIndexes": [0],
+      "expectedState": "DefinedEmpty",
+      "expectedUnavailableReason": null,
+      "expectedKeys": [],
+      "realizedState": { "name": "DefinedEmpty", "numericValue": 1 },
+      "realizedReason": null,
+      "expectedKnownAnswer": "aetherion.a2.window-common-support.v1:80f11777ecc6c7db98e66ab3570cedfe853d8f615d999fd6df3d863036d6b0b3",
+      "knownAnswer": "aetherion.a2.window-realized-support.v1:80e79763f95f5b723ae116f6bebedaeef2374de2237a57e027d8d3841ba7cd8b",
+      "points": []
+    },
+    {
+      "name": "unavailable-expected",
+      "supportKey": "support-fixture",
+      "role": "C01Pair",
+      "domain": "Levels",
+      "configurationIndexes": [0],
+      "expectedState": "Unavailable",
+      "expectedUnavailableReason": "required_configuration_ineligible",
+      "expectedKeys": [],
+      "realizedState": { "name": "UnavailableDueToExpectedSupport", "numericValue": 2 },
+      "realizedReason": "required_configuration_ineligible",
+      "expectedKnownAnswer": "aetherion.a2.window-common-support.v1:5cadf68b10b2f167a57c48c42fc81b00998950b3106991f35c585011b02e4505",
+      "knownAnswer": "aetherion.a2.window-realized-support.v1:154cdf4c6096326172f8dbaaf26a276426158a000658a0889864b3efced09b3f",
+      "points": []
+    },
+    {
+      "name": "unavailable-configuration-failure",
+      "supportKey": "support-fixture",
+      "role": "C01Pair",
+      "domain": "Levels",
+      "configurationIndexes": [0],
+      "expectedState": "Available",
+      "expectedUnavailableReason": null,
+      "expectedKeys": [{
+        "authoritativeKey": "k001",
+        "operands": [{
+          "configurationIndex": 0,
+          "expectedResultSeriesLocalIndex": 0,
+          "transformedValueOperandLocalIndex": 0,
+          "fittingRelativeCoordinate": 0,
+          "expectedNumericalEvaluationCoordinate": 0,
+          "expectedAvailabilityCoordinate": 0,
+          "sourceMapping": {
+            "sourceRow": 7,
+            "sessionDate": "2024-01-02",
+            "availableAtUtc": null,
+            "providerRevision": null,
+            "availabilityEvidence": "RetrospectiveAvailabilityUnknown"
+          }
+        }]
+      }],
+      "realizedState": { "name": "UnavailableDueToConfigurationFailure", "numericValue": 3 },
+      "realizedReason": "required_configuration_execution_failed",
+      "expectedKnownAnswer": "aetherion.a2.window-common-support.v1:03008bc52219c7b2294bd08d6dd9f423b9642d65c213daac7ecb3944b55cafc6",
+      "knownAnswer": "aetherion.a2.window-realized-support.v1:263758ff696f0baa37f07770179d4a8f8066fb53d7aafeca11597807d1bbb365",
+      "points": []
+    }
+  ],
+  "realizedPopulation": {
+    "expectedPopulationIdentity": "aetherion.a2.window-sensitivity-population.v1:0000000000000000000000000000000000000000000000000000000000000000",
+    "populationKey": "P-C02-W01-W02-E01",
+    "expectedEligible": true,
+    "membershipState": { "name": "Failed", "numericValue": 3 }
+  },
+  "reportedProduction": {
+    "executionPolicyOrderingIdentifier": "sequential-window-major-candidate-major-v1",
+    "executionPolicyIdentity": "aetherion.a2.window-sensitivity-execution-policy.v1:db382426256590217d7cd3a2ebd810fc94f3097523906bbcc1535b2fc454ea83",
+    "numericalResultIdentity": "aetherion.a2.window-sensitivity-numerical-result.v1:1e79375bf5c0a20074243efe0ff93c055b2c094b12b78cbbc8ad273ea4d96775"
+  },
+  "correctedExecutionOrderingIdentifier": "sequential-candidate-major-window-major-transformation-major-v1",
+  "correctedProductionObservations": {
+    "executionPolicyIdentity": "aetherion.a2.window-sensitivity-execution-policy.v1:8b9598f0c551ef09671c2ae32b2e332fae9c1919681ce21faf0e5f1e1643d5f3",
+    "numericalResultIdentity": "aetherion.a2.window-sensitivity-numerical-result.v1:9a2d9ca09b64fadc78a66a2ba4e7a2fad47b053ae744d3e8aa5b188565b7b741",
+    "reason": "Preflight identity fixture corrected and execution-order identifier aligned with the candidate-major workflow."
+  }
+}

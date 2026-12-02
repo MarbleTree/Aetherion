@@ -10,51 +10,238 @@ using Aetherion.Research.Specifications;
 
 namespace Aetherion.Research.Fingerprinting;
 
+internal sealed record WindowSensitivityIdentityFieldTrace(
+    string FieldPath,
+    string DeclaredType,
+    byte TypeDiscriminator,
+    int ByteOffset,
+    int PayloadLength,
+    string EncodedBytesHex,
+    string CanonicalValue);
+
+internal sealed record WindowSensitivityIdentityTrace(
+    string Identity,
+    int EncodedLength,
+    ImmutableArray<WindowSensitivityIdentityFieldTrace> Fields);
+
+internal sealed class IdentityTraceBuilder(int maximumFields, int maximumEncodedBytes)
+{
+    private readonly ImmutableArray<WindowSensitivityIdentityFieldTrace>.Builder fields =
+        ImmutableArray.CreateBuilder<WindowSensitivityIdentityFieldTrace>(Math.Min(maximumFields, 64));
+    private int encodedLength;
+    public int FieldCount => fields.Count;
+
+    public void EnsureCanRecord(string fieldPath, int payloadLength)
+    {
+        if (fields.Count >= maximumFields)
+            throw new InvalidOperationException("Canonical identity diagnostic trace exceeded its field bound.");
+        if (checked(encodedLength + 1 + sizeof(int) + payloadLength) > maximumEncodedBytes)
+            throw new InvalidOperationException("Canonical identity diagnostic trace exceeded its byte bound.");
+        if (string.IsNullOrWhiteSpace(fieldPath))
+            throw new InvalidOperationException("Canonical identity diagnostic trace requires a field path.");
+    }
+
+    public void Record(string fieldPath, string declaredType, byte discriminator, ReadOnlySpan<byte> payload, string canonicalValue)
+    {
+        EnsureCanRecord(fieldPath, payload.Length);
+        int nextLength = checked(encodedLength + 1 + sizeof(int) + payload.Length);
+
+        byte[] encoded = new byte[1 + sizeof(int) + payload.Length];
+        encoded[0] = discriminator;
+        BinaryPrimitives.WriteInt32LittleEndian(encoded.AsSpan(1), payload.Length);
+        payload.CopyTo(encoded.AsSpan(1 + sizeof(int)));
+        fields.Add(new WindowSensitivityIdentityFieldTrace(
+            fieldPath,
+            declaredType,
+            discriminator,
+            encodedLength,
+            payload.Length,
+            Convert.ToHexStringLower(encoded),
+            canonicalValue));
+        encodedLength = nextLength;
+    }
+
+    public WindowSensitivityIdentityTrace Build(string identity) =>
+        new(identity, encodedLength, fields.ToImmutable());
+}
+
 public static class WindowSensitivityExecutionIdentity
 {
     public const string ExecutionPolicySchema = "aetherion.a2.window-sensitivity-execution-policy.v1";
     public const string NumericalResultSchema = "aetherion.a2.window-sensitivity-numerical-result.v1";
     public const string ResultContentSchema = "aetherion.a2.window-sensitivity-result-content.v1";
+    public const string RealizedPopulationSchema = "aetherion.a2.window-sensitivity-realized-population.v1";
 
     public static string CalculateExecutionPolicyIdentity(
         WindowSensitivitySpecification specification,
         string preflightIdentity,
         WindowSensitivityExecutionResourcePolicy policy,
         NumericalDependencyEvidence dependencyEvidence,
+        CancellationToken cancellationToken = default) =>
+        CalculateExecutionPolicyIdentityCore(specification, preflightIdentity, policy, dependencyEvidence, null, cancellationToken);
+
+    internal static WindowSensitivityIdentityTrace TraceExecutionPolicyIdentity(
+        WindowSensitivitySpecification specification,
+        string preflightIdentity,
+        WindowSensitivityExecutionResourcePolicy policy,
+        NumericalDependencyEvidence dependencyEvidence,
         CancellationToken cancellationToken = default)
+    {
+        IdentityTraceBuilder trace = new(128, 32_768);
+        string identity = CalculateExecutionPolicyIdentityCore(specification, preflightIdentity, policy, dependencyEvidence, trace, cancellationToken);
+        return trace.Build(identity);
+    }
+
+    internal static WindowSensitivityIdentityTrace TracePrimitiveContractFixture()
+    {
+        IdentityTraceBuilder trace = new(32, 4_096);
+        using CanonicalIdentityWriter builder = new("aetherion.test.canonical-primitives.v1", CancellationToken.None, trace);
+        builder.Append((string?)null, "nullableString");
+        builder.Append(string.Empty, "emptyString");
+        builder.Append((int?)null, "nullableInt32Null");
+        builder.Append((int?)0, "nullableInt32Zero");
+        builder.Append((double?)null, "nullableDoubleNull");
+        builder.Append((double?)0d, "nullableDoubleZero");
+        builder.Append(1, "int32One");
+        builder.Append(1L, "int64One");
+        builder.Append(true, "booleanTrue");
+        builder.Append((Enum)WindowSensitivityExecutionLifecycleStatus.Completed, "lifecycleEnumZero");
+        builder.Append(0, "integerZero");
+        builder.Append("é", "nonAsciiString");
+        builder.Append(DateOnly.MinValue, "dateOnlyMinimum");
+        builder.Append(DateOnly.MaxValue, "dateOnlyMaximum");
+        builder.Append(-0d, "negativeZeroDouble");
+        return trace.Build(builder.Finish());
+    }
+
+    internal static WindowSensitivityIdentityTrace TraceStringPrimitive(string? value)
+    {
+        IdentityTraceBuilder trace = new(4, 4_096);
+        using CanonicalIdentityWriter builder = new("aetherion.test.canonical-string.v1", CancellationToken.None, trace);
+        builder.Append(value, "value");
+        return trace.Build(builder.Finish());
+    }
+
+    internal static WindowSensitivityIdentityTrace TraceDoublePrimitive(double value)
+    {
+        IdentityTraceBuilder trace = new(4, 4_096);
+        using CanonicalIdentityWriter builder = new("aetherion.test.canonical-double.v1", CancellationToken.None, trace);
+        builder.Append(value, "value");
+        return trace.Build(builder.Finish());
+    }
+
+    private static string CalculateExecutionPolicyIdentityCore(
+        WindowSensitivitySpecification specification,
+        string preflightIdentity,
+        WindowSensitivityExecutionResourcePolicy policy,
+        NumericalDependencyEvidence dependencyEvidence,
+        IdentityTraceBuilder? trace,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(specification);
         ArgumentException.ThrowIfNullOrWhiteSpace(preflightIdentity);
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(dependencyEvidence);
-        using CanonicalIdentityWriter builder = new(ExecutionPolicySchema, cancellationToken);
-        Append(builder, specification.SpecificationIdentity);
-        Append(builder, preflightIdentity);
-        Append(builder, specification.NumericSettings.AbsoluteTolerance);
-        Append(builder, specification.NumericSettings.RelativeTolerance);
-        Append(builder, specification.NumericSettings.RandomSeed);
-        Append(builder, specification.NumericSettings.MissingValuePolicyIdentifier);
-        Append(builder, specification.NumericSettings.InfiniteValuePolicyIdentifier);
-        Append(builder, specification.NumericSettings.MaximumWorkUnits);
-        Append(builder, specification.NumericSettings.MaximumMemoryBytes);
-        Append(builder, specification.NumericSettings.EffectiveMaximumMemoryBytes);
-        Append(builder, specification.NumericSettings.MaximumExecutionMilliseconds);
-        AppendDependencyEvidence(builder, dependencyEvidence);
-        Append(builder, policy.MaximumConfigurationAttempts);
-        Append(builder, policy.MaximumAdapterInvocations);
-        Append(builder, policy.MaximumTensorSpaceOperations);
-        Append(builder, policy.MaximumRetainedSeriesValues);
-        Append(builder, policy.MaximumReconstructedPreparationEntries);
-        Append(builder, policy.MaximumComparisonRecords);
-        Append(builder, policy.MaximumComparisonPoints);
-        Append(builder, policy.MaximumC01MatchedPoints);
-        Append(builder, policy.MaximumC03PairSpecificPoints);
-        Append(builder, policy.MaximumC03PrimaryPoints);
-        Append(builder, policy.MaximumAggregateRecords);
-        Append(builder, policy.MaximumAggregateOriginSlots);
-        Append(builder, policy.MaximumDiagnosticReferences);
-        Append(builder, policy.MaximumWarningReferences);
-        Append(builder, "sequential-window-major-candidate-major-v1");
+        using CanonicalIdentityWriter builder = new(ExecutionPolicySchema, cancellationToken, trace);
+        Append(builder, specification.SpecificationIdentity, "specification.SpecificationIdentity");
+        Append(builder, preflightIdentity, "preflightIdentity");
+        Append(builder, specification.NumericSettings.AbsoluteTolerance, "numericSettings.AbsoluteTolerance");
+        Append(builder, specification.NumericSettings.RelativeTolerance, "numericSettings.RelativeTolerance");
+        Append(builder, specification.NumericSettings.RandomSeed, "numericSettings.RandomSeed");
+        Append(builder, specification.NumericSettings.MissingValuePolicyIdentifier, "numericSettings.MissingValuePolicyIdentifier");
+        Append(builder, specification.NumericSettings.InfiniteValuePolicyIdentifier, "numericSettings.InfiniteValuePolicyIdentifier");
+        Append(builder, specification.NumericSettings.MaximumWorkUnits, "numericSettings.MaximumWorkUnits");
+        Append(builder, specification.NumericSettings.MaximumMemoryBytes, "numericSettings.MaximumMemoryBytes");
+        Append(builder, specification.NumericSettings.EffectiveMaximumMemoryBytes, "numericSettings.EffectiveMaximumMemoryBytes");
+        Append(builder, specification.NumericSettings.MaximumExecutionMilliseconds, "numericSettings.MaximumExecutionMilliseconds");
+        AppendDependencyEvidence(builder, dependencyEvidence, "dependencyEvidence");
+        Append(builder, policy.MaximumConfigurationAttempts, "resourcePolicy.MaximumConfigurationAttempts");
+        Append(builder, policy.MaximumAdapterInvocations, "resourcePolicy.MaximumAdapterInvocations");
+        Append(builder, policy.MaximumTensorSpaceOperations, "resourcePolicy.MaximumTensorSpaceOperations");
+        Append(builder, policy.MaximumRetainedSeriesValues, "resourcePolicy.MaximumRetainedSeriesValues");
+        Append(builder, policy.MaximumReconstructedPreparationEntries, "resourcePolicy.MaximumReconstructedPreparationEntries");
+        Append(builder, policy.MaximumComparisonRecords, "resourcePolicy.MaximumComparisonRecords");
+        Append(builder, policy.MaximumComparisonPoints, "resourcePolicy.MaximumComparisonPoints");
+        Append(builder, policy.MaximumC01MatchedPoints, "resourcePolicy.MaximumC01MatchedPoints");
+        Append(builder, policy.MaximumC03PairSpecificPoints, "resourcePolicy.MaximumC03PairSpecificPoints");
+        Append(builder, policy.MaximumC03PrimaryPoints, "resourcePolicy.MaximumC03PrimaryPoints");
+        Append(builder, policy.MaximumAggregateRecords, "resourcePolicy.MaximumAggregateRecords");
+        Append(builder, policy.MaximumAggregateOriginSlots, "resourcePolicy.MaximumAggregateOriginSlots");
+        Append(builder, policy.MaximumDiagnosticReferences, "resourcePolicy.MaximumDiagnosticReferences");
+        Append(builder, policy.MaximumWarningReferences, "resourcePolicy.MaximumWarningReferences");
+        Append(builder, policy.MaximumAuthoritativePreflightRevalidationEntries, "resourcePolicy.MaximumAuthoritativePreflightRevalidationEntries");
+        Append(builder, policy.MaximumFittingSnapshotDecimalValues, "resourcePolicy.MaximumFittingSnapshotDecimalValues");
+        Append(builder, policy.MaximumWarmupDecimalValues, "resourcePolicy.MaximumWarmupDecimalValues");
+        Append(builder, policy.MaximumRetainedOriginalSeriesValues, "resourcePolicy.MaximumRetainedOriginalSeriesValues");
+        Append(builder, policy.MaximumRealizedSupportRecords, "resourcePolicy.MaximumRealizedSupportRecords");
+        Append(builder, policy.MaximumRealizedSupportPointRecords, "resourcePolicy.MaximumRealizedSupportPointRecords");
+        Append(builder, policy.MaximumRealizedSupportOperandOccurrences, "resourcePolicy.MaximumRealizedSupportOperandOccurrences");
+        Append(builder, policy.MaximumSourceMappingReferenceOccurrences, "resourcePolicy.MaximumSourceMappingReferenceOccurrences");
+        Append(builder, policy.MaximumMetricRecords, "resourcePolicy.MaximumMetricRecords");
+        Append(builder, policy.MaximumComparisonMetricRecords, "resourcePolicy.MaximumComparisonMetricRecords");
+        Append(builder, policy.MaximumC02MetricRecords, "resourcePolicy.MaximumC02MetricRecords");
+        Append(builder, policy.MaximumC02ScalarValueOccurrences, "resourcePolicy.MaximumC02ScalarValueOccurrences");
+        Append(builder, policy.MaximumScalarValueOccurrences, "resourcePolicy.MaximumScalarValueOccurrences");
+        Append(builder, policy.MaximumC03ComparisonOperandOccurrences, "resourcePolicy.MaximumC03ComparisonOperandOccurrences");
+        Append(builder, policy.MaximumC03PrimaryPairOperandOccurrences, "resourcePolicy.MaximumC03PrimaryPairOperandOccurrences");
+        Append(builder, policy.MaximumC03MeanRecords, "resourcePolicy.MaximumC03MeanRecords");
+        Append(builder, policy.MaximumC01MatchedRmsOperations, "resourcePolicy.MaximumC01MatchedRmsOperations");
+        Append(builder, policy.MaximumLocalTransformationContextIdentityCalculations, "resourcePolicy.MaximumLocalTransformationContextIdentityCalculations");
+        Append(builder, policy.MaximumC01RmsScratchValueOccurrences, "resourcePolicy.MaximumC01RmsScratchValueOccurrences");
+        Append(builder, policy.MaximumPeakTemporarySupportIndexOperandEntries, "resourcePolicy.MaximumPeakTemporarySupportIndexOperandEntries");
+        Append(builder, policy.MaximumPeakC01RmsScratchValues, "resourcePolicy.MaximumPeakC01RmsScratchValues");
+        Append(builder, policy.MaximumPeakC01RmsScratchEntries, "resourcePolicy.MaximumPeakC01RmsScratchEntries");
+        Append(builder, policy.MaximumPeakC01DirectionScratchEntries, "resourcePolicy.MaximumPeakC01DirectionScratchEntries");
+        Append(builder, policy.MaximumPeakC03MeanScratchValues, "resourcePolicy.MaximumPeakC03MeanScratchValues");
+        Append(builder, policy.MaximumPeakAggregateScratchEntries, "resourcePolicy.MaximumPeakAggregateScratchEntries");
+        Append(builder, policy.MaximumIdentityEncodingBufferBytes, "resourcePolicy.MaximumIdentityEncodingBufferBytes");
+        Append(builder, "sequential-candidate-major-window-major-transformation-major-v1", "executionOrderingIdentifier");
+        return builder.Finish();
+    }
+
+    public static string CalculateRealizedPopulationIdentity(
+        string expectedPopulationIdentity,
+        string populationKey,
+        bool expectedEligible,
+        WindowSensitivityPopulationExecutionState state,
+        CancellationToken cancellationToken = default) =>
+        CalculateRealizedPopulationIdentityCore(expectedPopulationIdentity, populationKey, expectedEligible, state, null, cancellationToken);
+
+    internal static WindowSensitivityIdentityTrace TraceRealizedPopulationIdentity(
+        string expectedPopulationIdentity,
+        string populationKey,
+        bool expectedEligible,
+        WindowSensitivityPopulationExecutionState state,
+        CancellationToken cancellationToken = default)
+    {
+        IdentityTraceBuilder trace = new(8, 4_096);
+        string identity = CalculateRealizedPopulationIdentityCore(
+            expectedPopulationIdentity, populationKey, expectedEligible, state, trace, cancellationToken);
+        return trace.Build(identity);
+    }
+
+    private static string CalculateRealizedPopulationIdentityCore(
+        string expectedPopulationIdentity,
+        string populationKey,
+        bool expectedEligible,
+        WindowSensitivityPopulationExecutionState state,
+        IdentityTraceBuilder? trace,
+        CancellationToken cancellationToken)
+    {
+        expectedPopulationIdentity = DescriptiveExperimentSourceReference.RequireVersionedIdentity(
+            expectedPopulationIdentity,
+            WindowSensitivityIdentity.PopulationSchemaIdentifier,
+            nameof(expectedPopulationIdentity));
+        ArgumentException.ThrowIfNullOrWhiteSpace(populationKey);
+        if (!Enum.IsDefined(state)
+            || (expectedEligible ? state == WindowSensitivityPopulationExecutionState.Ineligible : state != WindowSensitivityPopulationExecutionState.Ineligible))
+            throw new ArgumentException("Realized population state contradicts expected eligibility.", nameof(state));
+        using CanonicalIdentityWriter builder = new(RealizedPopulationSchema, cancellationToken, trace);
+        Append(builder, expectedPopulationIdentity, "expectedPopulationIdentity");
+        Append(builder, populationKey, "populationKey");
+        Append(builder, expectedEligible, "expectedEligible");
+        Append(builder, state, "membershipState");
+        Append(builder, state == WindowSensitivityPopulationExecutionState.Succeeded, "realizedMember");
         return builder.Finish();
     }
 
@@ -64,7 +251,30 @@ public static class WindowSensitivityExecutionIdentity
         IReadOnlyList<WindowSensitivityCandidateExecution> candidates,
         IReadOnlyList<WindowSensitivityAggregateRecord> aggregates,
         NumericalDependencyEvidence dependencyEvidence,
+        CancellationToken cancellationToken = default) =>
+        CalculateNumericalResultIdentityCore(specification, preflightIdentity, candidates, aggregates, dependencyEvidence, null, cancellationToken);
+
+    internal static WindowSensitivityIdentityTrace TraceNumericalResultIdentity(
+        WindowSensitivitySpecification specification,
+        string preflightIdentity,
+        IReadOnlyList<WindowSensitivityCandidateExecution> candidates,
+        IReadOnlyList<WindowSensitivityAggregateRecord> aggregates,
+        NumericalDependencyEvidence dependencyEvidence,
         CancellationToken cancellationToken = default)
+    {
+        IdentityTraceBuilder trace = new(256, 65_536);
+        string identity = CalculateNumericalResultIdentityCore(specification, preflightIdentity, candidates, aggregates, dependencyEvidence, trace, cancellationToken);
+        return trace.Build(identity);
+    }
+
+    private static string CalculateNumericalResultIdentityCore(
+        WindowSensitivitySpecification specification,
+        string preflightIdentity,
+        IReadOnlyList<WindowSensitivityCandidateExecution> candidates,
+        IReadOnlyList<WindowSensitivityAggregateRecord> aggregates,
+        NumericalDependencyEvidence dependencyEvidence,
+        IdentityTraceBuilder? trace,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(specification);
         ArgumentException.ThrowIfNullOrWhiteSpace(preflightIdentity);
@@ -75,11 +285,14 @@ public static class WindowSensitivityExecutionIdentity
             throw new ArgumentOutOfRangeException(nameof(candidates));
         if (aggregates.Count > WindowSensitivityExecutionResourcePolicy.HardMaximumAggregateRecords)
             throw new ArgumentOutOfRangeException(nameof(aggregates));
-        using CanonicalIdentityWriter builder = new(NumericalResultSchema, cancellationToken);
-        Append(builder, specification.SpecificationIdentity);
-        Append(builder, preflightIdentity);
-        AppendDependencyEvidence(builder, dependencyEvidence);
-        Append(builder, candidates.Count);
+        using CanonicalIdentityWriter builder = new(NumericalResultSchema, cancellationToken, trace);
+        Append(builder, specification.NumericSettings.RandomSeed, "numericSettings.RandomSeed");
+        Append(builder, specification.NumericSettings.AbsoluteTolerance, "numericSettings.AbsoluteTolerance");
+        Append(builder, specification.NumericSettings.RelativeTolerance, "numericSettings.RelativeTolerance");
+        Append(builder, specification.NumericSettings.MissingValuePolicyIdentifier, "numericSettings.MissingValuePolicyIdentifier");
+        Append(builder, specification.NumericSettings.InfiniteValuePolicyIdentifier, "numericSettings.InfiniteValuePolicyIdentifier");
+        AppendDependencyEvidence(builder, dependencyEvidence, "dependencyEvidence");
+        Append(builder, candidates.Count, "candidates.Count");
         foreach (WindowSensitivityCandidateExecution candidate in candidates)
         {
             Append(builder, candidate.Preflight.Origin.ScheduleOrdinal);
@@ -87,8 +300,6 @@ public static class WindowSensitivityExecutionIdentity
             Append(builder, candidate.Configurations.Length);
             foreach (WindowSensitivityCellExecution cell in candidate.Configurations)
             {
-                Append(builder, cell.Status);
-                Append(builder, cell.FailureCode);
                 if (cell.Transformation is not null)
                 {
                     Append(builder, cell.Preflight.FittingSupport?.FittingSupportIdentity);
@@ -127,7 +338,7 @@ public static class WindowSensitivityExecutionIdentity
                     Append(builder, metric.SampleCount);
                     Append(builder, metric.ExpectedSampleCount);
                     Append(builder, metric.Denominator);
-                    AppendDiagnostics(builder, metric.NumericalDiagnostics);
+                    AppendNumericalDiagnosticSemantics(builder, metric.NumericalDiagnostics);
                 }
             }
             Append(builder, candidate.RealizedSupports.Length);
@@ -191,6 +402,8 @@ public static class WindowSensitivityExecutionIdentity
                     foreach (WindowSensitivityC03Point point in domain.Points)
                     {
                         Append(builder, point.AuthoritativeKey);
+                        Append(builder, point.SupportEvidence.Expected.ExpectedSupportIdentity);
+                        Append(builder, point.SupportEvidence.Identity);
                         Append(builder, point.LeftValue);
                         Append(builder, point.RightValue);
                         Append(builder, point.SignedDifference);
@@ -223,7 +436,7 @@ public static class WindowSensitivityExecutionIdentity
                 }
             }
         }
-        Append(builder, aggregates.Count);
+        Append(builder, aggregates.Count, "aggregates.Count");
         foreach (WindowSensitivityAggregateRecord aggregate in aggregates)
         {
             Append(builder, aggregate.AggregateKey);
@@ -304,24 +517,26 @@ public static class WindowSensitivityExecutionIdentity
         return builder.Finish();
     }
 
-    private static void AppendDependencyEvidence(CanonicalIdentityWriter builder, NumericalDependencyEvidence evidence)
+    private static void AppendDependencyEvidence(CanonicalIdentityWriter builder, NumericalDependencyEvidence evidence, string? fieldPrefix = null)
     {
-        Append(builder, evidence.SourceCommit);
-        Append(builder, evidence.SourceEvidenceProvenance);
-        Append(builder, evidence.BuildTimeSourceWorkingTreeClean);
-        Append(builder, evidence.CorePackageIdentity);
-        Append(builder, evidence.CorePackageArchiveSha256);
-        Append(builder, evidence.CoreResolvedPackageSha256);
-        Append(builder, evidence.SignalProcessingPackageIdentity);
-        Append(builder, evidence.SignalProcessingPackageArchiveSha256);
-        Append(builder, evidence.SignalProcessingResolvedPackageSha256);
-        Append(builder, evidence.CoreAssembly.AssemblyIdentity);
-        Append(builder, evidence.CoreAssembly.Sha256);
-        Append(builder, evidence.SignalProcessingAssembly.AssemblyIdentity);
-        Append(builder, evidence.SignalProcessingAssembly.Sha256);
-        Append(builder, evidence.RuntimeDescription);
-        Append(builder, evidence.ProcessArchitecture);
-        Append(builder, evidence.OperatingSystemArchitecture);
+        Append(builder, evidence.SourceCommit, Path("SourceCommit"));
+        Append(builder, evidence.SourceEvidenceProvenance, Path("SourceEvidenceProvenance"));
+        Append(builder, evidence.BuildTimeSourceWorkingTreeClean, Path("BuildTimeSourceWorkingTreeClean"));
+        Append(builder, evidence.CorePackageIdentity, Path("CorePackageIdentity"));
+        Append(builder, evidence.CorePackageArchiveSha256, Path("CorePackageArchiveSha256"));
+        Append(builder, evidence.CoreResolvedPackageSha256, Path("CoreResolvedPackageSha256"));
+        Append(builder, evidence.SignalProcessingPackageIdentity, Path("SignalProcessingPackageIdentity"));
+        Append(builder, evidence.SignalProcessingPackageArchiveSha256, Path("SignalProcessingPackageArchiveSha256"));
+        Append(builder, evidence.SignalProcessingResolvedPackageSha256, Path("SignalProcessingResolvedPackageSha256"));
+        Append(builder, evidence.CoreAssembly.AssemblyIdentity, Path("CoreAssembly.AssemblyIdentity"));
+        Append(builder, evidence.CoreAssembly.Sha256, Path("CoreAssembly.Sha256"));
+        Append(builder, evidence.SignalProcessingAssembly.AssemblyIdentity, Path("SignalProcessingAssembly.AssemblyIdentity"));
+        Append(builder, evidence.SignalProcessingAssembly.Sha256, Path("SignalProcessingAssembly.Sha256"));
+        Append(builder, evidence.RuntimeDescription, Path("RuntimeDescription"));
+        Append(builder, evidence.ProcessArchitecture, Path("ProcessArchitecture"));
+        Append(builder, evidence.OperatingSystemArchitecture, Path("OperatingSystemArchitecture"));
+
+        string? Path(string field) => fieldPrefix is null ? null : fieldPrefix + "." + field;
     }
 
     public static string CalculateResultContentIdentity(
@@ -330,12 +545,14 @@ public static class WindowSensitivityExecutionIdentity
         IReadOnlyList<WindowSensitivityCandidateExecution> candidates,
         IReadOnlyList<WindowSensitivityAggregateRecord> aggregates,
         IReadOnlyList<string> failureCodes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<WindowSensitivityNumericalOperationEvidence>? operationEvidence = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(numericalResultIdentity);
         ArgumentNullException.ThrowIfNull(candidates);
         ArgumentNullException.ThrowIfNull(aggregates);
         ArgumentNullException.ThrowIfNull(failureCodes);
+        operationEvidence ??= [];
         if (candidates.Count > WindowSensitivityResourcePolicy.HardMaximumCandidateOrigins)
             throw new ArgumentOutOfRangeException(nameof(candidates));
         if (aggregates.Count > WindowSensitivityExecutionResourcePolicy.HardMaximumAggregateRecords)
@@ -365,6 +582,7 @@ public static class WindowSensitivityExecutionIdentity
                 Append(builder, population.Eligibility.PopulationKey);
                 Append(builder, population.State);
                 Append(builder, population.Eligibility.Eligible);
+                Append(builder, population.RealizedPopulationIdentity);
             }
             Append(builder, candidate.Configurations.Length);
             foreach (WindowSensitivityCellExecution cell in candidate.Configurations)
@@ -376,6 +594,29 @@ public static class WindowSensitivityExecutionIdentity
                 foreach (string diagnostic in cell.DiagnosticCodes) Append(builder, diagnostic);
                 Append(builder, cell.WarningCodes.Length);
                 foreach (string warning in cell.WarningCodes) Append(builder, warning);
+                Append(builder, cell.ScalarMetrics.Length);
+                foreach (DescriptiveMetricValue metric in cell.ScalarMetrics)
+                    AppendDiagnostics(builder, metric.NumericalDiagnostics);
+            }
+            Append(builder, candidate.C01Comparisons.Length);
+            foreach (WindowSensitivityC01Comparison comparison in candidate.C01Comparisons)
+            {
+                Append(builder, comparison.Metrics.Length);
+                foreach (WindowSensitivityComparisonMetric metric in comparison.Metrics)
+                {
+                    AppendNumericContextContent(builder, metric.NumericContext);
+                    AppendDiagnostics(builder, metric.NumericalDiagnostics);
+                }
+            }
+            Append(builder, candidate.C03Comparisons.Length);
+            foreach (WindowSensitivityC03Comparison comparison in candidate.C03Comparisons)
+            {
+                Append(builder, comparison.Domains.Length);
+                foreach (WindowSensitivityC03DomainSummary domain in comparison.Domains)
+                {
+                    AppendNumericContextContent(builder, domain.Metric.NumericContext);
+                    AppendDiagnostics(builder, domain.Metric.NumericalDiagnostics);
+                }
             }
         }
         Append(builder, aggregates.Count);
@@ -395,6 +636,21 @@ public static class WindowSensitivityExecutionIdentity
         }
         Append(builder, failureCodes.Count);
         foreach (string failure in failureCodes) Append(builder, failure);
+        Append(builder, operationEvidence.Count);
+        foreach (WindowSensitivityNumericalOperationEvidence operation in operationEvidence)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Append(builder, operation.CandidateOrdinal);
+            Append(builder, operation.ConfigurationIndex);
+            Append(builder, operation.EvidenceKey);
+            Append(builder, operation.Operation);
+            Append(builder, operation.Status);
+            Append(builder, operation.AdapterInvoked);
+            Append(builder, operation.TensorSpaceOperationReservations);
+            Append(builder, operation.TensorSpaceOperationAttemptsObserved);
+            Append(builder, operation.DiagnosticReferenceOccurrences);
+            Append(builder, operation.WarningReferenceOccurrences);
+        }
         return builder.Finish();
     }
 
@@ -424,29 +680,55 @@ public static class WindowSensitivityExecutionIdentity
         WindowSensitivityRealizedSupportState state,
         string? reason,
         ImmutableArray<WindowSensitivityRealizedSupportPoint> points,
+        CancellationToken cancellationToken = default) =>
+        CalculateRealizedSupportIdentityCore(expected, state, reason, points, null, cancellationToken);
+
+    internal static WindowSensitivityIdentityTrace TraceRealizedSupportIdentity(
+        WindowExpectedComparisonSupport expected,
+        WindowSensitivityRealizedSupportState state,
+        string? reason,
+        ImmutableArray<WindowSensitivityRealizedSupportPoint> points,
         CancellationToken cancellationToken = default)
     {
-        using CanonicalIdentityWriter builder = new("aetherion.a2.window-realized-support.v1", cancellationToken);
-        Append(builder, expected.ExpectedSupportIdentity);
-        Append(builder, state);
-        Append(builder, reason);
-        Append(builder, points.Length);
-        foreach (WindowSensitivityRealizedSupportPoint point in points)
+        IdentityTraceBuilder trace = new(128, 32_768);
+        string identity = CalculateRealizedSupportIdentityCore(expected, state, reason, points, trace, cancellationToken);
+        return trace.Build(identity);
+    }
+
+    private static string CalculateRealizedSupportIdentityCore(
+        WindowExpectedComparisonSupport expected,
+        WindowSensitivityRealizedSupportState state,
+        string? reason,
+        ImmutableArray<WindowSensitivityRealizedSupportPoint> points,
+        IdentityTraceBuilder? trace,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        if (!Enum.IsDefined(state) || points.IsDefault) throw new ArgumentException("Realized support identity inputs must be initialized.");
+        using CanonicalIdentityWriter builder = new("aetherion.a2.window-realized-support.v1", cancellationToken, trace);
+        Append(builder, expected.ExpectedSupportIdentity, "expectedSupportIdentity");
+        Append(builder, state, "state");
+        Append(builder, reason, "unavailableReasonCode");
+        Append(builder, points.Length, "points.Count");
+        for (int pointIndex = 0; pointIndex < points.Length; pointIndex++)
         {
-            Append(builder, point.AuthoritativeKey);
-            Append(builder, point.Operands.Length);
-            foreach (WindowSensitivityRealizedOperand operand in point.Operands)
+            WindowSensitivityRealizedSupportPoint point = points[pointIndex];
+            Append(builder, point.AuthoritativeKey, $"points[{pointIndex}].authoritativeKey");
+            Append(builder, point.Operands.Length, $"points[{pointIndex}].operands.Count");
+            for (int operandIndex = 0; operandIndex < point.Operands.Length; operandIndex++)
             {
-                Append(builder, operand.Expected.ConfigurationIndex);
-                Append(builder, operand.LocalIndex);
-                Append(builder, operand.Value);
+                WindowSensitivityRealizedOperand operand = point.Operands[operandIndex];
+                Append(builder, operand.Expected.ConfigurationIndex, $"points[{pointIndex}].operands[{operandIndex}].configurationIndex");
+                Append(builder, operand.LocalIndex, $"points[{pointIndex}].operands[{operandIndex}].localIndex");
+                Append(builder, operand.Value, $"points[{pointIndex}].operands[{operandIndex}].value");
             }
-            Append(builder, point.EvaluatedValues.Length);
-            foreach (WindowSensitivityRealizedConfigurationValue value in point.EvaluatedValues)
+            Append(builder, point.EvaluatedValues.Length, $"points[{pointIndex}].evaluatedValues.Count");
+            for (int valueIndex = 0; valueIndex < point.EvaluatedValues.Length; valueIndex++)
             {
-                Append(builder, value.ConfigurationIndex);
-                Append(builder, value.ResultSeriesLocalIndex);
-                Append(builder, value.Value);
+                WindowSensitivityRealizedConfigurationValue value = point.EvaluatedValues[valueIndex];
+                Append(builder, value.ConfigurationIndex, $"points[{pointIndex}].evaluatedValues[{valueIndex}].configurationIndex");
+                Append(builder, value.ResultSeriesLocalIndex, $"points[{pointIndex}].evaluatedValues[{valueIndex}].resultSeriesLocalIndex");
+                Append(builder, value.Value, $"points[{pointIndex}].evaluatedValues[{valueIndex}].value");
             }
         }
         return builder.Finish();
@@ -466,7 +748,7 @@ public static class WindowSensitivityExecutionIdentity
         Append(builder, metric.DirectionContingencyCounts.Length);
         foreach (int count in metric.DirectionContingencyCounts) Append(builder, count);
         AppendNumericContext(builder, metric.NumericContext);
-        AppendDiagnostics(builder, metric.NumericalDiagnostics);
+        AppendNumericalDiagnosticSemantics(builder, metric.NumericalDiagnostics);
     }
 
     private static void AppendNumericContext(CanonicalIdentityWriter builder, EffectiveDescriptiveNumericContext? context)
@@ -476,12 +758,30 @@ public static class WindowSensitivityExecutionIdentity
         Append(builder, context.Seed);
         Append(builder, context.AbsoluteTolerance);
         Append(builder, context.RelativeTolerance);
-        Append(builder, context.MaximumWorkUnits);
-        Append(builder, context.MaximumMemoryMegabytes);
-        Append(builder, context.MaximumWallClockTime.HasValue);
-        if (context.MaximumWallClockTime.HasValue) Append(builder, context.MaximumWallClockTime.Value.Ticks);
         Append(builder, context.MissingValuePolicy);
         Append(builder, context.InfiniteValuePolicy);
+    }
+
+    private static void AppendNumericContextContent(CanonicalIdentityWriter builder, EffectiveDescriptiveNumericContext? context)
+    {
+        AppendNumericContext(builder, context);
+        Append(builder, context?.MaximumWorkUnits ?? 0L);
+        Append(builder, context?.MaximumMemoryMegabytes ?? 0);
+        Append(builder, context?.MaximumWallClockTime.HasValue ?? false);
+        if (context?.MaximumWallClockTime is TimeSpan maximumWallClockTime) Append(builder, maximumWallClockTime.Ticks);
+    }
+
+    private static void AppendNumericalDiagnosticSemantics(
+        CanonicalIdentityWriter builder,
+        ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics)
+    {
+        Append(builder, diagnostics.Length);
+        foreach (DescriptiveNumericalDiagnostic diagnostic in diagnostics)
+        {
+            Append(builder, diagnostic.AlgorithmDescriptor.Id);
+            Append(builder, diagnostic.AlgorithmDescriptor.Version.ToString());
+            Append(builder, diagnostic.EffectiveOptions);
+        }
     }
 
     private static void AppendDiagnostics(CanonicalIdentityWriter builder, ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics)
@@ -508,14 +808,22 @@ public static class WindowSensitivityExecutionIdentity
     }
 
     private static void Append(CanonicalIdentityWriter builder, string? value) => builder.Append(value);
+    private static void Append(CanonicalIdentityWriter builder, string? value, string? fieldPath) => builder.Append(value, fieldPath);
     private static void Append(CanonicalIdentityWriter builder, int? value) => builder.Append(value);
+    private static void Append(CanonicalIdentityWriter builder, int? value, string? fieldPath) => builder.Append(value, fieldPath);
     private static void Append(CanonicalIdentityWriter builder, int value) => builder.Append(value);
+    private static void Append(CanonicalIdentityWriter builder, int value, string? fieldPath) => builder.Append(value, fieldPath);
     private static void Append(CanonicalIdentityWriter builder, long value) => builder.Append(value);
+    private static void Append(CanonicalIdentityWriter builder, long value, string? fieldPath) => builder.Append(value, fieldPath);
     private static void Append(CanonicalIdentityWriter builder, bool value) => builder.Append(value);
+    private static void Append(CanonicalIdentityWriter builder, bool value, string? fieldPath) => builder.Append(value, fieldPath);
     private static void Append(CanonicalIdentityWriter builder, double? value) => builder.Append(value);
+    private static void Append(CanonicalIdentityWriter builder, double? value, string? fieldPath) => builder.Append(value, fieldPath);
     private static void Append(CanonicalIdentityWriter builder, double value) => builder.Append(value);
+    private static void Append(CanonicalIdentityWriter builder, double value, string? fieldPath) => builder.Append(value, fieldPath);
     private static void Append(CanonicalIdentityWriter builder, DateOnly value) => builder.Append(value);
     private static void Append(CanonicalIdentityWriter builder, Enum value) => builder.Append(value);
+    private static void Append(CanonicalIdentityWriter builder, Enum value, string? fieldPath) => builder.Append(value, fieldPath);
 
     private sealed class CanonicalIdentityWriter : IDisposable
     {
@@ -524,25 +832,38 @@ public static class WindowSensitivityExecutionIdentity
         private readonly byte[] buffer = ArrayPool<byte>.Shared.Rent(4_096);
         private readonly CancellationToken cancellationToken;
         private readonly string schema;
+        private readonly IdentityTraceBuilder? trace;
+        private int unnamedTraceFieldCount;
         private bool finished;
 
-        public CanonicalIdentityWriter(string schema, CancellationToken cancellationToken)
+        public CanonicalIdentityWriter(string schema, CancellationToken cancellationToken, IdentityTraceBuilder? trace = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(schema);
             this.schema = schema;
             this.cancellationToken = cancellationToken;
-            Append(schema);
+            this.trace = trace;
+            Append(schema, "$schema");
         }
 
-        public void Append(string? value)
+        public void Append(string? value) => Append(value, null);
+
+        public void Append(string? value, string? fieldPath)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (value is null)
             {
-                WriteHeader(0, 0);
+                WriteNull("System.String", fieldPath);
                 return;
             }
             int byteCount = StrictUtf8.GetByteCount(value);
+            string path = ResolvePath(fieldPath);
+            if (trace is not null)
+            {
+                trace.EnsureCanRecord(path, byteCount);
+                byte[] payload = StrictUtf8.GetBytes(value);
+                WriteField(1, payload, "System.String", path, value);
+                return;
+            }
             WriteHeader(1, byteCount);
             Encoder encoder = StrictUtf8.GetEncoder();
             int offset = 0;
@@ -558,59 +879,84 @@ public static class WindowSensitivityExecutionIdentity
             } while (!completed);
         }
 
-        public void Append(int? value)
+        public void Append(int? value) => Append(value, null);
+
+        public void Append(int? value, string? fieldPath)
         {
-            if (value.HasValue) Append(value.Value);
-            else WriteHeader(0, 0);
+            if (value.HasValue) AppendInt32(value.Value, "System.Nullable<System.Int32>", fieldPath);
+            else WriteNull("System.Nullable<System.Int32>", fieldPath);
         }
 
-        public void Append(int value)
+        public void Append(int value) => Append(value, null);
+
+        public void Append(int value, string? fieldPath) => AppendInt32(value, "System.Int32", fieldPath);
+
+        private void AppendInt32(int value, string declaredType, string? fieldPath)
         {
             Span<byte> bytes = stackalloc byte[sizeof(int)];
             BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
-            WriteField(2, bytes);
+            WriteField(2, bytes, declaredType, fieldPath, value.ToString(CultureInfo.InvariantCulture));
         }
 
-        public void Append(long value)
+        public void Append(long value) => Append(value, null);
+
+        public void Append(long value, string? fieldPath)
         {
             Span<byte> bytes = stackalloc byte[sizeof(long)];
             BinaryPrimitives.WriteInt64LittleEndian(bytes, value);
-            WriteField(3, bytes);
+            WriteField(3, bytes, "System.Int64", fieldPath, value.ToString(CultureInfo.InvariantCulture));
         }
 
-        public void Append(bool value)
+        public void Append(bool value) => Append(value, null);
+
+        public void Append(bool value, string? fieldPath)
         {
             Span<byte> bytes = stackalloc byte[1];
             bytes[0] = value ? (byte)1 : (byte)0;
-            WriteField(4, bytes);
+            WriteField(4, bytes, "System.Boolean", fieldPath, value ? "true" : "false");
         }
 
-        public void Append(double? value)
+        public void Append(double? value) => Append(value, null);
+
+        public void Append(double? value, string? fieldPath)
         {
-            if (value.HasValue) Append(value.Value);
-            else WriteHeader(0, 0);
+            if (value.HasValue) AppendDouble(value.Value, "System.Nullable<System.Double>", fieldPath);
+            else WriteNull("System.Nullable<System.Double>", fieldPath);
         }
 
-        public void Append(double value)
+        public void Append(double value) => Append(value, null);
+
+        public void Append(double value, string? fieldPath) => AppendDouble(value, "System.Double", fieldPath);
+
+        private void AppendDouble(double value, string declaredType, string? fieldPath)
         {
             if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), "Identity numeric fields must be finite.");
+            double canonicalValue = value == 0d ? 0d : value;
             Span<byte> bytes = stackalloc byte[sizeof(long)];
-            BinaryPrimitives.WriteInt64LittleEndian(bytes, BitConverter.DoubleToInt64Bits(value == 0d ? 0d : value));
-            WriteField(5, bytes);
+            BinaryPrimitives.WriteInt64LittleEndian(bytes, BitConverter.DoubleToInt64Bits(canonicalValue));
+            WriteField(5, bytes, declaredType, fieldPath, canonicalValue.ToString("R", CultureInfo.InvariantCulture));
         }
 
         public void Append(DateOnly value)
+            => Append(value, null);
+
+        public void Append(DateOnly value, string? fieldPath)
         {
             Span<byte> bytes = stackalloc byte[sizeof(int)];
             BinaryPrimitives.WriteInt32LittleEndian(bytes, value.DayNumber);
-            WriteField(7, bytes);
+            WriteField(7, bytes, "System.DateOnly", fieldPath, value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
         public void Append(Enum value)
+            => Append(value, null);
+
+        public void Append(Enum value, string? fieldPath)
         {
             Span<byte> bytes = stackalloc byte[sizeof(int)];
-            BinaryPrimitives.WriteInt32LittleEndian(bytes, Convert.ToInt32(value, CultureInfo.InvariantCulture));
-            WriteField(6, bytes);
+            int numericValue = Convert.ToInt32(value, CultureInfo.InvariantCulture);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes, numericValue);
+            string? typeName = value.GetType().FullName;
+            WriteField(6, bytes, typeName ?? value.GetType().Name, fieldPath, value + " (" + numericValue.ToString(CultureInfo.InvariantCulture) + ")");
         }
 
         public string Finish()
@@ -627,11 +973,23 @@ public static class WindowSensitivityExecutionIdentity
             ArrayPool<byte>.Shared.Return(buffer);
         }
 
-        private void WriteField(byte type, ReadOnlySpan<byte> value)
+        private void WriteNull(string declaredType, string? fieldPath)
         {
+            string path = ResolvePath(fieldPath);
+            trace?.Record(path, declaredType, 0, ReadOnlySpan<byte>.Empty, "null");
+            WriteHeader(0, 0);
+        }
+
+        private void WriteField(byte type, ReadOnlySpan<byte> value, string declaredType, string? fieldPath, string canonicalValue)
+        {
+            string path = ResolvePath(fieldPath);
+            trace?.Record(path, declaredType, type, value, canonicalValue);
             WriteHeader(type, value.Length);
             hash.AppendData(value);
         }
+
+        private string ResolvePath(string? fieldPath) =>
+            trace is null ? string.Empty : fieldPath ?? "$field[" + unnamedTraceFieldCount++.ToString(CultureInfo.InvariantCulture) + "]";
 
         private void WriteHeader(byte type, int length)
         {
