@@ -78,22 +78,28 @@ public sealed class WindowSensitivityExecutionWorkflow
     ];
 
     private readonly INumericalDependencyEvidenceProvider dependencyEvidenceProvider;
+    private readonly IWindowSensitivityExecutionNumericalAdapter numericalAdapter;
     private readonly Action<WindowSensitivityExecutionCheckpoint, CancellationToken> checkpoint;
     private readonly ObservationDomainPreparationWorkflow preparationWorkflow = new();
 
     public WindowSensitivityExecutionWorkflow()
-        : this(new TensorSpaceNumericalDependencyEvidenceProvider(), static (_, token) => token.ThrowIfCancellationRequested())
+        : this(
+            new TensorSpaceNumericalDependencyEvidenceProvider(),
+            static (_, token) => token.ThrowIfCancellationRequested(),
+            new TensorSpaceWindowSensitivityExecutionNumericalAdapter())
     {
     }
 
     internal WindowSensitivityExecutionWorkflow(
         INumericalDependencyEvidenceProvider dependencyEvidenceProvider,
-        Action<WindowSensitivityExecutionCheckpoint, CancellationToken> checkpoint)
+        Action<WindowSensitivityExecutionCheckpoint, CancellationToken> checkpoint,
+        IWindowSensitivityExecutionNumericalAdapter? numericalAdapter = null)
     {
         ArgumentNullException.ThrowIfNull(dependencyEvidenceProvider);
         ArgumentNullException.ThrowIfNull(checkpoint);
         this.dependencyEvidenceProvider = dependencyEvidenceProvider;
         this.checkpoint = checkpoint;
+        this.numericalAdapter = numericalAdapter ?? new TensorSpaceWindowSensitivityExecutionNumericalAdapter();
     }
 
     public async Task<WindowSensitivityExecutionResult> ExecuteAsync(
@@ -206,7 +212,18 @@ public sealed class WindowSensitivityExecutionWorkflow
             return Failed(specification, "authoritative_schedule_or_specification_mismatch");
 
         Checkpoint(WindowSensitivityExecutionCheckpoint.BeforeRevalidationResourceCheck, cancellationToken);
-        if (!TryCalculateBounds(preflight, policy, 0, out _, out string? preflightResourceFailure))
+        WindowSensitivityPreflightResult rebuiltPreflight = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(request.AuthoritativePreflightRequest, cancellationToken)
+            .ConfigureAwait(false);
+        if (!rebuiltPreflight.Succeeded || rebuiltPreflight.Specification?.SpecificationIdentity != specification.SpecificationIdentity
+            || rebuiltPreflight.PreflightIdentity != preflight.PreflightIdentity
+            || rebuiltPreflight.Candidates.Length != preflight.Candidates.Length
+            || rebuiltPreflight.ActualRetentionCounts?.ExpectedSupportOperandOccurrences != preflight.ActualRetentionCounts?.ExpectedSupportOperandOccurrences
+            || rebuiltPreflight.ActualRetentionCounts?.TemporarySupportIndexOperandOccurrences != preflight.ActualRetentionCounts?.TemporarySupportIndexOperandOccurrences
+            || rebuiltPreflight.ActualRetentionCounts?.PeakTemporarySupportIndexOperandEntries != preflight.ActualRetentionCounts?.PeakTemporarySupportIndexOperandEntries)
+            return Failed(specification, "authoritative_preflight_evidence_mismatch");
+        WindowSensitivityPreflightRetentionCounts authoritativePreflightCounts = rebuiltPreflight.ActualRetentionCounts!;
+        if (!TryCalculateBounds(preflight, policy, authoritativePreflightCounts, 0, out _, out string? preflightResourceFailure))
             return Failed(specification, preflightResourceFailure!);
 
         List<ObservationDomainSeries?[]> preparedByCandidate = [];
@@ -220,13 +237,17 @@ public sealed class WindowSensitivityExecutionWorkflow
             cancellationToken);
         if (revalidationFailure is not null) return Failed(specification, revalidationFailure);
 
-        if (!TryCalculateBounds(preflight, policy, reconstructedPreparationEntries, out WindowSensitivityExecutionRetentionCounts expectedCounts, out string? resourceFailure))
+        if (!TryCalculateBounds(preflight, policy, authoritativePreflightCounts, reconstructedPreparationEntries, out WindowSensitivityExecutionRetentionCounts expectedCounts, out string? resourceFailure))
             return Failed(specification, resourceFailure!);
 
         Checkpoint(WindowSensitivityExecutionCheckpoint.BeforeNumericalExecution, cancellationToken);
         NumericContext numericContext = specification.NumericSettings.CreateNumericContext(cancellationToken);
         ExecutionAccounting accounting = new();
+        accounting.AuthoritativePreflightRevalidationEntries = authoritativePreflightCounts.TemporaryPreparationDecimalValueEntries;
+        accounting.AuthoritativePreflightSupportIndexOperandOccurrences = authoritativePreflightCounts.TemporarySupportIndexOperandOccurrences;
+        accounting.AuthoritativePreflightPeakSupportIndexOperandEntries = authoritativePreflightCounts.PeakTemporarySupportIndexOperandEntries;
         accounting.ReconstructedPreparationEntries = reconstructedPreparationEntries;
+        List<WindowSensitivityNumericalOperationEvidence> numericalOperations = [];
         List<WindowSensitivityCandidateExecution> candidates = new(preflight.Candidates.Length);
         List<string> failures = [];
         for (int candidateIndex = 0; candidateIndex < preflight.Candidates.Length; candidateIndex++)
@@ -245,11 +266,11 @@ public sealed class WindowSensitivityExecutionWorkflow
                     continue;
                 }
                 if (++accounting.ConfigurationAttempts > policy.MaximumConfigurationAttempts)
-                    return Failed(specification, "configuration_attempt_limit");
+                    return FailedWithNumericalEvidence(specification, "configuration_attempt_limit", numericalOperations);
                 ObservationDomainSeries? series = prepared[configurationIndex];
                 if (series is null || !WindowSensitivityPreflightWorkflow.DirectSupportMatches(
                         cellPreflight.FittingSupport!, cellPreflight.Configuration.Window, series, cancellationToken))
-                    return Failed(specification, "support_changed_after_preflight_revalidation");
+                    return FailedWithNumericalEvidence(specification, "support_changed_after_preflight_revalidation", numericalOperations);
 
                 WindowSensitivityCellExecution? execution = ExecuteCell(
                     cellPreflight,
@@ -257,8 +278,11 @@ public sealed class WindowSensitivityExecutionWorkflow
                     numericContext,
                     policy,
                     accounting,
+                    candidatePreflight.Origin.ScheduleOrdinal,
+                    configurationIndex,
+                    numericalOperations,
                     cancellationToken);
-                if (execution is null) return Failed(specification, "execution_resource_limit");
+                if (execution is null) return FailedWithNumericalEvidence(specification, "execution_resource_limit", numericalOperations);
                 cells.Add(execution);
                 if (execution.Status == WindowSensitivityCellExecutionStatus.Failed)
                     AddFailure(failures, "cell." + execution.Preflight.Configuration.WindowIdentifier + "-" + execution.Preflight.Configuration.ExperimentIdentifier + "." + execution.FailureCode, policy);
@@ -271,13 +295,13 @@ public sealed class WindowSensitivityExecutionWorkflow
             }
             catch (WindowSensitivitySupportIntegrityException exception)
             {
-                return Failed(specification, DiagnosticPrefix + exception.Code);
+                return FailedWithNumericalEvidence(specification, DiagnosticPrefix + exception.Code, numericalOperations);
             }
 
             List<WindowSensitivityPopulationExecution> populations = BuildPopulationExecution(candidatePreflight, cells);
-            List<WindowSensitivityC01Comparison> c01 = BuildC01Comparisons(candidatePreflight, cells, supports, numericContext, accounting, failures, policy, cancellationToken);
+            List<WindowSensitivityC01Comparison> c01 = BuildC01Comparisons(candidatePreflight, cells, supports, numericContext, accounting, failures, policy, numericalOperations, cancellationToken);
             List<WindowSensitivityC02Comparison> c02 = BuildC02Comparisons(candidatePreflight, cells, populations, failures, policy, cancellationToken);
-            List<WindowSensitivityC03Comparison> c03 = BuildC03Comparisons(candidatePreflight, cells, supports, populations, numericContext, evidence, accounting, failures, policy, cancellationToken);
+            List<WindowSensitivityC03Comparison> c03 = BuildC03Comparisons(candidatePreflight, cells, supports, populations, numericContext, evidence, accounting, failures, policy, numericalOperations, cancellationToken);
             AddComparisonFailureReferences(c01, c02, c03, failures, policy);
 
             accounting.C01MatchedPoints = checked(accounting.C01MatchedPoints + supports.Values
@@ -300,7 +324,7 @@ public sealed class WindowSensitivityExecutionWorkflow
                 || accounting.C03PrimaryPoints > policy.MaximumC03PrimaryPoints
                 || accounting.DiagnosticReferences + failures.Count > policy.MaximumDiagnosticReferences
                 || accounting.WarningReferences > policy.MaximumWarningReferences)
-                return Failed(specification, "retained_execution_evidence_limit");
+                return FailedWithNumericalEvidence(specification, "retained_execution_evidence_limit", numericalOperations);
 
             candidates.Add(new WindowSensitivityCandidateExecution(
                 candidatePreflight,
@@ -319,15 +343,42 @@ public sealed class WindowSensitivityExecutionWorkflow
             numericContext,
             policy,
             accounting,
+            numericalOperations,
             failures,
             cancellationToken);
+        WindowSensitivityExecutionRetentionCounts actualCounts = accounting.ToCounts(candidates, aggregates, failures.Count, numericalOperations);
         if (aggregates.Count != 1_872 || accounting.AdapterInvocations > policy.MaximumAdapterInvocations
-            || accounting.TensorSpaceOperations > policy.MaximumTensorSpaceOperations
+            || accounting.TensorSpaceOperationsReserved > policy.MaximumTensorSpaceOperations
+            || accounting.C01MatchedRmsOperations > policy.MaximumC01MatchedRmsOperations
             || accounting.RetainedSeriesValues > policy.MaximumRetainedSeriesValues
             || accounting.AggregateOriginSlots > policy.MaximumAggregateOriginSlots
-            || accounting.DiagnosticReferences + failures.Count > policy.MaximumDiagnosticReferences
-            || accounting.WarningReferences > policy.MaximumWarningReferences)
-            return Failed(specification, "retained_execution_evidence_limit");
+            || actualCounts.DiagnosticReferences > policy.MaximumDiagnosticReferences
+            || actualCounts.WarningReferences > policy.MaximumWarningReferences
+            || actualCounts.RetainedOriginalSeriesValues > policy.MaximumRetainedOriginalSeriesValues
+            || actualCounts.FittingSnapshotDecimalValues > policy.MaximumFittingSnapshotDecimalValues
+            || actualCounts.WarmupDecimalValues > policy.MaximumWarmupDecimalValues
+            || actualCounts.RealizedSupportRecords > policy.MaximumRealizedSupportRecords
+            || actualCounts.RealizedSupportPointRecords > policy.MaximumRealizedSupportPointRecords
+            || actualCounts.RealizedSupportOperandOccurrences > policy.MaximumRealizedSupportOperandOccurrences
+            || actualCounts.SourceMappingReferenceOccurrences > policy.MaximumSourceMappingReferenceOccurrences
+            || actualCounts.MetricRecords > policy.MaximumMetricRecords
+            || actualCounts.ComparisonMetricRecords > policy.MaximumComparisonMetricRecords
+            || actualCounts.C02MetricRecords > policy.MaximumC02MetricRecords
+            || actualCounts.C02ScalarValueOccurrences > policy.MaximumC02ScalarValueOccurrences
+            || actualCounts.ScalarValueOccurrences > policy.MaximumScalarValueOccurrences
+            || actualCounts.C03ComparisonOperandOccurrences > policy.MaximumC03ComparisonOperandOccurrences
+            || actualCounts.C03PrimaryPairOperandOccurrences > policy.MaximumC03PrimaryPairOperandOccurrences
+            || actualCounts.C03SupplementaryMeanRecords > policy.MaximumC03MeanRecords
+            || actualCounts.C03PrimaryMeanRecords > policy.MaximumC03MeanRecords
+            || actualCounts.LocalTransformationContextIdentityCalculations > policy.MaximumLocalTransformationContextIdentityCalculations
+            || actualCounts.C01RmsScratchValueOccurrences > policy.MaximumC01RmsScratchValueOccurrences
+            || actualCounts.PeakC01RmsScratchValues > policy.MaximumPeakC01RmsScratchValues
+            || actualCounts.PeakC01RmsScratchEntries > policy.MaximumPeakC01RmsScratchEntries
+            || actualCounts.PeakC01DirectionScratchEntries > policy.MaximumPeakC01DirectionScratchEntries
+            || actualCounts.PeakC03MeanScratchValues > policy.MaximumPeakC03MeanScratchValues
+            || actualCounts.PeakAggregateScratchEntries > policy.MaximumPeakAggregateScratchEntries
+            || actualCounts.IdentityEncodingBufferBytes > policy.MaximumIdentityEncodingBufferBytes)
+            return FailedWithNumericalEvidence(specification, "retained_execution_evidence_limit", numericalOperations);
 
         Checkpoint(WindowSensitivityExecutionCheckpoint.BeforeIdentity, cancellationToken);
         string policyIdentity = WindowSensitivityExecutionIdentity.CalculateExecutionPolicyIdentity(
@@ -338,15 +389,16 @@ public sealed class WindowSensitivityExecutionWorkflow
             ? WindowSensitivityExecutionLifecycleStatus.Completed
             : WindowSensitivityExecutionLifecycleStatus.CompletedWithFailures;
         string contentIdentity = WindowSensitivityExecutionIdentity.CalculateResultContentIdentity(
-            numericalIdentity, lifecycle, candidates, aggregates, failures, cancellationToken);
+            numericalIdentity, lifecycle, candidates, aggregates, failures, cancellationToken, numericalOperations);
+        actualCounts = actualCounts with { IdentityEncodingBufferBytes = policy.MaximumIdentityEncodingBufferBytes };
         Checkpoint(WindowSensitivityExecutionCheckpoint.BeforePublication, cancellationToken);
-        WindowSensitivityExecutionRetentionCounts actualCounts = accounting.ToCounts(candidates.Count, aggregates.Count, failures.Count);
         return new WindowSensitivityExecutionResult(
             lifecycle,
             specification,
             preflight.PreflightIdentity!,
             candidates,
             aggregates,
+            numericalOperations,
             expectedCounts,
             actualCounts,
             policyIdentity,
@@ -425,9 +477,16 @@ public sealed class WindowSensitivityExecutionWorkflow
                 }
                 else
                 {
+                    bool expandingMinimumNotMet = WindowSensitivityPreflightWorkflow.IsExpandingMinimumNotMet(
+                        cell.Configuration,
+                        prepared.Status,
+                        prepared.EligibleObservationCount,
+                        specification.ExpandingExperimentalMinimum);
+                    string preparationStatus = expandingMinimumNotMet ? "ExpandingMinimumNotMet" : prepared.Status.ToString();
                     if (prepared.EligibleObservationCount != cell.AdmittedFittingObservationCount
-                        || prepared.Status.ToString() != cell.PreparationStatusCode
-                        || MapExclusion(prepared.Status, cell.Configuration, prepared.EligibleObservationCount) != cell.ExclusionReasonCode)
+                        || preparationStatus != cell.PreparationStatusCode
+                        || MapExclusion(prepared.Status, cell.Configuration, prepared.EligibleObservationCount,
+                            specification.ExpandingExperimentalMinimum) != cell.ExclusionReasonCode)
                         return DiagnosticPrefix + "cell_eligibility_changed";
                 }
             }
@@ -449,10 +508,14 @@ public sealed class WindowSensitivityExecutionWorkflow
         return true;
     }
 
-    private static string? MapExclusion(ObservationDomainPreparationStatus status, WindowSensitivityConfiguration configuration, int? eligibleCount)
+    private static string? MapExclusion(
+        ObservationDomainPreparationStatus status,
+        WindowSensitivityConfiguration configuration,
+        int? eligibleCount,
+        int expandingExperimentalMinimum)
     {
-        if (configuration.Window.Policy == WindowSensitivityWindowPolicy.ExpandingHistory
-            && status == ObservationDomainPreparationStatus.Ready && eligibleCount is < 256)
+        if (WindowSensitivityPreflightWorkflow.IsExpandingMinimumNotMet(
+            configuration, status, eligibleCount, expandingExperimentalMinimum))
             return "aetherion.a2.window_preflight.expanding_minimum_not_met";
         return status switch
         {
@@ -465,52 +528,94 @@ public sealed class WindowSensitivityExecutionWorkflow
         };
     }
 
-    private static WindowSensitivityCellExecution? ExecuteCell(
+    private WindowSensitivityCellExecution? ExecuteCell(
         WindowSensitivityConfigurationPreflight preflight,
         ObservationDomainSeries series,
         NumericContext numericContext,
         WindowSensitivityExecutionResourcePolicy policy,
         ExecutionAccounting accounting,
+        int candidateOrdinal,
+        int configurationIndex,
+        List<WindowSensitivityNumericalOperationEvidence> operationEvidence,
         CancellationToken cancellationToken)
     {
         List<string> diagnostics = [];
         List<string> warnings = [];
         try
         {
-            if (!TryConsumeAdapterCall(accounting, policy, 1)) return null;
-            SignalTransformationAdapterResult transformed = TensorSpaceSignalTransformationAdapter.Transform(
+            int operationIndex = BeginOperation(
+                accounting, policy, operationEvidence, candidateOrdinal, configurationIndex, "cell.transform",
+                WindowSensitivityNumericalOperationKind.ConfigurationTransformation, 1);
+            if (operationIndex < 0) return null;
+            SignalTransformationAdapterResult transformed = numericalAdapter.Transform(
                 series, preflight.Configuration.Transformation, numericContext, cancellationToken);
+            CompleteOperation(operationEvidence, operationIndex, transformed.Succeeded, transformed.Diagnostics.Length,
+                transformed.Diagnostics.Count(item => item.Severity == SignalTransformationDiagnosticSeverity.Warning));
             if (!transformed.Succeeded || transformed.Result is null)
             {
                 diagnostics.AddRange(transformed.Diagnostics.Where(item => item.Severity != SignalTransformationDiagnosticSeverity.Warning).Select(item => item.Code));
                 warnings.AddRange(transformed.Diagnostics.Where(item => item.Severity == SignalTransformationDiagnosticSeverity.Warning).Select(item => item.Code));
-                if (transformed.Status != SignalTransformationStatus.InvalidConfiguration)
-                    accounting.TensorSpaceOperations = checked(accounting.TensorSpaceOperations + 1);
+                AddNotAttemptedCellOperations(operationEvidence, candidateOrdinal, configurationIndex,
+                    WindowSensitivityNumericalOperationKind.SignalMetrics,
+                    WindowSensitivityNumericalOperationKind.ResidualMetrics,
+                    WindowSensitivityNumericalOperationKind.FirstDifferenceMetrics,
+                    WindowSensitivityNumericalOperationKind.SecondDifferenceMetrics);
                 return FailedCell(preflight, "transformation." + transformed.Status.ToString().ToLowerInvariant(), diagnostics, warnings);
             }
-            accounting.TensorSpaceOperations = checked(accounting.TensorSpaceOperations + 1);
             SignalTransformationResult result = transformed.Result;
 
-            if (!TryConsumeAdapterCall(accounting, policy, 1)) return null;
-            DescriptiveMetricOperationResult signal = TensorSpaceDescriptiveMetricAdapter.AnalyzeSignal(result, numericContext, cancellationToken);
-            accounting.TensorSpaceOperations = checked(accounting.TensorSpaceOperations + CountTensorSpaceDiagnostics(signal.Diagnostics));
-            if (!signal.Succeeded) return FailedCell(preflight, "signal_metrics." + signal.ErrorCode, Diagnostics(signal), warnings);
+            operationIndex = BeginOperation(accounting, policy, operationEvidence, candidateOrdinal, configurationIndex, "cell.signal-metrics",
+                WindowSensitivityNumericalOperationKind.SignalMetrics, 1);
+            if (operationIndex < 0) return null;
+            DescriptiveMetricOperationResult signal = numericalAdapter.AnalyzeSignal(result, numericContext, cancellationToken);
+            CompleteOperation(operationEvidence, operationIndex, signal.Succeeded,
+                CountNumericalDiagnosticReferences(signal), CountNumericalWarningReferences(signal));
+            if (!signal.Succeeded)
+            {
+                AddNotAttemptedCellOperations(operationEvidence, candidateOrdinal, configurationIndex,
+                    WindowSensitivityNumericalOperationKind.ResidualMetrics,
+                    WindowSensitivityNumericalOperationKind.FirstDifferenceMetrics,
+                    WindowSensitivityNumericalOperationKind.SecondDifferenceMetrics);
+                return FailedCell(preflight, "signal_metrics." + signal.ErrorCode, Diagnostics(signal), warnings);
+            }
 
-            if (!TryConsumeAdapterCall(accounting, policy, 1)) return null;
-            DescriptiveMetricOperationResult residual = TensorSpaceDescriptiveMetricAdapter.AnalyzeResiduals(result, numericContext, cancellationToken);
-            accounting.TensorSpaceOperations = checked(accounting.TensorSpaceOperations + CountTensorSpaceDiagnostics(residual.Diagnostics));
-            if (!residual.Succeeded) return FailedCell(preflight, "residual_metrics." + residual.ErrorCode, Diagnostics(residual), warnings);
+            operationIndex = BeginOperation(accounting, policy, operationEvidence, candidateOrdinal, configurationIndex, "cell.residual-metrics",
+                WindowSensitivityNumericalOperationKind.ResidualMetrics, 2);
+            if (operationIndex < 0) return null;
+            DescriptiveMetricOperationResult residual = numericalAdapter.AnalyzeResiduals(result, numericContext, cancellationToken);
+            CompleteOperation(operationEvidence, operationIndex, residual.Succeeded,
+                CountNumericalDiagnosticReferences(residual), CountNumericalWarningReferences(residual));
+            if (!residual.Succeeded)
+            {
+                AddNotAttemptedCellOperations(operationEvidence, candidateOrdinal, configurationIndex,
+                    WindowSensitivityNumericalOperationKind.FirstDifferenceMetrics,
+                    WindowSensitivityNumericalOperationKind.SecondDifferenceMetrics);
+                return FailedCell(preflight, "residual_metrics." + residual.ErrorCode, Diagnostics(residual), warnings);
+            }
 
-            if (!TryConsumeAdapterCall(accounting, policy, 1)) return null;
-            DescriptiveMetricOperationResult first = TensorSpaceDescriptiveMetricAdapter.AnalyzeFirstDifferences(result, numericContext, cancellationToken);
-            accounting.TensorSpaceOperations = checked(accounting.TensorSpaceOperations + CountTensorSpaceDiagnostics(first.Diagnostics));
-            if (!first.Succeeded) return FailedCell(preflight, "first_difference_metrics." + first.ErrorCode, Diagnostics(first), warnings);
+            operationIndex = BeginOperation(accounting, policy, operationEvidence, candidateOrdinal, configurationIndex, "cell.first-differences",
+                WindowSensitivityNumericalOperationKind.FirstDifferenceMetrics, 3);
+            if (operationIndex < 0) return null;
+            DescriptiveMetricOperationResult first = numericalAdapter.AnalyzeFirstDifferences(result, numericContext, cancellationToken);
+            CompleteOperation(operationEvidence, operationIndex, first.Succeeded,
+                CountNumericalDiagnosticReferences(first), CountNumericalWarningReferences(first));
+            if (!first.Succeeded)
+            {
+                AddNotAttemptedCellOperations(operationEvidence, candidateOrdinal, configurationIndex,
+                    WindowSensitivityNumericalOperationKind.SecondDifferenceMetrics);
+                return FailedCell(preflight, "first_difference_metrics." + first.ErrorCode, Diagnostics(first), warnings);
+            }
 
-            if (!TryConsumeAdapterCall(accounting, policy, 1)) return null;
-            DescriptiveMetricOperationResult second = TensorSpaceDescriptiveMetricAdapter.AnalyzeSecondDifferences(result, numericContext, cancellationToken);
-            accounting.TensorSpaceOperations = checked(accounting.TensorSpaceOperations + CountTensorSpaceDiagnostics(second.Diagnostics));
+            operationIndex = BeginOperation(accounting, policy, operationEvidence, candidateOrdinal, configurationIndex, "cell.second-differences",
+                WindowSensitivityNumericalOperationKind.SecondDifferenceMetrics, 3);
+            if (operationIndex < 0) return null;
+            DescriptiveMetricOperationResult second = numericalAdapter.AnalyzeSecondDifferences(result, numericContext, cancellationToken);
+            CompleteOperation(operationEvidence, operationIndex, second.Succeeded,
+                CountNumericalDiagnosticReferences(second), CountNumericalWarningReferences(second));
             if (!second.Succeeded) return FailedCell(preflight, "second_difference_metrics." + second.ErrorCode, Diagnostics(second), warnings);
 
+            accounting.RetainedOriginalSeriesValues = checked(accounting.RetainedOriginalSeriesValues
+                + result.OriginalSeries.FittingValues.Length + result.OriginalSeries.WarmupValues.Length);
             accounting.RetainedSeriesValues = checked(accounting.RetainedSeriesValues
                 + result.TransformedSignal.Values.Length + result.ResidualSignal.Values.Length
                 + first.Series!.Points.Length + second.Series!.Points.Length);
@@ -535,13 +640,89 @@ public sealed class WindowSensitivityExecutionWorkflow
     private static IEnumerable<string> Diagnostics(DescriptiveMetricOperationResult result) =>
         result.Diagnostics.Select(item => item.ErrorCode ?? item.AlgorithmDescriptor.Id).Distinct(StringComparer.Ordinal);
 
-    private static int CountTensorSpaceDiagnostics(ImmutableArray<DescriptiveNumericalDiagnostic> diagnostics) =>
-        diagnostics.Count(item => item.AlgorithmDescriptor.Id.StartsWith("tensorspace.", StringComparison.Ordinal));
+    private static int CountNumericalDiagnosticReferences(DescriptiveMetricOperationResult result) => checked(
+        result.Diagnostics.Length
+        + result.Metrics.Sum(metric => metric.NumericalDiagnostics.Length)
+        + (result.Series?.NumericalDiagnostics.Length ?? 0));
 
-    private static bool TryConsumeAdapterCall(ExecutionAccounting accounting, WindowSensitivityExecutionResourcePolicy policy, int count)
+    private static int CountNumericalWarningReferences(DescriptiveMetricOperationResult result) => checked(
+        result.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length)
+        + result.Metrics.Sum(metric => metric.NumericalDiagnostics.Sum(diagnostic => diagnostic.Warnings.Length))
+        + (result.Series?.NumericalDiagnostics.Sum(diagnostic => diagnostic.Warnings.Length) ?? 0));
+
+    private static int BeginOperation(
+        ExecutionAccounting accounting,
+        WindowSensitivityExecutionResourcePolicy policy,
+        List<WindowSensitivityNumericalOperationEvidence> evidence,
+        int candidateOrdinal,
+        int? configurationIndex,
+        string evidenceKey,
+        WindowSensitivityNumericalOperationKind operation,
+        int tensorSpaceReservations)
     {
-        accounting.AdapterInvocations = checked(accounting.AdapterInvocations + count);
-        return accounting.AdapterInvocations <= policy.MaximumAdapterInvocations;
+        bool isC01Rms = operation is WindowSensitivityNumericalOperationKind.C01MatchedIdentityRms
+            or WindowSensitivityNumericalOperationKind.C01MatchedAlternateRms;
+        if (accounting.AdapterInvocations >= policy.MaximumAdapterInvocations
+            || (isC01Rms && accounting.C01MatchedRmsOperations >= policy.MaximumC01MatchedRmsOperations)
+            || tensorSpaceReservations < 0
+            || accounting.TensorSpaceOperationsReserved > policy.MaximumTensorSpaceOperations - tensorSpaceReservations)
+        {
+            evidence.Add(new WindowSensitivityNumericalOperationEvidence(
+                candidateOrdinal, configurationIndex, evidenceKey, operation,
+                WindowSensitivityNumericalOperationStatus.NotAttempted, false, 0, null, 0, 0));
+            return -1;
+        }
+        accounting.AdapterInvocations = checked(accounting.AdapterInvocations + 1);
+        accounting.TensorSpaceOperationsReserved = checked(accounting.TensorSpaceOperationsReserved + tensorSpaceReservations);
+        if (isC01Rms) accounting.C01MatchedRmsOperations = checked(accounting.C01MatchedRmsOperations + 1);
+        int index = evidence.Count;
+        evidence.Add(new WindowSensitivityNumericalOperationEvidence(
+            candidateOrdinal, configurationIndex, evidenceKey, operation,
+            WindowSensitivityNumericalOperationStatus.AttemptedFailed, true, tensorSpaceReservations, null, 0, 0));
+        return index;
+    }
+
+    private static void CompleteOperation(
+        List<WindowSensitivityNumericalOperationEvidence> evidence,
+        int index,
+        bool succeeded,
+        int diagnosticReferences,
+        int warningReferences)
+    {
+        WindowSensitivityNumericalOperationEvidence operation = evidence[index];
+        evidence[index] = new WindowSensitivityNumericalOperationEvidence(
+            operation.CandidateOrdinal,
+            operation.ConfigurationIndex,
+            operation.EvidenceKey,
+            operation.Operation,
+            succeeded ? WindowSensitivityNumericalOperationStatus.AttemptedSucceeded : WindowSensitivityNumericalOperationStatus.AttemptedFailed,
+            true,
+            operation.TensorSpaceOperationReservations,
+            null,
+            diagnosticReferences,
+            warningReferences);
+    }
+
+    private static void AddNotAttemptedCellOperations(
+        List<WindowSensitivityNumericalOperationEvidence> evidence,
+        int candidateOrdinal,
+        int configurationIndex,
+        params WindowSensitivityNumericalOperationKind[] operations)
+    {
+        foreach (WindowSensitivityNumericalOperationKind operation in operations)
+        {
+            evidence.Add(new WindowSensitivityNumericalOperationEvidence(
+                candidateOrdinal,
+                configurationIndex,
+                "cell." + operation.ToString(),
+                operation,
+                WindowSensitivityNumericalOperationStatus.NotAttempted,
+                false,
+                0,
+                null,
+                0,
+                0));
+        }
     }
 
     private static Dictionary<string, WindowSensitivityRealizedSupport> BuildRealizedSupports(
@@ -728,6 +909,7 @@ public sealed class WindowSensitivityExecutionWorkflow
         ExecutionAccounting accounting,
         List<string> failures,
         WindowSensitivityExecutionResourcePolicy policy,
+        List<WindowSensitivityNumericalOperationEvidence> operationEvidence,
         CancellationToken cancellationToken)
     {
         List<WindowSensitivityC01Comparison> results = new(12);
@@ -746,7 +928,7 @@ public sealed class WindowSensitivityExecutionWorkflow
             WindowSensitivityRealizedSupport firstDifferences = supports[baseKey + "first-differences"];
             List<WindowSensitivityComparisonMetric> metrics = new(4);
             metrics.AddRange(CalculateC01Roughness(
-                cells[leftIndex], cells[rightIndex], firstDifferences, numericContext, accounting, policy, failures, cancellationToken));
+                candidate.Origin.ScheduleOrdinal, cells[leftIndex], cells[rightIndex], firstDifferences, numericContext, accounting, policy, operationEvidence, failures, cancellationToken));
             metrics.Add(CalculateC01NetChange(cells[leftIndex], cells[rightIndex], levels));
             metrics.Add(CalculateC01Direction(cells[leftIndex], cells[rightIndex], firstDifferences, cancellationToken));
             results.Add(new WindowSensitivityC01Comparison(populationKey, window, transform, [levels, residuals, firstDifferences], metrics));
@@ -754,13 +936,15 @@ public sealed class WindowSensitivityExecutionWorkflow
         return results;
     }
 
-    private static IEnumerable<WindowSensitivityComparisonMetric> CalculateC01Roughness(
+    private IEnumerable<WindowSensitivityComparisonMetric> CalculateC01Roughness(
+        int candidateOrdinal,
         WindowSensitivityCellExecution identity,
         WindowSensitivityCellExecution transformed,
         WindowSensitivityRealizedSupport support,
         NumericContext numericContext,
         ExecutionAccounting accounting,
         WindowSensitivityExecutionResourcePolicy policy,
+        List<WindowSensitivityNumericalOperationEvidence> operationEvidence,
         List<string> failures,
         CancellationToken cancellationToken)
     {
@@ -782,17 +966,30 @@ public sealed class WindowSensitivityExecutionWorkflow
 
         cancellationToken.ThrowIfCancellationRequested();
         double referenceRms;
-        DescriptiveScalarRmsResult? rmsOperation = null;
-        if (!TryConsumeAdapterCall(accounting, policy, 1))
+        int configIndex = Array.IndexOf(WindowSensitivityConfiguration.FixedMatrix.ToArray(), identity.Preflight.Configuration);
+        int transformedIndex = Array.IndexOf(WindowSensitivityConfiguration.FixedMatrix.ToArray(), transformed.Preflight.Configuration);
+        if (support.Points.Length > policy.MaximumPeakC01RmsScratchValues)
+        {
+            yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessRatioMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", "c01_scratch_limit");
+            yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessReductionMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", "c01_scratch_limit");
+            yield break;
+        }
+        double[] values = SelectMatchedRmsValues(support, configIndex, identity, accounting, policy, cancellationToken);
+        accounting.C01RmsScratchValueOccurrences = checked(accounting.C01RmsScratchValueOccurrences + values.Length);
+        accounting.PeakC01RmsScratchValues = Math.Max(accounting.PeakC01RmsScratchValues, values.Length);
+        int operationIndex = BeginOperation(accounting, policy, operationEvidence, candidateOrdinal, configIndex,
+            "c01." + support.Expected.SupportKey + ".identity-rms", WindowSensitivityNumericalOperationKind.C01MatchedIdentityRms, 1);
+        if (operationIndex < 0)
         {
             yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessRatioMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", "rms_adapter_invocation_limit");
             yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessReductionMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", "rms_adapter_invocation_limit");
             yield break;
         }
-        int configIndex = Array.IndexOf(WindowSensitivityConfiguration.FixedMatrix.ToArray(), identity.Preflight.Configuration);
-        double[] values = support.Points.Select(point => point.ValueFor(configIndex)).ToArray();
-        rmsOperation = TensorSpaceDescriptiveMetricAdapter.AnalyzeRmsPopulation(values, unit, numericContext, cancellationToken);
-        accounting.TensorSpaceOperations = checked(accounting.TensorSpaceOperations + (rmsOperation.Succeeded ? 1 : CountTensorSpaceDiagnostics(rmsOperation.Diagnostics)));
+        DescriptiveScalarRmsResult rmsOperation = numericalAdapter.AnalyzeRmsPopulation(values, unit, numericContext, cancellationToken);
+        CompleteOperation(operationEvidence, operationIndex, rmsOperation.Succeeded, rmsOperation.Diagnostics.Length,
+            rmsOperation.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length));
+        accounting.NumericalDiagnosticReferences = checked(accounting.NumericalDiagnosticReferences + rmsOperation.Diagnostics.Length);
+        accounting.NumericalWarningReferences = checked(accounting.NumericalWarningReferences + rmsOperation.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length));
         if (!rmsOperation.Succeeded || !rmsOperation.RootMeanSquare.HasValue)
         {
             string reason = rmsOperation.ErrorCode ?? "matched_identity_rms_failed";
@@ -802,21 +999,62 @@ public sealed class WindowSensitivityExecutionWorkflow
             yield break;
         }
         referenceRms = rmsOperation.RootMeanSquare.Value;
-
-        DescriptiveMetricValue? transformedMetric = FindMetric(transformed, "aetherion.descriptive.signal.rms-first-difference.v1");
-        if (transformedMetric?.Status != DescriptiveMetricStatus.Available || !transformedMetric.Value.HasValue)
-        {
-            yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessRatioMetric, WindowSensitivityMetricState.Unavailable, null, expected, realized, "ratio", "transformed_rms_unavailable");
-            yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessReductionMetric, WindowSensitivityMetricState.Unavailable, null, expected, realized, "ratio", "transformed_rms_unavailable");
-            yield break;
-        }
         if (referenceRms == 0d)
         {
             yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessRatioMetric, WindowSensitivityMetricState.MathematicallyUndefined, null, expected, realized, "ratio", "undefined.zero-denominator");
             yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessReductionMetric, WindowSensitivityMetricState.MathematicallyUndefined, null, expected, realized, "ratio", "undefined.zero-denominator");
             yield break;
         }
-        double ratio = transformedMetric.Value.Value / referenceRms;
+
+        DescriptiveMetricValue? transformedMetric = FindMetric(transformed, "aetherion.descriptive.signal.rms-first-difference.v1");
+        double transformedRms;
+        EffectiveDescriptiveNumericContext? transformedContext;
+        ImmutableArray<DescriptiveNumericalDiagnostic> transformedDiagnostics;
+        bool canReuseFullSeriesRms = transformedMetric?.Status == DescriptiveMetricStatus.Available
+            && transformedMetric.Value.HasValue
+            && transformed.FirstDifferenceMetrics?.NumericContext is not null
+            && transformed.FirstDifferenceMetrics.NumericContext == rmsOperation.NumericContext
+            && MatchedSupportIsFullSeries(support, transformedIndex, transformed, accounting, policy);
+        if (canReuseFullSeriesRms)
+        {
+            transformedRms = transformedMetric!.Value!.Value;
+            transformedContext = transformed.FirstDifferenceMetrics!.NumericContext;
+            transformedDiagnostics = transformed.FirstDifferenceMetrics.Diagnostics;
+        }
+        else
+        {
+            double[] transformedValues = SelectMatchedRmsValues(support, transformedIndex, transformed, accounting, policy, cancellationToken);
+            accounting.C01RmsScratchValueOccurrences = checked(accounting.C01RmsScratchValueOccurrences + transformedValues.Length);
+            accounting.PeakC01RmsScratchValues = Math.Max(accounting.PeakC01RmsScratchValues, transformedValues.Length);
+            int alternateOperationIndex = BeginOperation(accounting, policy, operationEvidence, candidateOrdinal, transformedIndex,
+                "c01." + support.Expected.SupportKey + ".alternate-rms", WindowSensitivityNumericalOperationKind.C01MatchedAlternateRms, 1);
+            if (alternateOperationIndex < 0)
+            {
+                yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessRatioMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", "rms_adapter_invocation_limit");
+                yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessReductionMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", "rms_adapter_invocation_limit");
+                yield break;
+            }
+            DescriptiveScalarRmsResult alternateOperation = numericalAdapter.AnalyzeRmsPopulation(
+                transformedValues, transformed.Transformation!.TransformedSignal.NumericalUnit, numericContext, cancellationToken);
+            CompleteOperation(operationEvidence, alternateOperationIndex, alternateOperation.Succeeded,
+                alternateOperation.Diagnostics.Length, alternateOperation.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length));
+            accounting.NumericalDiagnosticReferences = checked(accounting.NumericalDiagnosticReferences + alternateOperation.Diagnostics.Length);
+            accounting.NumericalWarningReferences = checked(accounting.NumericalWarningReferences + alternateOperation.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length));
+            if (!alternateOperation.Succeeded || !alternateOperation.RootMeanSquare.HasValue)
+            {
+                string reason = alternateOperation.ErrorCode ?? "matched_alternate_rms_failed";
+                yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessRatioMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", reason,
+                    numericContext: alternateOperation.NumericContext, diagnostics: alternateOperation.Diagnostics);
+                yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessReductionMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", reason,
+                    numericContext: alternateOperation.NumericContext, diagnostics: alternateOperation.Diagnostics);
+                yield break;
+            }
+            transformedRms = alternateOperation.RootMeanSquare.Value;
+            transformedContext = alternateOperation.NumericContext;
+            transformedDiagnostics = alternateOperation.Diagnostics;
+        }
+
+        double ratio = transformedRms / referenceRms;
         if (!double.IsFinite(ratio))
         {
             yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessRatioMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", "roughness_ratio_nonfinite");
@@ -825,13 +1063,73 @@ public sealed class WindowSensitivityExecutionWorkflow
         }
         double reduction = 1d - ratio;
         yield return Metric(DescriptiveExperimentComparisonEngine.RoughnessRatioMetric, WindowSensitivityMetricState.Available, ratio, expected, realized, "ratio", null,
-            numericContext: rmsOperation?.NumericContext ?? transformed.FirstDifferenceMetrics!.NumericContext,
-            diagnostics: rmsOperation?.Diagnostics ?? transformed.FirstDifferenceMetrics!.Diagnostics);
+            numericContext: transformedContext ?? rmsOperation.NumericContext,
+            diagnostics: rmsOperation.Diagnostics.AddRange(transformedDiagnostics));
         yield return double.IsFinite(reduction)
             ? Metric(DescriptiveExperimentComparisonEngine.RoughnessReductionMetric, WindowSensitivityMetricState.Available, reduction, expected, realized, "ratio", null,
-                numericContext: rmsOperation?.NumericContext ?? transformed.FirstDifferenceMetrics!.NumericContext,
-                diagnostics: rmsOperation?.Diagnostics ?? transformed.FirstDifferenceMetrics!.Diagnostics)
+                numericContext: transformedContext ?? rmsOperation.NumericContext,
+                diagnostics: rmsOperation.Diagnostics.AddRange(transformedDiagnostics))
             : Metric(DescriptiveExperimentComparisonEngine.RoughnessReductionMetric, WindowSensitivityMetricState.CalculationFailure, null, expected, realized, "ratio", "roughness_reduction_nonfinite");
+    }
+
+    private static bool MatchedSupportIsFullSeries(
+        WindowSensitivityRealizedSupport support,
+        int configurationIndex,
+        WindowSensitivityCellExecution cell,
+        ExecutionAccounting accounting,
+        WindowSensitivityExecutionResourcePolicy policy)
+    {
+        ImmutableArray<DescriptiveSeriesPoint> fullSeries = cell.FirstDifferenceMetrics?.Series?.Points ?? [];
+        if (fullSeries.Length != support.Points.Length) return false;
+        if (fullSeries.Length > policy.MaximumPeakC01DirectionScratchEntries) return false;
+        bool[] matchedIndexes = new bool[fullSeries.Length];
+        accounting.PeakC01DirectionScratchEntries = Math.Max(accounting.PeakC01DirectionScratchEntries, matchedIndexes.Length);
+        foreach (WindowSensitivityRealizedSupportPoint matchedPoint in support.Points)
+        {
+            WindowSensitivityRealizedConfigurationValue? evaluated = matchedPoint.EvaluatedValues
+                .SingleOrDefault(value => value.ConfigurationIndex == configurationIndex);
+            if (evaluated is null
+                || evaluated.ResultSeriesLocalIndex < 0 || evaluated.ResultSeriesLocalIndex >= fullSeries.Length
+                || matchedIndexes[evaluated.ResultSeriesLocalIndex]
+                || BitConverter.DoubleToInt64Bits(evaluated.Value) != BitConverter.DoubleToInt64Bits(fullSeries[evaluated.ResultSeriesLocalIndex].Value))
+                return false;
+            matchedIndexes[evaluated.ResultSeriesLocalIndex] = true;
+        }
+        return matchedIndexes.All(value => value);
+    }
+
+    private static double[] SelectMatchedRmsValues(
+        WindowSensitivityRealizedSupport support,
+        int configurationIndex,
+        WindowSensitivityCellExecution cell,
+        ExecutionAccounting accounting,
+        WindowSensitivityExecutionResourcePolicy policy,
+        CancellationToken cancellationToken)
+    {
+        int pointCount = support.Points.Length;
+        long scratchEntries = checked(2L * pointCount);
+        if (pointCount > policy.MaximumPeakC01RmsScratchValues
+            || scratchEntries > policy.MaximumPeakC01RmsScratchEntries)
+            throw new WindowSensitivityResourceException("c01_rms_scratch_limit");
+        int[] localIndexes = new int[pointCount];
+        double[] values = new double[pointCount];
+        for (int index = 0; index < pointCount; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            WindowSensitivityRealizedConfigurationValue evaluated = support.Points[index].EvaluatedValues
+                .Single(value => value.ConfigurationIndex == configurationIndex);
+            if (evaluated.ResultSeriesLocalIndex < 0
+                || evaluated.ResultSeriesLocalIndex >= cell.FirstDifferenceMetrics!.Series!.Points.Length)
+                throw new WindowSensitivitySupportIntegrityException("c01_rms_local_index_out_of_range");
+            localIndexes[index] = evaluated.ResultSeriesLocalIndex;
+            values[index] = evaluated.Value;
+        }
+        Array.Sort(localIndexes, values);
+        for (int index = 1; index < localIndexes.Length; index++)
+            if (localIndexes[index] == localIndexes[index - 1])
+                throw new WindowSensitivitySupportIntegrityException("c01_rms_duplicate_local_index");
+        accounting.PeakC01RmsScratchEntries = Math.Max(accounting.PeakC01RmsScratchEntries, scratchEntries);
+        return values;
     }
 
     private static WindowSensitivityComparisonMetric CalculateC01NetChange(
@@ -1016,6 +1314,7 @@ public sealed class WindowSensitivityExecutionWorkflow
         ExecutionAccounting accounting,
         List<string> failures,
         WindowSensitivityExecutionResourcePolicy policy,
+        List<WindowSensitivityNumericalOperationEvidence> operationEvidence,
         CancellationToken cancellationToken)
     {
         List<WindowSensitivityC03Comparison> results = new(24);
@@ -1036,12 +1335,12 @@ public sealed class WindowSensitivityExecutionWorkflow
                 string suffix = DomainKey(domain);
                 WindowSensitivityRealizedSupport pairSupport = supports[pairPrefix + suffix];
                 WindowSensitivityC03DomainSummary pairSummary = CreateC03DomainSummary(
-                    pairSupport, leftIndex, rightIndex, cells, numericContext, dependencyEvidence, accounting, policy, failures, cancellationToken);
+                    candidate.Origin.ScheduleOrdinal, pairSupport, leftIndex, rightIndex, cells, numericContext, dependencyEvidence, accounting, policy, operationEvidence, failures, cancellationToken);
                 pairDomains.Add(pairSummary);
 
                 WindowSensitivityRealizedSupport all16Support = supports["ALL16-" + suffix];
                 WindowSensitivityC03DomainSummary primarySummary = CreateC03DomainSummary(
-                    all16Support, leftIndex, rightIndex, cells, numericContext, dependencyEvidence, accounting, policy, failures, cancellationToken);
+                    candidate.Origin.ScheduleOrdinal, all16Support, leftIndex, rightIndex, cells, numericContext, dependencyEvidence, accounting, policy, operationEvidence, failures, cancellationToken);
                 primaryDomains.Add(primarySummary);
             }
             results.Add(new WindowSensitivityC03Comparison(pairPopulation, window, transformation, false, pairDomains));
@@ -1051,6 +1350,7 @@ public sealed class WindowSensitivityExecutionWorkflow
     }
 
     private WindowSensitivityC03DomainSummary CreateC03DomainSummary(
+        int candidateOrdinal,
         WindowSensitivityRealizedSupport support,
         int leftIndex,
         int rightIndex,
@@ -1059,6 +1359,7 @@ public sealed class WindowSensitivityExecutionWorkflow
         NumericalDependencyEvidence dependencyEvidence,
         ExecutionAccounting accounting,
         WindowSensitivityExecutionResourcePolicy policy,
+        List<WindowSensitivityNumericalOperationEvidence> operationEvidence,
         List<string> failures,
         CancellationToken cancellationToken)
     {
@@ -1066,7 +1367,7 @@ public sealed class WindowSensitivityExecutionWorkflow
         string? reason = null;
         List<WindowSensitivityC03Point> points = [];
         double? mean = null;
-        DescriptiveScalarStatisticsResult? statistics = null;
+        WindowSensitivityScalarStatisticsOutcome? statistics = null;
         if (support.State == WindowSensitivityRealizedSupportState.UnavailableDueToExpectedSupport)
         {
             state = WindowSensitivityMetricState.Unavailable;
@@ -1089,8 +1390,9 @@ public sealed class WindowSensitivityExecutionWorkflow
                 foreach (WindowSensitivityRealizedSupportPoint supportPoint in support.Points)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    ImmutableArray<WindowSensitivityComparisonOperand>.Builder operands = ImmutableArray.CreateBuilder<WindowSensitivityComparisonOperand>(supportPoint.Operands.Length);
-                    foreach (WindowSensitivityRealizedOperand operand in supportPoint.Operands)
+                    ImmutableArray<WindowSensitivityComparisonOperand>.Builder operands = ImmutableArray.CreateBuilder<WindowSensitivityComparisonOperand>(12);
+                    foreach (int configurationIndex in new[] { leftIndex, rightIndex })
+                    foreach (WindowSensitivityRealizedOperand operand in supportPoint.Operands.Where(operand => operand.Expected.ConfigurationIndex == configurationIndex))
                     {
                         WindowExpectedSupportOperand expected = operand.Expected;
                         operands.Add(new WindowSensitivityComparisonOperand(
@@ -1103,8 +1405,8 @@ public sealed class WindowSensitivityExecutionWorkflow
                             expected.SourceMapping,
                             operand.Value));
                     }
-                    string?[] leftContexts = GetOutputContextIdentities(supportPoint, leftIndex, cells, dependencyEvidence, cancellationToken);
-                    string?[] rightContexts = GetOutputContextIdentities(supportPoint, rightIndex, cells, dependencyEvidence, cancellationToken);
+                    string?[] leftContexts = GetOutputContextIdentities(supportPoint, leftIndex, cells, dependencyEvidence, accounting, policy, cancellationToken);
+                    string?[] rightContexts = GetOutputContextIdentities(supportPoint, rightIndex, cells, dependencyEvidence, accounting, policy, cancellationToken);
                     WindowSensitivityPredicateState contextMatch = leftContexts.Any(identity => identity is null)
                         || rightContexts.Any(identity => identity is null)
                             ? WindowSensitivityPredicateState.Unestablished
@@ -1115,6 +1417,7 @@ public sealed class WindowSensitivityExecutionWorkflow
                     double rightValue = supportPoint.ValueFor(rightIndex);
                     points.Add(new WindowSensitivityC03Point(
                         supportPoint.AuthoritativeKey,
+                        support,
                         operands,
                         leftIndex,
                         rightIndex,
@@ -1123,6 +1426,9 @@ public sealed class WindowSensitivityExecutionWorkflow
                         leftContexts,
                         rightContexts,
                         ClassifyNumericalAgreement(leftValue, rightValue, contextMatch, numericContext)));
+                    accounting.C03ComparisonOperandOccurrences = checked(accounting.C03ComparisonOperandOccurrences + operands.Count);
+                    if (support.Expected.Role == WindowExpectedSupportRole.Complete16Matrix)
+                        accounting.C03PrimaryPairOperandOccurrences = checked(accounting.C03PrimaryPairOperandOccurrences + operands.Count);
                 }
             }
             catch (ArithmeticException)
@@ -1132,29 +1438,44 @@ public sealed class WindowSensitivityExecutionWorkflow
                 reason = "pointwise_signed_difference_nonfinite";
                 AddFailure(failures, "c03." + support.Expected.SupportKey + "." + reason, policy);
                 return new WindowSensitivityC03DomainSummary(
-                    support.Expected.Domain,
-                    support.Expected.ExpectedSupportIdentity,
-                    support.Identity,
-                    support.Expected.OrderedKeys.Length,
+                    support,
                     Metric("aetherion.descriptive.window-sensitivity.common-coordinate.mean-signed-difference.v1", state, null,
                         support.Expected.OrderedKeys.Length, 0, Unit(cells, leftIndex), reason),
                     points);
             }
 
-            double[] differences = points.Select(point => point.SignedDifference).ToArray();
-            if (!TryConsumeAdapterCall(accounting, policy, 1))
+            if (points.Count > policy.MaximumPeakC03MeanScratchValues)
             {
                 state = WindowSensitivityMetricState.CalculationFailure;
-                reason = "adapter_invocation_limit";
+                reason = "c03_mean_scratch_limit";
             }
             else
             {
-                statistics = TensorSpaceDescriptiveMetricAdapter.AnalyzeScalarPopulation(
+                double[] differences = points.Select(point => point.SignedDifference).ToArray();
+                accounting.PeakC03MeanScratchValues = Math.Max(accounting.PeakC03MeanScratchValues, differences.Length);
+                WindowSensitivityNumericalOperationKind operationKind = support.Expected.Role == WindowExpectedSupportRole.Complete16Matrix
+                    ? WindowSensitivityNumericalOperationKind.C03PrimaryMean
+                    : WindowSensitivityNumericalOperationKind.C03SupplementaryMean;
+                int operationIndex = BeginOperation(accounting, policy, operationEvidence, candidateOrdinal, null,
+                    "c03." + support.Expected.SupportKey + "." + leftIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + rightIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".mean",
+                    operationKind, 1);
+                if (operationIndex < 0)
+                {
+                    state = WindowSensitivityMetricState.CalculationFailure;
+                    reason = "adapter_invocation_limit";
+                }
+                else
+                {
+                statistics = numericalAdapter.AnalyzeScalarPopulation(
+                    operationKind,
                     differences,
                     Unit(cells, leftIndex),
                     numericContext,
                     cancellationToken);
-                accounting.TensorSpaceOperations = checked(accounting.TensorSpaceOperations + (statistics.Succeeded ? 1 : CountTensorSpaceDiagnostics(statistics.Diagnostics)));
+                CompleteOperation(operationEvidence, operationIndex, statistics.Succeeded,
+                    statistics.Diagnostics.Length, statistics.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length));
+                accounting.NumericalDiagnosticReferences = checked(accounting.NumericalDiagnosticReferences + statistics.Diagnostics.Length);
+                accounting.NumericalWarningReferences = checked(accounting.NumericalWarningReferences + statistics.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length));
                 if (statistics.Succeeded && statistics.Mean.HasValue)
                 {
                     mean = statistics.Mean.Value;
@@ -1165,6 +1486,7 @@ public sealed class WindowSensitivityExecutionWorkflow
                     state = WindowSensitivityMetricState.CalculationFailure;
                     reason = statistics.ErrorCode ?? "c03_mean_failed";
                     AddFailure(failures, "c03." + support.Expected.SupportKey + "." + reason, policy);
+                }
                 }
             }
         }
@@ -1179,13 +1501,7 @@ public sealed class WindowSensitivityExecutionWorkflow
             reason,
             numericContext: statistics?.NumericContext,
             diagnostics: statistics?.Diagnostics ?? []);
-        return new WindowSensitivityC03DomainSummary(
-            support.Expected.Domain,
-            support.Expected.ExpectedSupportIdentity,
-            support.Identity,
-            support.Expected.OrderedKeys.Length,
-            metric,
-            points);
+        return new WindowSensitivityC03DomainSummary(support, metric, points);
     }
 
     private static string?[] GetOutputContextIdentities(
@@ -1193,6 +1509,8 @@ public sealed class WindowSensitivityExecutionWorkflow
         int configurationIndex,
         IReadOnlyList<WindowSensitivityCellExecution> cells,
         NumericalDependencyEvidence dependencyEvidence,
+        ExecutionAccounting accounting,
+        WindowSensitivityExecutionResourcePolicy policy,
         CancellationToken cancellationToken)
     {
         WindowSensitivityCellExecution cell = cells[configurationIndex];
@@ -1219,6 +1537,9 @@ public sealed class WindowSensitivityExecutionWorkflow
                 continue;
             }
             IEnumerable<double> inputValues = RequiredInputValues(fitting, warmup, firstCoordinate, inputCount, cancellationToken);
+            accounting.LocalTransformationContextIdentityCalculations = checked(accounting.LocalTransformationContextIdentityCalculations + 1);
+            if (accounting.LocalTransformationContextIdentityCalculations > policy.MaximumLocalTransformationContextIdentityCalculations)
+                throw new WindowSensitivityResourceException("local_transformation_context_identity_limit");
             identities.Add(WindowSensitivityExecutionIdentity.CalculateLocalTransformationContextIdentity(
                 configuration.Transformation.ConfigurationIdentity,
                 configuration.Transformation.EffectiveOptions,
@@ -1274,6 +1595,7 @@ public sealed class WindowSensitivityExecutionWorkflow
         NumericContext numericContext,
         WindowSensitivityExecutionResourcePolicy policy,
         ExecutionAccounting accounting,
+        List<WindowSensitivityNumericalOperationEvidence> operationEvidence,
         List<string> failures,
         CancellationToken cancellationToken)
     {
@@ -1293,7 +1615,7 @@ public sealed class WindowSensitivityExecutionWorkflow
             rows.Add(BuildAggregate(
                 $"cell.{role}.{configIndex}.{metric}", populationKey, metric, WindowSensitivityAggregateValueRole.CellMetric,
                 candidates, candidate => GetCellAggregateValue(candidate, populationKey, configIndex, metric),
-                numericContext, policy, accounting, failures, cancellationToken));
+                numericContext, policy, accounting, operationEvidence, failures, cancellationToken));
         }
 
         for (int windowIndex = 0; windowIndex < 4; windowIndex++)
@@ -1309,7 +1631,7 @@ public sealed class WindowSensitivityExecutionWorkflow
             rows.Add(BuildAggregate(
                 $"c01.{comparisonIndex}.{populationKey}.{metric}", populationKey, metric, WindowSensitivityAggregateValueRole.C01Metric,
                 candidates, candidate => GetC01AggregateValue(candidate, comparisonIndex, populationKey, metric),
-                numericContext, policy, accounting, failures, cancellationToken));
+                numericContext, policy, accounting, operationEvidence, failures, cancellationToken));
         }
 
         int groupIndex = 0;
@@ -1332,7 +1654,7 @@ public sealed class WindowSensitivityExecutionWorkflow
                     $"c02.{populationKey}.{groupIndex}.{metric}.{valueRole}", populationKey, metric, valueRole,
                     candidates,
                     candidate => GetC02AggregateValue(candidate, groupIndex, metric, valueRole),
-                    numericContext, policy, accounting, failures, cancellationToken));
+                    numericContext, policy, accounting, operationEvidence, failures, cancellationToken));
             }
             groupIndex++;
         }
@@ -1355,7 +1677,7 @@ public sealed class WindowSensitivityExecutionWorkflow
                     WindowSensitivityAggregateValueRole.C03MeanDifference,
                     candidates,
                     candidate => GetC03AggregateValue(candidate, c03Index, domain),
-                    numericContext, policy, accounting, failures, cancellationToken));
+                    numericContext, policy, accounting, operationEvidence, failures, cancellationToken));
             }
             groupIndex++;
         }
@@ -1373,6 +1695,7 @@ public sealed class WindowSensitivityExecutionWorkflow
         NumericContext numericContext,
         WindowSensitivityExecutionResourcePolicy policy,
         ExecutionAccounting accounting,
+        List<WindowSensitivityNumericalOperationEvidence> operationEvidence,
         List<string> failures,
         CancellationToken cancellationToken)
     {
@@ -1406,11 +1729,19 @@ public sealed class WindowSensitivityExecutionWorkflow
         string? summaryFailureCode = null;
         EffectiveDescriptiveNumericContext? effectiveContext = null;
         ImmutableArray<DescriptiveNumericalDiagnostic> summaryDiagnostics = [];
+        int operationIndex = -1;
         if (defined.Count == 0)
         {
             summaryStatus = AggregateSummaryStatus.NoDefinedValues;
         }
-        else if (!TryConsumeAdapterCall(accounting, policy, 1))
+        else if (defined.Count > policy.MaximumPeakAggregateScratchEntries)
+        {
+            summaryStatus = AggregateSummaryStatus.CalculationFailure;
+            summaryFailureCode = "aggregate_scratch_limit";
+            AddFailure(failures, "aggregate." + key + "." + summaryFailureCode, policy);
+        }
+        else if ((operationIndex = BeginOperation(accounting, policy, operationEvidence, -1, null,
+            "aggregate." + key, WindowSensitivityNumericalOperationKind.AggregateStatistics, 1)) < 0)
         {
             summaryStatus = AggregateSummaryStatus.CalculationFailure;
             summaryFailureCode = "aggregate_adapter_invocation_limit";
@@ -1418,8 +1749,17 @@ public sealed class WindowSensitivityExecutionWorkflow
         }
         else
         {
-            DescriptiveScalarStatisticsResult summary = TensorSpaceDescriptiveMetricAdapter.AnalyzeScalarPopulation(defined, unit, numericContext, cancellationToken);
-            accounting.TensorSpaceOperations = checked(accounting.TensorSpaceOperations + (summary.Succeeded ? 1 : CountTensorSpaceDiagnostics(summary.Diagnostics)));
+            accounting.PeakAggregateScratchEntries = Math.Max(accounting.PeakAggregateScratchEntries, defined.Count);
+            WindowSensitivityScalarStatisticsOutcome summary = numericalAdapter.AnalyzeScalarPopulation(
+                WindowSensitivityNumericalOperationKind.AggregateStatistics,
+                defined,
+                unit,
+                numericContext,
+                cancellationToken);
+            CompleteOperation(operationEvidence, operationIndex, summary.Succeeded,
+                summary.Diagnostics.Length, summary.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length));
+            accounting.NumericalDiagnosticReferences = checked(accounting.NumericalDiagnosticReferences + summary.Diagnostics.Length);
+            accounting.NumericalWarningReferences = checked(accounting.NumericalWarningReferences + summary.Diagnostics.Sum(diagnostic => diagnostic.Warnings.Length));
             effectiveContext = summary.NumericContext;
             summaryDiagnostics = summary.Diagnostics;
             if (summary.Succeeded && summary.Mean.HasValue && summary.Minimum.HasValue && summary.Maximum.HasValue)
@@ -1550,6 +1890,7 @@ public sealed class WindowSensitivityExecutionWorkflow
     private bool TryCalculateBounds(
         WindowSensitivityPreflightResult preflight,
         WindowSensitivityExecutionResourcePolicy policy,
+        WindowSensitivityPreflightRetentionCounts authoritativePreflightCounts,
         long reconstructedEntries,
         out WindowSensitivityExecutionRetentionCounts expected,
         out string? failure)
@@ -1557,6 +1898,7 @@ public sealed class WindowSensitivityExecutionWorkflow
         int candidateCount = preflight.Candidates.Length;
         long eligibleCells = preflight.Candidates.Sum(candidate => candidate.Configurations.LongCount(cell => cell.EligibilityStatus == WindowSensitivityEligibilityStatus.Eligible));
         long c01Rms = 0;
+        long c01AlternateRms = 0;
         long c03Means = 0;
         long c01Points = 0;
         long c03PairPoints = 0;
@@ -1573,32 +1915,79 @@ public sealed class WindowSensitivityExecutionWorkflow
                 {
                     if (support.Role == WindowExpectedSupportRole.C03Pair) c03Means++;
                     else if (support.Role == WindowExpectedSupportRole.Complete16Matrix) c03Means = checked(c03Means + 12);
-                    if (support.Role == WindowExpectedSupportRole.C01Pair && support.Domain == WindowSupportDomain.FirstDifferences) c01Rms++;
+                    if (support.Role == WindowExpectedSupportRole.C01Pair && support.Domain == WindowSupportDomain.FirstDifferences)
+                    {
+                        c01Rms++;
+                        if (RequiresAlternateMatchedRms(candidate, support)) c01AlternateRms++;
+                    }
                 }
             }
         }
         long aggregateOps = CountPotentialAggregateOperations(preflight);
-        long adapterUpper = checked(eligibleCells * 5 + c01Rms + c03Means + aggregateOps);
-        long tensorSpaceUpper = checked(eligibleCells * 10 + c01Rms + c03Means + aggregateOps);
+        long c01MatchedRmsUpper = checked(c01Rms + c01AlternateRms);
+        long adapterUpper = checked(eligibleCells * 5 + c01MatchedRmsUpper + c03Means + aggregateOps);
+        long tensorSpaceUpper = checked(eligibleCells * 10 + c01MatchedRmsUpper + c03Means + aggregateOps);
         long seriesValues = 0;
+        long principalSeriesValues = 0;
         long aggregateSlots = checked((long)candidateCount * WindowSensitivityExecutionResourcePolicy.HardMaximumAggregateRecords);
         foreach (WindowSensitivityCandidatePreflight candidate in preflight.Candidates)
         foreach (WindowSensitivityConfigurationPreflight cell in candidate.Configurations)
             if (cell.EligibilityStatus == WindowSensitivityEligibilityStatus.Eligible)
+            {
+                principalSeriesValues = checked(principalSeriesValues + cell.ExpectedOutputLength);
                 seriesValues = checked(seriesValues + (4L * cell.ExpectedOutputLength) - 3L);
+            }
         long comparisonRecords = checked((long)candidateCount * 48);
         long comparisonPoints = checked(c01Points + c03PairPoints + c03PrimaryPoints);
         expected = new WindowSensitivityExecutionRetentionCounts(
             candidateCount, checked((long)candidateCount * 16), eligibleCells, adapterUpper, tensorSpaceUpper,
+            c01MatchedRmsUpper,
             reconstructedEntries, seriesValues, comparisonRecords, comparisonPoints, c01Points,
             c03PairPoints, c03PrimaryPoints, WindowSensitivityExecutionResourcePolicy.HardMaximumAggregateRecords,
             aggregateSlots, policy.MaximumDiagnosticReferences)
         {
             WarningReferences = policy.MaximumWarningReferences,
+            AuthoritativePreflightRevalidationEntries = policy.MaximumAuthoritativePreflightRevalidationEntries,
+            FittingSnapshotDecimalValues = policy.MaximumFittingSnapshotDecimalValues,
+            WarmupDecimalValues = policy.MaximumWarmupDecimalValues,
+            AuthoritativePreflightSupportIndexOperandOccurrences = WindowSensitivitySupportAccounting.AcceptedCombinedSupportOperandLimit,
+            AuthoritativePreflightPeakSupportIndexOperandEntries = policy.MaximumPeakTemporarySupportIndexOperandEntries,
+            RetainedOriginalSeriesValues = policy.MaximumRetainedOriginalSeriesValues,
+            RealizedSupportRecords = policy.MaximumRealizedSupportRecords,
+            RealizedSupportPointRecords = policy.MaximumRealizedSupportPointRecords,
+            RealizedSupportOperandOccurrences = policy.MaximumRealizedSupportOperandOccurrences,
+            SourceMappingReferenceOccurrences = policy.MaximumSourceMappingReferenceOccurrences,
+            MetricRecords = policy.MaximumMetricRecords,
+            ComparisonMetricRecords = policy.MaximumComparisonMetricRecords,
+            C02MetricRecords = policy.MaximumC02MetricRecords,
+            C02ScalarValueOccurrences = policy.MaximumC02ScalarValueOccurrences,
+            ScalarValueOccurrences = policy.MaximumScalarValueOccurrences,
+            C03ComparisonOperandOccurrences = policy.MaximumC03ComparisonOperandOccurrences,
+            C03PrimaryPairOperandOccurrences = policy.MaximumC03PrimaryPairOperandOccurrences,
+            C03SupplementaryMeanRecords = checked((long)candidateCount * 48),
+            C03PrimaryMeanRecords = checked((long)candidateCount * 48),
+            LocalTransformationContextIdentityCalculations = policy.MaximumLocalTransformationContextIdentityCalculations,
+            C01RmsScratchValueOccurrences = policy.MaximumC01RmsScratchValueOccurrences,
+            PrincipalSeriesValues = principalSeriesValues,
+            NumericalDiagnosticReferences = policy.MaximumDiagnosticReferences,
+            NumericalWarningReferences = policy.MaximumWarningReferences,
+            PeakTemporarySupportIndexOperandEntries = policy.MaximumPeakTemporarySupportIndexOperandEntries,
+            PeakC01RmsScratchValues = policy.MaximumPeakC01RmsScratchValues,
+            PeakC01RmsScratchEntries = policy.MaximumPeakC01RmsScratchEntries,
+            PeakC01DirectionScratchEntries = policy.MaximumPeakC01DirectionScratchEntries,
+            PeakC03MeanScratchValues = policy.MaximumPeakC03MeanScratchValues,
+            PeakAggregateScratchEntries = policy.MaximumPeakAggregateScratchEntries,
+            IdentityEncodingBufferBytes = policy.MaximumIdentityEncodingBufferBytes,
         };
-        if (eligibleCells > policy.MaximumConfigurationAttempts) failure = "configuration_attempt_limit";
+        if (authoritativePreflightCounts.TemporaryPreparationDecimalValueEntries > policy.MaximumAuthoritativePreflightRevalidationEntries
+            || authoritativePreflightCounts.TemporarySupportIndexOperandOccurrences + authoritativePreflightCounts.ExpectedSupportOperandOccurrences
+                > WindowSensitivitySupportAccounting.AcceptedCombinedSupportOperandLimit
+            || authoritativePreflightCounts.PeakTemporarySupportIndexOperandEntries > policy.MaximumPeakTemporarySupportIndexOperandEntries)
+            failure = "authoritative_revalidation_resource_limit";
+        else if (eligibleCells > policy.MaximumConfigurationAttempts) failure = "configuration_attempt_limit";
         else if (adapterUpper > policy.MaximumAdapterInvocations) failure = "adapter_invocation_limit";
         else if (tensorSpaceUpper > policy.MaximumTensorSpaceOperations) failure = "tensorspace_operation_limit";
+        else if (c01MatchedRmsUpper > policy.MaximumC01MatchedRmsOperations) failure = "c01_matched_rms_operation_limit";
         else if (reconstructedEntries > policy.MaximumReconstructedPreparationEntries) failure = "reconstructed_preparation_limit";
         else if (seriesValues > policy.MaximumRetainedSeriesValues) failure = "retained_series_value_limit";
         else if (comparisonRecords > policy.MaximumComparisonRecords) failure = "comparison_record_limit";
@@ -1670,8 +2059,48 @@ public sealed class WindowSensitivityExecutionWorkflow
         return rows.Count;
     }
 
+    private static bool RequiresAlternateMatchedRms(
+        WindowSensitivityCandidatePreflight candidate,
+        WindowExpectedComparisonSupport support)
+    {
+        int alternateIndex = support.ConfigurationIndexes[^1];
+        int fullSeriesLength = candidate.Configurations[alternateIndex].ExpectedOutputLength - 1;
+        if (fullSeriesLength < 0 || support.OrderedKeys.Length != fullSeriesLength) return true;
+        bool[] matchedIndexes = new bool[fullSeriesLength];
+        foreach (WindowExpectedSupportPoint point in support.OrderedKeys)
+        {
+            int? resultIndex = null;
+            foreach (WindowExpectedSupportOperand operand in point.OrderedOperands)
+                if (operand.ConfigurationIndex == alternateIndex)
+                    resultIndex = operand.ExpectedResultSeriesLocalIndex;
+            if (!resultIndex.HasValue || resultIndex.Value < 0 || resultIndex.Value >= fullSeriesLength
+                || matchedIndexes[resultIndex.Value]) return true;
+            matchedIndexes[resultIndex.Value] = true;
+        }
+        return matchedIndexes.Any(matched => !matched);
+    }
+
     private static WindowSensitivityExecutionResult Failed(WindowSensitivitySpecification specification, string code) =>
         WindowSensitivityExecutionResult.Failed(specification, DiagnosticPrefix + code);
+
+    private static WindowSensitivityExecutionResult FailedWithNumericalEvidence(
+        WindowSensitivitySpecification specification,
+        string code,
+        IReadOnlyCollection<WindowSensitivityNumericalOperationEvidence> operations)
+    {
+        long adapterInvocations = operations.LongCount(operation => operation.AdapterInvoked);
+        long tensorSpaceReservations = operations.Sum(operation => (long)operation.TensorSpaceOperationReservations);
+        long c01MatchedRmsOperations = operations.LongCount(operation => operation.AdapterInvoked
+            && operation.Operation is WindowSensitivityNumericalOperationKind.C01MatchedIdentityRms
+                or WindowSensitivityNumericalOperationKind.C01MatchedAlternateRms);
+        WindowSensitivityExecutionRetentionCounts actualCounts = new(
+            0, 0, 0, adapterInvocations, tensorSpaceReservations, c01MatchedRmsOperations, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        return WindowSensitivityExecutionResult.Failed(
+            specification,
+            DiagnosticPrefix + code,
+            operations,
+            actualCounts);
+    }
 
     private void Checkpoint(WindowSensitivityExecutionCheckpoint point, CancellationToken token)
     {
@@ -1721,26 +2150,140 @@ public sealed class WindowSensitivityExecutionWorkflow
     {
         public long ConfigurationAttempts;
         public long AdapterInvocations;
-        public long TensorSpaceOperations;
+        public long TensorSpaceOperationsReserved;
+        public long C01MatchedRmsOperations;
         public long ReconstructedPreparationEntries;
         public long RetainedSeriesValues;
+        public long RetainedOriginalSeriesValues;
         public long ComparisonRecords;
         public long ComparisonPoints;
         public long C01MatchedPoints;
+        public long C01RmsScratchValueOccurrences;
         public long C03PairSpecificPoints;
         public long C03PrimaryPoints;
+        public long C03ComparisonOperandOccurrences;
+        public long C03PrimaryPairOperandOccurrences;
+        public long PeakC01RmsScratchValues;
+        public long PeakC01RmsScratchEntries;
+        public long PeakC01DirectionScratchEntries;
+        public long PeakC03MeanScratchValues;
+        public long PeakAggregateScratchEntries;
+        public long NumericalDiagnosticReferences;
+        public long NumericalWarningReferences;
         public long AggregateRecords;
         public long AggregateOriginSlots;
         public long DiagnosticReferences;
         public long WarningReferences;
+        public long AuthoritativePreflightRevalidationEntries;
+        public long AuthoritativePreflightSupportIndexOperandOccurrences;
+        public long AuthoritativePreflightPeakSupportIndexOperandEntries;
+        public long LocalTransformationContextIdentityCalculations;
 
-        public WindowSensitivityExecutionRetentionCounts ToCounts(int candidateCount, int aggregateCount, int failures) => new(
-            candidateCount, checked((long)candidateCount * 16), ConfigurationAttempts, AdapterInvocations, TensorSpaceOperations,
-            ReconstructedPreparationEntries, RetainedSeriesValues, ComparisonRecords, ComparisonPoints, C01MatchedPoints,
-            C03PairSpecificPoints, C03PrimaryPoints, aggregateCount, AggregateOriginSlots, DiagnosticReferences + failures)
+        public WindowSensitivityExecutionRetentionCounts ToCounts(
+            IReadOnlyList<WindowSensitivityCandidateExecution> candidates,
+            IReadOnlyList<WindowSensitivityAggregateRecord> aggregates,
+            int failures,
+            IReadOnlyCollection<WindowSensitivityNumericalOperationEvidence> operations)
         {
-            WarningReferences = WarningReferences,
-        };
+            WindowSensitivityCellExecution[] cells = candidates.SelectMany(candidate => candidate.Configurations).ToArray();
+            WindowSensitivityRealizedSupport[] supports = candidates.SelectMany(candidate => candidate.RealizedSupports).ToArray();
+            WindowSensitivityNumericalOperationEvidence[] operationArray = operations.ToArray();
+            WindowSensitivityFullWindowMetric[] c02Metrics = candidates.SelectMany(candidate => candidate.C02Comparisons)
+                .SelectMany(comparison => comparison.Metrics).ToArray();
+            long metricRecords = cells.Sum(cell => (long)(cell.SignalMetrics?.Metrics.Length ?? 0)
+                    + (cell.ResidualMetrics?.Metrics.Length ?? 0)
+                    + (cell.FirstDifferenceMetrics?.Metrics.Length ?? 0)
+                    + (cell.SecondDifferenceMetrics?.Metrics.Length ?? 0))
+                + candidates.Sum(candidate => candidate.C01Comparisons.Sum(comparison => (long)comparison.Metrics.Length)
+                    + candidate.C02Comparisons.Sum(comparison => (long)comparison.Metrics.Length)
+                    + candidate.C03Comparisons.Sum(comparison => (long)comparison.Domains.Length));
+            long comparisonMetricRecords = candidates.Sum(candidate => candidate.C01Comparisons.Sum(comparison => (long)comparison.Metrics.Length)
+                + candidate.C02Comparisons.Sum(comparison => (long)comparison.Metrics.Length)
+                + candidate.C03Comparisons.Sum(comparison => (long)comparison.Domains.Length));
+            long realizedSupportOperandOccurrences = supports.Sum(support => support.Points.Sum(point => (long)point.Operands.Length));
+            long sourceMappings = cells.Where(cell => cell.Succeeded).Sum(cell =>
+                (long)cell.Transformation!.TransformedSignal.SourceMappings.Length
+                + cell.Transformation.ResidualSignal.SourceMappings.Length
+                + cell.Transformation.OriginalSeries.FittingMappings.Length
+                + cell.Transformation.OriginalSeries.WarmupMappings.Length
+                + cell.FirstDifferenceMetrics!.Series!.Points.Length
+                + cell.SecondDifferenceMetrics!.Series!.Points.Length
+                + new[] { cell.SignalMetrics, cell.ResidualMetrics, cell.FirstDifferenceMetrics, cell.SecondDifferenceMetrics }
+                    .Where(operation => operation is not null)
+                    .Sum(operation => operation!.Metrics.Sum(metric =>
+                        (long)metric.OriginalCoordinateSupport.Length
+                        + metric.ExpectedCoordinateSupport.Length
+                        + (metric.SeriesResult?.Points.Length ?? 0))))
+                + candidates.Sum(candidate => candidate.Preflight.ExpectedSupports.Sum(support => support.OrderedKeys.Sum(point => (long)point.OrderedOperands.Length)))
+                + candidates.Sum(candidate => candidate.C03Comparisons.Sum(comparison => comparison.Domains.Sum(domain =>
+                    domain.Points.Sum(point => (long)point.OrderedOperands.Length))));
+            long principalSeriesValues = cells.Where(cell => cell.Succeeded)
+                .Sum(cell => (long)cell.Transformation!.TransformedSignal.Values.Length);
+            long c02ScalarValueOccurrences = c02Metrics.Sum(metric =>
+                (metric.ReferenceValue.HasValue ? 1L : 0L)
+                + (metric.ComparisonValue.HasValue ? 1L : 0L)
+                + (metric.SignedDifference.HasValue ? 1L : 0L));
+            long scalarValueOccurrences = cells.Sum(cell => (long)(cell.SignalMetrics?.Metrics.Count(metric => metric.Value.HasValue) ?? 0)
+                    + (cell.ResidualMetrics?.Metrics.Count(metric => metric.Value.HasValue) ?? 0)
+                    + (cell.FirstDifferenceMetrics?.Metrics.Count(metric => metric.Value.HasValue) ?? 0)
+                    + (cell.SecondDifferenceMetrics?.Metrics.Count(metric => metric.Value.HasValue) ?? 0))
+                + candidates.Sum(candidate => candidate.C01Comparisons.Sum(comparison => (long)comparison.Metrics.Count(metric => metric.Value.HasValue))
+                    + candidate.C03Comparisons.Sum(comparison => comparison.Domains.Sum(domain => 1L + (long)domain.Points.Length * 3)))
+                + c02ScalarValueOccurrences
+                + aggregates.Sum(aggregate => (long)aggregate.OriginValues.Count(value => value.Value.HasValue)
+                    + (aggregate.Mean.HasValue ? 1L : 0L)
+                    + (aggregate.Minimum.HasValue ? 1L : 0L)
+                    + (aggregate.Maximum.HasValue ? 1L : 0L));
+            long fittingSnapshotValues = candidates.Sum(candidate => candidate.Preflight.Configurations
+                .Select(cell => cell.FittingSupport)
+                .Where(snapshot => snapshot is not null)
+                .DistinctBy(snapshot => snapshot!.FittingSupportIdentity, StringComparer.Ordinal)
+                .Sum(snapshot => (long)snapshot!.FittingValues.Length));
+            long warmupSnapshotValues = candidates.Sum(candidate => candidate.Preflight.Configurations
+                .Select(cell => cell.WarmupSupport)
+                .Where(snapshot => snapshot is not null)
+                .DistinctBy(snapshot => snapshot!.WarmupSupportIdentity, StringComparer.Ordinal)
+                .Sum(snapshot => (long)snapshot!.Values.Length));
+            long diagnostics = operationArray.Sum(operation => (long)operation.DiagnosticReferenceOccurrences);
+            long warnings = operationArray.Sum(operation => (long)operation.WarningReferenceOccurrences);
+            return new WindowSensitivityExecutionRetentionCounts(
+                candidates.Count, checked((long)candidates.Count * 16), ConfigurationAttempts, AdapterInvocations, TensorSpaceOperationsReserved, C01MatchedRmsOperations,
+                ReconstructedPreparationEntries, RetainedSeriesValues, ComparisonRecords, ComparisonPoints, C01MatchedPoints,
+                C03PairSpecificPoints, C03PrimaryPoints, aggregates.Count, AggregateOriginSlots, DiagnosticReferences + failures + diagnostics)
+            {
+                WarningReferences = WarningReferences + warnings,
+                AuthoritativePreflightRevalidationEntries = AuthoritativePreflightRevalidationEntries,
+                AuthoritativePreflightSupportIndexOperandOccurrences = AuthoritativePreflightSupportIndexOperandOccurrences,
+                AuthoritativePreflightPeakSupportIndexOperandEntries = AuthoritativePreflightPeakSupportIndexOperandEntries,
+                FittingSnapshotDecimalValues = fittingSnapshotValues,
+                WarmupDecimalValues = warmupSnapshotValues,
+                RetainedOriginalSeriesValues = RetainedOriginalSeriesValues,
+                PrincipalSeriesValues = principalSeriesValues,
+                RealizedSupportRecords = supports.Length,
+                RealizedSupportPointRecords = supports.Sum(support => (long)support.Points.Length),
+                RealizedSupportOperandOccurrences = realizedSupportOperandOccurrences,
+                SourceMappingReferenceOccurrences = sourceMappings,
+                MetricRecords = metricRecords,
+                ComparisonMetricRecords = comparisonMetricRecords,
+                C02MetricRecords = c02Metrics.Length,
+                C02ScalarValueOccurrences = c02ScalarValueOccurrences,
+                ScalarValueOccurrences = scalarValueOccurrences,
+                C03ComparisonOperandOccurrences = C03ComparisonOperandOccurrences,
+                C03PrimaryPairOperandOccurrences = C03PrimaryPairOperandOccurrences,
+                C03SupplementaryMeanRecords = operationArray.LongCount(operation => operation.Operation == WindowSensitivityNumericalOperationKind.C03SupplementaryMean && operation.AdapterInvoked),
+                C03PrimaryMeanRecords = operationArray.LongCount(operation => operation.Operation == WindowSensitivityNumericalOperationKind.C03PrimaryMean && operation.AdapterInvoked),
+                LocalTransformationContextIdentityCalculations = LocalTransformationContextIdentityCalculations,
+                C01RmsScratchValueOccurrences = C01RmsScratchValueOccurrences,
+                NumericalDiagnosticReferences = diagnostics,
+                NumericalWarningReferences = warnings,
+                PeakTemporarySupportIndexOperandEntries = AuthoritativePreflightPeakSupportIndexOperandEntries,
+                PeakC01RmsScratchValues = PeakC01RmsScratchValues,
+                PeakC01RmsScratchEntries = PeakC01RmsScratchEntries,
+                PeakC01DirectionScratchEntries = PeakC01DirectionScratchEntries,
+                PeakC03MeanScratchValues = PeakC03MeanScratchValues,
+                PeakAggregateScratchEntries = PeakAggregateScratchEntries,
+            };
+        }
     }
 }
 

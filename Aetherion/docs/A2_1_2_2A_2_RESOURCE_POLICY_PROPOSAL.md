@@ -283,3 +283,38 @@ These are checkpoint review findings, not authorization to proceed to implementa
 ## 11. Draft source package disposition
 
 The partial implementation is preserved in the current repository history. CP1 review branch/source location and SHA are to be recorded in the completion report after packaging. Do not merge this checkpoint branch. Do not mark the milestone accepted or complete.
+
+## CP2 architectural disposition and corrections
+
+This addendum preserves the CP1 proposal and its original findings above. CP1 is accepted as an intermediate dependency-recovery/resource-design checkpoint; it does not constitute 2a.2 acceptance. The approved review branch continues the preserved CP1 implementation. TensorSpace remains unchanged, and accepted package versions, archive/assembly hashes, runtime verification and source baseline are not relaxed.
+
+### Accepted decisions
+
+- The `Directory.Build.props` local-feed path correction is approved. The accepted T5 verifier now evaluates `TensorSpaceLocalPackageFeed` through MSBuild and checks it resolves to the Aetherion local package feed before packing or resolving packages.
+- Preserve preflight resource-policy v1 schema, identity, default and admission behavior. Continue enforcing `retained expected-support operand occurrences + cumulative temporary support-index operand construction occurrences <= 12,609,536`. Separately expose peak simultaneously retained temporary support-index entries; it is descriptive accounting and grants no additional cumulative capacity.
+- Keep the 93/94 maximal-history calculations: 12,491,202 and 12,620,628 combined occurrences for fully eligible origins ending at N=600. Ninety-three is not a universal candidate maximum.
+- The C01 matched-RMS resource increase is approved: up to 3,840 matched RMS calls, 50,768 adapter invocations and 71,248 TensorSpace reservations. The additional 768 alternate RMS calls are three per candidate; use exact operand/support/context equivalence before reusing a full-series RMS.
+- The partial execution-policy v1 schema was never accepted/frozen. Finalize this draft v1 with the approved resource fields, including the C01 increase; no new v2 is needed solely because this unaccepted draft changed. Existing 2a.1 and earlier identity schemas/vectors remain unchanged.
+- Numerical general-purpose operations remain owned by accepted TensorSpace T5. The Aetherion adapter's `AnalyzeRmsPopulation()` delegates to the approved T5 statistics capability. No TensorSpace modification or new dependency approval is authorized.
+
+### Corrected resource inventories
+
+The CP1 inventory above is historical. Apply these implementation-backed F1–F5 corrections for CP2:
+
+1. **F1 principal series:** W01=996, W02=2,004, W03=4,020 and W04=9,560 values at N=600. The complete-origin formula is `7,020 + 16*N - 40` (16,580 at N=600); the 256-origin structural ceiling is 4,244,480. Exact variable output lengths are validated, and structural maximum does not imply admission under every effective policy.
+2. **F2 C02:** 12 groups per candidate, 14 metric records per group, 168 records per candidate and 43,008 structural records; up to 129,024 reference/alternate/difference scalar value occurrences.
+3. **F3 C03 primary:** select designated pairs from the complete ordered all-16 intersection. Retain only the designated alternate/reference pair operands in each primary point and share immutable all-16 support identity/evidence. Structural primary points: `12 * (63 + 63 + 62 + 61) * 256 = 764,928`. Pair operand occurrences: `12 * 2 * (63 + 63 + 2*62 + 3*61) * 256 = 2,660,352`.
+4. **F4 C01:** `9*N + 3,936` points/candidate (9,336 at N=600). The naive 256-origin product is 2,390,016; the schedule-aware bound is 2,096,256. Preserve 2,383,872 as the effective cap, which is an additional conservative guard.
+5. **F5 comparison inventory:** 48 comparison groups/candidate are only the grouping representation (12 C01, 12 C02, 24 C03 role-specific); C03 has 96 domain summaries/candidate. Track metric records, point records, operand/scalar occurrences, support evidence, source mappings and population associations separately.
+
+### Execution accounting and lifecycle
+
+The CP2 execution policy also accounts for original-series decimal values; realized support records, points and operands; source-mapping references; metric records and scalar values; C01 RMS/direction scratch; C02 values/differences; C03 primary/supplementary means and pair-only operands; local transformation-context identity work; nested diagnostics and warnings; peak logical scratch; and cumulative authoritative revalidation/reconstruction/identity-generation work. All formulas use checked wide arithmetic. These limits are evidence/work bounds, not process-memory or elapsed-time guarantees. Adapter calls are reserved before invocation; reserved capacity is distinct from observed T5 attempts, which remain nullable when T5 exposes no reliable attempt counter. Per-call `NumericBudget` semantics remain unchanged.
+
+### Current implementation and review state
+
+The runner reloads source/import evidence, reconstructs the schedule/specification and preflight, validates retained candidate evidence, reconstructs fitting/warm-up preparation and support coordinates, then starts numerical calls. The execution policy is sequential. C01/C02/C03 comparisons preserve typed unavailable/undefined/failure states; failed configurations do not contribute to eligible successful aggregates. Exactly 57 unique population keys and 1,872 aggregate rows are the frozen output inventory; aggregate statistics use T5 and equal-origin weighting without supplementary fallback.
+
+The required CP2 design records are [controlled execution](A2_1_2_2A_2_CONTROLLED_EXECUTION.md), [comparison and aggregation](A2_1_2_2A_2_COMPARISON_AND_AGGREGATION.md), and [identity/resource contracts](A2_1_2_2A_2_IDENTITY_AND_RESOURCE_CONTRACTS.md). A compact, reproducible execution validation evidence file is maintained under `docs/evidence/`. The 43 accepted preflight reference vectors remain intact. Complete independent production-to-reference study-level L01–L15 verification is deferred to 2a.3.
+
+**Disposition:** CP2 remains an implementation candidate pending final review. Do not merge into main, mark architectural acceptance, begin 2a.3, or run a complete L01–L15 scientific study.

@@ -533,7 +533,46 @@ public sealed record WindowSensitivityPreflightRetentionCounts(
     long TemporaryPreparationMappingValueEntries,
     long TemporaryPreparationDecimalValueEntries,
     long TemporaryPreparationSourceMappingReferences,
-    long TemporarySupportIndexOperandOccurrences);
+    long TemporarySupportIndexOperandOccurrences)
+{
+    public long PeakTemporarySupportIndexOperandEntries { get; init; }
+}
+
+public static class WindowSensitivitySupportAccounting
+{
+    public const long AcceptedCombinedSupportOperandLimit = 12_609_536;
+
+    public static long RetainedExpectedSupportOperandOccurrences(int expandingFittingCount)
+    {
+        ValidateExpandingFittingCount(expandingFittingCount);
+        return checked((24L * expandingFittingCount) + 34_856);
+    }
+
+    public static long CumulativeTemporarySupportIndexOperandOccurrences(int expandingFittingCount)
+    {
+        ValidateExpandingFittingCount(expandingFittingCount);
+        return checked((80L * expandingFittingCount) + 41_842);
+    }
+
+    public static long CombinedSupportOperandOccurrences(int expandingFittingCount) => checked(
+        RetainedExpectedSupportOperandOccurrences(expandingFittingCount)
+        + CumulativeTemporarySupportIndexOperandOccurrences(expandingFittingCount));
+
+    public static long CombinedOccurrencesForOriginsEndingAt600(int fullyEligibleOriginCount)
+    {
+        if (fullyEligibleOriginCount < 0 || fullyEligibleOriginCount > 345)
+            throw new ArgumentOutOfRangeException(nameof(fullyEligibleOriginCount));
+        long count = fullyEligibleOriginCount;
+        long sumFittingCounts = checked(count * (1_201L - count) / 2);
+        return checked((104L * sumFittingCounts) + (76_698L * count));
+    }
+
+    private static void ValidateExpandingFittingCount(int expandingFittingCount)
+    {
+        if (expandingFittingCount < 256 || expandingFittingCount > 600)
+            throw new ArgumentOutOfRangeException(nameof(expandingFittingCount));
+    }
+}
 
 public sealed class WindowSensitivityPreflightResult
 {
@@ -640,6 +679,7 @@ public sealed class WindowSensitivityPreflightResult
         long supportStates = 0;
         long supportPoints = 0;
         long supportOperands = 0;
+        long peakTemporarySupportIndexEntries = 0;
         long diagnosticReferences = 0;
         long warningReferences = 0;
         foreach (WindowSensitivityCandidatePreflight candidate in candidates)
@@ -671,6 +711,19 @@ public sealed class WindowSensitivityPreflightResult
                 foreach (WindowExpectedSupportPoint point in support.OrderedKeys)
                 {
                     supportOperands = checked(supportOperands + point.OrderedOperands.Length);
+                }
+                if (support.ConfigurationIndexes.All(index => candidate.Configurations[index].EligibilityStatus == WindowSensitivityEligibilityStatus.Eligible))
+                {
+                    int stencilWidth = support.Domain switch
+                    {
+                        WindowSupportDomain.Levels or WindowSupportDomain.EndpointAlignedResiduals => 1,
+                        WindowSupportDomain.FirstDifferences => 2,
+                        WindowSupportDomain.SecondDifferences => 3,
+                        _ => throw new ArgumentOutOfRangeException(nameof(support)),
+                    };
+                    long currentIndexEntries = checked(support.ConfigurationIndexes.Sum(index =>
+                        (long)Math.Max(0, candidate.Configurations[index].ExpectedOutputLength - stencilWidth + 1) * stencilWidth));
+                    peakTemporarySupportIndexEntries = Math.Max(peakTemporarySupportIndexEntries, currentIndexEntries);
                 }
             }
             diagnosticReferences = checked(diagnosticReferences + candidate.ExclusionReasonCodes.Length);
@@ -726,6 +779,8 @@ public sealed class WindowSensitivityPreflightResult
             || actual.WarningReferenceOccurrences != warningReferences
             || actual.TemporaryPreparationMappingValueEntries != actual.TemporaryPreparationDecimalValueEntries
             || actual.TemporaryPreparationMappingValueEntries != actual.TemporaryPreparationSourceMappingReferences
+            || actual.PeakTemporarySupportIndexOperandEntries != peakTemporarySupportIndexEntries
+            || actual.PeakTemporarySupportIndexOperandEntries > actual.TemporarySupportIndexOperandOccurrences
             || actual.TemporaryPreparationMappingValueEntries > specification.ResourcePolicy.MaximumTemporaryPreparationMappingValueEntries
             || actual.TemporarySupportIndexOperandOccurrences > specification.ResourcePolicy.MaximumExpectedSupportOperandOccurrences
             || actual.ExpectedSupportOperandOccurrences > specification.ResourcePolicy.MaximumExpectedSupportOperandOccurrences - actual.TemporarySupportIndexOperandOccurrences)
@@ -746,6 +801,7 @@ public sealed class WindowSensitivityPreflightResult
         counts.DiagnosticReferenceOccurrences, counts.WarningReferenceOccurrences,
         counts.TemporaryPreparationMappingValueEntries, counts.TemporaryPreparationDecimalValueEntries,
         counts.TemporaryPreparationSourceMappingReferences, counts.TemporarySupportIndexOperandOccurrences,
+        counts.PeakTemporarySupportIndexOperandEntries,
     ];
 }
 

@@ -61,22 +61,126 @@ public enum WindowSensitivityAggregateValueRole
     C03MeanDifference = 5,
 }
 
+public enum WindowSensitivityNumericalOperationKind
+{
+    ConfigurationTransformation = 0,
+    SignalMetrics = 1,
+    ResidualMetrics = 2,
+    FirstDifferenceMetrics = 3,
+    SecondDifferenceMetrics = 4,
+    C01MatchedIdentityRms = 5,
+    C03SupplementaryMean = 6,
+    C03PrimaryMean = 7,
+    AggregateStatistics = 8,
+    C01MatchedAlternateRms = 9,
+}
+
+public enum WindowSensitivityNumericalOperationStatus
+{
+    NotAttempted = 0,
+    AttemptedSucceeded = 1,
+    AttemptedFailed = 2,
+}
+
+public sealed record WindowSensitivityNumericalOperationEvidence
+{
+    public WindowSensitivityNumericalOperationEvidence(
+        int candidateOrdinal,
+        int? configurationIndex,
+        string evidenceKey,
+        WindowSensitivityNumericalOperationKind operation,
+        WindowSensitivityNumericalOperationStatus status,
+        bool adapterInvoked,
+        int tensorSpaceOperationReservations,
+        int? tensorSpaceOperationAttemptsObserved,
+        int diagnosticReferenceOccurrences,
+        int warningReferenceOccurrences)
+    {
+        if (candidateOrdinal < -1 || configurationIndex is < 0 or >= 16
+            || string.IsNullOrWhiteSpace(evidenceKey) || !Enum.IsDefined(operation) || !Enum.IsDefined(status)
+            || adapterInvoked != (status != WindowSensitivityNumericalOperationStatus.NotAttempted)
+            || tensorSpaceOperationReservations < 0 || tensorSpaceOperationAttemptsObserved is < 0
+            || (tensorSpaceOperationAttemptsObserved.HasValue && tensorSpaceOperationAttemptsObserved > tensorSpaceOperationReservations)
+            || diagnosticReferenceOccurrences < 0 || warningReferenceOccurrences < 0)
+            throw new ArgumentOutOfRangeException(nameof(status));
+        CandidateOrdinal = candidateOrdinal;
+        ConfigurationIndex = configurationIndex;
+        EvidenceKey = evidenceKey.Trim();
+        Operation = operation;
+        Status = status;
+        AdapterInvoked = adapterInvoked;
+        TensorSpaceOperationReservations = tensorSpaceOperationReservations;
+        TensorSpaceOperationAttemptsObserved = tensorSpaceOperationAttemptsObserved;
+        DiagnosticReferenceOccurrences = diagnosticReferenceOccurrences;
+        WarningReferenceOccurrences = warningReferenceOccurrences;
+    }
+
+    public int CandidateOrdinal { get; }
+    public int? ConfigurationIndex { get; }
+    public string EvidenceKey { get; }
+    public WindowSensitivityNumericalOperationKind Operation { get; }
+    public WindowSensitivityNumericalOperationStatus Status { get; }
+    public bool AdapterInvoked { get; }
+    public int TensorSpaceOperationReservations { get; }
+    public int? TensorSpaceOperationAttemptsObserved { get; }
+    public int DiagnosticReferenceOccurrences { get; }
+    public int WarningReferenceOccurrences { get; }
+}
+
 public sealed record WindowSensitivityExecutionResourcePolicy
 {
     public const int HardMaximumConfigurationAttempts = 4_096;
-    public const int HardMaximumAdapterInvocations = 50_000;
-    public const int HardMaximumTensorSpaceOperations = 70_480;
+    public const int HardMaximumC01MatchedRmsOperations = 3_840;
+    public const int HardMaximumAdapterInvocations = 50_768;
+    public const int HardMaximumTensorSpaceOperations = 71_248;
     public const long HardMaximumRetainedSeriesValues = 4_244_480;
     public const long HardMaximumReconstructedPreparationEntries = 1_071_360;
     public const int HardMaximumComparisonRecords = 12_288;
     public const long HardMaximumComparisonPoints = 5_000_000;
     public const long HardMaximumC01MatchedPoints = 2_383_872;
     public const long HardMaximumC03PairSpecificPoints = 1_281_024;
-    public const long HardMaximumC03PrimaryPoints = 1_281_024;
+    public const long HardMaximumC03PrimaryPoints = 764_928;
     public const int HardMaximumAggregateRecords = 1_872;
     public const long HardMaximumAggregateOriginSlots = 479_232;
     public const long HardMaximumDiagnosticReferences = 100_000;
     public const long HardMaximumWarningReferences = 1_000_000;
+    public const long HardMaximumAuthoritativePreflightRevalidationEntries = 1_071_360;
+    public const long HardMaximumFittingSnapshotDecimalValues = 266_496;
+    public const long HardMaximumWarmupDecimalValues = 5_376;
+    public const long HardMaximumRetainedOriginalSeriesValues = 1_071_360;
+    public const long HardMaximumRealizedSupportRecords = 22_528;
+    public const long HardMaximumRealizedSupportPointRecords = 3_734_784;
+    public const long HardMaximumRealizedSupportOperandOccurrences = 12_609_536;
+    public const long HardMaximumSourceMappingReferenceOccurrences = 173_523_200;
+    public const long HardMaximumMetricRecords = 147_280;
+    public const long HardMaximumComparisonMetricRecords = 79_872;
+    public const int HardMaximumPeakC01RmsScratchEntries = 1_196;
+    public long MaximumAuthoritativePreflightRevalidationEntries => HardMaximumAuthoritativePreflightRevalidationEntries;
+    public long MaximumFittingSnapshotDecimalValues => HardMaximumFittingSnapshotDecimalValues;
+    public long MaximumWarmupDecimalValues => HardMaximumWarmupDecimalValues;
+    public long MaximumRetainedOriginalSeriesValues => HardMaximumRetainedOriginalSeriesValues;
+    public long MaximumRealizedSupportRecords => HardMaximumRealizedSupportRecords;
+    public long MaximumRealizedSupportPointRecords => HardMaximumRealizedSupportPointRecords;
+    public long MaximumRealizedSupportOperandOccurrences => HardMaximumRealizedSupportOperandOccurrences;
+    public long MaximumSourceMappingReferenceOccurrences => HardMaximumSourceMappingReferenceOccurrences;
+    public long MaximumMetricRecords => HardMaximumMetricRecords;
+    public long MaximumComparisonMetricRecords => HardMaximumComparisonMetricRecords;
+    public long MaximumC02MetricRecords => 43_008;
+    public long MaximumC02ScalarValueOccurrences => 129_024;
+    public long MaximumScalarValueOccurrences => 708_080;
+    public long MaximumC03ComparisonOperandOccurrences => 7_127_040;
+    public long MaximumC03PrimaryPairOperandOccurrences => 2_660_352;
+    public long MaximumC03MeanRecords => 24_576;
+    public long MaximumLocalTransformationContextIdentityCalculations => 7_127_040;
+    public long MaximumC01RmsScratchValueOccurrences => 2_383_872;
+    public int MaximumC01MatchedRmsOperations { get; }
+    public int MaximumPeakTemporarySupportIndexOperandEntries => 12_375;
+    public int MaximumPeakC01RmsScratchValues => 598;
+    public int MaximumPeakC01RmsScratchEntries => HardMaximumPeakC01RmsScratchEntries;
+    public int MaximumPeakC01DirectionScratchEntries => 1_209;
+    public int MaximumPeakC03MeanScratchValues => 126;
+    public int MaximumPeakAggregateScratchEntries => 512;
+    public int MaximumIdentityEncodingBufferBytes => 4_096;
 
     public WindowSensitivityExecutionResourcePolicy(
         int maximumConfigurationAttempts = HardMaximumConfigurationAttempts,
@@ -92,7 +196,8 @@ public sealed record WindowSensitivityExecutionResourcePolicy
         int maximumAggregateRecords = HardMaximumAggregateRecords,
         long maximumAggregateOriginSlots = HardMaximumAggregateOriginSlots,
         long maximumDiagnosticReferences = HardMaximumDiagnosticReferences,
-        long maximumWarningReferences = HardMaximumWarningReferences)
+        long maximumWarningReferences = HardMaximumWarningReferences,
+        int maximumC01MatchedRmsOperations = HardMaximumC01MatchedRmsOperations)
     {
         Validate(maximumConfigurationAttempts, 0, HardMaximumConfigurationAttempts, nameof(maximumConfigurationAttempts));
         Validate(maximumAdapterInvocations, 0, HardMaximumAdapterInvocations, nameof(maximumAdapterInvocations));
@@ -108,6 +213,7 @@ public sealed record WindowSensitivityExecutionResourcePolicy
         Validate(maximumAggregateOriginSlots, 0, HardMaximumAggregateOriginSlots, nameof(maximumAggregateOriginSlots));
         Validate(maximumDiagnosticReferences, 0, HardMaximumDiagnosticReferences, nameof(maximumDiagnosticReferences));
         Validate(maximumWarningReferences, 0, HardMaximumWarningReferences, nameof(maximumWarningReferences));
+        Validate(maximumC01MatchedRmsOperations, 0, HardMaximumC01MatchedRmsOperations, nameof(maximumC01MatchedRmsOperations));
         MaximumConfigurationAttempts = maximumConfigurationAttempts;
         MaximumAdapterInvocations = maximumAdapterInvocations;
         MaximumTensorSpaceOperations = maximumTensorSpaceOperations;
@@ -122,6 +228,7 @@ public sealed record WindowSensitivityExecutionResourcePolicy
         MaximumAggregateOriginSlots = maximumAggregateOriginSlots;
         MaximumDiagnosticReferences = maximumDiagnosticReferences;
         MaximumWarningReferences = maximumWarningReferences;
+        MaximumC01MatchedRmsOperations = maximumC01MatchedRmsOperations;
     }
 
     public static WindowSensitivityExecutionResourcePolicy Default { get; } = new();
@@ -154,7 +261,8 @@ public sealed record WindowSensitivityExecutionResourcePolicy
         && MaximumAggregateRecords <= limit.MaximumAggregateRecords
         && MaximumAggregateOriginSlots <= limit.MaximumAggregateOriginSlots
         && MaximumDiagnosticReferences <= limit.MaximumDiagnosticReferences
-        && MaximumWarningReferences <= limit.MaximumWarningReferences;
+        && MaximumWarningReferences <= limit.MaximumWarningReferences
+        && MaximumC01MatchedRmsOperations <= limit.MaximumC01MatchedRmsOperations;
 
     private static void Validate(int value, int minimum, int maximum, string name)
     {
@@ -172,7 +280,8 @@ public sealed record WindowSensitivityExecutionRetentionCounts(
     long ConfigurationRecords,
     long AttemptedConfigurations,
     long AdapterInvocations,
-    long TensorSpaceOperations,
+    long TensorSpaceOperationsReserved,
+    long C01MatchedRmsOperations,
     long ReconstructedPreparationEntries,
     long RetainedSeriesValues,
     long ComparisonRecords,
@@ -185,6 +294,38 @@ public sealed record WindowSensitivityExecutionRetentionCounts(
     long DiagnosticReferences)
 {
     public long WarningReferences { get; init; }
+    public long AuthoritativePreflightRevalidationEntries { get; init; }
+    public long AuthoritativePreflightSupportIndexOperandOccurrences { get; init; }
+    public long AuthoritativePreflightPeakSupportIndexOperandEntries { get; init; }
+    public long FittingSnapshotDecimalValues { get; init; }
+    public long WarmupDecimalValues { get; init; }
+    public long RetainedOriginalSeriesValues { get; init; }
+    public long PrincipalSeriesValues { get; init; }
+    public long RealizedSupportRecords { get; init; }
+    public long RealizedSupportPointRecords { get; init; }
+    public long RealizedSupportOperandOccurrences { get; init; }
+    public long SourceMappingReferenceOccurrences { get; init; }
+    public long MetricRecords { get; init; }
+    public long ComparisonMetricRecords { get; init; }
+    public long C02MetricRecords { get; init; }
+    public long C02ScalarValueOccurrences { get; init; }
+    public long ScalarValueOccurrences { get; init; }
+    public long C03ComparisonOperandOccurrences { get; init; }
+    public long C03PrimaryPairOperandOccurrences { get; init; }
+    public long C03SupplementaryMeanRecords { get; init; }
+    public long C03PrimaryMeanRecords { get; init; }
+    public long LocalTransformationContextIdentityCalculations { get; init; }
+    public long C01RmsScratchValueOccurrences { get; init; }
+    public long NumericalDiagnosticReferences { get; init; }
+    public long NumericalWarningReferences { get; init; }
+    public long PeakTemporarySupportIndexOperandEntries { get; init; }
+    public long PeakC01RmsScratchValues { get; init; }
+    public long PeakC01RmsScratchEntries { get; init; }
+    public long PeakC01DirectionScratchEntries { get; init; }
+    public long PeakC03MeanScratchValues { get; init; }
+    public long PeakAggregateScratchEntries { get; init; }
+    public long IdentityEncodingBufferBytes { get; init; }
+    public long? TensorSpaceOperationAttemptsObserved { get; init; }
 }
 
 public sealed class WindowSensitivityCellExecution
@@ -567,6 +708,7 @@ public sealed class WindowSensitivityC03Point
 {
     internal WindowSensitivityC03Point(
         string authoritativeKey,
+        WindowSensitivityRealizedSupport supportEvidence,
         IEnumerable<WindowSensitivityComparisonOperand> orderedOperands,
         int leftConfigurationIndex,
         int rightConfigurationIndex,
@@ -577,18 +719,33 @@ public sealed class WindowSensitivityC03Point
         WindowSensitivityPredicateState numericalAgreement)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(authoritativeKey);
+        ArgumentNullException.ThrowIfNull(supportEvidence);
         ArgumentNullException.ThrowIfNull(orderedOperands);
         OrderedOperands = orderedOperands.ToImmutableArray();
         LeftOutputContextIdentities = leftOutputContextIdentities.ToImmutableArray();
         RightOutputContextIdentities = rightOutputContextIdentities.ToImmutableArray();
-        if (OrderedOperands.IsEmpty || OrderedOperands.Length > 48 || !OrderedOperands.Any(operand => operand.ConfigurationIndex == leftConfigurationIndex)
-            || !OrderedOperands.Any(operand => operand.ConfigurationIndex == rightConfigurationIndex)
+        int stencilWidth = supportEvidence.Expected.Domain switch
+        {
+            WindowSupportDomain.Levels or WindowSupportDomain.EndpointAlignedResiduals => 1,
+            WindowSupportDomain.FirstDifferences => 2,
+            WindowSupportDomain.SecondDifferences => 3,
+            _ => throw new ArgumentOutOfRangeException(nameof(supportEvidence)),
+        };
+        WindowSensitivityRealizedSupportPoint? supportPoint = supportEvidence.Points
+            .FirstOrDefault(point => StringComparer.Ordinal.Equals(point.AuthoritativeKey, authoritativeKey));
+        WindowSensitivityComparisonOperand[] expectedOperands = supportPoint is null
+            ? []
+            : [.. SelectConfigurationOperands(supportPoint, leftConfigurationIndex), .. SelectConfigurationOperands(supportPoint, rightConfigurationIndex)];
+        if (supportPoint is null || OrderedOperands.Length != stencilWidth * 2
+            || !OrderedOperands.SequenceEqual(expectedOperands)
+            || supportEvidence.Expected.Role is not (WindowExpectedSupportRole.C03Pair or WindowExpectedSupportRole.Complete16Matrix)
             || LeftOutputContextIdentities.IsEmpty || LeftOutputContextIdentities.Length > 3
             || RightOutputContextIdentities.Length != LeftOutputContextIdentities.Length
             || !Enum.IsDefined(numericalAgreement)
             || !double.IsFinite(leftValue) || !double.IsFinite(rightValue))
             throw new ArgumentException("C03 points require the ordered source operands for both selected configurations.", nameof(orderedOperands));
         AuthoritativeKey = authoritativeKey;
+        SupportEvidence = supportEvidence;
         LeftConfigurationIndex = leftConfigurationIndex;
         RightConfigurationIndex = rightConfigurationIndex;
         LeftValue = leftValue;
@@ -607,6 +764,7 @@ public sealed class WindowSensitivityC03Point
             && NumericalAgreement != WindowSensitivityPredicateState.EstablishedTrue;
     }
     public string AuthoritativeKey { get; }
+    public WindowSensitivityRealizedSupport SupportEvidence { get; }
     public ImmutableArray<WindowSensitivityComparisonOperand> OrderedOperands { get; }
     public int LeftConfigurationIndex { get; }
     public int RightConfigurationIndex { get; }
@@ -626,23 +784,42 @@ public sealed class WindowSensitivityC03Point
         if (!double.IsFinite(difference)) throw new ArithmeticException("Pointwise signed difference is non-finite.");
         return difference;
     }
+
+    private static IEnumerable<WindowSensitivityComparisonOperand> SelectConfigurationOperands(
+        WindowSensitivityRealizedSupportPoint point,
+        int configurationIndex) => point.Operands
+        .Where(operand => operand.Expected.ConfigurationIndex == configurationIndex)
+        .Select(operand => new WindowSensitivityComparisonOperand(
+            operand.Expected.ConfigurationIndex,
+            operand.Expected.ExpectedResultSeriesLocalIndex,
+            operand.Expected.TransformedValueOperandLocalIndex,
+            operand.Expected.FittingRelativeCoordinate,
+            (double)operand.Expected.ExpectedNumericalEvaluationCoordinate,
+            operand.Expected.ExpectedAvailabilityCoordinate,
+            operand.Expected.SourceMapping,
+            operand.Value));
 }
 
 public sealed class WindowSensitivityC03DomainSummary
 {
-    internal WindowSensitivityC03DomainSummary(WindowSupportDomain domain, string expectedIdentity, string realizedIdentity, int expectedCount, WindowSensitivityComparisonMetric metric, IEnumerable<WindowSensitivityC03Point> points)
+    internal WindowSensitivityC03DomainSummary(WindowSensitivityRealizedSupport supportEvidence, WindowSensitivityComparisonMetric metric, IEnumerable<WindowSensitivityC03Point> points)
     {
+        ArgumentNullException.ThrowIfNull(supportEvidence);
         ArgumentNullException.ThrowIfNull(metric);
         ArgumentNullException.ThrowIfNull(points);
         Points = points.ToImmutableArray();
-        if (expectedCount < 0 || Points.Length > expectedCount || Points.Length > WindowSensitivityResourcePolicy.HardMaximumExpandingFittingObservations)
-            throw new ArgumentOutOfRangeException(nameof(expectedCount));
-        Domain = domain;
-        ExpectedIdentity = expectedIdentity;
-        RealizedIdentity = realizedIdentity;
-        ExpectedCount = expectedCount;
+        if (Points.Length > supportEvidence.Expected.OrderedKeys.Length
+            || Points.Length > WindowSensitivityResourcePolicy.HardMaximumExpandingFittingObservations
+            || Points.Any(point => !ReferenceEquals(point.SupportEvidence, supportEvidence)))
+            throw new ArgumentOutOfRangeException(nameof(points));
+        SupportEvidence = supportEvidence;
+        Domain = supportEvidence.Expected.Domain;
+        ExpectedIdentity = supportEvidence.Expected.ExpectedSupportIdentity;
+        RealizedIdentity = supportEvidence.Identity;
+        ExpectedCount = supportEvidence.Expected.OrderedKeys.Length;
         Metric = metric;
     }
+    public WindowSensitivityRealizedSupport SupportEvidence { get; }
     public WindowSupportDomain Domain { get; }
     public string ExpectedIdentity { get; }
     public string RealizedIdentity { get; }
@@ -812,6 +989,7 @@ public sealed class WindowSensitivityExecutionResult
         string preflightIdentity,
         IEnumerable<WindowSensitivityCandidateExecution> candidates,
         IEnumerable<WindowSensitivityAggregateRecord> aggregates,
+        IEnumerable<WindowSensitivityNumericalOperationEvidence> numericalOperations,
         WindowSensitivityExecutionRetentionCounts expectedCounts,
         WindowSensitivityExecutionRetentionCounts actualCounts,
         string? executionPolicyIdentity,
@@ -826,6 +1004,7 @@ public sealed class WindowSensitivityExecutionResult
         if (!Enum.IsDefined(status)) throw new ArgumentOutOfRangeException(nameof(status));
         Candidates = Materialize(candidates, specification.ResourcePolicy.MaximumCandidateOrigins);
         Aggregates = Materialize(aggregates, WindowSensitivityExecutionResourcePolicy.HardMaximumAggregateRecords);
+        NumericalOperations = Materialize(numericalOperations, WindowSensitivityExecutionResourcePolicy.HardMaximumAdapterInvocations);
         FailureCodes = MaterializeCodes(failureCodes, WindowSensitivityExecutionResourcePolicy.HardMaximumDiagnosticReferences);
         bool failed = status == WindowSensitivityExecutionLifecycleStatus.Failed;
         long expectedAttempts = Candidates.Sum(candidate => candidate.Preflight.Configurations.LongCount(
@@ -843,6 +1022,18 @@ public sealed class WindowSensitivityExecutionResult
             .Sum(cell => (long)cell.Transformation!.TransformedSignal.Values.Length
                 + cell.Transformation.ResidualSignal.Values.Length
                 + cell.DifferenceSeries.Sum(series => (long)series.Points.Length)));
+        long invokedAdapters = NumericalOperations.LongCount(operation => operation.AdapterInvoked);
+        long reservedTensorSpaceOperations = NumericalOperations.Sum(operation => (long)operation.TensorSpaceOperationReservations);
+        long c01MatchedRmsOperations = NumericalOperations.LongCount(operation => operation.AdapterInvoked
+            && operation.Operation is WindowSensitivityNumericalOperationKind.C01MatchedIdentityRms
+                or WindowSensitivityNumericalOperationKind.C01MatchedAlternateRms);
+        if (NumericalOperations.Any(operation => operation.AdapterInvoked
+                != (operation.Status != WindowSensitivityNumericalOperationStatus.NotAttempted))
+            || invokedAdapters != actualCounts.AdapterInvocations
+            || reservedTensorSpaceOperations != actualCounts.TensorSpaceOperationsReserved
+            || c01MatchedRmsOperations != actualCounts.C01MatchedRmsOperations
+            || actualCounts.TensorSpaceOperationAttemptsObserved.HasValue)
+            throw new ArgumentException("Operation evidence and reserved numerical capacity do not reconcile.", nameof(numericalOperations));
         if (failed
             ? Candidates.Length != 0 || !Aggregates.IsEmpty || FailureCodes.IsEmpty || executionPolicyIdentity is not null
                 || numericalResultIdentity is not null || resultContentIdentity is not null || dependencyEvidence is not null
@@ -861,10 +1052,15 @@ public sealed class WindowSensitivityExecutionResult
             || actualCounts.ConfigurationRecords != checked((long)Candidates.Length * 16)
             || actualCounts.AttemptedConfigurations != expectedAttempts
             || actualCounts.AdapterInvocations > expectedCounts.AdapterInvocations
-            || actualCounts.TensorSpaceOperations > expectedCounts.TensorSpaceOperations
+            || actualCounts.TensorSpaceOperationsReserved > expectedCounts.TensorSpaceOperationsReserved
+            || actualCounts.C01MatchedRmsOperations > expectedCounts.C01MatchedRmsOperations
+            || actualCounts.PeakC01RmsScratchEntries > expectedCounts.PeakC01RmsScratchEntries
             || actualCounts.ReconstructedPreparationEntries > expectedCounts.ReconstructedPreparationEntries
             || actualCounts.RetainedSeriesValues != expectedSeriesValues
             || actualCounts.RetainedSeriesValues > expectedCounts.RetainedSeriesValues
+            || actualCounts.FittingSnapshotDecimalValues > expectedCounts.FittingSnapshotDecimalValues
+            || actualCounts.WarmupDecimalValues > expectedCounts.WarmupDecimalValues
+            || actualCounts.PrincipalSeriesValues > expectedCounts.PrincipalSeriesValues
             || actualCounts.ComparisonRecords != checked((long)Candidates.Length * 48)
             || actualCounts.ComparisonRecords > expectedCounts.ComparisonRecords
             || actualCounts.C01MatchedPoints != expectedC01Points
@@ -899,6 +1095,7 @@ public sealed class WindowSensitivityExecutionResult
     public string PreflightIdentity { get; }
     public ImmutableArray<WindowSensitivityCandidateExecution> Candidates { get; }
     public ImmutableArray<WindowSensitivityAggregateRecord> Aggregates { get; }
+    public ImmutableArray<WindowSensitivityNumericalOperationEvidence> NumericalOperations { get; }
     public WindowSensitivityExecutionRetentionCounts ExpectedRetentionCounts { get; }
     public WindowSensitivityExecutionRetentionCounts ActualRetentionCounts { get; }
     public string? ExecutionPolicyIdentity { get; }
@@ -907,15 +1104,20 @@ public sealed class WindowSensitivityExecutionResult
     public ImmutableArray<string> FailureCodes { get; }
     public NumericalDependencyEvidence? DependencyEvidence { get; }
 
-    internal static WindowSensitivityExecutionResult Failed(WindowSensitivitySpecification specification, string failureCode) =>
+    internal static WindowSensitivityExecutionResult Failed(
+        WindowSensitivitySpecification specification,
+        string failureCode,
+        IEnumerable<WindowSensitivityNumericalOperationEvidence>? numericalOperations = null,
+        WindowSensitivityExecutionRetentionCounts? actualCounts = null) =>
         new(
             WindowSensitivityExecutionLifecycleStatus.Failed,
             specification,
             string.Empty,
             [],
             [],
-            new WindowSensitivityExecutionRetentionCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-            new WindowSensitivityExecutionRetentionCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            numericalOperations ?? [],
+            new WindowSensitivityExecutionRetentionCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            actualCounts ?? new WindowSensitivityExecutionRetentionCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
             null,
             null,
             null,

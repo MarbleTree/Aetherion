@@ -14,9 +14,20 @@ $AetherionRoot = (Resolve-Path $AetherionRoot).Path
 $TensorSpaceRoot = (Resolve-Path $TensorSpaceRoot).Path
 $PackageFeed = Join-Path $AetherionRoot 'TensorSpace\artifacts\packages'
 $SolutionPath = Join-Path $AetherionRoot 'Aetherion.slnx'
+$AnalysisProject = Join-Path $AetherionRoot 'src\Aetherion.Analysis\Aetherion.Analysis.csproj'
 $ConsumerOutput = Join-Path $AetherionRoot 'tests\Aetherion.UnitTests\bin\Release\net10.0'
 $IntegrationConsumerOutput = Join-Path $AetherionRoot 'tests\Aetherion.IntegrationTests\bin\Release\net10.0'
 $AssetsPath = Join-Path $AetherionRoot 'src\Aetherion.Analysis\obj\project.assets.json'
+
+$EvaluatedFeedOutput = & dotnet msbuild $AnalysisProject '-getProperty:TensorSpaceLocalPackageFeed' '-nologo'
+if ($LASTEXITCODE -ne 0) {
+	throw 'Could not evaluate TensorSpaceLocalPackageFeed for the analysis project.'
+}
+$EvaluatedFeed = [string]($EvaluatedFeedOutput -join [Environment]::NewLine).Trim()
+$ExpectedFeed = [System.IO.Path]::GetFullPath($PackageFeed).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+if ([System.IO.Path]::GetFullPath($EvaluatedFeed).TrimEnd([System.IO.Path]::DirectorySeparatorChar) -ne $ExpectedFeed) {
+	throw "TensorSpaceLocalPackageFeed resolves to '$EvaluatedFeed'; expected '$ExpectedFeed'."
+}
 
 function Invoke-Checked {
 	param(

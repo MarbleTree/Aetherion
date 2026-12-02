@@ -54,6 +54,32 @@ public static class WindowSensitivityExecutionIdentity
         Append(builder, policy.MaximumAggregateOriginSlots);
         Append(builder, policy.MaximumDiagnosticReferences);
         Append(builder, policy.MaximumWarningReferences);
+        Append(builder, policy.MaximumAuthoritativePreflightRevalidationEntries);
+        Append(builder, policy.MaximumFittingSnapshotDecimalValues);
+        Append(builder, policy.MaximumWarmupDecimalValues);
+        Append(builder, policy.MaximumRetainedOriginalSeriesValues);
+        Append(builder, policy.MaximumRealizedSupportRecords);
+        Append(builder, policy.MaximumRealizedSupportPointRecords);
+        Append(builder, policy.MaximumRealizedSupportOperandOccurrences);
+        Append(builder, policy.MaximumSourceMappingReferenceOccurrences);
+        Append(builder, policy.MaximumMetricRecords);
+        Append(builder, policy.MaximumComparisonMetricRecords);
+        Append(builder, policy.MaximumC02MetricRecords);
+        Append(builder, policy.MaximumC02ScalarValueOccurrences);
+        Append(builder, policy.MaximumScalarValueOccurrences);
+        Append(builder, policy.MaximumC03ComparisonOperandOccurrences);
+        Append(builder, policy.MaximumC03PrimaryPairOperandOccurrences);
+        Append(builder, policy.MaximumC03MeanRecords);
+        Append(builder, policy.MaximumC01MatchedRmsOperations);
+        Append(builder, policy.MaximumLocalTransformationContextIdentityCalculations);
+        Append(builder, policy.MaximumC01RmsScratchValueOccurrences);
+        Append(builder, policy.MaximumPeakTemporarySupportIndexOperandEntries);
+        Append(builder, policy.MaximumPeakC01RmsScratchValues);
+        Append(builder, policy.MaximumPeakC01RmsScratchEntries);
+        Append(builder, policy.MaximumPeakC01DirectionScratchEntries);
+        Append(builder, policy.MaximumPeakC03MeanScratchValues);
+        Append(builder, policy.MaximumPeakAggregateScratchEntries);
+        Append(builder, policy.MaximumIdentityEncodingBufferBytes);
         Append(builder, "sequential-window-major-candidate-major-v1");
         return builder.Finish();
     }
@@ -191,6 +217,8 @@ public static class WindowSensitivityExecutionIdentity
                     foreach (WindowSensitivityC03Point point in domain.Points)
                     {
                         Append(builder, point.AuthoritativeKey);
+                        Append(builder, point.SupportEvidence.Expected.ExpectedSupportIdentity);
+                        Append(builder, point.SupportEvidence.Identity);
                         Append(builder, point.LeftValue);
                         Append(builder, point.RightValue);
                         Append(builder, point.SignedDifference);
@@ -330,12 +358,14 @@ public static class WindowSensitivityExecutionIdentity
         IReadOnlyList<WindowSensitivityCandidateExecution> candidates,
         IReadOnlyList<WindowSensitivityAggregateRecord> aggregates,
         IReadOnlyList<string> failureCodes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<WindowSensitivityNumericalOperationEvidence>? operationEvidence = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(numericalResultIdentity);
         ArgumentNullException.ThrowIfNull(candidates);
         ArgumentNullException.ThrowIfNull(aggregates);
         ArgumentNullException.ThrowIfNull(failureCodes);
+        operationEvidence ??= [];
         if (candidates.Count > WindowSensitivityResourcePolicy.HardMaximumCandidateOrigins)
             throw new ArgumentOutOfRangeException(nameof(candidates));
         if (aggregates.Count > WindowSensitivityExecutionResourcePolicy.HardMaximumAggregateRecords)
@@ -395,6 +425,21 @@ public static class WindowSensitivityExecutionIdentity
         }
         Append(builder, failureCodes.Count);
         foreach (string failure in failureCodes) Append(builder, failure);
+        Append(builder, operationEvidence.Count);
+        foreach (WindowSensitivityNumericalOperationEvidence operation in operationEvidence)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Append(builder, operation.CandidateOrdinal);
+            Append(builder, operation.ConfigurationIndex);
+            Append(builder, operation.EvidenceKey);
+            Append(builder, operation.Operation);
+            Append(builder, operation.Status);
+            Append(builder, operation.AdapterInvoked);
+            Append(builder, operation.TensorSpaceOperationReservations);
+            Append(builder, operation.TensorSpaceOperationAttemptsObserved);
+            Append(builder, operation.DiagnosticReferenceOccurrences);
+            Append(builder, operation.WarningReferenceOccurrences);
+        }
         return builder.Finish();
     }
 
