@@ -1,6 +1,6 @@
 # Aetherion A2.1.2.2a.0 — Comparison and Metric Specification
 
-**Status: Proposed comparison contract for review; no metric or comparison implementation is authorized.** It composes accepted A2.1.2.1 descriptive measurements and four paired metrics without changing their meaning or fixed rolling-126 results. Proposed identifiers below require review and versioned implementation.
+**Status: Architect-approved comparison decisions; R1 documentation refinement.** The C01/C02/C03 families, complete-16 primary cohort, supplementary populations, typed signed-difference identifiers, support domains, and denominator policy are accepted. Exact result and aggregate inventories below are frozen for resource derivation; derived resource ceilings remain provisional until implementation-stage validation. No metric or comparison implementation is authorized. This composes accepted A2.1.2.1 measurements and four paired metrics without changing their meaning or fixed rolling-126 results.
 
 ## Comparison coordinate and provenance model
 
@@ -16,6 +16,10 @@ For every retained result, preserve independently:
 - an optional explicit common-comparison coordinate/key.
 
 A common coordinate is an additional comparison representation only. It never replaces original values or mappings, nor changes effective signal identity. Two rows can be the same source endpoint while their fitting-relative coordinates and local indices differ.
+
+Keep four independent predicates in evidence and identities: (1) **authoritative endpoint match**—the full verified source/import and availability identity above agrees; (2) **ordered source-stencil match**—all one, two, or three source endpoints in the declared ordered stencil agree; (3) **exact local transformation-context match**—the exact ordered required binary64 input bit patterns, transformation/options, accepted numerical baseline/runtime and applicable numeric context agree; and (4) **numerical agreement**—the measured values satisfy the applicable exact or independent-reference rule. Support membership depends on endpoint/stencil identity, never on numerical equality. Each predicate is recorded independently; none implies the others.
+
+Represent local transformation-context equality by independently reproducible support evidence, not copied per-output input arrays. Reconstruct the exact ordered Identity/SMA-w inputs from the immutable window fitting snapshot, exact rolling warm-up snapshot where applicable, transformation options, and original source coordinates. These snapshots retain all required values, source mappings, and provenance. The context-equality result is not established if the reconstruction or accepted numerical-context comparison is incomplete; do not infer it from endpoint equality alone.
 
 ## C01 — Within-window transformation comparison
 
@@ -38,19 +42,19 @@ Metric support/formula for both policies:
 
 For a complete expanding source of N points: Identity outputs `0..N-1`, SMA-2 `1..N-1`, SMA-3 `2..N-1`, SMA-5 `4..N-1`. Thus level/residual intersections start at coordinate 1/2/4 for E01 against E02/E03/E04. First differences are matched only after deriving them over each complete series; their earliest common endpoints are 2/3/5 respectively. Second differences have their own, later endpoint intersection (3/4/6). These counts differ by pair and must be retained, not coerced to one common length.
 
-C01 populations are separately labeled: within-window four-way eligible and realized origins for each Wxx are the primary within-window evidence; supplementary pairwise origins are eligible and successfully realized for the specific E01/E0x pair. A pairwise result never replaces a four-way summary.
+C01 has four primary within-window populations `P-C01-W01-FOURWAY` through `P-C01-W04-FOURWAY` and 12 supplementary pair populations `P-C01-Wxx-E01-E0y` (y=2,3,4). The primary membership requires all four cells in the window to be eligible and successfully realized; a supplementary membership requires only that E01 and the named E0y cell be eligible and successful. Pair and four-way records reference the same immutable C01 pair evidence where both apply; do not duplicate that evidence or substitute one population for the other. The expected-origin denominator for every population is the complete frozen candidate schedule.
 
 ## C02 — Full-window descriptive sensitivity
 
 Compare the complete descriptive results for the same transformation across policies, always with rolling W02 (126) as reference: W01 vs W02, W03 vs W02, and W04 vs W02, separately for E01–E04. This makes 12 fixed comparison groups. Preserve each side's full-window results without cropping or treating their underlying populations as equal. Retain all original metric values/statuses, observation counts, support counts, source-history boundaries, fitting/warm-up boundaries, and coverage.
 
-Use the existing descriptive metric IDs for the values themselves. Add one generic signed-difference metric identifier, proposed:
+Use the existing descriptive metric IDs for the values themselves. Add one generic signed-difference metric identifier:
 
 `aetherion.descriptive.window-sensitivity.full-window.signed-difference.v1`
 
 Each record is keyed by comparison group and existing descriptive metric ID, and retains reference value/status, comparison value/status, numerical unit, and `comparison - W02 reference` when both sides are defined and units match. It is not defined if either side is mathematically undefined/unavailable; preserve the two original statuses and reason codes. Counts and source boundaries are separate dimensions. Do not add ratios, standardized scores, composite sensitivity scores, or reuse C01's matched-support IDs for these unmatched populations. Report signed differences rather than a menu of ratios.
 
-The full-window comparison population consists of same-transformation configurations individually eligible at each origin; report pair-specific eligibility and successful execution. A separately labeled complete-16 population may be used for directly comparable matrix-wide summaries; do not mix it silently with the pairwise population.
+For each fixed comparison, use a stable pair population `P-C02-Wxx-W02-Exx` (Wxx is W01, W03, or W04) and the separate primary matrix population `P-MATRIX16-REALIZED`. The pair population requires both cells to be eligible and successful; the primary population requires all 16 cells to be eligible and successful. Retain all 12 pair populations even when their supports/cohorts differ. Pair and primary C02 summaries are separate; the primary cohort is never silently replaced by pairwise eligibility.
 
 ## C03 — Common-coordinate sensitivity
 
@@ -65,11 +69,15 @@ Use four distinct support domains:
 
 A missing or nonadjacent numerical coordinate invalidates the relevant stencil; never bridge it. Under compressed eligible-observation policy, two adjacent eligible observations may be nonadjacent calendar dates, but they remain adjacent numerical observations only if their full source mappings and consecutive local numerical coordinates agree on both sides. A calendar gap is not itself a fabricated sample or an automatic numerical discontinuity.
 
-Each C03 coordinate record retains left/right authoritative mapping, each side's fitting-relative coordinate, local numerical index, numerical evaluation and causal availability coordinates, exact support/stencil identities, left/right numeric value, and signed difference `left policy value - W02 value`. A proposed shared pointwise identifier is:
+Each C03 coordinate record retains left/right authoritative mapping for every source operand in the support/stencil, each side's fitting-relative coordinate, local numerical index, numerical evaluation and causal availability coordinates, exact support/stencil identities, left/right numeric value, and signed difference `left policy value - W02 value`. The shared pointwise identifier is:
 
 `aetherion.descriptive.window-sensitivity.common-coordinate.signed-difference.v1`
 
-The support-domain enum and metric identity are explicit; no single ambiguous “common length” is allowed. At each origin, report pair-specific intersection size and support digest. Separately compute a fixed all-16 common population per domain for matrix-wide scientific summaries: its endpoints/stencils must be in the expected admitted support of all 16 configurations at that origin and realized by all 16 successful executions. Report expected common support, realized common support, and unavailable points when a configuration fails. Do not replace pair-specific C03 support with the all-16 population or vice versa. If no all-16 common support exists, retain a valid empty support with explicit reason; never substitute a pair support.
+The support-domain enum and metric identity are explicit; no single ambiguous “common length” is allowed. At each origin, report pair-specific intersection size and support digest. Pairwise C03 populations use `P-C03-Wxx-W02-Exx`; complete-16 C03 summaries use `P-MATRIX16-REALIZED`. Separately retain expected and realized all-16 support for levels, endpoint-aligned residuals, first differences, and second differences. The all-16 support identity binds the complete ordered W01-E01 through W04-E04 inventory and the support-domain/stencil schema; it does not bind or assume one shared transformation identity.
+
+Expected support is `UnavailableDueToIneligibleConfiguration` if any required configuration is ineligible. If all required configurations are eligible, calculate the endpoint/stencil intersection from their independently expected outputs; an intersection of zero is `DefinedEmpty`, not unavailable. Realized support is `UnavailableDueToExpectedSupport` when expected support is unavailable, or `UnavailableDueToConfigurationFailure` when any required execution fails. Otherwise compute the realized intersection; it may be `Available` or `DefinedEmpty`. A successful result missing a coordinate required by its expected support is a fatal support-integrity contradiction. Do not treat an unavailable set as an empty set and never substitute pair-specific support for all-16 support. Pointwise differences are emitted only for realized common keys; retain expected-key count, realized-key count, unavailable status/reason, and coverage.
+
+Expected and realized support have separate state/identity records. When every required execution succeeds, realized membership must exactly equal the expected ordered key set; both identities reference the same immutable key array rather than retaining duplicate arrays. If an execution fails, realized state is unavailable and has no realized-key array. This sharing applies only to identical evidence for the same declared pair/domain or all-16/domain; it never merges pair-specific support with all-16 support, nor different domains.
 
 C03 summarizes the per-origin signed differences over matched points using a defined arithmetic mean per support domain, with matched count and denominator. It retains all individual coordinate values. This is a metric over a matched observation set and is distinct from each configuration's full-window metric and from the equal-origin mean of those per-origin summaries. No median, quantiles, confidence intervals, significance tests, or composite score are introduced.
 
@@ -86,9 +94,59 @@ Use a complete eligible source indexed by authoritative observation keys `q0,q1,
 
 All examples preserve exact session date, source row, availability/revision evidence and source identity. Equal endpoint identity does not imply equal local coordinate numbering.
 
+## Frozen populations and exact inventories
+
+Let `C` be the complete ordered scheduled-candidate count (at most 256). Every population record has expected-origin denominator `C`; eligibility, attempt, success, failure, undefined/unavailable metric, and realized-membership counts are retained independently. A metric contributes a value only when its named population and metric status permit it. The table fixes the population keys and membership; pairwise evidence never fills an empty primary cohort.
+
+| Stable population ID | Family/key | Membership rule | Expected denominator | Status |
+|---|---|---|---:|---|
+| `P-IND-Wxx-Exx` | Individual cell Wxx-Exx | That cell's independent eligibility and successful execution | C | Supplementary cell evidence |
+| `P-C01-Wxx-FOURWAY` | C01 window Wxx | All four transformations in Wxx eligible and successful | C | Primary within-window C01 |
+| `P-C01-Wxx-E01-E0y` | C01 pair | E01 and E0y in Wxx eligible and successful | C | Supplementary pair evidence |
+| `P-C02-Wxx-W02-Exx` | C02 same-transformation pair | Both named cells eligible and successful | C | Supplementary full-window sensitivity |
+| `P-C03-Wxx-W02-Exx` | C03 common-coordinate pair | Both named cells eligible and successful; support domain then determines points | C | Supplementary pair evidence |
+| `P-MATRIX16-REALIZED` | Primary complete matrix | All 16 cells eligible and all 16 executions successful | C | Primary matrix-wide population for configuration, C02 and C03 summaries |
+
+`x`/`y` in the identifiers are replaced with the literal stable IDs; the canonical key order is W01, W02, W03, W04, then E01, E02, E03, E04, with the three C01 pairs ordered E02, E03, E04. C02/C03 comparison groups order alternate windows W01, W03, W04 against reference W02, then E01–E04. Population rows are retained for every candidate, including empty, ineligible, unattempted, failed, undefined, and unavailable outcomes.
+
+The following inventory is exact at the frozen structural maxima `C=256`, `N_W04=600`; it is not an empirically measured study result. “Comparison metric rows” are retained status/value records even when unavailable. C01 support rows represent levels/residual endpoints with one shared endpoint domain, first-difference stencils, and second-difference stencils (three support rows per pair); C03 has four distinct domains.
+
+| Inventory | Per candidate | Maximum retained |
+|---|---:|---:|
+| Candidate-origin records | 1 | 256 |
+| Configuration/preflight records | 16 | 4,096 |
+| Configuration metric records | 16 × 16 (14 scalar, 2 series) | 65,536 |
+| Origin-population membership records | 58 (16 individual; 4 C01 four-way; 12 C01 pair; 12 C02 pair; 1 C02 complete-16; 12 C03 pair; 1 C03 complete-16) | 14,848 |
+| C01 comparison groups / metric rows | 12 / 48 | 3,072 / 12,288 |
+| C01 support-domain rows / matched coordinate-pair point records | 36 / up to 9,312 | 9,216 / 2,383,872 |
+| C02 comparison groups / metric rows | 12 / 168 | 3,072 / 43,008 |
+| C02 side/difference numeric values | 12 × 14 × 3 | 129,024 |
+| C03 comparison groups / domain summary rows | 12 / 48 | 3,072 / 12,288 |
+| C03 matched point records / left-right-difference numeric values | up to 5,004 / 15,012 | 1,281,024 / 3,843,072 |
+| Pair-specific support-domain rows (C01+C03) | 84 | 21,504 |
+| All-16 support-domain records / common endpoint-stencil keys | 4 / up to 249 | 1,024 / 63,744 |
+
+The C01 matched-point maximum is 9,312 per candidate: 3,942 rolling points across W01–W03 plus 5,370 expanding points at N=600. Its ordered source-stencil operand slots are 18,600 per candidate. C03 has 5,004 pairwise points per candidate: 4 × (63+63+62+61) for W01, 4 × (126+126+125+124) for W03-vs-W02, and the same maximum for W04-vs-W02. C03 source-stencil operand slots are 8,724 per candidate. The all-16 maximum is 63 levels + 63 residual endpoints + 62 first stencils + 61 second stencils = 249 keys; their complete ordered source operands total 433 keys per candidate. These are separate pairwise and all-16 inventories.
+
+### Frozen aggregate inventory
+
+All aggregate records preserve expected denominator `C`, eligible/attempted/successful/failed counts for their named population, undefined/unavailable counts, defined-value coverage, and individual origin value/status in canonical candidate order. For C02, each of the 14 metric IDs produces three separately keyed aggregate rows (W02 reference value, alternate-window value, signed difference). C03 produces one per-origin mean of pointwise signed differences for each group/domain; aggregate rows summarize those per-origin means equally by origin.
+
+| Aggregate family | Exact key inventory | Rows | Population role |
+|---|---|---:|---|
+| Individual-cell scalar metrics | 16 configurations × 14 scalar IDs | 224 | Supplementary `P-IND` |
+| Within-window complete-four cell metrics | 4 windows × 4 cells × 14 IDs | 224 | Supplementary per-window `P-C01-Wxx-FOURWAY` |
+| Complete-16 cell metrics | 16 configurations × 14 IDs | 224 | Primary `P-MATRIX16-REALIZED` |
+| C01 scalar comparison metrics | 4 windows × 3 pairs × 4 metric IDs × 2 populations | 96 | Four-way primary plus pair-specific supplementary |
+| C02 side values and signed differences | 12 groups × 14 IDs × 3 value roles × 2 populations | 1,008 | Pair-specific plus complete-16 primary |
+| C03 domain mean differences | 12 groups × 4 domains × 2 populations | 96 | Pair-specific plus complete-16 primary |
+| **Total aggregate records** |  | **1,872** |  |
+
+There are at most 1,872 × 256 = **479,232 individual aggregate-origin value slots** and three final summary values (mean/minimum/maximum) per aggregate row, or **5,616** summary numeric values. A value slot remains retained with its status when undefined/unavailable; it is not silently removed from the denominator. The evidence underlying primary and supplementary summaries is shared by reference when the comparison result is the same; aggregate rows and their population counts remain distinct. The complete-16 scalar metric inventory is exactly the 16×14 configuration metrics, 12×14×3 C02 fields, and 12×4 C03 domain means; C01 is summarized only in its within-window four-way and separately labeled pairwise populations.
+
 ## Aggregation and denominator contract
 
-Retain equal-origin weighting and each origin's own metric values. For every declared population and scalar measurement, record expected, eligible, attempted, successful, defined, mathematically undefined, unavailable, failure, and exclusion counts; coverage numerator and denominator; mean, minimum, maximum; and the ordered individual origin values/statuses. Counts must reconcile. Exclusions, failures, undefined measurements, and eligible-not-attempted work remain separate. Use the declared expected-origin population as denominator; do not drop failures/undefined origins to improve coverage.
+Retain equal-origin weighting and each origin's own metric values. For every aggregate key in the frozen inventory, record expected, eligible, attempted, successful, failed, defined, mathematically undefined, unavailable, and exclusion counts; coverage numerator and denominator; mean, minimum, maximum; and the ordered individual origin values/statuses. Counts must reconcile. Exclusions, failures, undefined measurements, eligible-not-attempted work, and incomplete expected support remain separate. Use the declared expected-origin population as denominator; do not drop failures/undefined origins to improve coverage.
 
 Keep these distinct:
 

@@ -1,59 +1,111 @@
-# Aetherion A2.1.2.2a.0 — Proposed Implementation Plan
+# Aetherion A2.1.2.2a.0 — Implementation Plan and Resource Inventory
 
-**Status: Plan only; architectural and scientific review required before implementation.** This document proposes separately accepted stages. The current A2.1.2.2a.0 milestone has no production-code changes, no numerical execution, no new scientific results, and no resource measurement.
+**Status: Architect-approved protocol and architecture; R1 implementation plan.** The fixed 16-cell matrix, W04 minimum 256, complete-16 primary realized population, separate specification/orchestrator, sequential execution, and structural limits of 256 candidates/600 expanding observations are accepted. Exact derived resource ceilings below are frozen inventory bounds proposed for implementation and remain provisional until measured implementation accounting confirms the layouts. This documentation-only refinement makes no production-code change, performs no numerical execution, reports no new scientific result, and makes no new performance measurement.
 
 ## Recommended staged subdivision
 
 | Stage | Scope | Deliverable and gate |
 |---|---|---|
-| **A2.1.2.2a.0 — Protocol and architecture** | Current milestone: freeze questions, matrix, eligibility, comparison/population definitions, hypothesis/tolerance policy, synthetic proposal, architecture/identity boundaries, resource bounds, compatibility and implementation sequence. | Documentation-only review. Do not proceed until both scientific protocol and architecture are accepted. |
+| **A2.1.2.2a.0 — Protocol and architecture** | Current milestone: record the approved matrix, eligibility, comparison/population definitions, hypotheses/tolerance policy, synthetic proposal, architecture/identity boundaries, resource inventory, compatibility and implementation sequence. | R1 documentation-only refinement; stop for architectural review. 2a.1 is not authorized. |
 | **A2.1.2.2a.1 — Specification and multi-window preflight** | Add separate versioned window-sensitivity specification and fixed 16-cell matrix; reuse existing verified import, authoritative calendar and preparation path; independently calculate rolling/expanding eligibility; preserve all scheduled candidates, per-cell support identities, warm-up identities and all required population records. No numerical transformations or descriptive metrics. | Frozen protocol/identities and resource model; tests for all count boundaries, cutoffs, missing/gap policy, source integrity, canonical ordering, matrix validation, population accounting, empty populations, resource rejection, and no numerical adapter invocation. Separate review/acceptance. |
 | **A2.1.2.2a.2 — Controlled execution and sensitivity comparisons** | Sequential execution of all eligible cells using accepted transformation and metric components; retain complete outputs; construct C01/C02/C03 pair-specific and all-16 supports; preserve operation failures/undefined metrics; calculate deterministic aggregates under explicit population labels. | Accepted 2a.1 preflight, verified T5 package/loaded assemblies, measured no new study; extensive fake-boundary and known-answer tests. Separate review/acceptance before any scientific study. |
 | **A2.1.2.2a.3 — Scientific integration and validation** | Execute only frozen synthetic fixtures through verified import/preflight/runner; independent source/calendar/preparation/transformation/metric/comparison/population/identity oracle; deliberate evidence corruption; characterize actual resources and amend protocol only through explicit revision. | Frozen fixture bytes, session dates, fingerprints, formulas, tolerances, identity vectors, authorized environment. Independent validation and resource evidence; separate scientific/architectural acceptance. Stop before any real-market study unless separately authorized. |
 
 A2.1.2.2a.1 does not begin under this milestone. Every stage must retain the existing rolling-126 public behavior and tests. The predictive study remains distinct and out of scope.
 
-## Resource-bound derivation proposal
+## Frozen inventory and derived resource bounds
 
-The current runner is specialized to four fixed configurations and fit length 126; its 8,000-attempt and retained-value limits cannot be multiplied mechanically. For proposed preflight/execution, cap candidate origins at 256 and admitted expanding fitting history at 600 for the initial protocol. These are proposed ceilings, not accepted limits. The range exceeds the proposed 23-origin/512-observation synthetic schedule by more than tenfold in origin count, allows a single bounded extension of fixture history, and keeps checked retained values finite. A request may lower limits, never raise these proposal ceilings. No candidate/configuration is silently truncated.
+The architect has accepted the structural maxima of **256 candidate origins** and **600 eligible expanding fitting observations**. Requests may lower, never raise, either maximum; no candidate or configuration is silently truncated. All other numbers below are exact maxima under the frozen inventory and canonical shared-evidence representation—not arbitrary margins. Use checked wide arithmetic for every product/sum; overflow is an explicit resource failure. The later implementation must compare actual object/reference layouts with this accounting before acceptance.
 
-For each origin with all cells eligible and `N` expanding observations, transformation output lengths are `N,N-1,N-2,N-4`. Each realized length `L` contributes transformed level, endpoint residual, first difference, and second difference values `L + L + max(L-1,0) + max(L-2,0) = 4L-3` (for study `N>=256`). Each rolling fit length `n` yields `n,n-1,n-2,n-4` transformed lengths only for expanding; rolling SMA warm-up is external and every rolling transform yields `n` fitting outputs. Thus:
+### Principal series values and preparation support
 
-- W01 retained numerical values per origin: `4 * (4*63-3) = 996`.
-- W02: `4 * (4*126-3) = 2,004`.
-- W03: `4 * (4*252-3) = 4,020`.
-- W04: `sum_w(4*(N-offset_w)-3) = 16N-28`; at N=600, 9,572.
-- All 16 cells: `996 + 2,004 + 4,020 + 9,572 = 16,592` maximum retained series-value occurrences per complete origin; at 256 candidates, 4,247,552. Propose a checked retained-value ceiling of 4,300,000.
+For a realized series of length `L`, retained principal values are transformed levels, endpoint residuals, first differences, and second differences: `L + L + (L-1) + (L-2) = 4L-3` (all study outputs have `L>=4`). For expanding fitting length `N`, output lengths are `N,N-1,N-2,N-4`; therefore the total is `4N-3 + 4(N-1)-3 + 4(N-2)-3 + 4(N-4)-3 = 16N-40`.
 
-Preflight fit-support snapshots retain `4*(63+126+252+600)=4,164` fitting mappings per fully eligible origin, plus exact rolling warm-up context `4*(1+2+4)=28` mappings; at 256, 1,073,152. Count source mapping references separately from copied values and comparison mappings.
+| Window | Maximum series-value occurrences per complete origin | At 256 origins |
+|---|---:|---:|
+| W01, N=63 | `4(4×63-3) = 996` | 254,976 |
+| W02, N=126 | `4(4×126-3) = 2,004` | 513,024 |
+| W03, N=252 | `4(4×252-3) = 4,020` | 1,029,120 |
+| W04, N=600 | `16×600-40 = 9,560` | 2,447,360 |
+| **All 16 configurations** | **16,580** | **4,244,480** |
 
-For common/pairwise mapping occurrences, bound using the conservative 600-observation maximum, without assuming all supports shrink to one shared matrix: C01 has four windows × three E01-to-SMA pairs × two populations (four-way-primary and pairwise-supplementary) × three support domains; each domain contributes at most 600 matched endpoints. This is `4*3*2*(600+599+598)=43,128` matched pairs per origin. C03 has 3 alternate policies × 4 transformations × 4 domains, each conservatively bounded by 600 endpoints: 28,800 pairs per origin. Together at most 71,928 matched coordinate-pair occurrences/origin or 18,413,568 at 256. Propose a checked ceiling of 18,500,000 matched pairs. Two source mapping references per pair give 36,827,136 references at 256. The all-16 common support may retain up to `(600+600+599+598)*16 = 38,352` per-configuration mapping references plus 2,397 common keys per origin, or 10,431,744 references at 256. Add fitting/warm-up snapshots (4,192/origin) and full per-cell result mappings (16,592/origin): the combined conservative mapping-reference bound is `36,827,136 + 10,431,744 + 256*(4,192+16,592) = 52,579,584`. Propose a checked ceiling of 54,000,000 references. Recalculate if a result record stores additional mappings or duplicates rows.
+One authoritative immutable fitting snapshot is retained per eligible window/origin, shared across eligible transformations only after both support identity and ordered mapping/value/provenance checks agree. At a complete origin: `63+126+252+600=1,041` mapping/value entries; at 256 origins, **266,496**. Maximum rolling warm-up mapping references are `3×(0+1+2+4)=21` per complete origin, or **5,376**; W04 has no external warm-up. Retain at most four window snapshot objects per origin (**1,024** total) and 16 cell-to-window snapshot references per origin (**4,096** total). If only a subset is eligible, retain one snapshot for the window when at least one cell is eligible and compare all eligible cells; retain none when no cell is eligible. A mismatch within that declared group is fatal.
 
-C03 point records conservatively total 28,800 per origin ×256 = 7,372,800, each with left value, right value and signed difference (22,118,400 numeric occurrences). Add configuration series values (4,247,552), C02 full-window side values/differences (12 groups ×14 scalar metrics ×3 numeric fields ×256 =129,024), C01 paired metric values (24 groups ×4 metrics ×256 =24,576), up to one scalar per each of 16 configuration metric records/origin (65,536), and up to 536 individual aggregate-origin values per origin (137,216). This conservative sum is 26,722,304 retained numeric occurrences; propose a 28,000,000 total numerical-value ceiling. Also enforce the series-only and C03-point sublimits independently. Aggregate rows retain per-origin values; do not treat the count of aggregate objects as a bound on their contents.
+Temporary support preparation is distinct from retained snapshots: independently constructing each of the four transformation preparations in each window can request up to `4×(63+126+252+600)+21=4,185` fitting/warm-up mapping-value entries per complete origin, or **1,071,360** across the structural candidate cap. This counts preparation construction occurrences, not simultaneous live bytes. Transformation and comparison scratch buffers must be separately inventoried against actual implementation before the later stage; no total-process-memory guarantee follows from these counts.
 
-Other initial proposed ceilings, each independently checked:
+### Frozen comparison, population, and aggregate inventories
 
-| Dimension | Proposed ceiling and derivation |
+The exact stable population IDs, membership rules, domain rules, and canonical ordering are in [the comparison and metric specification](A2_1_2_2A_COMPARISON_AND_METRIC_SPEC.md). The complete-16 realized cohort is primary. C01 within-window four-way, individual-cell, same-transformation pairwise, and specific-pair populations remain separately labeled supplementary evidence. An empty primary population is not replaced.
+
+| Family/retained object | Exact maximum derivation | Maximum |
+|---|---|---:|
+| Candidate records | `256×1` | 256 |
+| Cell/preflight records and attempts | `256×16` | 4,096 |
+| Configuration metric records | `256×16×16` (14 scalar and 2 series slots) | 65,536 |
+| Origin-population records | `256×58` (16 individual, 4 C01 four-way, 12 C01 pair, 12 C02 pair, 1 C02 complete-16, 12 C03 pair, 1 C03 complete-16) | 14,848 |
+| C01 comparison groups / metric rows | `256×12` / `256×12×4` | 3,072 / 12,288 |
+| C01 support rows / matched coordinate-pair points | `256×12×3` / `256×9,312` | 9,216 / 2,383,872 |
+| C02 comparison groups / metric rows | `256×12` / `256×12×14` | 3,072 / 43,008 |
+| C02 reference/alternate/signed-difference values | `256×12×14×3` | 129,024 |
+| C03 comparison groups / domain summary rows | `256×12` / `256×12×4` | 3,072 / 12,288 |
+| C03 matched point records / left-right-difference values | `256×5,004` / `256×5,004×3` | 1,281,024 / 3,843,072 |
+| Pair-specific support-domain rows, C01+C03 | `9,216+12,288` | 21,504 |
+| All-16 support-domain records / common support keys | `256×4` / `256×249` | 1,024 / 63,744 |
+
+C01 has up to 9,312 matched support points per origin: rolling `3×[(63+62+61)+(126+125+124)+(252+251+250)]=3,942`; expanding at N=600 `(3N-6)+(3N-9)+(3N-15)=5,370`. Its complete ordered source-stencil operand slots total 18,600 per origin. C03 has 5,004 points per origin: four transformations each over W01's `63+63+62+61=249` support points and W03/W04 comparisons' `126+126+125+124=501` each. C03 source-stencil operand slots total 8,724 per origin. The all-16 maximum is 63 level + 63 residual + 62 first-difference + 61 second-difference keys = 249; complete source-stencil operands total 433 per origin. Pair-specific and all-16 supports are distinct records; there is no fallback or silent deduplication.
+
+The exact aggregate inventory is **1,872 records**:
+
+| Aggregate family | Rows |
 |---|---:|
-| Candidate origins | 256 |
-| Matrix cells/preflight records | 4,096 (256 × 16) |
-| Configuration attempts | 4,096 |
-| TensorSpace adapter invocations | 22,000 (5 × 4,096 = 20,480 plus no more than 600 declared scalar-aggregate operations; exact inventory to be frozen) |
-| Retained numerical series-value occurrences | 4,300,000 (derived above) |
-| All retained numeric occurrences, including C03 sides/deltas and aggregate origin values | 28,000,000 (26,722,304 conservative derivation above) |
-| Retained fitting/warm-up support mappings | 1,100,000 |
-| Matched endpoint/stencil pair occurrences | 18,500,000 |
-| C03 matched endpoint/stencil point records | 7,500,000 (28,800/origin × 256 plus margin) |
-| Total mapping-reference occurrences, including all-16 common support | 54,000,000 (52,579,584 conservative derivation above) |
-| Metric/comparison/status records | 150,000 (config, 12 C01 pairs × 2 populations, 12 C02 groups, 12 C03 groups and fixed inventories, with margin) |
-| Comparison records | 12,500 (48 fixed comparison groups × 256 = 12,288 plus margin) |
-| Aggregate records | 600 (536 maximum proposed rows: 224 per-cell scalar, 96 C01, 168 C02, and 48 C03) |
-| Retained diagnostic references | 1,500,000 (4096 attempts × 5 operations × 64 maximum diagnostics = 1,310,720 plus margin) |
-| Diagnostic warning references | 100,000,000 (1,310,720 × 64 = 83,886,080 maximum warning references plus margin) |
+| Individual-cell metrics: `16×14` | 224 |
+| Within-window four-way cell metrics: `4×4×14` | 224 |
+| Complete-16 cell metrics: `16×14` | 224 |
+| C01: `4 windows×3 pairs×4 metrics×2 populations` | 96 |
+| C02: `12 groups×14 metrics×3 value roles×2 populations` | 1,008 |
+| C03: `12 groups×4 domains×2 populations` | 96 |
+| **Total** | **1,872** |
 
-The comparison-support arithmetic is intentionally conservative: for W04 pairwise comparisons the actual shared support may be limited by rolling N, but preflight must not rely on this reduction until support is reconstructed. The proposed 600 aggregate-statistics operations cover the 536-row maximum with margin; 5 adapter calls ×4,096 attempts +600 =21,080, within the proposed 22,000 ceiling. The aggregate inventory and resulting adapter-call cap must be frozen with implementation facts in 2a.1/2a.2. All arithmetic uses checked wide intermediates; a bound overflow is an explicit resource failure.
+The maximum individual aggregate-origin value slots are `1,872×256=479,232`; aggregate output has three numeric summary values (mean/minimum/maximum) per row, or 5,616. C02 retains the W02 value, alternate-window value, and signed difference per metric/population. C03 retains the equal-origin input as one per-origin mean of pointwise signed differences for each group/domain. Expected denominator, eligibility, attempts, success/failure, undefined/unavailable counts and coverage are separate fields; values/status slots remain present when undefined or unavailable.
 
-Revisit before acceptance whether 256 candidates/600 fitting observations permit the intended scientific coverage, and whether 54,000,000 mapping references are safely representable under the chosen result layout. These are count/retention ceilings only; they do **not** guarantee total process memory or bound every temporary allocation. Candidate schedule, transformed arrays, source snapshots, comparison values, metrics, diagnostics, warnings, and future serialized artifact size are separate workload dimensions. Do not parallelize or optimize. Keep TensorSpace `NumericBudget` semantics per operation; do not present it as an experiment-wide budget.
+### Numeric values, mappings, calls, and diagnostics
+
+| Resource dimension | Exact maximum and derivation |
+|---|---:|
+| Principal series numeric values | 4,244,480 |
+| Fitting-support source numeric values | 266,496 |
+| Configuration scalar metric values | `256×16×14 = 57,344` |
+| C01 scalar comparison values | 12,288 |
+| C02 reference/alternate/difference values | 129,024 |
+| C03 point left/right/difference values | 3,843,072 |
+| C03 per-origin domain means | 12,288 |
+| Individual aggregate-origin values | 479,232 |
+| Final aggregate mean/minimum/maximum values | 5,616 |
+| **Total retained binary64 value occurrences** | **9,049,840** |
+
+Discrete counts, status/reason enums, and the C01 direction-agreement numerator/denominator and 3×3 contingency table are fixed fields in the metric-record inventory, not binary64 value occurrences. C01 has up to `3,072×9=27,648` contingency-table integer cells (plus numerator/denominator fields). All numeric counts remain checked integer fields.
+
+The exact maximum principal-series mapping count includes every ordered source operand: for one output of length `L`, levels and residuals retain `2L` endpoint mappings, first differences retain `2(L-1)` stencil mappings, and second differences retain `3(L-2)`, totaling `7L-8`. The exact maximum mapping-reference inventory is therefore **23,572,480 occurrences**:
+
+| Mapping-reference category | Occurrences |
+|---|---:|
+| Principal series endpoint/stencil mappings: `256×[4×(7×63-8+7×126-8+7×252-8)+(28×600-81)]` | 7,416,576 |
+| Shared fitting snapshot mappings | 266,496 |
+| Rolling warm-up references | 5,376 |
+| Cell-to-window-snapshot references | 4,096 |
+| Candidate-origin source mappings | 256 |
+| Prospective target mappings | 1,280 |
+| Cell-to-common-target-set references | 4,096 |
+| C01 left/right complete-stencil mappings: `2×18,600×256` | 9,523,200 |
+| C03 left/right complete-stencil mappings: `2×8,724×256` | 4,466,688 |
+| All-16 common source keys and 16-cell stencil mappings: `(433+433×16)×256` | 1,884,416 |
+| **Total** | **23,572,480** |
+
+The adapter-call ceiling includes every defined numerical-operation category, not just per-cell execution: five accepted adapter calls per attempted cell (`5×4,096=20,480`), one C03 per-origin mean operation per pair/domain (`12×4×256=12,288`), and one cross-origin aggregate-statistics operation per frozen aggregate row (1,872). Thus the exact maximum is **34,640 TensorSpace adapter invocations**. C01's paired metrics reuse retained configuration measurements; C02 signed subtraction and C03 pointwise subtraction are checked comparison arithmetic, not additional adapter invocations. There are at most 1,348,608 comparison arithmetic/evaluation slots: 12,288 C01 metric rows, 43,008 C02 signed differences, 1,281,024 C03 point differences, and 12,288 C03 means. Preserve the accepted `NumericBudget` semantics per individual TensorSpace operation; it is not an experiment-wide budget.
+
+Diagnostics are retained only on candidate, cell/preflight, operation, population, comparison/support, and aggregate owners; metric statuses/reason codes and point/key records do not create duplicate diagnostic objects. The exact maximum diagnostic-owner count is `256+4,096+34,640+14,848+87,040+1,872=142,752`, where comparison/support owners comprise C01 groups/metrics/supports (24,576), C02 groups/metrics (46,080), C03 groups/domain rows (15,360), and all-16 domain records (1,024). With at most 64 diagnostic references per owner, the ceiling is **9,136,128 diagnostic references**. With at most 64 warning references per diagnostic, the ceiling is **584,712,192 warning references**. If implementation requires per-point diagnostic ownership or changes either cap, revise and reapprove the inventory before implementation acceptance; do not silently omit evidence.
+
+These are retained-object/reference and operation-count bounds only, not a total-process-memory guarantee. Input/import storage, framework overhead, temporary transformation/comparison scratch buffers, allocator overhead, and future serialized bytes are not converted into a memory promise. The structural limit, every bound and every runtime increment use checked wide arithmetic; a limit failure is explicit and never truncates scientific evidence.
 
 ### Required resource checkpoints
 
@@ -80,13 +132,11 @@ Use exact rational arithmetic over accepted binary64 inputs where practical. Des
 
 ## Open review questions
 
-1. Is the proposed W04 minimum of 256 eligible observations scientifically appropriate for the principal matrix, distinct from its mathematical minimum, and should it be a hard experimental gate or a separately reported subpopulation?
-2. Are 256 candidate origins and 600 expanding observations an appropriate initial bound, and does the checked support/reference ceiling match the exact retained-object layout?
-3. Should C03 all-16 common support be calculated as an expected preflight population from source mappings, a realized post-execution intersection, or both (this plan recommends both)?
-4. Is the single generic signed-difference metric ID per C02/C03 sufficient while preserving typed domain, unit, metric, endpoint, and status fields?
-5. Should four-way-within-window eligibility versus pairwise execution retain both primary and supplementary rows for origins present in both, as proposed?
-6. Which accepted internal workflow APIs can the new orchestrator compose without adding production seams to the old runner?
-7. What canonical new identity vectors and future artifact schema names are accepted, and what exact output/aggregate inventory is frozen?
+1. Which accepted internal workflow APIs can the new orchestrator compose without changing the existing runner or adding production seams to it?
+2. Do concrete immutable snapshot/reference layouts and checked arithmetic reproduce every exact inventory and derived bound in this document before implementation acceptance?
+3. What implementation-backed bounds are required for temporary transformation/comparison scratch buffers and allocator/materialization peaks (without claiming total-process-memory bounds)?
+4. Which canonical known-answer vectors and future artifact-family/schema identifiers are required before their separately authorized implementation stages?
+5. Does the implementation preserve the stated diagnostic-owner and warning-reference caps, or does it require a reviewed inventory revision before execution work?
 
 ## Documentation, scope and completion checklist
 
