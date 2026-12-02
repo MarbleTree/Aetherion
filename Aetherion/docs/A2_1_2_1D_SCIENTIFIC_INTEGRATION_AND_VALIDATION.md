@@ -1,6 +1,6 @@
 # Aetherion A2.1.2.1d — Scientific Integration and Validation
 
-**Status:** A2.1.2.1d R1 scientific validation hardening is complete; stop for architectural and source-code review. This is validation evidence, not a production research/experiment subsystem. No market-result, predictive, trading, or transformation-superiority claim is made.
+**Status:** A2.1.2.1d R1 scientific validation hardening is complete and architecturally accepted at `ce76067c049796a0b31863e3fa9dd55a952f236c`; no standalone R2 is required. This is validation evidence, not a production research/experiment subsystem. No market-result, predictive, trading, or transformation-superiority claim is made.
 
 ## Accepted baselines and scope
 

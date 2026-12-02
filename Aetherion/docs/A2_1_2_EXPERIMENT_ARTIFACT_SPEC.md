@@ -1,6 +1,6 @@
 # A2.1.2 — Experimental Artifact Specification
 
-**Status:** Proposed versioned persistence design. A2.1.2.1c R1 is architecturally accepted; A2.1.2.1d synthetic integration/validation is complete pending review. No storage, artifact serialization, or persistent artifact schema is implemented. Proposed artifact schemas below do not alter A1 persisted schemas or fingerprints.
+**Status:** Proposed versioned persistence design. A2.1.2.1c R1 and A2.1.2.1d R1 are architecturally accepted; no standalone 1d R2 is required. No storage, artifact serialization, or persistent artifact schema is implemented. Proposed artifact schemas below do not alter A1 persisted schemas or fingerprints.
 
 ## Artifact family
 
@@ -100,3 +100,9 @@ Dependency evidence distinguishes the approved TensorSpace source implementation
 The execution retention ceilings bound specified retained values, coordinate/diagnostic references, result records and summaries with checked arithmetic; they do not guarantee total process memory and do not account for every temporary allocation. Scientific values, support mappings, and comparison records are not silently truncated; bounded diagnostic summaries expose deterministic truncation. No persistent serialization or artifact schema is implemented by these decisions.
 
 A2.1.2.1d adds only deterministic synthetic validation evidence and validation-only generators/oracles. The generated full study and populated identity JSON are temporary files, not instances of the proposed artifact family and not persistent A2 result artifacts. Compact fixture fingerprints, scientific observations, identity vectors, and resource measurements are documented in the A2.1.2.1d evidence package; CSV/Markdown outputs remain nonauthoritative.
+
+## Future window-sensitivity compatibility gate (proposed)
+
+A2.1.2.2a proposes a separate fixed-purpose window-sensitivity experiment family. Do not deserialize its 16-cell matrix as the accepted descriptive-experiment schema, add window policy to an existing identity without versioning, or infer a default upgrade. If persistent artifacts are later authorized, define new schema identifiers/versions for the window-sensitivity specification, Wxx-Exx configurations, window-specific fitting/warm-up supports, origin populations, common-coordinate supports, execution policy, numerical results and result content. Reuse accepted canonical encoding only where its exact field/order/meaning contract is unchanged.
+
+The accepted descriptive specification v1/v2, fitting-support v1, execution/result/content vectors, rolling-126 outputs, and E01–E04 effective signal identities retain their existing meanings. Different window policies are expected to have different fitting-support identities even when their source endpoints overlap; common endpoint support is a separately identified comparison representation. The window policy/requested fit length belongs in the new experiment/configuration/support identities, not the effective transformation identity. These are compatibility gates only; no artifact schema, serializer, migration, or identity generator is implemented by this document update. See [A2.1.2.2a architecture](A2_1_2_2A_ARCHITECTURE.md).

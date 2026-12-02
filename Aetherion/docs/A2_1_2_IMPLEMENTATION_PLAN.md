@@ -1,6 +1,6 @@
 # A2.1.2 — Implementation Plan
 
-**Status:** A2.1.2.1c R1 is architecturally accepted; no standalone R2 is required. A2.1.2.1d scientific integration and validation is complete and pending architectural/source-code review. Persistent artifacts, forecasting, market experiments, and visualization remain out of scope.
+**Status:** A2.1.2.1c R1 and A2.1.2.1d R1 are architecturally accepted; no standalone R2 is required. A2.1.2.2a.0 is a proposed documentation-only protocol/architecture package pending review. Persistent artifacts, forecasting, market experiments, and visualization remain out of scope.
 
 ## Project and namespace ownership
 
@@ -89,6 +89,19 @@ Execution identity additions are pre-acceptance corrections to the initial 1c ex
 
 See [the integration/validation record](A2_1_2_1D_SCIENTIFIC_INTEGRATION_AND_VALIDATION.md), [frozen protocol](A2_1_2_1D_SYNTHETIC_EXPERIMENT_PROTOCOL.md), [scientific results](A2_1_2_1D_SCIENTIFIC_RESULTS.md), and [resource characterization](A2_1_2_1D_RESOURCE_CHARACTERIZATION.md). This validation is synthetic-only and authorizes no real-market experiment or A2.1.2.2 work.
 
+## Proposed A2.1.2.2a training-window sensitivity stages
+
+The protocol and architecture package proposes a fixed 16-cell descriptive study, separate from the accepted A2.1.2.1 runner. It does not change the accepted 126-observation experiment or authorize execution.
+
+| Stage | Proposed scope | Gate |
+|---|---|---|
+| **A2.1.2.2a.0** | Protocol, comparisons/metrics, architecture/compatibility, resource analysis, and implementation plan; documentation only. | Current package; stop for architectural and scientific review. |
+| **A2.1.2.2a.1** | Separate specification and 16-cell multi-window preflight, exact rolling/expanding support, eligibility, identities, populations; no numerical execution. | Requires explicit acceptance of this protocol and architecture. |
+| **A2.1.2.2a.2** | Sequential controlled execution and C01/C02/C03 comparisons using accepted numerical components; no arbitrary experiment framework. | Separate acceptance after 2a.1 and dependency verification. |
+| **A2.1.2.2a.3** | Frozen deterministic synthetic study, independent oracle/negative tests, identity verification, and resource characterization. | Separate scientific and architectural acceptance; real-market research remains separately gated. |
+
+See [training-window protocol](A2_1_2_2A_TRAINING_WINDOW_PROTOCOL.md), [comparison and metric specification](A2_1_2_2A_COMPARISON_AND_METRIC_SPEC.md), [architecture](A2_1_2_2A_ARCHITECTURE.md), and [implementation plan](A2_1_2_2A_IMPLEMENTATION_PLAN.md). This proposed sequence supersedes the earlier single-line 2.2a follow-on description above only for the descriptive window-sensitivity work; predictive comparison remains a distinct future study.
+
 ## Gates and unresolved design choices
 
-The 1c R1 architectural acceptance is recorded; 1d R1 scientific integration/validation is complete pending architectural/source review. Prior 1a/1b R1 implementation and review status remains in their respective records. Review, data authorization, and scope approval remain gates before any market experiment. The 1b preflight alone does not create an execution result; 1c adds only an in-memory runner, and 1d validates it on synthetic inputs. Data review must establish authorized source, history, adjustment vintages, availability evidence and any untouched evaluation period.
+The 1c R1 and 1d R1 architectural acceptances are recorded; no standalone 1d R2 is required. Prior 1a/1b R1 implementation and review status remains in their respective records. A2.1.2.2a.0 documentation is proposed and does not authorize 2a.1, a scientific study, or real-market execution. Review, data authorization, and scope approval remain gates before any market experiment. The 1b preflight alone does not create an execution result; 1c adds only an in-memory runner, and 1d validates it on synthetic inputs. Data review must establish authorized source, history, adjustment vintages, availability evidence and any untouched evaluation period.
