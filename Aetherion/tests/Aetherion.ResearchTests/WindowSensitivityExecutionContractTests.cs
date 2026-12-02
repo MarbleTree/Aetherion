@@ -117,5 +117,20 @@ public sealed class WindowSensitivityExecutionContractTests
                         WindowSensitivityNumericalOperationStatus.AttemptedSucceeded,
                         true, 2, null, 0, 0),
                 ]));
+        string failedOperationIdentity = WindowSensitivityExecutionIdentity.CalculateResultContentIdentity(
+            "aetherion.test.numerical.v1:fixture-populated",
+            WindowSensitivityExecutionLifecycleStatus.Completed,
+            Array.Empty<WindowSensitivityCandidateExecution>(),
+            Array.Empty<WindowSensitivityAggregateRecord>(),
+            Array.Empty<string>(),
+            operationEvidence:
+            [
+                new WindowSensitivityNumericalOperationEvidence(
+                    -1, null, "fixture.aggregate.mean",
+                    WindowSensitivityNumericalOperationKind.AggregateStatistics,
+                    WindowSensitivityNumericalOperationStatus.AttemptedFailed,
+                    true, 1, null, 0, 0),
+            ]);
+        Assert.NotEqual(identity, failedOperationIdentity);
     }
 }

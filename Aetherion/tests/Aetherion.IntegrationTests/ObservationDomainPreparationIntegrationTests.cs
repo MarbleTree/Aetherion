@@ -1122,6 +1122,95 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.StartsWith(WindowSensitivityExecutionIdentity.ExecutionPolicySchema + ":", result.ExecutionPolicyIdentity, StringComparison.Ordinal);
         Assert.StartsWith(WindowSensitivityExecutionIdentity.NumericalResultSchema + ":", result.NumericalResultIdentity, StringComparison.Ordinal);
         Assert.StartsWith(WindowSensitivityExecutionIdentity.ResultContentSchema + ":", result.ResultContentIdentity, StringComparison.Ordinal);
+        string numericalIdentity = WindowSensitivityExecutionIdentity.CalculateNumericalResultIdentity(
+            result.Specification,
+            result.PreflightIdentity!,
+            result.Candidates,
+            result.Aggregates,
+            result.DependencyEvidence!);
+        (WindowSensitivityC01Comparison Comparison, int ComparisonIndex, int MetricIndex, WindowSensitivityComparisonMetric Metric) selectedMetric =
+            candidate.C01Comparisons
+                .SelectMany((comparison, comparisonIndex) => comparison.Metrics
+                    .Select((metric, metricIndex) => (Comparison: comparison, ComparisonIndex: comparisonIndex, MetricIndex: metricIndex, Metric: metric)))
+                .First(item => item.Metric.Identifier == DescriptiveExperimentComparisonEngine.NetChangeDifferenceMetric
+                    && item.Metric.State == WindowSensitivityMetricState.Available);
+        ImmutableArray<int> directionCounts = selectedMetric.Metric.DirectionContingencyCounts.IsEmpty
+            ? default
+            : selectedMetric.Metric.DirectionContingencyCounts;
+
+        WindowSensitivityCandidateExecution ReplaceSelectedMetric(WindowSensitivityComparisonMetric replacement)
+        {
+            WindowSensitivityC01Comparison changedComparison = new(
+                selectedMetric.Comparison.PopulationKey,
+                selectedMetric.Comparison.WindowIdentifier,
+                selectedMetric.Comparison.TransformedIdentifier,
+                selectedMetric.Comparison.Supports,
+                selectedMetric.Comparison.Metrics.SetItem(selectedMetric.MetricIndex, replacement));
+            return new WindowSensitivityCandidateExecution(
+                candidate.Preflight,
+                candidate.Configurations,
+                candidate.Populations,
+                candidate.RealizedSupports,
+                candidate.C01Comparisons.SetItem(selectedMetric.ComparisonIndex, changedComparison),
+                candidate.C02Comparisons,
+                candidate.C03Comparisons);
+        }
+
+        WindowSensitivityComparisonMetric changedValueMetric = new(
+            selectedMetric.Metric.Identifier,
+            selectedMetric.Metric.State,
+            selectedMetric.Metric.Value!.Value + 0.125d,
+            selectedMetric.Metric.ExpectedCount,
+            selectedMetric.Metric.RealizedCount,
+            selectedMetric.Metric.Unit,
+            null,
+            selectedMetric.Metric.Numerator,
+            selectedMetric.Metric.Denominator,
+            directionCounts,
+            selectedMetric.Metric.NumericContext,
+            selectedMetric.Metric.NumericalDiagnostics);
+        Assert.NotEqual(numericalIdentity, WindowSensitivityExecutionIdentity.CalculateNumericalResultIdentity(
+            result.Specification, result.PreflightIdentity!, [ReplaceSelectedMetric(changedValueMetric)], result.Aggregates, result.DependencyEvidence!));
+        WindowSensitivityComparisonMetric changedStatusMetric = new(
+            selectedMetric.Metric.Identifier,
+            WindowSensitivityMetricState.CalculationFailure,
+            null,
+            selectedMetric.Metric.ExpectedCount,
+            selectedMetric.Metric.RealizedCount,
+            selectedMetric.Metric.Unit,
+            "identity_mutation",
+            selectedMetric.Metric.Numerator,
+            selectedMetric.Metric.Denominator,
+            directionCounts,
+            selectedMetric.Metric.NumericContext,
+            selectedMetric.Metric.NumericalDiagnostics);
+        Assert.NotEqual(numericalIdentity, WindowSensitivityExecutionIdentity.CalculateNumericalResultIdentity(
+            result.Specification, result.PreflightIdentity!, [ReplaceSelectedMetric(changedStatusMetric)], result.Aggregates, result.DependencyEvidence!));
+
+        WindowSensitivityAggregateRecord aggregate = result.Aggregates.First(item => item.ExpectedOrigins == 1);
+        WindowSensitivityAggregateRecord changedDenominator = new(
+            aggregate.AggregateKey,
+            aggregate.PopulationKey,
+            aggregate.MetricIdentifier,
+            aggregate.ValueRole,
+            aggregate.Unit,
+            aggregate.ExpectedOrigins + 1,
+            aggregate.EligibleOrigins,
+            aggregate.AttemptedOrigins,
+            aggregate.SuccessfulOrigins,
+            aggregate.OriginValues.Add(new WindowSensitivityAggregateOriginValue(
+                1, WindowSensitivityMetricState.MathematicallyUndefined, null, "identity_mutation")),
+            aggregate.SummaryStatus,
+            aggregate.Mean,
+            aggregate.Minimum,
+            aggregate.Maximum,
+            aggregate.SummaryFailureCode,
+            aggregate.NumericContext,
+            aggregate.NumericalDiagnostics);
+        WindowSensitivityAggregateRecord[] changedAggregates = result.Aggregates.ToArray();
+        changedAggregates[Array.IndexOf(changedAggregates, aggregate)] = changedDenominator;
+        Assert.NotEqual(numericalIdentity, WindowSensitivityExecutionIdentity.CalculateNumericalResultIdentity(
+            result.Specification, result.PreflightIdentity!, result.Candidates, changedAggregates, result.DependencyEvidence!));
 
         WindowSensitivityRealizedSupport matchedDifferences = candidate.RealizedSupports.Single(support =>
             support.Expected.SupportKey == "C01-W01-E01-E02-first-differences");
@@ -1440,8 +1529,53 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(result.ActualRetentionCounts.TensorSpaceOperationsReserved,
             result.NumericalOperations.Sum(operation => (long)operation.TensorSpaceOperationReservations));
         Assert.All(result.Aggregates, aggregate => Assert.Equal(0, aggregate.SuccessfulOrigins));
+        Assert.All(result.Candidates.Single().Populations, population =>
+        {
+            Assert.Equal(WindowSensitivityPopulationExecutionState.Failed, population.State);
+            Assert.False(population.RealizedMember);
+            Assert.Equal(
+                WindowSensitivityExecutionIdentity.CalculateRealizedPopulationIdentity(
+                    population.Eligibility.PopulationIdentity,
+                    population.Eligibility.PopulationKey,
+                    population.Eligibility.Eligible,
+                    population.State),
+                population.RealizedPopulationIdentity);
+        });
         Assert.All(result.Aggregates.Where(aggregate => aggregate.PopulationKey == "P-MATRIX16-REALIZED"), aggregate =>
             Assert.Equal(0, aggregate.DefinedOrigins));
+    }
+
+    [Fact]
+    public async Task WindowSensitivityExecution_UsesCandidateWindowTransformationOrder()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 300);
+        WindowSensitivityOriginScheduleRequest schedule = new(
+            fixture.Sessions[^2],
+            fixture.Sessions[^1],
+            1,
+            fixture.Sessions[^1],
+            true);
+        WindowSensitivitySpecificationRequest request = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            schedule,
+            new WindowSensitivityResourcePolicy(maximumCandidateOrigins: 2, maximumConfigurationRecords: 32));
+        WindowSensitivityPreflightResult preflight = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, request));
+        Assert.True(preflight.Succeeded, string.Join(";", preflight.DiagnosticCodes));
+        Assert.Equal(2, preflight.Candidates.Length);
+
+        WindowSensitivityExecutionResult result = await new WindowSensitivityExecutionWorkflow(
+            new TestDependencyEvidenceProvider(),
+            static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested())
+            .ExecuteAsync(new WindowSensitivityExecutionRequest(new(fixture.StorePath, request), preflight));
+
+        Assert.True(result.Succeeded, string.Join(";", result.FailureCodes));
+        Assert.Equal(
+            Enumerable.Range(0, 2).SelectMany(candidateOrdinal => Enumerable.Range(0, 16)
+                .Select(configurationIndex => (CandidateOrdinal: candidateOrdinal, ConfigurationIndex: (int?)configurationIndex))),
+            result.NumericalOperations
+                .Where(operation => operation.Operation == WindowSensitivityNumericalOperationKind.ConfigurationTransformation)
+                .Select(operation => (operation.CandidateOrdinal, operation.ConfigurationIndex)));
     }
 
     [Theory]
@@ -2260,6 +2394,206 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.True(empty.Succeeded, string.Join(";", empty.DiagnosticCodes));
         Assert.Empty(empty.Candidates);
         Assert.Empty(empty.Specification!.CandidateSchedule);
+        NumericalDependencyEvidence identityDependency = await new TestDependencyEvidenceProvider().VerifyAsync(CancellationToken.None);
+        WindowSensitivityIdentityTrace policyTrace = WindowSensitivityExecutionIdentity.TraceExecutionPolicyIdentity(
+            empty.Specification,
+            empty.PreflightIdentity!,
+            WindowSensitivityExecutionResourcePolicy.Default,
+            identityDependency);
+        WindowSensitivityIdentityTrace numericalTrace = WindowSensitivityExecutionIdentity.TraceNumericalResultIdentity(
+            empty.Specification,
+            empty.PreflightIdentity!,
+            Array.Empty<WindowSensitivityCandidateExecution>(),
+            Array.Empty<WindowSensitivityAggregateRecord>(),
+            identityDependency);
+        Assert.Equal(
+            "aetherion.a2.window-sensitivity-execution-policy.v1:8b9598f0c551ef09671c2ae32b2e332fae9c1919681ce21faf0e5f1e1643d5f3",
+            policyTrace.Identity);
+        Assert.Equal("aetherion.a2.window-sensitivity-numerical-result.v1:9a2d9ca09b64fadc78a66a2ba4e7a2fad47b053ae744d3e8aa5b188565b7b741", numericalTrace.Identity);
+        Assert.Equal(69, policyTrace.Fields.Length);
+        Assert.Equal(24, numericalTrace.Fields.Length);
+        Assert.Equal(16, policyTrace.Fields.Count(field => field.FieldPath.StartsWith("dependencyEvidence.", StringComparison.Ordinal)));
+        Assert.Equal(
+            "sequential-candidate-major-window-major-transformation-major-v1",
+            Assert.Single(policyTrace.Fields.Where(field => field.FieldPath == "executionOrderingIdentifier")).CanonicalValue);
+        Assert.Equal(new[]
+        {
+            "numericSettings.RandomSeed",
+            "numericSettings.AbsoluteTolerance",
+            "numericSettings.RelativeTolerance",
+            "numericSettings.MissingValuePolicyIdentifier",
+            "numericSettings.InfiniteValuePolicyIdentifier",
+        }, numericalTrace.Fields.Skip(1).Take(5).Select(field => field.FieldPath));
+        WindowSensitivityIdentityFieldTrace preflightField = Assert.Single(policyTrace.Fields.Where(field => field.FieldPath == "preflightIdentity"));
+        Assert.Equal(174, preflightField.ByteOffset);
+        Assert.Equal(109, preflightField.PayloadLength);
+        Assert.Equal(policyTrace.Identity, WindowSensitivityExecutionIdentity.CalculateExecutionPolicyIdentity(
+            empty.Specification!,
+            empty.PreflightIdentity!,
+            WindowSensitivityExecutionResourcePolicy.Default,
+            identityDependency));
+        Assert.Equal(numericalTrace.Identity, WindowSensitivityExecutionIdentity.CalculateNumericalResultIdentity(
+            empty.Specification!,
+            empty.PreflightIdentity!,
+            Array.Empty<WindowSensitivityCandidateExecution>(),
+            Array.Empty<WindowSensitivityAggregateRecord>(),
+            identityDependency));
+        DescriptiveExperimentNumericSettings changedBudgets = new(
+            17,
+            1e-10,
+            1e-8,
+            DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
+            9_000_000,
+            200_000_000,
+            60_000);
+        WindowSensitivitySpecificationRequest changedBudgetRequest = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            emptySchedule,
+            emptyRequest.ResourcePolicy,
+            numericSettings: changedBudgets);
+        WindowSensitivityPreflightResult changedBudgetPreflight = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, changedBudgetRequest));
+        Assert.True(changedBudgetPreflight.Succeeded, string.Join(";", changedBudgetPreflight.DiagnosticCodes));
+        Assert.NotEqual(empty.Specification.SpecificationIdentity, changedBudgetPreflight.Specification!.SpecificationIdentity);
+        Assert.NotEqual(empty.PreflightIdentity, changedBudgetPreflight.PreflightIdentity);
+        Assert.NotEqual(policyTrace.Identity, WindowSensitivityExecutionIdentity.CalculateExecutionPolicyIdentity(
+            changedBudgetPreflight.Specification,
+            changedBudgetPreflight.PreflightIdentity!,
+            WindowSensitivityExecutionResourcePolicy.Default,
+            identityDependency));
+        Assert.Equal(numericalTrace.Identity, WindowSensitivityExecutionIdentity.CalculateNumericalResultIdentity(
+            changedBudgetPreflight.Specification,
+            changedBudgetPreflight.PreflightIdentity!,
+            Array.Empty<WindowSensitivityCandidateExecution>(),
+            Array.Empty<WindowSensitivityAggregateRecord>(),
+            identityDependency));
+        NumericalDependencyEvidence changedDependency = new(
+            identityDependency.SourceCommit,
+            identityDependency.SourceEvidenceProvenance,
+            identityDependency.BuildTimeSourceWorkingTreeClean,
+            identityDependency.CorePackageIdentity,
+            identityDependency.CorePackageArchiveSha256,
+            identityDependency.CoreResolvedPackageSha256,
+            identityDependency.SignalProcessingPackageIdentity,
+            identityDependency.SignalProcessingPackageArchiveSha256,
+            identityDependency.SignalProcessingResolvedPackageSha256,
+            identityDependency.CoreAssembly,
+            identityDependency.SignalProcessingAssembly,
+            identityDependency.RuntimeDescription + "-identity-mutation",
+            identityDependency.ProcessArchitecture,
+            identityDependency.OperatingSystemArchitecture);
+        Assert.NotEqual(policyTrace.Identity, WindowSensitivityExecutionIdentity.CalculateExecutionPolicyIdentity(
+            empty.Specification!, empty.PreflightIdentity!, WindowSensitivityExecutionResourcePolicy.Default, changedDependency));
+        Assert.NotEqual(numericalTrace.Identity, WindowSensitivityExecutionIdentity.CalculateNumericalResultIdentity(
+            empty.Specification!, empty.PreflightIdentity!, Array.Empty<WindowSensitivityCandidateExecution>(),
+            Array.Empty<WindowSensitivityAggregateRecord>(), changedDependency));
+        NumericalDependencyEvidence changedAssemblyPaths = new(
+            identityDependency.SourceCommit,
+            identityDependency.SourceEvidenceProvenance,
+            identityDependency.BuildTimeSourceWorkingTreeClean,
+            identityDependency.CorePackageIdentity,
+            identityDependency.CorePackageArchiveSha256,
+            identityDependency.CoreResolvedPackageSha256,
+            identityDependency.SignalProcessingPackageIdentity,
+            identityDependency.SignalProcessingPackageArchiveSha256,
+            identityDependency.SignalProcessingResolvedPackageSha256,
+            new NumericalAssemblyEvidence(
+                identityDependency.CoreAssembly.AssemblyIdentity,
+                identityDependency.CoreAssembly.Location + "-operational-path-change",
+                identityDependency.CoreAssembly.Sha256),
+            new NumericalAssemblyEvidence(
+                identityDependency.SignalProcessingAssembly.AssemblyIdentity,
+                identityDependency.SignalProcessingAssembly.Location + "-operational-path-change",
+                identityDependency.SignalProcessingAssembly.Sha256),
+            identityDependency.RuntimeDescription,
+            identityDependency.ProcessArchitecture,
+            identityDependency.OperatingSystemArchitecture);
+        Assert.Equal(policyTrace.Identity, WindowSensitivityExecutionIdentity.CalculateExecutionPolicyIdentity(
+            empty.Specification!, empty.PreflightIdentity!, WindowSensitivityExecutionResourcePolicy.Default, changedAssemblyPaths));
+        Assert.Equal(numericalTrace.Identity, WindowSensitivityExecutionIdentity.CalculateNumericalResultIdentity(
+            empty.Specification!, empty.PreflightIdentity!, Array.Empty<WindowSensitivityCandidateExecution>(),
+            Array.Empty<WindowSensitivityAggregateRecord>(), changedAssemblyPaths));
+        DescriptiveExperimentNumericSettings changedTolerance = new(
+            17,
+            2e-10,
+            1e-8,
+            DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
+            10_000_000,
+            100_000_000,
+            30_000);
+        WindowSensitivitySpecificationRequest changedToleranceRequest = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture,
+            emptySchedule,
+            emptyRequest.ResourcePolicy,
+            numericSettings: changedTolerance);
+        WindowSensitivityPreflightResult changedTolerancePreflight = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, changedToleranceRequest));
+        Assert.True(changedTolerancePreflight.Succeeded, string.Join(";", changedTolerancePreflight.DiagnosticCodes));
+        Assert.NotEqual(numericalTrace.Identity, WindowSensitivityExecutionIdentity.CalculateNumericalResultIdentity(
+            changedTolerancePreflight.Specification!,
+            changedTolerancePreflight.PreflightIdentity!,
+            Array.Empty<WindowSensitivityCandidateExecution>(),
+            Array.Empty<WindowSensitivityAggregateRecord>(),
+            identityDependency));
+        WindowSensitivityIdentityTrace primitiveTrace = WindowSensitivityExecutionIdentity.TracePrimitiveContractFixture();
+        Assert.Equal("aetherion.test.canonical-primitives.v1:5dee94b2d3a4934c31da23fc2cb4b9e5c7c1a2626dae24eca1f92798815bb594", primitiveTrace.Identity);
+        Assert.Equal(16, primitiveTrace.Fields.Length);
+        Assert.Equal("070400000000000000", Assert.Single(primitiveTrace.Fields.Where(field => field.FieldPath == "dateOnlyMinimum")).EncodedBytesHex);
+        Assert.Equal("0704000000dab93700", Assert.Single(primitiveTrace.Fields.Where(field => field.FieldPath == "dateOnlyMaximum")).EncodedBytesHex);
+        Assert.Equal("05080000000000000000000000", Assert.Single(primitiveTrace.Fields.Where(field => field.FieldPath == "negativeZeroDouble")).EncodedBytesHex);
+        Assert.Equal((byte)2, Assert.Single(primitiveTrace.Fields.Where(field => field.FieldPath == "int32One")).TypeDiscriminator);
+        Assert.Equal((byte)3, Assert.Single(primitiveTrace.Fields.Where(field => field.FieldPath == "int64One")).TypeDiscriminator);
+        Assert.Equal((byte)4, Assert.Single(primitiveTrace.Fields.Where(field => field.FieldPath == "booleanTrue")).TypeDiscriminator);
+        Assert.Equal((byte)6, Assert.Single(primitiveTrace.Fields.Where(field => field.FieldPath == "lifecycleEnumZero")).TypeDiscriminator);
+        Assert.Throws<System.Text.EncoderFallbackException>(() => WindowSensitivityExecutionIdentity.TraceStringPrimitive("\ud800"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WindowSensitivityExecutionIdentity.TraceDoublePrimitive(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WindowSensitivityExecutionIdentity.TraceDoublePrimitive(double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WindowSensitivityExecutionIdentity.TraceDoublePrimitive(double.NegativeInfinity));
+        EffectiveDescriptiveNumericContext exactContext = new(
+            17,
+            1e-10,
+            1e-8,
+            10_000_000,
+            95,
+            TimeSpan.FromSeconds(30),
+            DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier);
+        Assert.NotEqual(
+            WindowSensitivityExecutionIdentity.CalculateLocalTransformationContextIdentity(
+                "transformation-identity", "options", "price", exactContext, identityDependency, [0d], 1, CancellationToken.None),
+            WindowSensitivityExecutionIdentity.CalculateLocalTransformationContextIdentity(
+                "transformation-identity", "options", "price", exactContext, identityDependency, [-0d], 1, CancellationToken.None));
+        WindowSensitivityIdentityTrace populationTrace = WindowSensitivityExecutionIdentity.TraceRealizedPopulationIdentity(
+            "aetherion.a2.window-sensitivity-population.v1:0000000000000000000000000000000000000000000000000000000000000000",
+            "P-C02-W01-W02-E01",
+            true,
+            WindowSensitivityPopulationExecutionState.Failed);
+        Assert.Equal("aetherion.a2.window-sensitivity-realized-population.v1:b72bf9e954b8876d71a3fb70343d3d1ee607a4b0560c95fee7712661dcec187e", populationTrace.Identity);
+        Assert.Equal(6, populationTrace.Fields.Length);
+        Assert.Equal("Aetherion.Research.Contracts.WindowSensitivityPopulationExecutionState", populationTrace.Fields[4].DeclaredType);
+        Assert.Equal("Failed (3)", populationTrace.Fields[4].CanonicalValue);
+        Assert.Throws<ArgumentException>(() => WindowSensitivityExecutionIdentity.CalculateRealizedPopulationIdentity(
+            "aetherion.a2.window-sensitivity-population.v1:0000000000000000000000000000000000000000000000000000000000000000",
+            "P-C02-W01-W02-E01",
+            false,
+            WindowSensitivityPopulationExecutionState.Failed));
+        Assert.NotEqual(populationTrace.Identity, WindowSensitivityExecutionIdentity.CalculateRealizedPopulationIdentity(
+            "aetherion.a2.window-sensitivity-population.v1:0000000000000000000000000000000000000000000000000000000000000000",
+            "P-C02-W01-W02-E01",
+            true,
+            WindowSensitivityPopulationExecutionState.Succeeded));
+        Assert.NotEqual(populationTrace.Identity, WindowSensitivityExecutionIdentity.CalculateRealizedPopulationIdentity(
+            "aetherion.a2.window-sensitivity-population.v1:0000000000000000000000000000000000000000000000000000000000000000",
+            "P-C02-W03-W02-E01",
+            true,
+            WindowSensitivityPopulationExecutionState.Failed));
+        Assert.NotEqual(populationTrace.Identity, WindowSensitivityExecutionIdentity.CalculateRealizedPopulationIdentity(
+            "aetherion.a2.window-sensitivity-population.v1:1111111111111111111111111111111111111111111111111111111111111111",
+            "P-C02-W01-W02-E01",
+            true,
+            WindowSensitivityPopulationExecutionState.Failed));
         WindowSensitivityExecutionWorkflow executionWorkflow = new(
             new TestDependencyEvidenceProvider(),
             static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested());
@@ -2271,6 +2605,133 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.All(execution.Aggregates, aggregate => Assert.Equal(AggregateSummaryStatus.NoDefinedValues, aggregate.SummaryStatus));
         Assert.Equal(0, execution.ActualRetentionCounts.AdapterInvocations);
         Assert.Equal(0, execution.ActualRetentionCounts.TensorSpaceOperationsReserved);
+    }
+
+    [Fact]
+    public void WindowSensitivityRealizedSupportIdentity_MatchesIndependentStateVectors()
+    {
+        ObservationCoordinateMapping mapping = new(
+            0,
+            7,
+            new DateOnly(2024, 1, 2),
+            null,
+            null,
+            ObservationAvailabilityEvidence.RetrospectiveAvailabilityUnknown);
+        WindowExpectedSupportOperand expectedOperand = new(0, 0, 0, 0, 0m, 0, mapping);
+        WindowExpectedSupportPoint expectedPoint = new("k001", [expectedOperand]);
+        WindowSensitivityRealizedSupportPoint realizedPoint = new(
+            "k001",
+            [new WindowSensitivityRealizedOperand(expectedOperand, 0, 1.25d)],
+            [new WindowSensitivityRealizedConfigurationValue(0, 0, 1.25d)]);
+        (string Name, WindowExpectedSupportState ExpectedState, string? ExpectedReason,
+            WindowSensitivityRealizedSupportState RealizedState, string? RealizedReason,
+            bool IncludeExpectedPoint, bool IncludeRealizedPoint, string ExpectedIdentity, string Identity)[] cases =
+        [
+            ("available", WindowExpectedSupportState.Available, null, WindowSensitivityRealizedSupportState.Available, null, true, true,
+                "aetherion.a2.window-common-support.v1:03008bc52219c7b2294bd08d6dd9f423b9642d65c213daac7ecb3944b55cafc6",
+                "aetherion.a2.window-realized-support.v1:99055d89a8536407af4d1f5ea0f66fce3d74555789a6967534190367c0d9afef"),
+            ("defined-empty", WindowExpectedSupportState.DefinedEmpty, null, WindowSensitivityRealizedSupportState.DefinedEmpty, null, false, false,
+                "aetherion.a2.window-common-support.v1:80f11777ecc6c7db98e66ab3570cedfe853d8f615d999fd6df3d863036d6b0b3",
+                "aetherion.a2.window-realized-support.v1:80e79763f95f5b723ae116f6bebedaeef2374de2237a57e027d8d3841ba7cd8b"),
+            ("unavailable-expected", WindowExpectedSupportState.Unavailable, "required_configuration_ineligible",
+                WindowSensitivityRealizedSupportState.UnavailableDueToExpectedSupport, "required_configuration_ineligible", false, false,
+                "aetherion.a2.window-common-support.v1:5cadf68b10b2f167a57c48c42fc81b00998950b3106991f35c585011b02e4505",
+                "aetherion.a2.window-realized-support.v1:154cdf4c6096326172f8dbaaf26a276426158a000658a0889864b3efced09b3f"),
+            ("unavailable-configuration-failure", WindowExpectedSupportState.Available, null,
+                WindowSensitivityRealizedSupportState.UnavailableDueToConfigurationFailure, "required_configuration_execution_failed", true, false,
+                "aetherion.a2.window-common-support.v1:03008bc52219c7b2294bd08d6dd9f423b9642d65c213daac7ecb3944b55cafc6",
+                "aetherion.a2.window-realized-support.v1:263758ff696f0baa37f07770179d4a8f8066fb53d7aafeca11597807d1bbb365"),
+        ];
+
+        foreach (var item in cases)
+        {
+            ImmutableArray<WindowExpectedSupportPoint> expectedPoints = item.IncludeExpectedPoint ? [expectedPoint] : [];
+            string expectedIdentity = WindowSensitivityIdentity.CalculateExpectedSupportIdentity(
+                "support-fixture",
+                WindowExpectedSupportRole.C01Pair,
+                WindowSupportDomain.Levels,
+                [0],
+                item.ExpectedState,
+                item.ExpectedReason,
+                expectedPoints);
+            WindowExpectedComparisonSupport expected = new(
+                "support-fixture",
+                WindowExpectedSupportRole.C01Pair,
+                WindowSupportDomain.Levels,
+                [0],
+                item.ExpectedState,
+                item.ExpectedReason,
+                expectedPoints,
+                expectedIdentity);
+            ImmutableArray<WindowSensitivityRealizedSupportPoint> realizedPoints = item.IncludeRealizedPoint ? [realizedPoint] : [];
+            WindowSensitivityIdentityTrace trace = WindowSensitivityExecutionIdentity.TraceRealizedSupportIdentity(
+                expected,
+                item.RealizedState,
+                item.RealizedReason,
+                realizedPoints);
+
+            Assert.Equal(item.ExpectedIdentity, expectedIdentity);
+            Assert.Equal(item.ExpectedIdentity,
+                Assert.Single(trace.Fields.Where(field => field.FieldPath == "expectedSupportIdentity")).CanonicalValue);
+            Assert.Equal(item.Identity, trace.Identity);
+            Assert.Equal(trace.Identity, WindowSensitivityExecutionIdentity.CalculateRealizedSupportIdentity(
+                expected,
+                item.RealizedState,
+                item.RealizedReason,
+                realizedPoints));
+            if (item.Name == "available")
+            {
+                WindowSensitivityRealizedSupportPoint changedValuePoint = new(
+                    "k001",
+                    [new WindowSensitivityRealizedOperand(expectedOperand, 0, 1.5d)],
+                    [new WindowSensitivityRealizedConfigurationValue(0, 0, 1.5d)]);
+                Assert.NotEqual(trace.Identity, WindowSensitivityExecutionIdentity.CalculateRealizedSupportIdentity(
+                    expected, item.RealizedState, item.RealizedReason, [changedValuePoint]));
+                WindowSensitivityRealizedSupportPoint changedIndexPoint = new(
+                    "k001",
+                    [new WindowSensitivityRealizedOperand(new WindowExpectedSupportOperand(1, 0, 0, 0, 0m, 0, mapping), 0, 1.25d)],
+                    [new WindowSensitivityRealizedConfigurationValue(1, 0, 1.25d)]);
+                Assert.NotEqual(trace.Identity, WindowSensitivityExecutionIdentity.CalculateRealizedSupportIdentity(
+                    expected, item.RealizedState, item.RealizedReason, [changedIndexPoint]));
+                ObservationCoordinateMapping changedMapping = new(
+                    0, 8, new DateOnly(2024, 1, 2), null, null,
+                    ObservationAvailabilityEvidence.RetrospectiveAvailabilityUnknown);
+                WindowExpectedSupportPoint changedMappingPoint = new(
+                    "k001", [new WindowExpectedSupportOperand(0, 0, 0, 0, 0m, 0, changedMapping)]);
+                ImmutableArray<WindowExpectedSupportPoint> changedMappingKeys = [changedMappingPoint];
+                string changedMappingExpectedIdentity = WindowSensitivityIdentity.CalculateExpectedSupportIdentity(
+                    "support-fixture", WindowExpectedSupportRole.C01Pair, WindowSupportDomain.Levels, [0],
+                    WindowExpectedSupportState.Available, null, changedMappingKeys);
+                WindowExpectedComparisonSupport changedMappingExpected = new(
+                    "support-fixture", WindowExpectedSupportRole.C01Pair, WindowSupportDomain.Levels, [0],
+                    WindowExpectedSupportState.Available, null, changedMappingKeys, changedMappingExpectedIdentity);
+                Assert.NotEqual(trace.Identity, WindowSensitivityExecutionIdentity.CalculateRealizedSupportIdentity(
+                    changedMappingExpected, item.RealizedState, item.RealizedReason, realizedPoints));
+                WindowExpectedSupportPoint secondExpectedPoint = new("k002", [expectedOperand]);
+                ImmutableArray<WindowExpectedSupportPoint> orderedExpectedPoints = [expectedPoint, secondExpectedPoint];
+                string orderedExpectedIdentity = WindowSensitivityIdentity.CalculateExpectedSupportIdentity(
+                    "support-fixture", WindowExpectedSupportRole.C01Pair, WindowSupportDomain.Levels, [0],
+                    WindowExpectedSupportState.Available, null, orderedExpectedPoints);
+                WindowExpectedComparisonSupport twoPointExpected = new(
+                    "support-fixture", WindowExpectedSupportRole.C01Pair, WindowSupportDomain.Levels, [0],
+                    WindowExpectedSupportState.Available, null, orderedExpectedPoints, orderedExpectedIdentity);
+                WindowSensitivityRealizedSupportPoint secondRealizedPoint = new(
+                    "k002",
+                    [new WindowSensitivityRealizedOperand(expectedOperand, 1, 2.5d)],
+                    [new WindowSensitivityRealizedConfigurationValue(0, 1, 2.5d)]);
+                string orderedIdentity = WindowSensitivityExecutionIdentity.CalculateRealizedSupportIdentity(
+                    twoPointExpected, item.RealizedState, item.RealizedReason, [realizedPoint, secondRealizedPoint]);
+                string reversedIdentity = WindowSensitivityExecutionIdentity.CalculateRealizedSupportIdentity(
+                    twoPointExpected, item.RealizedState, item.RealizedReason, [secondRealizedPoint, realizedPoint]);
+                Assert.NotEqual(orderedIdentity, reversedIdentity);
+            }
+            _ = new WindowSensitivityRealizedSupport(
+                expected,
+                item.RealizedState,
+                realizedPoints,
+                item.RealizedReason,
+                trace.Identity);
+        }
     }
 
     [Fact]

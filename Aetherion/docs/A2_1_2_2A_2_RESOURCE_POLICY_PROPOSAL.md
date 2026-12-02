@@ -112,7 +112,7 @@ The accepted preflight policy also already distinguishes fitting snapshot values
 
 ## 4. Partial execution policy and proposed additional accounting
 
-The partial runner currently declares these hard/default caps:
+The original CP1 partial-runner table below is historical and preserves the provisional values reviewed at that checkpoint. The approved CP2 ceilings that supersede the operation rows are listed in the CP2 disposition section.
 
 | Existing partial field | Type / unit | Current cap | Current meaning / enforcement |
 |---|---|---:|---|
@@ -306,6 +306,16 @@ The CP1 inventory above is historical. Apply these implementation-backed F1–F5
 3. **F3 C03 primary:** select designated pairs from the complete ordered all-16 intersection. Retain only the designated alternate/reference pair operands in each primary point and share immutable all-16 support identity/evidence. Structural primary points: `12 * (63 + 63 + 62 + 61) * 256 = 764,928`. Pair operand occurrences: `12 * 2 * (63 + 63 + 2*62 + 3*61) * 256 = 2,660,352`.
 4. **F4 C01:** `9*N + 3,936` points/candidate (9,336 at N=600). The naive 256-origin product is 2,390,016; the schedule-aware bound is 2,096,256. Preserve 2,383,872 as the effective cap, which is an additional conservative guard.
 5. **F5 comparison inventory:** 48 comparison groups/candidate are only the grouping representation (12 C01, 12 C02, 24 C03 role-specific); C03 has 96 domain summaries/candidate. Track metric records, point records, operand/scalar occurrences, support evidence, source mappings and population associations separately.
+
+### Approved CP2 operation ceilings
+
+| Resource | Approved hard ceiling | Accounting meaning |
+|---|---:|---|
+| C01 matched RMS operations | 3,840 | 3,072 Identity RMS operations plus up to 768 additional alternate-operand operations; exact support/operand/context equivalence permits reuse |
+| Adapter invocations | 50,768 | Cumulative adapter calls, including the approved additional C01 RMS allowance |
+| TensorSpace reservations | 71,248 | Cumulative conservative reserved operations; actual observed T5 attempts remain separately nullable and are not inferred |
+
+These revisions supersede the provisional 3,072 / 50,000 / 70,480 values in the historical CP1 table and in its earlier invocation derivation. They do not change the accepted preflight resource policy or any other CP2 resource limit. The additional 768 RMS operations are a ceiling, not a requirement to recalculate operands whose exact matched support and numerical context prove existing RMS reuse valid.
 
 ### Execution accounting and lifecycle
 

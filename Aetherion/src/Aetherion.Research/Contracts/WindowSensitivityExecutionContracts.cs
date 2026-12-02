@@ -517,10 +517,16 @@ public sealed class WindowSensitivityPopulationExecution
         }
         Eligibility = eligibility;
         State = state;
+        RealizedPopulationIdentity = WindowSensitivityExecutionIdentity.CalculateRealizedPopulationIdentity(
+            eligibility.PopulationIdentity,
+            eligibility.PopulationKey,
+            eligibility.Eligible,
+            state);
     }
     public WindowPopulationEligibility Eligibility { get; }
     public WindowSensitivityPopulationExecutionState State { get; }
     public bool RealizedMember => State == WindowSensitivityPopulationExecutionState.Succeeded;
+    public string RealizedPopulationIdentity { get; }
 }
 
 public sealed record WindowSensitivityComparisonMetric
