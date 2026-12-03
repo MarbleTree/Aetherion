@@ -13,6 +13,7 @@ using Aetherion.MarketData.Calendars;
 using Aetherion.MarketData.Historical;
 using Aetherion.MarketData.Validation;
 using Aetherion.Research.Contracts;
+using Aetherion.Research.Fingerprinting;
 using Aetherion.Research.Specifications;
 using TensorSpace.Core.Execution;
 
@@ -108,6 +109,29 @@ internal static class WindowSensitivityValidationRunner
             throw new InvalidOperationException($"{run.Identifier}: preflight failed: {string.Join(';', preflight.DiagnosticCodes)}");
         if (!preflight.Candidates.Select(candidate => candidate.Origin.ScheduleOrdinal).SequenceEqual(Enumerable.Range(0, run.Ordinals.Length)))
             throw new InvalidOperationException($"{run.Identifier}: authoritative schedule differs from the declared fixture ordinals.");
+
+        if (run.Identifier == "F02")
+        {
+            WindowSensitivityConfigurationPreflight cell = preflight.Candidates[0].Configurations[0];
+            WindowSensitivityFittingSupportSnapshot snapshot = cell.FittingSupport!;
+            WindowSensitivityWarmupSupport warmup = cell.WarmupSupport!;
+            ObservationDomainSeries series = new(
+                snapshot.FittingValues,
+                snapshot.FittingMappings,
+                warmup.Values,
+                warmup.Mappings,
+                snapshot.ProspectiveTargets,
+                [],
+                [],
+                snapshot.Metadata);
+            string payload = WindowSensitivityIdentity.TraceFittingSupportCanonicalJson(cell.Configuration.Window, series);
+            byte[] payloadBytes = new UTF8Encoding(false, true).GetBytes(payload);
+            if (payloadBytes.Length > 65_536)
+                throw new InvalidOperationException("F02 W01 fitting-support canonical diagnostic exceeded 65,536 bytes.");
+            await File.WriteAllBytesAsync(
+                Path.Combine(outputDirectory, $"{run.Identifier}-W01-fitting-support-production-canonical.raw"),
+                payloadBytes).ConfigureAwait(false);
+        }
 
         WindowSensitivityExecutionWorkflow executionWorkflow = run.InjectRecoverableFailure
             ? new WindowSensitivityExecutionWorkflow(

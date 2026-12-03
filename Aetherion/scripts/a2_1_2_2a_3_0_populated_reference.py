@@ -362,7 +362,7 @@ def reference_specification_identity(evidence):
 	return schema + ":" + hashlib.sha256(canonical.encode("utf-8", errors="strict")).hexdigest()
 
 
-def reference_fitting_support_identity(cell):
+def reference_fitting_support_canonical_payload(cell):
 	configuration = cell["configuration"]
 	support = cell["fittingSupport"]
 	metadata = support["metadata"]
@@ -421,8 +421,28 @@ def reference_fitting_support_identity(cell):
 			for target in support["targets"]
 		],
 	}
-	return "aetherion.a2.window-fitting-support.v1:" + hashlib.sha256(
-		canonical_json(document).encode("utf-8", errors="strict")).hexdigest()
+	return canonical_json(document)
+
+
+def reference_fitting_support_identity(cell):
+	payload = reference_fitting_support_canonical_payload(cell).encode("utf-8", errors="strict")
+	return "aetherion.a2.window-fitting-support.v1:" + hashlib.sha256(payload).hexdigest()
+
+
+def compare_fitting_support_canonical_payload(cell, production_path):
+	reference = reference_fitting_support_canonical_payload(cell).encode("utf-8", errors="strict")
+	with Path(production_path).open("rb") as stream:
+		production = stream.read(65_537)
+	if len(reference) > 65_536 or len(production) > 65_536:
+		fail("fitting-support diagnostic payload exceeded 65,536 bytes")
+	limit = min(len(reference), len(production))
+	offset = next((index for index in range(limit) if reference[index] != production[index]), limit)
+	if production[:offset] + b"}" + production[offset:] != reference:
+		fail(f"fitting-support payload has a divergence beyond one metadata terminator; first byte offset {offset}")
+	boundary = b'"fittingStart":"' + cell["fittingSupport"]["metadata"]["fittingStartSession"].encode("ascii") + b'"'
+	if reference.find(boundary) + len(boundary) != offset:
+		fail(f"single-byte divergence at {offset} does not follow metadata.fittingStart")
+	return offset, production, reference
 
 
 def reference_warmup_support_identity(fitting_identity, warmup):
@@ -1241,13 +1261,36 @@ def failure_mutations(evidence):
 
 
 def main():
-	if len(sys.argv) < 2 or len(sys.argv) > 3:
-		raise SystemExit("usage: python a2_1_2_2a_3_0_populated_reference.py <evidence.json.gz> [--self-check]")
+	if len(sys.argv) < 2 or len(sys.argv) > 4:
+		raise SystemExit("usage: python a2_1_2_2a_3_0_populated_reference.py <evidence.json.gz> [--self-check | --write-fitting-canonical <path> | --compare-fitting-canonical <production-path>]")
 	path = Path(sys.argv[1])
 	evidence = read_evidence(path)
 	origins, cells = verify_fixture(evidence)
 	print(f"{evidence['fixture']['id']}: origins={origins}; successfulCells={cells}; aggregates={len(evidence['execution']['aggregates'])}; numerical/structural verification passed")
-	if len(sys.argv) == 3:
+	if len(sys.argv) >= 3:
+		if sys.argv[2] == "--write-fitting-canonical":
+			if len(sys.argv) != 4 or evidence["fixture"]["id"] != "F02":
+				raise SystemExit("--write-fitting-canonical requires F02 evidence and an output path")
+			cell = evidence["preflight"]["candidates"][0]["configurations"][0]
+			payload = reference_fitting_support_canonical_payload(cell).encode("utf-8", errors="strict")
+			if len(payload) > 65_536:
+				fail("independent fitting-support diagnostic exceeded 65,536 bytes")
+			Path(sys.argv[3]).write_bytes(payload)
+			print(f"independent F02 W01 fitting-support canonical bytes={len(payload)}; diagnostic written")
+			return 0
+		if sys.argv[2] == "--compare-fitting-canonical":
+			if len(sys.argv) != 4 or evidence["fixture"]["id"] != "F02":
+				raise SystemExit("--compare-fitting-canonical requires F02 evidence and a production diagnostic path")
+			cell = evidence["preflight"]["candidates"][0]["configurations"][0]
+			offset, production, reference = compare_fitting_support_canonical_payload(cell, sys.argv[3])
+			production_hash = hashlib.sha256(production).hexdigest()
+			reference_hash = hashlib.sha256(reference).hexdigest()
+			print(f"productionBytes={len(production)} referenceBytes={len(reference)} firstDivergentByte={offset} field=metadata.fittingStart/metadata-object-terminator")
+			print(f"productionSHA256={production_hash} referenceSHA256={reference_hash}")
+			print("root cause: production omits the closing brace for metadata before the fitting array; inserting that single delimiter makes every byte match")
+			return 0
+		if len(sys.argv) != 3:
+			raise SystemExit("unknown option")
 		if sys.argv[2] != "--self-check":
 			raise SystemExit("unknown option")
 		if evidence["fixture"]["id"] == "F04":

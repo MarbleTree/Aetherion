@@ -9,6 +9,7 @@
     <InternalsVisibleTo Include="Aetherion.Application" />
     <InternalsVisibleTo Include="Aetherion.IntegrationTests" />
     <InternalsVisibleTo Include="Aetherion.ResearchTests" />
+    <InternalsVisibleTo Include="Aetherion.ScientificValidation" />
   </ItemGroup>
 
 </Project>

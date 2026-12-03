@@ -158,7 +158,28 @@ public static class WindowSensitivityIdentity
     public static string CalculateFittingSupportIdentity(
         WindowSensitivityWindowDefinition window,
         ObservationDomainSeries series,
+        CancellationToken cancellationToken = default) =>
+        Hash(FittingSupportSchemaIdentifier, BuildFittingSupportCanonicalJson(window, series, cancellationToken));
+
+    internal static string TraceFittingSupportCanonicalJson(
+        WindowSensitivityWindowDefinition window,
+        ObservationDomainSeries series,
         CancellationToken cancellationToken = default)
+    {
+        StringBuilder json = BuildFittingSupportCanonicalJson(window, series, cancellationToken);
+        string payload = json.ToString();
+        if (CanonicalJsonEncoding.StrictUtf8.GetByteCount(payload) > 65_536)
+        {
+            throw new InvalidOperationException("Fitting-support diagnostic payload exceeded its 65,536-byte bound.");
+        }
+
+        return payload;
+    }
+
+    private static StringBuilder BuildFittingSupportCanonicalJson(
+        WindowSensitivityWindowDefinition window,
+        ObservationDomainSeries series,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(series);
@@ -221,7 +242,7 @@ public static class WindowSensitivityIdentity
             json.Append('}');
         }
         json.Append("]}");
-        return Hash(FittingSupportSchemaIdentifier, json);
+        return json;
     }
 
     public static string CalculateWarmupSupportIdentity(
