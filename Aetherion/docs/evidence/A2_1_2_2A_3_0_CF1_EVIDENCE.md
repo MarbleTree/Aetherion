@@ -119,3 +119,31 @@ The unchanged 43-vector preflight and CP2 references pass. Focused work/memory/w
 Bounds remain 128 MiB expanded/32 MiB compressed; the largest R3 fixture, F03, is 125,427,898 expanded and 10,048,550 compressed bytes. No production tracing/persistence surface was added. The corrected identity impact (including unchanged specification, expected support/population, local context, and realized support/population identities) is recorded in [identity/resource contracts](../A2_1_2_2A_2_IDENTITY_AND_RESOURCE_CONTRACTS.md). Numerical semantics, mappings, comparison/support/population membership, aggregate statistics, approved resource ceilings, TensorSpace hashes, and rolling-126 behavior remain unchanged. No L01–L15, real-market experiment, 2a.3.1, or merge to main occurred.
 
 **Disposition:** All assigned R3 validation gates are complete. CF1 is ready for architectural review only; it is not architecturally accepted. Remaining limitations are the absence of an exhaustive inventory of external consumers outside this repository and scientific/canonical input combinations not represented by the bounded synthetic fixtures. Historical R1/R2 results and the malformed payloads remain preserved above and in repository history.
+
+## R3.1 population and aggregate verifier closure
+
+R3.1 changed only `scripts/a2_1_2_2a_3_0_populated_reference.py` and the validation/evidence documentation. It adds no production changes and preserves the 43-vector, CP2, TensorSpace, resource, and R3 regression baselines.
+
+The independent reference now generates all 57 accepted ordered population definitions and derives expected eligibility from the verified configuration eligibility and required configuration membership. It derives realized population state and membership from the required configuration outcomes, then independently verifies expected and realized population identities. All 513 candidate-population associations across the seven fixtures passed.
+
+The independent protocol model generates all 1,872 ordered aggregate keys, and checks uniqueness, key order, population association, metric identifier, value role, comparison group, and C03 domain. For each of the nine candidate occurrences across all fixtures, it derives every aggregate origin value from the correct candidate-level cell metric or comparison operand. It validates values and state/reason semantics before independently calculating denominators, coverage, and equal-origin summary statistics. The verified operand provenance comprises 16,848 candidate-origin aggregate checks. The paths cover individual, complete-four, and complete-16 cell metrics; C01; all three C02 roles; and C03 primary and supplementary populations/domains.
+
+All seven persisted fixtures passed complete independent verification: F01 (1 origin/1 successful cell), F02 (1/16), F03 (2/32), F04 (1/15), F04-late (1/15), F05-compressed (1/16), and F05-delayed (2/24). Each contains and passes its exact 1,872-row aggregate inventory. The F03 expanded evidence is 125,427,898 bytes, below the unchanged 128 MiB limit.
+
+F02's 38 corruption checks include the preserved 31 checks and seven new focused negative cases. All are rejected as follows:
+
+| Fabrication | Semantic rejection |
+|---|---|
+| Aggregate origin value changed while summary statistics are updated consistently | Origin value differs from independently selected candidate-level metric/comparison evidence |
+| Aggregate value copied from a different configuration | Origin value provenance mismatch |
+| Aggregate value copied from a different C02 comparison role | Origin value provenance mismatch |
+| Duplicate aggregate replaces a missing key with 1,872 rows retained | Duplicate key in independently generated inventory |
+| Incorrect expected population eligibility | Eligibility differs from the required configuration set |
+| Incorrect realized population membership | Lifecycle/membership differs from required configuration outcomes |
+| Incorrect aggregate population association | Population association differs from the accepted ordered inventory |
+
+The altered aggregates/populations and their dependent supplied identities were recomputed where applicable, so these checks exercise semantic reconstruction rather than relying solely on stale digests. Both existing F04 and both F04-late failure-evidence corruptions also passed.
+
+R3.1 reruns passed the seven fixtures, all 38 F02 corruption checks, F04/F04-late corruption checks, accepted 43-vector reference, and preserved CP2 identity reference. No R3.1 .NET build, full regression, or T5 verifier was run: the changes were confined to Python verification and documentation, and R3's 667/667 Release regression and accepted T5 results are retained explicitly as historical evidence rather than claimed as new results. No L01–L15 execution, 2a.3.1 work, or limit increase occurred. Future long-history work should consider bounded segmented evidence and incremental verification without relaxing current exporter/decompression bounds.
+
+**R3.1 disposition:** The assigned verifier gaps are closed. CF1 is ready for final architectural review only; it remains unaccepted and is not merged to `main`.

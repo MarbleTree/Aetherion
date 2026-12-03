@@ -22,6 +22,30 @@ EXPECTED_POPULATION_KEYS = 57
 EXPECTED_AGGREGATES = 1872
 WINDOW_IDS = ("W01", "W02", "W03", "W04")
 TRANSFORM_IDS = ("E01", "E02", "E03", "E04")
+SCALAR_METRIC_IDENTIFIERS = (
+	"aetherion.descriptive.signal.observation-count.v1",
+	"aetherion.descriptive.signal.minimum.v1",
+	"aetherion.descriptive.signal.maximum.v1",
+	"aetherion.descriptive.signal.mean.v1",
+	"aetherion.descriptive.signal.standard-deviation.population.v1",
+	"aetherion.descriptive.signal.net-change.v1",
+	"aetherion.descriptive.signal.mean-absolute-first-difference.v1",
+	"aetherion.descriptive.signal.mean-absolute-second-difference.v1",
+	"aetherion.descriptive.signal.rms-first-difference.v1",
+	"aetherion.descriptive.signal.rms-second-difference.v1",
+	"aetherion.descriptive.residual.mean.v1",
+	"aetherion.descriptive.residual.mean-absolute.v1",
+	"aetherion.descriptive.residual.rms.v1",
+	"aetherion.descriptive.residual.maximum-absolute.v1",
+)
+C01_METRIC_IDENTIFIERS = (
+	"aetherion.descriptive.comparison.roughness-ratio.v1",
+	"aetherion.descriptive.comparison.roughness-reduction.v1",
+	"aetherion.descriptive.comparison.net-change-difference.v1",
+	"aetherion.descriptive.comparison.first-difference-direction-agreement.v1",
+)
+C03_METRIC_IDENTIFIER = "aetherion.descriptive.window-sensitivity.common-coordinate.mean-signed-difference.v1"
+AGGREGATE_DOMAINS = ("Levels", "EndpointAlignedResiduals", "FirstDifferences", "SecondDifferences")
 
 
 class EvidenceError(ValueError):
@@ -1571,6 +1595,362 @@ def verify_local_context_identities(evidence, preflight_candidate, execution_can
 					fail("C03 unexpected exact-agreement predicate is inconsistent")
 
 
+def accepted_population_definitions():
+	definitions = []
+	for window_index, window in enumerate(WINDOW_IDS):
+		for transform_index, transform in enumerate(TRANSFORM_IDS):
+			definitions.append((f"P-IND-{window}-{transform}", (window_index * 4 + transform_index,)))
+	for window_index, window in enumerate(WINDOW_IDS):
+		definitions.append((f"P-C01-{window}-FOURWAY", tuple(range(window_index * 4, window_index * 4 + 4))))
+	for window_index, window in enumerate(WINDOW_IDS):
+		for transform in TRANSFORM_IDS[1:]:
+			transform_index = TRANSFORM_IDS.index(transform)
+			definitions.append((f"P-C01-{window}-E01-{transform}", (window_index * 4, window_index * 4 + transform_index)))
+	for prefix in ("C02", "C03"):
+		for window_index in (0, 2, 3):
+			window = WINDOW_IDS[window_index]
+			for transform_index, transform in enumerate(TRANSFORM_IDS):
+				definitions.append((f"P-{prefix}-{window}-W02-{transform}",
+					(window_index * 4 + transform_index, 4 + transform_index)))
+	definitions.append(("P-MATRIX16-REALIZED", tuple(range(16))))
+	if len(definitions) != EXPECTED_POPULATION_KEYS or len({key for key, _ in definitions}) != EXPECTED_POPULATION_KEYS:
+		fail("independent accepted population inventory definition is invalid")
+	return definitions
+
+
+def reference_realized_population_identity(population_identity, population_key, eligible, state):
+	state_values = {"Ineligible": 0, "NotAttempted": 1, "Succeeded": 2, "Failed": 3}
+	if state not in state_values:
+		fail("population execution state is not a declared lifecycle value")
+	fields = cp2.realized_population_fields({"realizedPopulation": {
+		"expectedPopulationIdentity": population_identity,
+		"populationKey": population_key,
+		"expectedEligible": eligible,
+		"membershipState": {"name": state, "numericValue": state_values[state]},
+	}})
+	return cp2.reference_trace_identity("aetherion.a2.window-sensitivity-realized-population.v1", fields)[0]
+
+
+def verify_population_membership(evidence):
+	preflight = evidence["preflight"]
+	execution = evidence["execution"]
+	if len(preflight["candidates"]) != len(execution["candidates"]):
+		fail("population membership candidate inventories differ")
+	specification_identity = preflight["specification"]["specificationIdentity"]
+	definitions = accepted_population_definitions()
+	result = {}
+	for preflight_candidate, execution_candidate in zip(preflight["candidates"], execution["candidates"]):
+		if preflight_candidate["origin"] != execution_candidate["origin"]:
+			fail("population membership candidate schedule association differs")
+		ordinal = preflight_candidate["origin"]["scheduleOrdinal"]
+		if ordinal in result:
+			fail("population membership candidate ordinal is duplicated")
+		preflight_cells = preflight_candidate["configurations"]
+		execution_cells = execution_candidate["configurations"]
+		if len(preflight_cells) != 16 or len(execution_cells) != 16:
+			fail("population membership requires the fixed sixteen-cell matrix")
+		eligibility = []
+		for index, (preflight_cell, execution_cell) in enumerate(zip(preflight_cells, execution_cells)):
+			window_index, transform_index = divmod(index, 4)
+			if (preflight_cell["configuration"]["windowIdentifier"] != WINDOW_IDS[window_index]
+					or preflight_cell["configuration"]["experimentIdentifier"] != TRANSFORM_IDS[transform_index]
+					or execution_cell["configurationIndex"] != index
+					or execution_cell["windowIdentifier"] != WINDOW_IDS[window_index]
+					or execution_cell["experimentIdentifier"] != TRANSFORM_IDS[transform_index]):
+				fail("population membership configuration index differs from the accepted matrix")
+			if execution_cell["status"] not in ("Succeeded", "Failed", "NotAttempted", "Unavailable", "NotAttemptedPreflightExcluded"):
+				fail("population membership references an unsupported configuration lifecycle state")
+			eligibility.append(preflight_cell["eligibilityStatus"] == "Eligible")
+		preflight_populations = preflight_candidate["populations"]
+		execution_populations = execution_candidate["populations"]
+		keys = [key for key, _ in definitions]
+		if ([item["populationKey"] for item in preflight_populations] != keys
+				or [item["populationKey"] for item in execution_populations] != keys):
+			fail("population key inventory, uniqueness, or canonical order differs from accepted protocol")
+		candidate_result = {}
+		for (key, required_indexes), preflight_population, execution_population in zip(
+				definitions, preflight_populations, execution_populations):
+			eligible = all(eligibility[index] for index in required_indexes)
+			if preflight_population["eligible"] != eligible or execution_population["eligible"] != eligible:
+				fail("population expected eligibility differs from required configuration membership")
+			state = "Ineligible" if not eligible else (
+				"Succeeded" if all(execution_cells[index]["status"] == "Succeeded" for index in required_indexes) else "Failed")
+			population_identity = reference_population_identity(
+				specification_identity, ordinal, preflight_candidate["origin"]["sessionDate"], key, eligible)
+			if (preflight_population["populationIdentity"] != population_identity
+					or execution_population["populationIdentity"] != population_identity):
+				fail("expected population identity differs from independently derived membership")
+			if execution_population["state"] != state or execution_population["realizedMember"] != (state == "Succeeded"):
+				fail("population realized state or membership differs from required configuration outcomes")
+			realized_identity = reference_realized_population_identity(population_identity, key, eligible, state)
+			if execution_population["realizedPopulationIdentity"] != realized_identity:
+				fail("realized population identity differs from independently derived membership")
+			candidate_result[key] = {
+				"eligible": eligible,
+				"state": state,
+				"realizedMember": state == "Succeeded",
+				"populationIdentity": population_identity,
+				"realizedPopulationIdentity": realized_identity,
+				"requiredConfigurationIndexes": required_indexes,
+			}
+		result[ordinal] = candidate_result
+	return result
+
+
+def accepted_aggregate_inventory():
+	rows = []
+	for role_index in range(3):
+		for configuration_index in range(16):
+			window_index = configuration_index // 4
+			population_key = (
+				f"P-IND-{WINDOW_IDS[window_index]}-{TRANSFORM_IDS[configuration_index % 4]}" if role_index == 0
+				else f"P-C01-{WINDOW_IDS[window_index]}-FOURWAY" if role_index == 1
+				else "P-MATRIX16-REALIZED")
+			for metric in SCALAR_METRIC_IDENTIFIERS:
+				rows.append({
+					"aggregateKey": f"cell.{role_index}.{configuration_index}.{metric}",
+					"populationKey": population_key,
+					"metricIdentifier": metric,
+					"valueRole": "CellMetric",
+					"family": "cell",
+					"configurationIndex": configuration_index,
+				})
+	for window_index, window in enumerate(WINDOW_IDS):
+		for transform_index in range(1, 4):
+			comparison_index = window_index * 3 + transform_index - 1
+			pair_population = f"P-C01-{window}-E01-{TRANSFORM_IDS[transform_index]}"
+			for metric in C01_METRIC_IDENTIFIERS:
+				for population_key in (f"P-C01-{window}-FOURWAY", pair_population):
+					rows.append({
+						"aggregateKey": f"c01.{comparison_index}.{population_key}.{metric}",
+						"populationKey": population_key,
+						"metricIdentifier": metric,
+						"valueRole": "C01Metric",
+						"family": "c01",
+						"groupIndex": comparison_index,
+						"comparisonPopulationKey": pair_population,
+					})
+	group_index = 0
+	for window_index in (0, 2, 3):
+		window = WINDOW_IDS[window_index]
+		for transform_index, transform in enumerate(TRANSFORM_IDS):
+			pair_population = f"P-C02-{window}-W02-{transform}"
+			for population_key in (pair_population, "P-MATRIX16-REALIZED"):
+				for metric in SCALAR_METRIC_IDENTIFIERS:
+					for role in ("C02Reference", "C02Comparison", "C02SignedDifference"):
+						rows.append({
+							"aggregateKey": f"c02.{population_key}.{group_index}.{metric}.{role}",
+							"populationKey": population_key,
+							"metricIdentifier": metric,
+							"valueRole": role,
+							"family": "c02",
+							"groupIndex": group_index,
+							"comparisonPopulationKey": pair_population,
+							"alternateWindow": window,
+							"transformation": transform,
+						})
+			group_index += 1
+	group_index = 0
+	for window_index in (0, 2, 3):
+		window = WINDOW_IDS[window_index]
+		for transform_index, transform in enumerate(TRANSFORM_IDS):
+			pair_population = f"P-C03-{window}-W02-{transform}"
+			for population_key in (pair_population, "P-MATRIX16-REALIZED"):
+				for domain in AGGREGATE_DOMAINS:
+					rows.append({
+						"aggregateKey": f"c03.{population_key}.{group_index}.{domain}",
+						"populationKey": population_key,
+						"metricIdentifier": C03_METRIC_IDENTIFIER,
+						"valueRole": "C03MeanDifference",
+						"family": "c03",
+						"groupIndex": group_index,
+						"comparisonPopulationKey": pair_population,
+						"alternateWindow": window,
+						"transformation": transform,
+						"domain": domain,
+					})
+			group_index += 1
+	if len(rows) != EXPECTED_AGGREGATES or len({row["aggregateKey"] for row in rows}) != EXPECTED_AGGREGATES:
+		fail("independent accepted aggregate inventory definition is invalid")
+	return rows
+
+
+def verify_aggregate_inventory(aggregates, inventory):
+	if len(aggregates) != EXPECTED_AGGREGATES:
+		fail("aggregate inventory does not contain exactly 1,872 rows")
+	keys = [aggregate["aggregateKey"] for aggregate in aggregates]
+	if len(set(keys)) != EXPECTED_AGGREGATES:
+		fail("aggregate key inventory contains duplicates")
+	for index, (aggregate, expected) in enumerate(zip(aggregates, inventory)):
+		if aggregate["aggregateKey"] != expected["aggregateKey"]:
+			fail(f"aggregate key inventory or canonical order differs at row {index}")
+		if aggregate["populationKey"] != expected["populationKey"]:
+			fail(f"aggregate population association differs from accepted inventory at row {index}")
+		if aggregate["metricIdentifier"] != expected["metricIdentifier"]:
+			fail(f"aggregate metric identifier differs from accepted inventory at row {index}")
+		if aggregate["valueRole"] != expected["valueRole"]:
+			fail(f"aggregate value role differs from accepted inventory at row {index}")
+
+
+def _metric_result(metric, state_field, value_field, reason_field):
+	state_map = {
+		"Available": "Available",
+		"MathematicallyUndefined": "MathematicallyUndefined",
+		"Unavailable": "Unavailable",
+		"CalculationFailure": "CalculationFailure",
+		"NumericalExecutionFailure": "CalculationFailure",
+	}
+	if metric is None:
+		return "Unavailable", None, "metric_not_retained"
+	state = state_map.get(metric.get(state_field))
+	if state is None:
+		fail("aggregate source metric has an unknown state")
+	value = metric.get(value_field)
+	reason = metric.get(reason_field)
+	if state == "Available":
+		if value is None:
+			fail("aggregate source metric is Available without a value")
+	else:
+		if value is not None:
+			fail("aggregate source metric has a value for a non-Available state")
+		if state == "MathematicallyUndefined" and reason is None:
+			reason = "undefined"
+		elif state == "CalculationFailure" and reason is None:
+			reason = "numerical_failure"
+		elif state == "Unavailable" and reason is None:
+			reason = "metric_unavailable"
+	return state, value, reason
+
+
+def _aggregate_source_value(candidate, descriptor):
+	family = descriptor["family"]
+	metric_identifier = descriptor["metricIdentifier"]
+	if family == "cell":
+		configuration_index = descriptor["configurationIndex"]
+		cell = candidate["configurations"][configuration_index]
+		if cell["status"] != "Succeeded":
+			return "Unavailable", None, cell.get("failureCode") or "cell_not_successful"
+		metric = metric_value(cell, metric_identifier)
+		result = _metric_result(metric, "status", "value", "reasonCode")
+		if metric is None:
+			return result
+		if result[1] is None and result[0] == "Unavailable" and metric.get("reasonCode") is None:
+			return result[0], result[1], "metric_unavailable"
+		return result
+	if family == "c01":
+		comparison = candidate["c01Comparisons"][descriptor["groupIndex"]]
+		if comparison["populationKey"] != descriptor["comparisonPopulationKey"]:
+			fail("aggregate C01 source comparison is associated with the wrong pair")
+		matches = [item for item in comparison["metrics"] if item["identifier"] == metric_identifier]
+		if len(matches) != 1:
+			fail("aggregate C01 source metric is missing or duplicated")
+		return _metric_result(matches[0], "state", "value", "reasonCode")
+	if family == "c02":
+		comparison = candidate["c02Comparisons"][descriptor["groupIndex"]]
+		if (comparison["populationKey"] != descriptor["comparisonPopulationKey"]
+				or comparison["alternateWindow"] != descriptor["alternateWindow"]
+				or comparison["transformation"] != descriptor["transformation"]):
+			fail("aggregate C02 source comparison group or role association differs")
+		matches = [item for item in comparison["metrics"] if item["metricIdentifier"] == metric_identifier]
+		if len(matches) != 1:
+			fail("aggregate C02 source metric is missing or duplicated")
+		metric = matches[0]
+		fields = {
+			"C02Reference": ("referenceState", "referenceValue", "referenceReason"),
+			"C02Comparison": ("comparisonState", "comparisonValue", "comparisonReason"),
+			"C02SignedDifference": ("differenceState", "signedDifference", "differenceReason"),
+		}
+		return _metric_result(metric, *fields[descriptor["valueRole"]])
+	if family == "c03":
+		is_primary = descriptor["populationKey"] == "P-MATRIX16-REALIZED"
+		comparison_index = descriptor["groupIndex"] * 2 + int(is_primary)
+		comparison = candidate["c03Comparisons"][comparison_index]
+		if (comparison["populationKey"] != descriptor["populationKey"]
+				or comparison["alternateWindow"] != descriptor["alternateWindow"]
+				or comparison["transformation"] != descriptor["transformation"]
+				or comparison["primary"] != is_primary):
+			fail("aggregate C03 source comparison primary/supplementary association differs")
+		domains = [item for item in comparison["domains"] if item["domain"] == descriptor["domain"]]
+		if len(domains) != 1 or domains[0]["metric"]["identifier"] != metric_identifier:
+			fail("aggregate C03 source domain or metric association differs")
+		return _metric_result(domains[0]["metric"], "state", "value", "reasonCode")
+	fail("aggregate source family is not part of the accepted inventory")
+
+
+def verify_aggregate_operands(evidence, population_model, inventory):
+	execution = evidence["execution"]
+	ordinals = [candidate["origin"]["scheduleOrdinal"] for candidate in execution["candidates"]]
+	if ordinals != sorted(set(ordinals)):
+		fail("aggregate candidate inventory is not unique and canonically ordered")
+	for aggregate, descriptor in zip(execution["aggregates"], inventory):
+		origin_values = aggregate["originValues"]
+		if [item["candidateOrdinal"] for item in origin_values] != ordinals:
+			fail("aggregate candidate associations are missing, duplicated, or out of order")
+		derived_values = []
+		associated_populations = []
+		for candidate, origin_value, ordinal in zip(execution["candidates"], origin_values, ordinals):
+			population = population_model[ordinal][descriptor["populationKey"]]
+			associated_populations.append(population)
+			state, value, reason = _aggregate_source_value(candidate, descriptor)
+			if not population["eligible"]:
+				state, value, reason = "Unavailable", None, "population_ineligible"
+			elif population["state"] != "Succeeded":
+				state, value, reason = "Unavailable", None, "population_execution_failed"
+			if origin_value["state"] != state or origin_value.get("reasonCode") != reason:
+				fail(f"aggregate origin value state/reason differs from selected candidate-level evidence ({descriptor['aggregateKey']})")
+			if state == "Available":
+				if origin_value.get("value") is None or value is None:
+					fail("aggregate Available origin lacks its selected scientific value")
+				assert_close(origin_value["value"], number(value), "aggregate origin value provenance")
+			else:
+				if origin_value.get("value") is not None or value is not None:
+					fail("aggregate non-Available origin carries a numeric value")
+			derived_values.append({"state": state, "value": value, "reasonCode": reason})
+		defined = [number(item["value"]) for item in derived_values if item["state"] == "Available"]
+		eligible_origins = sum(item["eligible"] for item in associated_populations)
+		attempted_origins = eligible_origins
+		successful_origins = sum(item["state"] == "Succeeded" for item in associated_populations)
+		failed_origins = sum(item["state"] == "Failed" for item in associated_populations)
+		undefined_origins = sum(item["state"] == "MathematicallyUndefined" for item in derived_values)
+		unavailable_origins = sum(item["state"] in ("Unavailable", "CalculationFailure") for item in derived_values)
+		counts = {
+			"expectedOrigins": len(ordinals),
+			"eligibleOrigins": eligible_origins,
+			"attemptedOrigins": attempted_origins,
+			"successfulOrigins": successful_origins,
+			"failedOrigins": failed_origins,
+			"excludedOrigins": len(ordinals) - eligible_origins,
+			"notAttemptedOrigins": eligible_origins - attempted_origins,
+			"definedOrigins": len(defined),
+			"undefinedOrigins": undefined_origins,
+			"unavailableOrigins": unavailable_origins,
+			"coverageNumerator": len(defined),
+			"coverageDenominator": len(ordinals),
+		}
+		if any(aggregate[field] != expected for field, expected in counts.items()):
+			fail(f"aggregate denominators differ from independent population/source model ({descriptor['aggregateKey']})")
+		coverage = 0.0 if not ordinals else len(defined) / len(ordinals)
+		assert_close(aggregate["coverage"], coverage, "aggregate coverage from verified source operands")
+		if defined:
+			if aggregate["summaryStatus"] != "Available" or aggregate["summaryFailureCode"] is not None:
+				fail("aggregate summary status does not match defined verified origin values")
+			assert_close(aggregate["mean"], exact_mean(defined), "aggregate mean from verified source operands")
+			assert_close(aggregate["minimum"], min(defined), "aggregate minimum from verified source operands")
+			assert_close(aggregate["maximum"], max(defined), "aggregate maximum from verified source operands")
+		else:
+			if (aggregate["summaryStatus"] != "NoDefinedValues" or aggregate["summaryFailureCode"] is not None
+					or any(aggregate.get(field) is not None for field in ("mean", "minimum", "maximum"))):
+				fail("aggregate without defined verified operands has fabricated summary values")
+
+
+def verify_population_and_aggregate_evidence(evidence):
+	population_model = verify_population_membership(evidence)
+	inventory = accepted_aggregate_inventory()
+	verify_aggregate_inventory(evidence["execution"]["aggregates"], inventory)
+	verify_aggregate_operands(evidence, population_model, inventory)
+	return population_model
+
+
 def nyse_holidays(first_year, last_year):
 	def observed(year, month, day):
 		value = datetime.date(year, month, day)
@@ -1764,12 +2144,8 @@ def verify_fixture(evidence):
 	if (dependency["coreResolvedPackageSha256"] != dependency["corePackageArchiveSha256"]
 			or dependency["signalProcessingResolvedPackageSha256"] != dependency["signalProcessingPackageArchiveSha256"]):
 		fail("resolved package content differs from archived dependency")
-	if reference_execution_policy_identity(evidence) != execution["executionPolicyIdentity"]:
-		fail("execution-policy identity differs from independent semantic reconstruction")
 	if len(preflight["candidates"]) != len(execution["candidates"]):
 		fail("preflight/execution candidate count mismatch")
-	if len(execution["aggregates"]) != EXPECTED_AGGREGATES:
-		fail("aggregate inventory is not 1,872 records")
 	source_rows = {row["sourceRowNumber"]: row for row in evidence["source"]["observations"]}
 	if len(source_rows) != evidence["source"]["observationCount"]:
 		fail("source row identifiers are missing or duplicated")
@@ -1778,6 +2154,9 @@ def verify_fixture(evidence):
 			fail("source row ordinal differs from imported file order")
 	verify_source_schedule_and_preparation(evidence, source_rows)
 	verify_fitting_and_warmup_identities(evidence)
+	verify_population_and_aggregate_evidence(evidence)
+	if reference_execution_policy_identity(evidence) != execution["executionPolicyIdentity"]:
+		fail("execution-policy identity differs from independent semantic reconstruction")
 	independent_preflight_identity = reference_preflight_identity(evidence)
 	if (independent_preflight_identity != preflight["preflightIdentity"]
 			or independent_preflight_identity != execution["preflightIdentity"]):
@@ -1815,33 +2194,8 @@ def verify_fixture(evidence):
 		verify_mappings(expected, actual["informationCutoffUtc"])
 		verify_mappings(actual, actual["informationCutoffUtc"])
 		generated_expected_supports = verify_expected_support_membership(expected)
-		if len(expected["populations"]) != EXPECTED_POPULATION_KEYS or len(actual["populations"]) != EXPECTED_POPULATION_KEYS:
-			fail("population inventory is not 57 records")
 		if len(expected["configurations"]) != 16 or len(actual["configurations"]) != 16:
 			fail("configuration inventory is not sixteen records")
-		population_keys = [population["populationKey"] for population in expected["populations"]]
-		if len(set(population_keys)) != EXPECTED_POPULATION_KEYS:
-			fail("duplicate population key")
-		specification_identity = preflight["specification"]["specificationIdentity"]
-		for expected_population, realized_population in zip(expected["populations"], actual["populations"]):
-			if expected_population["populationKey"] != realized_population["populationKey"]:
-				fail("preflight/execution population key mismatch")
-			population_identity = reference_population_identity(
-				specification_identity, ordinal, expected["origin"]["sessionDate"],
-				expected_population["populationKey"], expected_population["eligible"])
-			if population_identity != expected_population["populationIdentity"] or population_identity != realized_population["populationIdentity"]:
-				fail("expected population identity differs from independent reconstruction")
-			population_states = {"Ineligible": 0, "NotAttempted": 1, "Succeeded": 2, "Failed": 3}
-			population_fields = cp2.realized_population_fields({"realizedPopulation": {
-				"expectedPopulationIdentity": population_identity,
-				"populationKey": expected_population["populationKey"],
-				"expectedEligible": expected_population["eligible"],
-				"membershipState": {"name": realized_population["state"], "numericValue": population_states[realized_population["state"]]},
-			}})
-			realized_population_identity, _ = cp2.reference_trace_identity(
-				"aetherion.a2.window-sensitivity-realized-population.v1", population_fields)
-			if realized_population_identity != realized_population["realizedPopulationIdentity"]:
-				fail("realized population identity differs from independent reconstruction")
 		if [(cell["configuration"]["windowIdentifier"], cell["configuration"]["experimentIdentifier"]) for cell in expected["configurations"]] != [(window, transform) for window in WINDOW_IDS for transform in TRANSFORM_IDS]:
 			fail("configuration order or inventory differs")
 		failed_configuration_indexes = set()
@@ -1939,64 +2293,43 @@ def verify_fixture(evidence):
 						expected_index = next(operand["expectedResultSeriesLocalIndex"] for operand in operands if operand["configurationIndex"] == configuration_index)
 						if evaluated["configurationIndex"] != configuration_index or evaluated["resultSeriesLocalIndex"] != expected_index:
 							fail("evaluated support index differs from expected result series")
-		for population in actual["populations"]:
-			if population["realizedMember"] != (population["state"] == "Succeeded"):
-				fail("population membership state contradicts realized membership")
 		verify_comparisons(actual, expected)
 		verify_local_context_identities(evidence, expected, actual)
 	for previous, current in zip(seen_origins, seen_origins[1:]):
 		if current <= previous:
 			fail("candidate origins are not strictly ordered")
-	for aggregate in execution["aggregates"]:
-		values = aggregate["originValues"]
-		if len(values) != aggregate["expectedOrigins"]:
-			fail("aggregate origin values disagree with expected denominator")
-		if aggregate["expectedOrigins"] != len(execution["candidates"]):
-			fail("aggregate expected-origin denominator differs from experiment origin count")
-		if [item["candidateOrdinal"] for item in values] != list(range(len(execution["candidates"]))):
-			fail("aggregate candidate associations are missing, duplicated, or out of order")
-		associated_populations = []
-		for origin_value in values:
-			candidate = next((item for item in execution["candidates"] if item["origin"]["scheduleOrdinal"] == origin_value["candidateOrdinal"]), None)
-			if candidate is None:
-				fail("aggregate origin association is not a scheduled candidate")
-			population = next((item for item in candidate["populations"] if item["populationKey"] == aggregate["populationKey"]), None)
-			if population is None:
-				fail("aggregate population has no candidate association")
-			associated_populations.append(population)
-			if population["state"] == "Failed" and (origin_value["value"] is not None or origin_value["state"] == "Available"):
-				fail("failed population contributed a value to an aggregate")
-		eligible_origins = sum(population["eligible"] for population in associated_populations)
-		attempted_origins = sum(population["state"] in ("Succeeded", "Failed") for population in associated_populations)
-		successful_origins = sum(population["state"] == "Succeeded" for population in associated_populations)
-		failed_origins = sum(population["state"] == "Failed" for population in associated_populations)
-		defined_origins = sum(value["state"] == "Available" for value in values)
-		undefined_origins = sum(value["state"] == "MathematicallyUndefined" for value in values)
-		unavailable_origins = sum(value["state"] in ("Unavailable", "CalculationFailure") for value in values)
-		if (aggregate["eligibleOrigins"] != eligible_origins
-				or aggregate["attemptedOrigins"] != attempted_origins
-				or aggregate["successfulOrigins"] != successful_origins
-				or aggregate["failedOrigins"] != failed_origins
-				or aggregate["excludedOrigins"] != aggregate["expectedOrigins"] - eligible_origins
-				or aggregate["notAttemptedOrigins"] != eligible_origins - attempted_origins
-				or aggregate["definedOrigins"] != defined_origins
-				or aggregate["undefinedOrigins"] != undefined_origins
-				or aggregate["unavailableOrigins"] != unavailable_origins
-				or aggregate["coverageNumerator"] != defined_origins
-				or aggregate["coverageDenominator"] != aggregate["expectedOrigins"]):
-			fail("aggregate population associations or realized denominators differ")
-		coverage = 0.0 if aggregate["expectedOrigins"] == 0 else defined_origins / aggregate["expectedOrigins"]
-		assert_close(aggregate["coverage"], coverage, "aggregate coverage")
-		defined = [number(item["value"]) for item in values if item["state"] == "Available" and item["value"] is not None]
-		if len(defined) != aggregate["definedOrigins"]:
-			fail("aggregate defined denominator mismatch")
-		if defined:
-			assert_close(aggregate["mean"], exact_mean(defined), "aggregate mean")
-			assert_close(aggregate["minimum"], min(defined), "aggregate minimum")
-			assert_close(aggregate["maximum"], max(defined), "aggregate maximum")
-		elif aggregate["summaryStatus"] == "Available":
-			fail("aggregate claims available summary without values")
 	return len(seen_origins), sum(cell["status"] == "Succeeded" for candidate in execution["candidates"] for cell in candidate["configurations"])
+
+
+def binary64_evidence_value(value):
+	encoded = struct.pack("<d", float(value))
+	bits = struct.unpack("<Q", encoded)[0]
+	return {"value": repr(float(value)), "bits": f"{bits:016X}"}
+
+
+def refresh_execution_identities(evidence):
+	execution = evidence["execution"]
+	execution["numericalResultIdentity"] = reference_numerical_result_identity(evidence)
+	execution["resultContentIdentity"] = reference_result_content_identity(evidence)
+
+
+def refresh_preflight_and_execution_identities(evidence):
+	preflight = evidence["preflight"]
+	execution = evidence["execution"]
+	preflight_identity = reference_preflight_identity(evidence)
+	preflight["preflightIdentity"] = preflight_identity
+	execution["preflightIdentity"] = preflight_identity
+	execution["executionPolicyIdentity"] = reference_execution_policy_identity(evidence)
+	refresh_execution_identities(evidence)
+
+
+def refresh_aggregate_summary(aggregate):
+	values = [number(item["value"]) for item in aggregate["originValues"] if item["state"] == "Available"]
+	if not values:
+		return
+	aggregate["mean"] = binary64_evidence_value(exact_mean(values))
+	aggregate["minimum"] = binary64_evidence_value(min(values))
+	aggregate["maximum"] = binary64_evidence_value(max(values))
 
 
 def mutations(evidence):
@@ -2056,6 +2389,100 @@ def mutations(evidence):
 			return "hash-consistent fabricated expected-support membership"
 		raise AssertionError("independently generated support accepted hash-consistent fabricated membership")
 	results.append(fabricated_support_membership())
+	def semantic_changed(label, mutate, expected_reason):
+		copy_evidence = copy.deepcopy(evidence)
+		mutate(copy_evidence)
+		try:
+			verify_population_and_aggregate_evidence(copy_evidence)
+		except (EvidenceError, KeyError, IndexError, TypeError) as error:
+			if expected_reason not in str(error):
+				raise AssertionError(f"{label} rejected for an unexpected reason: {error}") from error
+			return f"{label} (semantic rejection: {expected_reason})"
+		raise AssertionError("semantic corruption was accepted: " + label)
+
+	def set_wrong_aggregate_value(copy_evidence, aggregate, wrong_value):
+		origin_value = aggregate["originValues"][0]
+		origin_value["value"] = binary64_evidence_value(wrong_value)
+		refresh_aggregate_summary(aggregate)
+		refresh_execution_identities(copy_evidence)
+
+	def wrong_configuration_operand(copy_evidence):
+		aggregate = next(item for item in copy_evidence["execution"]["aggregates"]
+			if item["aggregateKey"] == "cell.0.0." + SCALAR_METRIC_IDENTIFIERS[3])
+		candidate = copy_evidence["execution"]["candidates"][0]
+		wrong = metric_value(candidate["configurations"][1], aggregate["metricIdentifier"])
+		if wrong is None or wrong.get("status") != "Available" or number(wrong["value"]) == number(aggregate["originValues"][0]["value"]):
+			fail("wrong-configuration corruption could not select a distinct available operand")
+		set_wrong_aggregate_value(copy_evidence, aggregate, number(wrong["value"]))
+
+	def wrong_comparison_role(copy_evidence):
+		inventory = accepted_aggregate_inventory()
+		by_key = {item["aggregateKey"]: item for item in inventory}
+		aggregate = next(item for item in copy_evidence["execution"]["aggregates"]
+			if by_key[item["aggregateKey"]]["family"] == "c02"
+			and by_key[item["aggregateKey"]]["valueRole"] == "C02Reference"
+			and item["originValues"][0]["state"] == "Available")
+		candidate = copy_evidence["execution"]["candidates"][0]
+		wrong_descriptor = dict(by_key[aggregate["aggregateKey"]])
+		wrong_descriptor["valueRole"] = "C02Comparison"
+		state, wrong_value, _ = _aggregate_source_value(candidate, wrong_descriptor)
+		if state != "Available" or number(wrong_value) == number(aggregate["originValues"][0]["value"]):
+			fail("wrong-comparison-role corruption could not select a distinct available operand")
+		set_wrong_aggregate_value(copy_evidence, aggregate, number(wrong_value))
+
+	def duplicate_aggregate_replacing_missing(copy_evidence):
+		aggregates = copy_evidence["execution"]["aggregates"]
+		aggregates[0] = copy.deepcopy(aggregates[1])
+		refresh_execution_identities(copy_evidence)
+
+	def incorrect_population_eligibility(copy_evidence):
+		preflight = copy_evidence["preflight"]
+		execution = copy_evidence["execution"]
+		preflight_population = preflight["candidates"][0]["populations"][0]
+		execution_population = execution["candidates"][0]["populations"][0]
+		preflight_population["eligible"] = False
+		execution_population["eligible"] = False
+		population_identity = reference_population_identity(
+			preflight["specification"]["specificationIdentity"],
+			preflight["candidates"][0]["origin"]["scheduleOrdinal"],
+			preflight["candidates"][0]["origin"]["sessionDate"],
+			preflight_population["populationKey"], False)
+		preflight_population["populationIdentity"] = population_identity
+		execution_population["populationIdentity"] = population_identity
+		execution_population["state"] = "Ineligible"
+		execution_population["realizedMember"] = False
+		execution_population["realizedPopulationIdentity"] = reference_realized_population_identity(
+			population_identity, execution_population["populationKey"], False, "Ineligible")
+		refresh_preflight_and_execution_identities(copy_evidence)
+
+	def incorrect_realized_population_membership(copy_evidence):
+		population = copy_evidence["execution"]["candidates"][0]["populations"][0]
+		population["state"] = "Failed"
+		population["realizedMember"] = False
+		population["realizedPopulationIdentity"] = reference_realized_population_identity(
+			population["populationIdentity"], population["populationKey"], population["eligible"], "Failed")
+		refresh_execution_identities(copy_evidence)
+
+	def incorrect_aggregate_population_association(copy_evidence):
+		copy_evidence["execution"]["aggregates"][0]["populationKey"] = "P-IND-W01-E02"
+		refresh_execution_identities(copy_evidence)
+
+	results.extend([
+		semantic_changed("incorrect aggregate origin value with consistent statistics", lambda e: set_wrong_aggregate_value(
+			e, e["execution"]["aggregates"][0], 999.0), "aggregate origin value provenance differs"),
+		semantic_changed("aggregate operand from wrong configuration", wrong_configuration_operand,
+			"aggregate origin value provenance differs"),
+		semantic_changed("aggregate operand from wrong C02 comparison role", wrong_comparison_role,
+			"aggregate origin value provenance differs"),
+		semantic_changed("duplicate aggregate replacing missing key at count 1,872", duplicate_aggregate_replacing_missing,
+			"aggregate key inventory contains duplicates"),
+		semantic_changed("incorrect population eligibility", incorrect_population_eligibility,
+			"population expected eligibility differs from required configuration membership"),
+		semantic_changed("incorrect realized population membership", incorrect_realized_population_membership,
+			"population realized state or membership differs from required configuration outcomes"),
+		semantic_changed("incorrect aggregate population association", incorrect_aggregate_population_association,
+			"aggregate population association differs from accepted inventory"),
+	])
 	return results
 
 

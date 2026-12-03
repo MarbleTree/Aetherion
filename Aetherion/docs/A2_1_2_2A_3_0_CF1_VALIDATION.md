@@ -67,3 +67,25 @@ The R3 validation run passed the 43-vector reference, preserved CP2 vectors, acc
 The correction changes fitting identities and their warm-up, preflight, execution-policy, numerical-result, and result-content dependents. Specification, expected-support/population, local transformation-context, realized-support, and realized-population identities remain unchanged for the F02 representative because their semantic inputs do not bind the corrected fitting digest. Numerical values, mappings, comparison membership, population membership, aggregation, resource ceilings, and rolling-126 behavior are unchanged. Per-family old/corrected hashes and all fixture identity digests are recorded in the [evidence report](evidence/A2_1_2_2A_3_0_CF1_EVIDENCE.md).
 
 **Disposition:** CF1 is ready for architectural review only. It remains a draft and is not accepted. No L01–L15 study, real-market experiment, merge to `main`, or 2a.3.1 work has begun. Canonicalization edge cases outside the synthetic payloads and external consumers outside the repository remain limitations; no accepted scientific definition or dependency baseline was changed.
+
+## R3.1 independent population and aggregate verification
+
+R3.1 closes the remaining F1/F2 verifier coverage gaps using only the Python reference and documentation; no production numerical/identity code, test project, dependency configuration, fixture, or resource limit changed. The accepted 57 ordered population definitions are now generated from the protocol's fixed membership rules. For every candidate, expected eligibility is derived from the independently verified 16 configuration eligibilities and each population's required configuration set; realized lifecycle/membership is derived from actual required-cell outcomes. Expected and realized population identities are reconstructed and checked. This covers 513 candidate-population associations across the seven fixtures.
+
+The verifier independently generates and checks the exact ordered inventory of 1,872 aggregate keys per fixture, including uniqueness, metric identifiers, value roles, comparison groups/domains, and population associations. For each of the nine scheduled candidate occurrences across the fixtures, it independently selects each origin value from its candidate-level source: cell metrics; C01 metrics; C02 reference, comparison, or signed-difference operands; and C03 primary or supplementary domain metrics. State, numerical value, and undefined/unavailable/failure reason are checked before aggregate counts, coverage, equal-origin mean, minimum, and maximum are calculated from the verified operands. This yields 16,848 candidate-origin aggregate operand checks. No aggregate's exported origin value is used as its own expected source.
+
+| Fixture | Origins | Successful cells | Result |
+|---|---:|---:|---|
+| F01 | 1 | 1 | Passed; partial eligibility and all inventories |
+| F02 | 1 | 16 | Passed; complete matrix and all aggregate roles |
+| F03 | 2 | 32 | Passed; distinct supports and equal-origin aggregation |
+| F04 | 1 | 15 | Passed; failed-cell exclusion and aggregate evidence |
+| F04-late | 1 | 15 | Passed; partial numerical failure and aggregate evidence |
+| F05-compressed | 1 | 16 | Passed; compressed source support |
+| F05-delayed | 2 | 24 | Passed; delayed availability and distinct supports |
+
+F02 `--self-check` now rejects 38 corruptions: all 31 established checks plus seven targeted semantic cases. The new cases reject an aggregate value changed with internally consistent summary statistics, a value copied from the wrong configuration, a value copied from the wrong C02 comparison role, a duplicate replacing a missing key while retaining 1,872 rows, incorrect population eligibility, fabricated realized membership, and an incorrect aggregate/population association. Relevant aggregate, population, preflight, execution-policy, numerical-result, or result-content identities are recomputed where applicable; the semantic checks reject each mutation for the expected source/inventory/membership reason. F04 and F04-late each continue to reject both existing failure-evidence corruptions.
+
+New verifier-only reruns passed all seven fixtures, all 38 F02 corruptions, both F04 and both F04-late corruptions, the accepted 43-vector reference, and the preserved CP2 identity reference. The 667/667 Release suite, TensorSpace T5 verification, focused .NET tests, and operational-budget regressions remain R3 historical evidence; they were not rerun because R3.1 changed only Python verification and documentation. No production build or dependency-verifier run was required or represented as a new R3.1 result.
+
+The expanded F03 evidence remains 125,427,898 bytes under the existing 128 MiB limit. No limits were increased. The next milestone should consider bounded segmented evidence and incremental verification for long-history work; neither is implemented here. CF1 remains ready for final architectural review only. L01–L15, 2a.3.1, real-market experiments, and merging to `main` remain out of scope.
