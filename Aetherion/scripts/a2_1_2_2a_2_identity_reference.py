@@ -88,7 +88,17 @@ def encode_value(declared_type: str, value) -> tuple[int, bytes, str]:
 			or declared_type in (
 				"Aetherion.Research.Contracts.WindowSensitivityExecutionLifecycleStatus",
 				"Aetherion.Research.Contracts.WindowSensitivityPopulationExecutionState",
-				"Aetherion.Research.Contracts.WindowSensitivityRealizedSupportState")):
+				"Aetherion.Research.Contracts.WindowSensitivityRealizedSupportState",
+				"Aetherion.Research.Contracts.WindowSensitivityMetricState",
+				"Aetherion.Research.Contracts.WindowSensitivityPredicateState",
+				"Aetherion.Research.Contracts.WindowSensitivityAggregateValueRole",
+				"Aetherion.Research.Contracts.AggregateSummaryStatus",
+				"Aetherion.Research.Contracts.WindowExpectedSupportState",
+				"Aetherion.Research.Contracts.WindowSensitivityCellExecutionStatus",
+				"Aetherion.Research.Contracts.WindowSensitivityNumericalOperationKind",
+				"Aetherion.Research.Contracts.WindowSensitivityNumericalOperationStatus",
+				"Aetherion.Analysis.Contracts.DescriptiveMetricStatus",
+				"Aetherion.Analysis.Contracts.ObservationAvailabilityEvidence")):
 		if isinstance(value, dict):
 			return 6, struct.pack("<i", value["numericValue"]), f"{value['name']} ({value['numericValue']})"
 		return 6, struct.pack("<i", value), str(value)

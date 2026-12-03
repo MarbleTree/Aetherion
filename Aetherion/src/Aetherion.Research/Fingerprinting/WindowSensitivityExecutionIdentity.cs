@@ -22,21 +22,34 @@ internal sealed record WindowSensitivityIdentityFieldTrace(
 internal sealed record WindowSensitivityIdentityTrace(
     string Identity,
     int EncodedLength,
-    ImmutableArray<WindowSensitivityIdentityFieldTrace> Fields);
+    ImmutableArray<WindowSensitivityIdentityFieldTrace> Fields,
+    bool FieldsTruncated);
 
-internal sealed class IdentityTraceBuilder(int maximumFields, int maximumEncodedBytes)
+internal sealed class IdentityTraceBuilder(
+    int maximumFields,
+    int maximumEncodedBytes,
+    bool truncateWhenFull = false)
 {
     private readonly ImmutableArray<WindowSensitivityIdentityFieldTrace>.Builder fields =
         ImmutableArray.CreateBuilder<WindowSensitivityIdentityFieldTrace>(Math.Min(maximumFields, 64));
     private int encodedLength;
+    private bool fieldsTruncated;
     public int FieldCount => fields.Count;
+    public bool FieldsTruncated => fieldsTruncated;
 
     public void EnsureCanRecord(string fieldPath, int payloadLength)
     {
+        if (fieldsTruncated) return;
         if (fields.Count >= maximumFields)
+        {
+            if (truncateWhenFull) { fieldsTruncated = true; return; }
             throw new InvalidOperationException("Canonical identity diagnostic trace exceeded its field bound.");
+        }
         if (checked(encodedLength + 1 + sizeof(int) + payloadLength) > maximumEncodedBytes)
+        {
+            if (truncateWhenFull) { fieldsTruncated = true; return; }
             throw new InvalidOperationException("Canonical identity diagnostic trace exceeded its byte bound.");
+        }
         if (string.IsNullOrWhiteSpace(fieldPath))
             throw new InvalidOperationException("Canonical identity diagnostic trace requires a field path.");
     }
@@ -44,6 +57,7 @@ internal sealed class IdentityTraceBuilder(int maximumFields, int maximumEncoded
     public void Record(string fieldPath, string declaredType, byte discriminator, ReadOnlySpan<byte> payload, string canonicalValue)
     {
         EnsureCanRecord(fieldPath, payload.Length);
+        if (fieldsTruncated) return;
         int nextLength = checked(encodedLength + 1 + sizeof(int) + payload.Length);
 
         byte[] encoded = new byte[1 + sizeof(int) + payload.Length];
@@ -62,7 +76,7 @@ internal sealed class IdentityTraceBuilder(int maximumFields, int maximumEncoded
     }
 
     public WindowSensitivityIdentityTrace Build(string identity) =>
-        new(identity, encodedLength, fields.ToImmutable());
+        new(identity, encodedLength, fields.ToImmutable(), fieldsTruncated);
 }
 
 public static class WindowSensitivityExecutionIdentity
@@ -262,7 +276,7 @@ public static class WindowSensitivityExecutionIdentity
         NumericalDependencyEvidence dependencyEvidence,
         CancellationToken cancellationToken = default)
     {
-        IdentityTraceBuilder trace = new(256, 65_536);
+        IdentityTraceBuilder trace = new(2_048, 256 * 1024, truncateWhenFull: true);
         string identity = CalculateNumericalResultIdentityCore(specification, preflightIdentity, candidates, aggregates, dependencyEvidence, trace, cancellationToken);
         return trace.Build(identity);
     }
@@ -496,10 +510,6 @@ public static class WindowSensitivityExecutionIdentity
         Append(builder, numericContext.Seed);
         Append(builder, numericContext.AbsoluteTolerance);
         Append(builder, numericContext.RelativeTolerance);
-        Append(builder, numericContext.MaximumWorkUnits);
-        Append(builder, numericContext.MaximumMemoryMegabytes);
-        Append(builder, numericContext.MaximumWallClockTime.HasValue);
-        if (numericContext.MaximumWallClockTime.HasValue) Append(builder, numericContext.MaximumWallClockTime.Value.Ticks);
         Append(builder, numericContext.MissingValuePolicy);
         Append(builder, numericContext.InfiniteValuePolicy);
         AppendDependencyEvidence(builder, dependencyEvidence);
@@ -547,6 +557,33 @@ public static class WindowSensitivityExecutionIdentity
         IReadOnlyList<string> failureCodes,
         CancellationToken cancellationToken = default,
         IReadOnlyList<WindowSensitivityNumericalOperationEvidence>? operationEvidence = null)
+        => CalculateResultContentIdentityCore(
+            numericalResultIdentity, lifecycleStatus, candidates, aggregates, failureCodes, cancellationToken, operationEvidence, null);
+
+    internal static WindowSensitivityIdentityTrace TraceResultContentIdentity(
+        string numericalResultIdentity,
+        WindowSensitivityExecutionLifecycleStatus lifecycleStatus,
+        IReadOnlyList<WindowSensitivityCandidateExecution> candidates,
+        IReadOnlyList<WindowSensitivityAggregateRecord> aggregates,
+        IReadOnlyList<string> failureCodes,
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<WindowSensitivityNumericalOperationEvidence>? operationEvidence = null)
+    {
+        IdentityTraceBuilder trace = new(2_048, 256 * 1024, truncateWhenFull: true);
+        string identity = CalculateResultContentIdentityCore(
+            numericalResultIdentity, lifecycleStatus, candidates, aggregates, failureCodes, cancellationToken, operationEvidence, trace);
+        return trace.Build(identity);
+    }
+
+    private static string CalculateResultContentIdentityCore(
+        string numericalResultIdentity,
+        WindowSensitivityExecutionLifecycleStatus lifecycleStatus,
+        IReadOnlyList<WindowSensitivityCandidateExecution> candidates,
+        IReadOnlyList<WindowSensitivityAggregateRecord> aggregates,
+        IReadOnlyList<string> failureCodes,
+        CancellationToken cancellationToken,
+        IReadOnlyList<WindowSensitivityNumericalOperationEvidence>? operationEvidence,
+        IdentityTraceBuilder? trace)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(numericalResultIdentity);
         ArgumentNullException.ThrowIfNull(candidates);
@@ -559,7 +596,7 @@ public static class WindowSensitivityExecutionIdentity
             throw new ArgumentOutOfRangeException(nameof(aggregates));
         if (failureCodes.Count > WindowSensitivityExecutionResourcePolicy.HardMaximumDiagnosticReferences)
             throw new ArgumentOutOfRangeException(nameof(failureCodes));
-        using CanonicalIdentityWriter builder = new(ResultContentSchema, cancellationToken);
+        using CanonicalIdentityWriter builder = new(ResultContentSchema, cancellationToken, trace);
         Append(builder, numericalResultIdentity);
         Append(builder, lifecycleStatus);
         Append(builder, candidates.Count);

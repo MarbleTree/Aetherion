@@ -50,7 +50,13 @@ internal static class Program
                 return 0;
             }
 
-            Console.Error.WriteLine("Usage: study <work-root> <output.json> | resource <candidate-count> <work-root> <output.json> | identity <work-root> <output.json>");
+            if (args.Length == 3 && args[0] == "window-sensitivity")
+            {
+                await WindowSensitivityValidationRunner.RunAsync(args[1], args[2]).ConfigureAwait(false);
+                return 0;
+            }
+
+            Console.Error.WriteLine("Usage: study <work-root> <output.json> | resource <candidate-count> <work-root> <output.json> | identity <work-root> <output.json> | window-sensitivity <work-root> <output-directory>");
             return 2;
         }
         catch (Exception exception)

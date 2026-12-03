@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Aetherion.Application\Aetherion.Application.csproj" />
+    <ProjectReference Include="..\..\src\Aetherion.Research\Aetherion.Research.csproj" />
   </ItemGroup>
 </Project>
