@@ -1,6 +1,8 @@
 # Aetherion A2.1.2.2a.3.0 — CF1 Validation
 
-**Status: Draft for architectural review; not architecturally accepted.** This implementation is restricted to synthetic fixtures and validation infrastructure. It does not execute L01–L15, use real-market data, or change production numerical definitions.
+**Status: CF1 R3.1 architecturally accepted and closed.** This acceptance satisfies the mandatory CF1 condition attached to CP2 engineering acceptance. The validation remains limited to bounded synthetic fixtures and infrastructure; it does not execute L01–L15, use real-market data, or make predictive performance claims.
+
+R3 and R3.1 checkpoint dispositions below are preserved as contemporaneous history. The acceptance and closure record is appended at the end of this document.
 
 ## Architecture
 
@@ -89,3 +91,11 @@ F02 `--self-check` now rejects 38 corruptions: all 31 established checks plus se
 New verifier-only reruns passed all seven fixtures, all 38 F02 corruptions, both F04 and both F04-late corruptions, the accepted 43-vector reference, and the preserved CP2 identity reference. The 667/667 Release suite, TensorSpace T5 verification, focused .NET tests, and operational-budget regressions remain R3 historical evidence; they were not rerun because R3.1 changed only Python verification and documentation. No production build or dependency-verifier run was required or represented as a new R3.1 result.
 
 The expanded F03 evidence remains 125,427,898 bytes under the existing 128 MiB limit. No limits were increased. The next milestone should consider bounded segmented evidence and incremental verification for long-history work; neither is implemented here. CF1 remains ready for final architectural review only. L01–L15, 2a.3.1, real-market experiments, and merging to `main` remain out of scope.
+
+## Architectural acceptance and closure — 2026-12-02
+
+Architectural acceptance of R3.1 is recorded at accepted verifier commit `982c0cf6c43e70bef9fbbdb1823facf327d25f62`. CF1 is closed and the mandatory CF1 condition on CP2 is satisfied. This acceptance confirms validation of the controlled execution and identity contracts; it does not accept or execute the L01–L15 scientific study or any predictive performance claim.
+
+Accepted evidence comprises seven independently verified populated synthetic fixtures, all required populated identity families, 513 candidate-population associations, 13,104 experiment-wide aggregate records (1,872 per fixture), and 16,848 aggregate origin-operand associations. F02's 38 corruption mutations and the two failure-evidence mutations each for F04 and F04-late all passed. The accepted 43-vector preflight reference and CP2 identity reference passed. Work/memory/wall-clock budget invariance remains preserved. R3 verified F04 and F04-late failure evidence and recorded a 667-passed, 0-failed, 0-skipped Release regression and accepted TensorSpace T5 verification. Those production regression and dependency results are R3 historical results; R3.1 was verifier/documentation-only and did not rerun them.
+
+Remaining, non-blocking limitations are bounded synthetic coverage rather than every possible scientific input; population lifecycle verification scoped to completed fixture executions, including recoverable configuration failures; inability to exhaustively inventory external consumers outside the repository; and F03's 125,427,898 expanded bytes against the unchanged 128 MiB limit. Long-history validation requires a bounded segmented evidence strategy and incremental independent verification. No L01–L15 study or predictive performance claim is accepted. Historical R2/R3 diagnostic payloads, defect observations, and prior identity values remain unchanged and preserved.

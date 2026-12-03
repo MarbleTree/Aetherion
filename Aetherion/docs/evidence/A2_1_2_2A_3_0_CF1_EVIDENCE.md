@@ -1,6 +1,6 @@
 # A2.1.2.2a.3.0 CF1 — Reproducible Draft Evidence
 
-**Disposition: Draft; architectural review pending.** No acceptance claim is made. Evidence is synthetic-only; L01–L15 has not been run.
+**Disposition: R3.1 architecturally accepted and closed.** Historical R1/R2/R3 checkpoint dispositions below are retained as they were recorded at the time. Evidence is synthetic-only; L01–L15 has not been run or accepted.
 
 ## Production fixture runs (pre-R3 historical observations)
 
@@ -146,4 +146,12 @@ The altered aggregates/populations and their dependent supplied identities were 
 
 R3.1 reruns passed the seven fixtures, all 38 F02 corruption checks, F04/F04-late corruption checks, accepted 43-vector reference, and preserved CP2 identity reference. No R3.1 .NET build, full regression, or T5 verifier was run: the changes were confined to Python verification and documentation, and R3's 667/667 Release regression and accepted T5 results are retained explicitly as historical evidence rather than claimed as new results. No L01–L15 execution, 2a.3.1 work, or limit increase occurred. Future long-history work should consider bounded segmented evidence and incremental verification without relaxing current exporter/decompression bounds.
 
-**R3.1 disposition:** The assigned verifier gaps are closed. CF1 is ready for final architectural review only; it remains unaccepted and is not merged to `main`.
+**R3.1 pre-acceptance checkpoint:** The assigned verifier gaps were closed and awaiting final architectural review. The later acceptance section below records the superseding architectural disposition.
+
+## R3.1 architectural acceptance and closure — 2026-12-02
+
+The architect accepted CF1 R3.1 at verifier commit `982c0cf6c43e70bef9fbbdb1823facf327d25f62`. This closes the mandatory CF1 condition attached to CP2 engineering acceptance. The acceptance baseline is seven populated synthetic fixtures, all required populated identity families, 513 candidate-population associations, 13,104 experiment-wide aggregate records (1,872 per fixture), 16,848 aggregate origin-operand associations, and 42 passing corruption checks. The accepted 43-vector preflight and CP2 identity references passed; work/memory/wall-clock invariance remains preserved; F04 and F04-late failure evidence is verified.
+
+The 667-passed, zero-failed, zero-skipped Release regression and accepted TensorSpace T5 verification are R3 historical results. They were not rerun for R3.1, which changed only the Python verifier and documentation. No production source, schema, numerical algorithm, fixture content, known answer, dependency, or resource ceiling changed during acceptance closure.
+
+Acceptance limitations are non-blocking: validation covers bounded synthetic fixtures, not every possible scientific input; population lifecycle verification is scoped to completed fixture executions, including recoverable configuration failures; external consumers outside the repository cannot be exhaustively inventoried; F03 occupies 125,427,898 expanded bytes under the existing 128 MiB limit; long-history validation requires bounded segmented evidence and incremental independent verification. These limitations do not accept L01–L15 or any predictive performance claim. Preserve all historical defect evidence and prior observed identities. No 2a.3.1 work has begun.
