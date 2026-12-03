@@ -1578,6 +1578,62 @@ public sealed class ObservationDomainPreparationIntegrationTests
                 .Select(operation => (operation.CandidateOrdinal, operation.ConfigurationIndex)));
     }
 
+    [Fact]
+    public async Task WindowSensitivityExecution_ExposesBudgetDependencyThroughNestedNumericalIdentity()
+    {
+        using Fixture fixture = await CreateFixtureAsync(sessionCount: 300);
+        DateOnly origin = fixture.Sessions[^1];
+        WindowSensitivityOriginScheduleRequest schedule = new(origin, origin, 1, origin, true);
+        DescriptiveExperimentNumericSettings defaultSettings = new(
+            17,
+            1e-10,
+            1e-8,
+            DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
+            10_000_000,
+            100_000_000,
+            30_000);
+        DescriptiveExperimentNumericSettings lowerBudgetSettings = new(
+            17,
+            1e-10,
+            1e-8,
+            DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
+            9_999_999,
+            100_000_000,
+            30_000);
+        WindowSensitivitySpecificationRequest baselineRequest = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture, schedule, numericSettings: defaultSettings);
+        WindowSensitivitySpecificationRequest lowerBudgetRequest = await CreateWindowSensitivitySpecificationRequestAsync(
+            fixture, schedule, numericSettings: lowerBudgetSettings);
+        WindowSensitivityPreflightResult baselinePreflight = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, baselineRequest));
+        WindowSensitivityPreflightResult lowerBudgetPreflight = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new(fixture.StorePath, lowerBudgetRequest));
+        Assert.True(baselinePreflight.Succeeded, string.Join(";", baselinePreflight.DiagnosticCodes));
+        Assert.True(lowerBudgetPreflight.Succeeded, string.Join(";", lowerBudgetPreflight.DiagnosticCodes));
+        TestDependencyEvidenceProvider dependencyProvider = new();
+        WindowSensitivityExecutionResult baseline = await new WindowSensitivityExecutionWorkflow(
+            dependencyProvider,
+            static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested())
+            .ExecuteAsync(new(new(fixture.StorePath, baselineRequest), baselinePreflight));
+        WindowSensitivityExecutionResult lowerBudget = await new WindowSensitivityExecutionWorkflow(
+            dependencyProvider,
+            static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested())
+            .ExecuteAsync(new(new(fixture.StorePath, lowerBudgetRequest), lowerBudgetPreflight));
+
+        Assert.True(baseline.Succeeded, string.Join(";", baseline.FailureCodes));
+        Assert.True(lowerBudget.Succeeded, string.Join(";", lowerBudget.FailureCodes));
+        Assert.NotEqual(baselinePreflight.Specification!.SpecificationIdentity, lowerBudgetPreflight.Specification!.SpecificationIdentity);
+        Assert.NotEqual(baselinePreflight.PreflightIdentity, lowerBudgetPreflight.PreflightIdentity);
+        Assert.NotEqual(baseline.ExecutionPolicyIdentity, lowerBudget.ExecutionPolicyIdentity);
+        Assert.Equal(
+            baseline.Candidates.Single().Configurations.SelectMany(cell => cell.Transformation!.TransformedSignal.Values),
+            lowerBudget.Candidates.Single().Configurations.SelectMany(cell => cell.Transformation!.TransformedSignal.Values));
+        Assert.NotEqual(baseline.NumericalResultIdentity, lowerBudget.NumericalResultIdentity);
+        Assert.NotEqual(baseline.ResultContentIdentity, lowerBudget.ResultContentIdentity);
+    }
+
     [Theory]
     [InlineData(WindowSensitivityNumericalOperationKind.C03PrimaryMean)]
     [InlineData(WindowSensitivityNumericalOperationKind.AggregateStatistics)]
