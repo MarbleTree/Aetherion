@@ -10,6 +10,8 @@ namespace Aetherion.Research.Fingerprinting;
 
 public static class WindowSensitivityIdentity
 {
+    private const int MaximumCanonicalJsonDiagnosticBytes = 131_072;
+
     public const string CombinedConfigurationSchemaIdentifier = "aetherion.a2.window-sensitivity-configuration.v1";
     public const string FittingSupportSchemaIdentifier = "aetherion.a2.window-fitting-support.v1";
     public const string WarmupSupportSchemaIdentifier = "aetherion.a2.window-warmup-support.v1";
@@ -37,7 +39,13 @@ public static class WindowSensitivityIdentity
         return Hash(CombinedConfigurationSchemaIdentifier, json);
     }
 
-    public static string CalculateSpecificationIdentity(WindowSensitivitySpecification specification)
+    public static string CalculateSpecificationIdentity(WindowSensitivitySpecification specification) =>
+        Hash(WindowSensitivitySpecification.SchemaIdentifier, BuildSpecificationCanonicalJson(specification));
+
+    internal static string TraceSpecificationCanonicalJson(WindowSensitivitySpecification specification) =>
+        GetBoundedCanonicalJson(BuildSpecificationCanonicalJson(specification), MaximumCanonicalJsonDiagnosticBytes);
+
+    private static StringBuilder BuildSpecificationCanonicalJson(WindowSensitivitySpecification specification)
     {
         ArgumentNullException.ThrowIfNull(specification);
         StringBuilder json = new();
@@ -152,7 +160,7 @@ public static class WindowSensitivityIdentity
         json.Append("},\"resources\":{");
         AppendResourcePolicy(json, specification.ResourcePolicy);
         json.Append("}}");
-        return Hash(WindowSensitivitySpecification.SchemaIdentifier, json);
+        return json;
     }
 
     public static string CalculateFittingSupportIdentity(
@@ -164,17 +172,8 @@ public static class WindowSensitivityIdentity
     internal static string TraceFittingSupportCanonicalJson(
         WindowSensitivityWindowDefinition window,
         ObservationDomainSeries series,
-        CancellationToken cancellationToken = default)
-    {
-        StringBuilder json = BuildFittingSupportCanonicalJson(window, series, cancellationToken);
-        string payload = json.ToString();
-        if (CanonicalJsonEncoding.StrictUtf8.GetByteCount(payload) > 65_536)
-        {
-            throw new InvalidOperationException("Fitting-support diagnostic payload exceeded its 65,536-byte bound.");
-        }
-
-        return payload;
-    }
+        CancellationToken cancellationToken = default) =>
+        GetBoundedCanonicalJson(BuildFittingSupportCanonicalJson(window, series, cancellationToken), 65_536);
 
     private static StringBuilder BuildFittingSupportCanonicalJson(
         WindowSensitivityWindowDefinition window,
@@ -222,7 +221,7 @@ public static class WindowSensitivityIdentity
         AppendNullableString(json, "cutoffUtc", metadata.InformationCutoffUtc.HasValue ? CanonicalJsonEncoding.FormatUtcTimestamp(metadata.InformationCutoffUtc.Value) : null);
         AppendNumber(json, "fittingCount", metadata.EffectiveFittingObservationCount);
         AppendString(json, "fittingStart", FormatDate(metadata.FittingStartSession));
-        json.Append(",\"fitting\":[");
+        json.Append("},\"fitting\":[");
         for (int index = 0; index < series.FittingValues.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -249,7 +248,21 @@ public static class WindowSensitivityIdentity
         string fittingSupportIdentity,
         ImmutableArray<decimal> values,
         ImmutableArray<ObservationCoordinateMapping> mappings,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Hash(WarmupSupportSchemaIdentifier, BuildWarmupSupportCanonicalJson(fittingSupportIdentity, values, mappings, cancellationToken));
+
+    internal static string TraceWarmupSupportCanonicalJson(
+        string fittingSupportIdentity,
+        ImmutableArray<decimal> values,
+        ImmutableArray<ObservationCoordinateMapping> mappings,
+        CancellationToken cancellationToken = default) =>
+        GetBoundedCanonicalJson(BuildWarmupSupportCanonicalJson(fittingSupportIdentity, values, mappings, cancellationToken), MaximumCanonicalJsonDiagnosticBytes);
+
+    private static StringBuilder BuildWarmupSupportCanonicalJson(
+        string fittingSupportIdentity,
+        ImmutableArray<decimal> values,
+        ImmutableArray<ObservationCoordinateMapping> mappings,
+        CancellationToken cancellationToken)
     {
         if (values.IsDefault || mappings.IsDefault || values.Length != mappings.Length)
         {
@@ -268,7 +281,7 @@ public static class WindowSensitivityIdentity
             AppendMapping(json, mappings[index], values[index]);
         }
         json.Append("]}");
-        return Hash(WarmupSupportSchemaIdentifier, json);
+        return json;
     }
 
     public static string CalculateExpectedSupportIdentity(string canonicalSupportJson)
@@ -278,6 +291,26 @@ public static class WindowSensitivityIdentity
     }
 
     public static string CalculateExpectedSupportIdentity(
+        string supportKey,
+        WindowExpectedSupportRole role,
+        WindowSupportDomain domain,
+        ImmutableArray<int> configurationIndexes,
+        WindowExpectedSupportState state,
+        string? unavailableReasonCode,
+        ImmutableArray<WindowExpectedSupportPoint> orderedKeys)
+        => Hash(ExpectedSupportSchemaIdentifier, BuildExpectedSupportCanonicalJson(supportKey, role, domain, configurationIndexes, state, unavailableReasonCode, orderedKeys));
+
+    internal static string TraceExpectedSupportCanonicalJson(
+        string supportKey,
+        WindowExpectedSupportRole role,
+        WindowSupportDomain domain,
+        ImmutableArray<int> configurationIndexes,
+        WindowExpectedSupportState state,
+        string? unavailableReasonCode,
+        ImmutableArray<WindowExpectedSupportPoint> orderedKeys) =>
+        GetBoundedCanonicalJson(BuildExpectedSupportCanonicalJson(supportKey, role, domain, configurationIndexes, state, unavailableReasonCode, orderedKeys), MaximumCanonicalJsonDiagnosticBytes);
+
+    private static StringBuilder BuildExpectedSupportCanonicalJson(
         string supportKey,
         WindowExpectedSupportRole role,
         WindowSupportDomain domain,
@@ -332,7 +365,7 @@ public static class WindowSensitivityIdentity
             json.Append("]}");
         }
         json.Append("]}");
-        return Hash(ExpectedSupportSchemaIdentifier, json);
+        return json;
     }
 
     public static string CalculateSourceEndpointIdentity(ObservationDomainSeriesMetadata metadata, ObservationCoordinateMapping mapping)
@@ -396,6 +429,22 @@ public static class WindowSensitivityIdentity
         int candidateOrdinal,
         DateOnly candidateSession,
         string populationKey,
+        bool eligible) =>
+        Hash(PopulationSchemaIdentifier, BuildPopulationCanonicalJson(specificationIdentity, candidateOrdinal, candidateSession, populationKey, eligible));
+
+    internal static string TracePopulationCanonicalJson(
+        string specificationIdentity,
+        int candidateOrdinal,
+        DateOnly candidateSession,
+        string populationKey,
+        bool eligible) =>
+        GetBoundedCanonicalJson(BuildPopulationCanonicalJson(specificationIdentity, candidateOrdinal, candidateSession, populationKey, eligible), MaximumCanonicalJsonDiagnosticBytes);
+
+    private static StringBuilder BuildPopulationCanonicalJson(
+        string specificationIdentity,
+        int candidateOrdinal,
+        DateOnly candidateSession,
+        string populationKey,
         bool eligible)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(specificationIdentity);
@@ -410,7 +459,7 @@ public static class WindowSensitivityIdentity
         AppendString(json, "populationKey", populationKey);
         AppendBoolean(json, "expectedEligible", eligible);
         json.Append("}");
-        return Hash(PopulationSchemaIdentifier, json);
+        return json;
     }
 
     public static string CalculatePreflightIdentity(string canonicalPreflightJson)
@@ -420,6 +469,20 @@ public static class WindowSensitivityIdentity
     }
 
     public static string CalculatePreflightIdentity(
+        WindowSensitivitySpecification specification,
+        ImmutableArray<WindowSensitivityCandidatePreflight> candidates,
+        WindowSensitivityPreflightRetentionCounts expectedCounts,
+        WindowSensitivityPreflightRetentionCounts counts) =>
+        Hash(PreflightSchemaIdentifier, BuildPreflightCanonicalJson(specification, candidates, expectedCounts, counts));
+
+    internal static string TracePreflightCanonicalJson(
+        WindowSensitivitySpecification specification,
+        ImmutableArray<WindowSensitivityCandidatePreflight> candidates,
+        WindowSensitivityPreflightRetentionCounts expectedCounts,
+        WindowSensitivityPreflightRetentionCounts counts) =>
+        GetBoundedCanonicalJson(BuildPreflightCanonicalJson(specification, candidates, expectedCounts, counts), MaximumCanonicalJsonDiagnosticBytes);
+
+    private static StringBuilder BuildPreflightCanonicalJson(
         WindowSensitivitySpecification specification,
         ImmutableArray<WindowSensitivityCandidatePreflight> candidates,
         WindowSensitivityPreflightRetentionCounts expectedCounts,
@@ -493,7 +556,7 @@ public static class WindowSensitivityIdentity
         json.Append("},\"actualRetention\":{");
         AppendRetentionCounts(json, counts);
         json.Append("}}");
-        return Hash(PreflightSchemaIdentifier, json);
+        return json;
     }
 
     private static void AppendResourcePolicy(StringBuilder json, WindowSensitivityResourcePolicy policy)
@@ -581,6 +644,17 @@ public static class WindowSensitivityIdentity
             if (index > 0) json.Append(',');
             CanonicalJsonEncoding.AppendStringLiteral(json, values[index]);
         }
+    }
+
+    private static string GetBoundedCanonicalJson(StringBuilder json, int maximumBytes)
+    {
+        string payload = json.ToString();
+        if (CanonicalJsonEncoding.StrictUtf8.GetByteCount(payload) > maximumBytes)
+        {
+            throw new InvalidOperationException($"Canonical JSON diagnostic payload exceeded its {maximumBytes}-byte bound.");
+        }
+
+        return payload;
     }
 
     private static string Hash(string schema, StringBuilder json) => schema + ":" + Convert.ToHexStringLower(SHA256.HashData(CanonicalJsonEncoding.StrictUtf8.GetBytes(json.ToString())));

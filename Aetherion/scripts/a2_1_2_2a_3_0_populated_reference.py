@@ -6,6 +6,7 @@ import hashlib
 import gzip
 import json
 import math
+import re
 import struct
 import sys
 from fractions import Fraction
@@ -81,15 +82,11 @@ def verify_metric(metric, expected, label):
 
 def reference_expected_support_identity(support):
 	def text(value):
-		return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+		return canonical_json(value)
 	def coordinate(value):
-		result = format(decimal.Decimal(value).normalize(), "f")
-		return "0" if result in ("-0", "") else result
-	def canonical_utc(value):
-		if value is None:
-			return "null"
-		parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(datetime.timezone.utc)
-		return text(parsed.strftime("%Y-%m-%dT%H:%M:%S.") + f"{parsed.microsecond:06d}0Z")
+		return normalize_decimal(value)
+	def utc_literal(value):
+		return "null" if value is None else text(canonical_utc(value))
 	parts = ["{\"schema\":" + text(cp2.EXPECTED_SUPPORT_SCHEMA), "\"key\":" + text(support["supportKey"]),
 		"\"role\":" + text(support["role"]), "\"domain\":" + text(support["domain"]),
 		"\"configurations\":[" + ",".join(str(value) for value in support["configurationIndexes"]) + "]",
@@ -110,13 +107,709 @@ def reference_expected_support_identity(support):
 				"\"expectedAvailabilityCoordinate\":" + str(operand["expectedAvailabilityCoordinate"]),
 				"\"sourceRow\":" + str(mapping["sourceRowNumber"]),
 				"\"sessionDate\":" + text(mapping["sessionDate"]),
-				"\"availableAtUtc\":" + canonical_utc(mapping["availableAtUtc"]),
+				"\"availableAtUtc\":" + utc_literal(mapping["availableAtUtc"]),
 				"\"providerRevision\":" + ("null" if mapping["providerRevisionIdentifier"] is None else text(mapping["providerRevisionIdentifier"])),
 				"\"availabilityEvidence\":" + text(mapping["availabilityEvidence"]),
 			)) + "}")
 		keys.append("{\"key\":" + text(key["authoritativeKey"]) + ",\"operands\":[" + ",".join(operands) + "]}")
 	canonical = ",".join(parts) + ",".join(keys) + "]}"
 	return cp2.EXPECTED_SUPPORT_SCHEMA + ":" + hashlib.sha256(canonical.encode("utf-8", errors="strict")).hexdigest()
+
+
+def reference_source_endpoint_identity(metadata, mapping):
+	instrument = metadata["instrument"]
+	document = {
+		"schema": "aetherion.a2.window-source-endpoint.v1",
+		"importId": metadata["historicalImportId"],
+		"importFingerprint": metadata["historicalImportFingerprint"],
+		"sourceChecksum": metadata["sourceSha256"],
+		"sourceIdentifier": metadata["sourceIdentifier"],
+		"datasetIdentifier": metadata["datasetIdentifier"],
+		"instrumentId": instrument["instrumentId"],
+		"symbol": instrument["symbol"],
+		"exchange": instrument["exchange"],
+		"currency": instrument["currency"],
+		"assetType": instrument["assetType"],
+		"priceBasis": metadata["priceBasis"],
+		"adjustmentPolicy": metadata["priceAdjustmentPolicy"],
+		"adjustmentMethodology": metadata["providerAdjustmentMethodology"],
+		"calendarIdentifier": metadata["calendarIdentifier"],
+		"calendarVersion": metadata["calendarVersion"],
+		"admissionMode": metadata["admissionMode"],
+		"gapPolicy": metadata["gapPolicy"],
+		"cutoffUtc": canonical_utc(metadata["informationCutoffUtc"]),
+		"sourceRow": mapping["sourceRowNumber"],
+		"sessionDate": mapping["sessionDate"],
+		"availableAtUtc": canonical_utc(mapping["availableAtUtc"]),
+		"providerRevision": mapping["providerRevisionIdentifier"],
+		"availabilityEvidence": mapping["availabilityEvidence"],
+	}
+	payload = canonical_json(document).encode("utf-8", errors="strict")
+	schema = "aetherion.a2.window-source-endpoint.v1"
+	return schema + ":" + hashlib.sha256(payload).hexdigest()
+
+
+def reference_typed_identity(schema, typed_values):
+	hasher = hashlib.sha256()
+	def append(declared_type, value):
+		kind, payload, _ = cp2.encode_value(declared_type, value)
+		hasher.update(bytes((kind,)))
+		hasher.update(struct.pack("<i", len(payload)))
+		hasher.update(payload)
+	append("System.String", schema)
+	for declared_type, value in typed_values:
+		append(declared_type, value)
+	return schema + ":" + hasher.hexdigest()
+
+
+def numerical_result_values(evidence):
+	execution = evidence["execution"]
+	settings = evidence["preflight"]["specification"]["numericSettings"]
+	dependency = execution["dependencyEvidence"]
+	preflight_candidates = {candidate["origin"]["scheduleOrdinal"]: candidate
+		for candidate in evidence["preflight"]["candidates"]}
+	def value(type_name, item):
+		return type_name, item
+	def string(item):
+		return value("System.String", item)
+	def integer(item):
+		return value("System.Int32", item)
+	def nullable_integer(item):
+		return value("System.Nullable<System.Int32>", item)
+	def long_integer(item):
+		return value("System.Int64", item)
+	def boolean(item):
+		return value("System.Boolean", item)
+	def double(item):
+		return value("System.Double", number(item))
+	def nullable_double(item):
+		return value("System.Nullable<System.Double>", None if item is None else number(item))
+	def enum(type_name, item, names):
+		return value(type_name, names[item])
+	def date(item):
+		return value("System.DateOnly", item)
+	def dependency_values():
+		for key, type_name in (
+			("sourceCommit", "System.String"), ("sourceEvidenceProvenance", "System.String"),
+			("buildTimeSourceWorkingTreeClean", "System.Boolean"), ("corePackageIdentity", "System.String"),
+			("corePackageArchiveSha256", "System.String"), ("coreResolvedPackageSha256", "System.String"),
+			("signalProcessingPackageIdentity", "System.String"), ("signalProcessingPackageArchiveSha256", "System.String"),
+			("signalProcessingResolvedPackageSha256", "System.String"),
+		):
+			yield value(type_name, dependency[key])
+		for key in ("coreAssembly", "signalProcessingAssembly"):
+			yield string(dependency[key]["assemblyIdentity"])
+			yield string(dependency[key]["sha256"])
+		for key in ("runtimeDescription", "processArchitecture", "operatingSystemArchitecture"):
+			yield string(dependency[key])
+	def append_mapping(mapping):
+		yield integer(mapping["sourceRowNumber"])
+		yield date(mapping["sessionDate"])
+		yield string(mapping["availableAtUtc"])
+		yield string(mapping["providerRevisionIdentifier"])
+		yield enum("Aetherion.Analysis.Contracts.ObservationAvailabilityEvidence", mapping["availabilityEvidence"], {
+			"AvailableByCutoff": 0, "RetrospectiveAvailabilityKnown": 1, "RetrospectiveAvailabilityUnknown": 2})
+	def append_series(series):
+		yield integer(len(series["values"]))
+		yield string(series["effectiveSignalIdentity"]["value"])
+		yield string(series["numericalUnit"])
+		for coordinate, mapping, item in zip(series["originalFittingRelativeCoordinates"],
+				series["sourceMappings"], series["values"]):
+			yield integer(coordinate)
+			yield from append_mapping(mapping)
+			yield double(item)
+	def append_diagnostic_semantics(diagnostics):
+		yield integer(len(diagnostics))
+		for diagnostic in diagnostics:
+			yield string(diagnostic["algorithmDescriptor"]["id"])
+			yield string(diagnostic["algorithmDescriptor"]["version"])
+			yield string(diagnostic["effectiveOptions"])
+	def append_numeric_context(context):
+		yield boolean(context is not None)
+		if context is None:
+			return
+		yield nullable_integer(context["seed"])
+		yield double(context["absoluteTolerance"])
+		yield double(context["relativeTolerance"])
+		yield string(context["missingValuePolicy"])
+		yield string(context["infiniteValuePolicy"])
+	metric_state = {"Available": 0, "MathematicallyUndefined": 1, "Unavailable": 2, "CalculationFailure": 3}
+	def append_comparison_metric(metric):
+		yield string(metric["identifier"])
+		yield enum("Aetherion.Research.Contracts.WindowSensitivityMetricState", metric["state"], metric_state)
+		yield nullable_double(metric["value"])
+		yield integer(metric["expectedCount"])
+		yield integer(metric["realizedCount"])
+		yield string(metric["unit"])
+		yield string(metric["reasonCode"])
+		yield nullable_integer(metric["numerator"])
+		yield nullable_integer(metric["denominator"])
+		yield integer(len(metric["directionContingencyCounts"]))
+		for count in metric["directionContingencyCounts"]:
+			yield integer(count)
+		yield from append_numeric_context(metric["numericContext"])
+		yield from append_diagnostic_semantics(metric["numericalDiagnostics"])
+	def append_full_window_metric(metric):
+		yield string(metric["metricIdentifier"])
+		yield string(metric["unit"])
+		yield nullable_double(metric["referenceValue"])
+		yield string(metric["referenceReason"])
+		yield nullable_double(metric["comparisonValue"])
+		yield string(metric["comparisonReason"])
+		yield nullable_double(metric["signedDifference"])
+		yield string(metric["differenceReason"])
+		yield enum("Aetherion.Research.Contracts.WindowSensitivityMetricState", metric["referenceState"], metric_state)
+		yield enum("Aetherion.Research.Contracts.WindowSensitivityMetricState", metric["comparisonState"], metric_state)
+		yield enum("Aetherion.Research.Contracts.WindowSensitivityMetricState", metric["differenceState"], metric_state)
+	def append_scalar_metric(metric):
+		yield string(metric["identifier"])
+		yield string(metric["version"])
+		yield enum("Aetherion.Analysis.Contracts.DescriptiveMetricStatus", metric["status"], {
+			"Available": 0, "MathematicallyUndefined": 1, "NotRequested": 2, "NumericalExecutionFailure": 3})
+		yield nullable_double(metric["value"])
+		yield string(metric["numericalUnit"])
+		yield string(metric["signalDomainFamilyIdentifier"])
+		yield string(metric["effectiveSignalIdentity"]["value"])
+		yield string(metric["reasonCode"])
+		yield integer(metric["sampleCount"])
+		yield integer(metric["expectedSampleCount"])
+		yield nullable_integer(metric["denominator"])
+		yield from append_diagnostic_semantics(metric["numericalDiagnostics"])
+	def append_c03_operand(operand):
+		yield integer(operand["configurationIndex"])
+		yield integer(operand["resultSeriesLocalIndex"])
+		yield integer(operand["transformedOperandLocalIndex"])
+		yield integer(operand["fittingRelativeCoordinate"])
+		yield double(operand["evaluationCoordinate"])
+		yield integer(operand["availabilityCoordinate"])
+		yield from append_mapping(operand["sourceMapping"])
+		yield double(operand["transformedOperandValue"])
+	for key, type_name in (("randomSeed", "System.Nullable<System.Int32>"),):
+		yield value(type_name, settings[key])
+	yield double(settings["absoluteTolerance"])
+	yield double(settings["relativeTolerance"])
+	yield string(settings["missingValuePolicyIdentifier"])
+	yield string(settings["infiniteValuePolicyIdentifier"])
+	yield from dependency_values()
+	yield integer(len(execution["candidates"]))
+	for candidate in execution["candidates"]:
+		yield integer(candidate["origin"]["scheduleOrdinal"])
+		yield date(candidate["origin"]["sessionDate"])
+		yield integer(len(candidate["configurations"]))
+		for cell in candidate["configurations"]:
+			transformation = cell["transformation"]
+			if transformation is not None:
+				preflight_cell = preflight_candidates[candidate["origin"]["scheduleOrdinal"]]["configurations"][cell["configurationIndex"]]
+				yield string(preflight_cell["fittingSupport"]["fittingSupportIdentity"] if preflight_cell["fittingSupport"] is not None else None)
+				yield string(preflight_cell["warmupSupport"]["warmupSupportIdentity"] if preflight_cell["warmupSupport"] is not None else None)
+				yield string(transformation["transformedSignal"]["effectiveSignalIdentity"]["value"])
+				yield string(transformation["transformedSignal"]["numericalUnit"])
+				yield from append_series(transformation["transformedSignal"])
+				yield from append_series(transformation["residualSignal"])
+				difference_series = [cell["operations"][index]["series"] for index in (2, 3)] if cell["status"] == "Succeeded" else []
+				yield integer(len(difference_series))
+				for series in difference_series:
+					yield string(series["metricIdentifier"])
+					yield integer(len(series["points"]))
+					for point in series["points"]:
+						yield integer(point["localNumericalIndex"])
+						yield integer(point["originalFittingEndpointCoordinate"])
+						yield double(point["numericalEvaluationCoordinate"])
+						yield integer(point["causalAvailabilityCoordinate"])
+						yield from append_mapping(point["sourceMapping"])
+						yield double(point["value"])
+			scalar_metrics = []
+			if cell["status"] == "Succeeded":
+				for operation_index in (0, 1):
+					scalar_metrics.extend(cell["operations"][operation_index]["metrics"])
+				for operation_index in (2, 3):
+					scalar_metrics.extend(metric for metric in cell["operations"][operation_index]["metrics"] if not metric["hasSeries"])
+			yield integer(len(scalar_metrics))
+			for metric in scalar_metrics:
+				yield from append_scalar_metric(metric)
+		yield integer(len(candidate["realizedSupports"]))
+		for support in candidate["realizedSupports"]:
+			yield string(support["identity"])
+			yield enum("Aetherion.Research.Contracts.WindowSensitivityRealizedSupportState", support["state"], {
+				"Available": 0, "DefinedEmpty": 1, "UnavailableDueToExpectedSupport": 2, "UnavailableDueToConfigurationFailure": 3})
+			yield integer(len(support["points"]))
+			for point in support["points"]:
+				yield string(point["authoritativeKey"])
+				yield integer(len(point["operands"]))
+				for operand in point["operands"]:
+					yield double(operand["value"])
+				yield integer(len(point["evaluatedValues"]))
+				for evaluated in point["evaluatedValues"]:
+					yield integer(evaluated["configurationIndex"])
+					yield integer(evaluated["resultSeriesLocalIndex"])
+					yield double(evaluated["value"])
+		yield integer(len(candidate["c01Comparisons"]))
+		for comparison in candidate["c01Comparisons"]:
+			yield string(comparison["populationKey"])
+			yield integer(len(comparison["metrics"]))
+			for metric in comparison["metrics"]:
+				yield from append_comparison_metric(metric)
+		yield integer(len(candidate["c02Comparisons"]))
+		for comparison in candidate["c02Comparisons"]:
+			yield string(comparison["populationKey"])
+			yield integer(len(comparison["metrics"]))
+			for metric in comparison["metrics"]:
+				yield from append_full_window_metric(metric)
+		yield integer(len(candidate["c03Comparisons"]))
+		for comparison in candidate["c03Comparisons"]:
+			yield string(comparison["populationKey"])
+			yield integer(len(comparison["domains"]))
+			for domain in comparison["domains"]:
+				yield string(domain["expectedIdentity"])
+				yield string(domain["realizedIdentity"])
+				yield from append_comparison_metric(domain["metric"])
+				yield integer(len(domain["points"]))
+				for point in domain["points"]:
+					yield string(point["authoritativeKey"])
+					yield string(domain["expectedIdentity"])
+					yield string(domain["realizedIdentity"])
+					yield double(point["leftValue"])
+					yield double(point["rightValue"])
+					yield double(point["signedDifference"])
+					predicate = {"Unestablished": 0, "EstablishedFalse": 1, "EstablishedTrue": 2}
+					for name in ("authoritativeEndpointMatch", "completeOrderedStencilMatch", "localTransformationContextMatch", "numericalAgreement"):
+						yield enum("Aetherion.Research.Contracts.WindowSensitivityPredicateState", point[name], predicate)
+					yield boolean(point["unexpectedExactAgreementViolation"])
+					for name in ("leftOutputContextIdentities", "rightOutputContextIdentities"):
+						yield integer(len(point[name]))
+						for identity in point[name]:
+							yield string(identity)
+					yield integer(len(point["orderedOperands"]))
+					for operand in point["orderedOperands"]:
+						yield from append_c03_operand(operand)
+	yield integer(len(execution["aggregates"]))
+	for aggregate in execution["aggregates"]:
+		for key in ("aggregateKey", "populationKey", "metricIdentifier"):
+			yield string(aggregate[key])
+		yield enum("Aetherion.Research.Contracts.WindowSensitivityAggregateValueRole", aggregate["valueRole"], {
+			"CellMetric": 0, "C01Metric": 1, "C02Reference": 2, "C02Comparison": 3, "C02SignedDifference": 4, "C03MeanDifference": 5})
+		yield string(aggregate["unit"])
+		for key in ("expectedOrigins", "eligibleOrigins", "attemptedOrigins", "successfulOrigins", "failedOrigins",
+				"excludedOrigins", "notAttemptedOrigins", "coverageNumerator", "coverageDenominator"):
+			yield integer(aggregate[key])
+		yield nullable_double(aggregate["coverage"])
+		yield enum("Aetherion.Research.Contracts.AggregateSummaryStatus", aggregate["summaryStatus"], {
+			"Available": 0, "NoDefinedValues": 1, "CalculationFailure": 2})
+		for key in ("mean", "minimum", "maximum"):
+			yield nullable_double(aggregate[key])
+		yield integer(len(aggregate["originValues"]))
+		for origin in aggregate["originValues"]:
+			yield integer(origin["candidateOrdinal"])
+			yield enum("Aetherion.Research.Contracts.WindowSensitivityMetricState", origin["state"], metric_state)
+			yield nullable_double(origin["value"])
+			yield string(origin["reasonCode"])
+
+
+def reference_numerical_result_identity(evidence):
+	return reference_typed_identity(
+		"aetherion.a2.window-sensitivity-numerical-result.v1", numerical_result_values(evidence))
+
+
+def verify_numerical_trace_prefix(evidence):
+	trace = evidence["execution"]["numericalIdentityTrace"]
+	if trace is None:
+		return
+	if trace["identity"] != evidence["execution"]["numericalResultIdentity"]:
+		fail("bounded production identity trace reports a different observed identity")
+	fields = trace["fields"]
+	def expected_values():
+		yield "System.String", "aetherion.a2.window-sensitivity-numerical-result.v1"
+		yield from numerical_result_values(evidence)
+	values = expected_values()
+	encoded_length = 0
+	expected_index = 0
+	for relative_index, field in enumerate(fields):
+		target_index = field.get("fieldIndex", relative_index)
+		while expected_index < target_index:
+			try:
+				next(values)
+			except StopIteration as error:
+				raise EvidenceError("production numerical identity trace starts beyond independently generated fields") from error
+			expected_index += 1
+		try:
+			declared_type, item = next(values)
+		except StopIteration as error:
+			raise EvidenceError("production numerical identity trace exceeds independently generated fields") from error
+		kind, payload, _ = cp2.encode_value(declared_type, item)
+		encoded = bytes((kind,)) + struct.pack("<i", len(payload)) + payload
+		if (field["declaredType"] != declared_type or field["typeDiscriminator"] != kind
+				or field["payloadLength"] != len(payload) or field["encodedBytesHex"] != encoded.hex()):
+			fail(f"independent numerical identity field differs from bounded production trace at index {target_index}")
+		encoded_length += len(encoded)
+		expected_index += 1
+	if encoded_length != trace["encodedLength"]:
+		fail("production numerical identity trace encoded length differs from its fields")
+	if not trace["fieldsTruncated"]:
+		try:
+			next(values)
+		except StopIteration:
+			pass
+		else:
+			fail("complete production numerical identity trace omitted independent fields")
+
+
+def result_content_values(evidence):
+	execution = evidence["execution"]
+	def value(type_name, item):
+		return type_name, item
+	def string(item):
+		return value("System.String", item)
+	def integer(item):
+		return value("System.Int32", item)
+	def nullable_integer(item):
+		return value("System.Nullable<System.Int32>", item)
+	def long_integer(item):
+		return value("System.Int64", item)
+	def boolean(item):
+		return value("System.Boolean", item)
+	def enum(type_name, item, names):
+		return value(type_name, names[item])
+	def time_span_ticks(text):
+		if text is None:
+			return 0
+		match = re.fullmatch(r"(?P<sign>-)?(?:(?P<days>\d+)\.)?(?P<hours>\d{1,2}):(?P<minutes>\d{2}):(?P<seconds>\d{2})(?:\.(?P<fraction>\d{1,7}))?", text)
+		if match is None:
+			fail("effective wall-clock duration has an unsupported format")
+		days = int(match.group("days") or 0)
+		seconds = (((days * 24 + int(match.group("hours"))) * 60 + int(match.group("minutes"))) * 60
+			+ int(match.group("seconds")))
+		ticks = seconds * 10_000_000 + int((match.group("fraction") or "").ljust(7, "0"))
+		return -ticks if match.group("sign") else ticks
+	def numeric_context(context):
+		yield boolean(context is not None)
+		if context is None:
+			return
+		yield value("System.Nullable<System.Int32>", context["seed"])
+		yield value("System.Double", number(context["absoluteTolerance"]))
+		yield value("System.Double", number(context["relativeTolerance"]))
+		yield string(context["missingValuePolicy"])
+		yield string(context["infiniteValuePolicy"])
+	def numeric_context_content(context):
+		yield from numeric_context(context)
+		yield long_integer(context["maximumWorkUnits"] if context is not None else 0)
+		yield integer(context["maximumMemoryMegabytes"] if context is not None else 0)
+		yield boolean(context is not None and context["maximumWallClockTime"] is not None)
+		if context is not None and context["maximumWallClockTime"] is not None:
+			yield long_integer(time_span_ticks(context["maximumWallClockTime"]))
+	def diagnostics(items):
+		yield integer(len(items))
+		for diagnostic in items:
+			yield string(diagnostic["algorithmDescriptor"]["id"])
+			yield string(diagnostic["algorithmDescriptor"]["version"])
+			yield string(diagnostic["effectiveOptions"])
+			yield nullable_integer(diagnostic["workEstimateVersion"])
+			yield value("System.Nullable<System.Double>", None if diagnostic["estimatedWorkUnits"] is None else float(diagnostic["estimatedWorkUnits"]))
+			yield nullable_integer(diagnostic["memoryEstimateVersion"])
+			yield value("System.Nullable<System.Double>", None if diagnostic["estimatedAdditionalMemoryBytes"] is None else float(diagnostic["estimatedAdditionalMemoryBytes"]))
+			yield string(diagnostic["errorCode"])
+			yield string(diagnostic["errorMessage"])
+			yield integer(len(diagnostic["warnings"]))
+			for warning in diagnostic["warnings"]:
+				yield string(warning["code"])
+				yield string(warning["message"])
+	yield string(execution["numericalResultIdentity"])
+	yield enum("Aetherion.Research.Contracts.WindowSensitivityExecutionLifecycleStatus", execution["status"], {
+		"Completed": 0, "CompletedWithFailures": 1, "Failed": 2})
+	yield integer(len(execution["candidates"]))
+	for candidate in execution["candidates"]:
+		yield integer(len(candidate["realizedSupports"]))
+		for support in candidate["realizedSupports"]:
+			yield string(support["expectedSupportIdentity"])
+			yield enum("Aetherion.Research.Contracts.WindowExpectedSupportState", support["expectedState"], {
+				"Available": 0, "DefinedEmpty": 1, "Unavailable": 2})
+			expected = next(item for item in evidence["preflight"]["candidates"]
+				if item["origin"]["scheduleOrdinal"] == candidate["origin"]["scheduleOrdinal"])
+			expected_support = next(item for item in expected["expectedSupports"] if item["supportKey"] == support["expectedSupportKey"])
+			yield integer(len(expected_support["orderedKeys"]))
+			yield string(support["identity"])
+			yield enum("Aetherion.Research.Contracts.WindowSensitivityRealizedSupportState", support["state"], {
+				"Available": 0, "DefinedEmpty": 1, "UnavailableDueToExpectedSupport": 2, "UnavailableDueToConfigurationFailure": 3})
+			yield integer(len(support["points"]))
+			yield string(support["unavailableReasonCode"])
+		yield integer(len(candidate["populations"]))
+		for population in candidate["populations"]:
+			yield string(population["populationKey"])
+			yield enum("Aetherion.Research.Contracts.WindowSensitivityPopulationExecutionState", population["state"], {
+				"Ineligible": 0, "NotAttempted": 1, "Succeeded": 2, "Failed": 3})
+			yield boolean(population["eligible"])
+			yield string(population["realizedPopulationIdentity"])
+		yield integer(len(candidate["configurations"]))
+		for cell in candidate["configurations"]:
+			yield string(cell["combinedConfigurationIdentity"])
+			yield enum("Aetherion.Research.Contracts.WindowSensitivityCellExecutionStatus", cell["status"], {
+				"NotAttemptedPreflightExcluded": 0, "NotAttemptedExecutionStopped": 1, "Succeeded": 2, "Failed": 3})
+			yield string(cell["failureCode"])
+			yield integer(len(cell["diagnosticCodes"]))
+			for diagnostic in cell["diagnosticCodes"]:
+				yield string(diagnostic)
+			yield integer(len(cell["warningCodes"]))
+			for warning in cell["warningCodes"]:
+				yield string(warning)
+			scalar_metrics = []
+			if cell["status"] == "Succeeded":
+				for operation_index in (0, 1):
+					scalar_metrics.extend(cell["operations"][operation_index]["metrics"])
+				for operation_index in (2, 3):
+					scalar_metrics.extend(metric for metric in cell["operations"][operation_index]["metrics"] if not metric["hasSeries"])
+			yield integer(len(scalar_metrics))
+			for metric in scalar_metrics:
+				yield from diagnostics(metric["numericalDiagnostics"])
+		yield integer(len(candidate["c01Comparisons"]))
+		for comparison in candidate["c01Comparisons"]:
+			yield integer(len(comparison["metrics"]))
+			for metric in comparison["metrics"]:
+				yield from numeric_context_content(metric["numericContext"])
+				yield from diagnostics(metric["numericalDiagnostics"])
+		yield integer(len(candidate["c03Comparisons"]))
+		for comparison in candidate["c03Comparisons"]:
+			yield integer(len(comparison["domains"]))
+			for domain in comparison["domains"]:
+				yield from numeric_context_content(domain["metric"]["numericContext"])
+				yield from diagnostics(domain["metric"]["numericalDiagnostics"])
+	yield integer(len(execution["aggregates"]))
+	for aggregate in execution["aggregates"]:
+		yield string(aggregate["aggregateKey"])
+		for key in ("expectedOrigins", "eligibleOrigins", "attemptedOrigins", "successfulOrigins", "definedOrigins",
+				"undefinedOrigins", "unavailableOrigins"):
+			yield integer(aggregate[key])
+		yield enum("Aetherion.Research.Contracts.AggregateSummaryStatus", aggregate["summaryStatus"], {
+			"Available": 0, "NoDefinedValues": 1, "CalculationFailure": 2})
+		yield string(aggregate["summaryFailureCode"])
+		yield from diagnostics(aggregate["numericalDiagnostics"])
+	yield integer(len(execution["failureCodes"]))
+	for failure in execution["failureCodes"]:
+		yield string(failure)
+	yield integer(len(execution["numericalOperations"]))
+	for operation in execution["numericalOperations"]:
+		yield integer(operation["candidateOrdinal"])
+		yield nullable_integer(operation["configurationIndex"])
+		yield string(operation["evidenceKey"])
+		yield enum("Aetherion.Research.Contracts.WindowSensitivityNumericalOperationKind", operation["operation"], {
+			"ConfigurationTransformation": 0, "SignalMetrics": 1, "ResidualMetrics": 2, "FirstDifferenceMetrics": 3,
+			"SecondDifferenceMetrics": 4, "C01MatchedIdentityRms": 5, "C03SupplementaryMean": 6,
+			"C03PrimaryMean": 7, "AggregateStatistics": 8, "C01MatchedAlternateRms": 9})
+		yield enum("Aetherion.Research.Contracts.WindowSensitivityNumericalOperationStatus", operation["status"], {
+			"NotAttempted": 0, "AttemptedSucceeded": 1, "AttemptedFailed": 2})
+		yield boolean(operation["adapterInvoked"])
+		yield integer(operation["tensorSpaceOperationReservations"])
+		yield nullable_integer(operation["tensorSpaceOperationAttemptsObserved"])
+		yield integer(operation["diagnosticReferenceOccurrences"])
+		yield integer(operation["warningReferenceOccurrences"])
+
+
+def reference_result_content_identity(evidence):
+	return reference_typed_identity(
+		"aetherion.a2.window-sensitivity-result-content.v1", result_content_values(evidence))
+
+
+def verify_result_content_trace_prefix(evidence):
+	trace = evidence["execution"]["resultContentIdentityTrace"]
+	if trace is None:
+		return
+	if trace["identity"] != evidence["execution"]["resultContentIdentity"]:
+		fail("bounded production result-content trace reports a different observed identity")
+	def expected_values():
+		yield "System.String", "aetherion.a2.window-sensitivity-result-content.v1"
+		yield from result_content_values(evidence)
+	values = expected_values()
+	encoded_length = 0
+	for index, field in enumerate(trace["fields"]):
+		try:
+			declared_type, item = next(values)
+		except StopIteration as error:
+			raise EvidenceError("production result-content trace exceeds independently generated fields") from error
+		kind, payload, _ = cp2.encode_value(declared_type, item)
+		encoded = bytes((kind,)) + struct.pack("<i", len(payload)) + payload
+		if (field["declaredType"] != declared_type or field["typeDiscriminator"] != kind
+				or field["payloadLength"] != len(payload) or field["encodedBytesHex"] != encoded.hex()):
+			fail(f"independent result-content field differs from bounded production trace at index {index}")
+		encoded_length += len(encoded)
+	if encoded_length != trace["encodedLength"]:
+		fail("production result-content trace encoded length differs from its fields")
+	if not trace["fieldsTruncated"]:
+		try:
+			next(values)
+		except StopIteration:
+			pass
+		else:
+			fail("complete production result-content trace omitted independent fields")
+
+
+def reference_source_stencil_identity(domain, endpoint_identities):
+	schema = "aetherion.a2.window-source-stencil.v1"
+	payload = canonical_json({"schema": schema, "domain": domain, "endpoints": endpoint_identities})
+	return schema + ":" + hashlib.sha256(payload.encode("utf-8", errors="strict")).hexdigest()
+
+
+def expected_support_definitions():
+	definitions = []
+	for window_index, window in enumerate(WINDOW_IDS):
+		for transformation_index, transformation in enumerate(TRANSFORM_IDS[1:], start=1):
+			for domain in ("levels", "residuals", "first-differences"):
+				definitions.append((f"C01-{window}-E01-{transformation}-{domain}", "C01Pair", {
+					"levels": "Levels", "residuals": "EndpointAlignedResiduals", "first-differences": "FirstDifferences"
+				}[domain], [window_index * 4, window_index * 4 + transformation_index]))
+	for window_index in (0, 2, 3):
+		window = WINDOW_IDS[window_index]
+		for transformation_index, transformation in enumerate(TRANSFORM_IDS):
+			for domain in ("levels", "residuals", "first-differences", "second-differences"):
+				definitions.append((f"C03-{window}-W02-{transformation}-{domain}", "C03Pair", {
+					"levels": "Levels", "residuals": "EndpointAlignedResiduals", "first-differences": "FirstDifferences",
+					"second-differences": "SecondDifferences"
+				}[domain], [window_index * 4 + transformation_index, 4 + transformation_index]))
+	for domain in ("levels", "residuals", "first-differences", "second-differences"):
+		definitions.append((f"ALL16-{domain}", "Complete16Matrix", {
+			"levels": "Levels", "residuals": "EndpointAlignedResiduals", "first-differences": "FirstDifferences",
+			"second-differences": "SecondDifferences"
+		}[domain], list(range(16))))
+	if len(definitions) != 88 or len({item[0] for item in definitions}) != 88:
+		fail("independent expected-support definition inventory is invalid")
+	return definitions
+
+
+def generate_expected_support_membership(candidate):
+	cells = candidate["configurations"]
+	observed = candidate["expectedSupports"]
+	definitions = expected_support_definitions()
+	if len(observed) != len(definitions):
+		fail("expected-support inventory differs from independent fixed definitions")
+	generated = []
+	for definition, actual in zip(definitions, observed):
+		support_key, role, domain, configuration_indexes = definition
+		if (actual["supportKey"], actual["role"], actual["domain"], actual["configurationIndexes"]) != (
+				support_key, role, domain, configuration_indexes):
+			fail("expected-support key, role, domain, or configuration order differs from independent definition")
+		if any(cells[index]["eligibilityStatus"] != "Eligible" for index in configuration_indexes):
+			generated.append({"supportKey": support_key, "role": role, "domain": domain,
+				"configurationIndexes": configuration_indexes, "expectedState": "Unavailable",
+				"unavailableReasonCode": "required_configuration_ineligible", "orderedKeys": []})
+			continue
+		width = {"Levels": 1, "EndpointAlignedResiduals": 1, "FirstDifferences": 2, "SecondDifferences": 3}[domain]
+		configuration_indexes_to_points = []
+		for configuration_index in configuration_indexes:
+			cell = cells[configuration_index]
+			snapshot = cell["fittingSupport"]
+			metadata = snapshot["metadata"]
+			point_index = {}
+			point_count = max(0, cell["expectedOutputLength"] - width + 1)
+			for result_index in range(point_count):
+				endpoint_coordinate = cell["expectedOmittedPrefix"] + result_index + width - 1
+				evaluation_offset = {"FirstDifferences": decimal.Decimal("0.5"),
+					"SecondDifferences": decimal.Decimal(1)}.get(domain, decimal.Decimal(0))
+				evaluation_coordinate = normalize_decimal(decimal.Decimal(endpoint_coordinate) - evaluation_offset)
+				operands = []
+				endpoint_identities = []
+				for stencil_index in range(width):
+					operand_local_index = result_index + stencil_index
+					fitting_coordinate = cell["expectedOmittedPrefix"] + operand_local_index
+					mapping = snapshot["fittingMappings"][fitting_coordinate]
+					endpoint_identities.append(reference_source_endpoint_identity(metadata, mapping))
+					operands.append({
+						"configurationIndex": configuration_index,
+						"expectedResultSeriesLocalIndex": result_index,
+						"transformedValueOperandLocalIndex": operand_local_index,
+						"fittingRelativeCoordinate": fitting_coordinate,
+						"expectedNumericalEvaluationCoordinate": evaluation_coordinate,
+						"expectedAvailabilityCoordinate": endpoint_coordinate,
+						"sourceMapping": mapping,
+					})
+				authoritative_key = reference_source_stencil_identity(domain, endpoint_identities)
+				if authoritative_key in point_index:
+					fail("independent expected-support source stencil is duplicated")
+				point_index[authoritative_key] = {"authoritativeKey": authoritative_key, "orderedOperands": operands}
+			configuration_indexes_to_points.append(point_index)
+		common_keys = sorted(set(configuration_indexes_to_points[0]).intersection(
+			*(set(point_index) for point_index in configuration_indexes_to_points[1:])))
+		ordered_keys = [{"authoritativeKey": key, "orderedOperands": [
+			operand for point_index in configuration_indexes_to_points for operand in point_index[key]["orderedOperands"]
+		]} for key in common_keys]
+		generated.append({"supportKey": support_key, "role": role, "domain": domain,
+			"configurationIndexes": configuration_indexes,
+			"expectedState": "Available" if ordered_keys else "DefinedEmpty",
+			"unavailableReasonCode": None, "orderedKeys": ordered_keys})
+	return generated
+
+
+def reference_preflight_identity(evidence):
+	preflight = evidence["preflight"]
+	candidate_documents = []
+	for candidate in preflight["candidates"]:
+		generated_supports = generate_expected_support_membership(candidate)
+		cells = []
+		for cell in candidate["configurations"]:
+			fitting = cell["fittingSupport"]
+			warmup = cell["warmupSupport"]
+			diagnostics = cell["diagnosticCodes"]
+			warnings = cell["warningCodes"]
+			if len(diagnostics) >= 64 or len(warnings) >= 64:
+				fail("preflight diagnostic truncation cannot be independently inferred from this bounded fixture")
+			cells.append({
+				"configuration": cell["configuration"]["combinedConfigurationIdentity"],
+				"status": cell["eligibilityStatus"],
+				"preparationStatus": cell["preparationStatusCode"],
+				"exclusion": cell["exclusionReasonCode"],
+				"admittedCount": cell["admittedFittingObservationCount"],
+				"fittingSupportIdentity": fitting["fittingSupportIdentity"] if fitting is not None else None,
+				"warmupSupportIdentity": warmup["warmupSupportIdentity"] if warmup is not None else None,
+				"expectedOutputLength": cell["expectedOutputLength"],
+				"omittedPrefix": cell["expectedOmittedPrefix"],
+				"diagnosticsTruncated": cell["diagnosticCodesTruncated"],
+				"warningsTruncated": cell["warningCodesTruncated"],
+				"diagnostics": diagnostics,
+				"warnings": warnings,
+			})
+		populations = [{"key": population["populationKey"], "eligible": population["eligible"]}
+			for population in candidate["populations"]]
+		expected_support_records = [{
+			"key": support["supportKey"],
+			"identity": reference_expected_support_identity(generated),
+		} for support, generated in zip(candidate["expectedSupports"], generated_supports)]
+		candidate_documents.append({
+			"ordinal": candidate["origin"]["scheduleOrdinal"],
+			"date": candidate["origin"]["sessionDate"],
+			"cutoffUtc": canonical_utc(candidate["informationCutoffUtc"]),
+			"cells": cells,
+			"populations": populations,
+			"expectedSupports": expected_support_records,
+		})
+	retention_fields = (
+		"candidateRecords", "configurationRecords", "fittingSnapshots", "fittingMappingValueEntries",
+		"warmupMappingValueEntries", "originPopulationRecords", "expectedSupportStates",
+		"fittingSnapshotReferences", "fittingDecimalValueEntries", "fittingSourceMappingReferences",
+		"warmupDecimalValueEntries", "warmupSourceMappingReferences", "prospectiveTargetMappingReferences",
+		"expectedSupportPointObjects", "expectedSupportKeyReferences", "expectedSupportOperandOccurrences",
+		"expectedSupportSourceMappingReferences", "expectedSupportConfigurationIndexReferences",
+		"diagnosticReferenceOccurrences", "warningReferenceOccurrences", "temporaryPreparationMappingValueEntries",
+		"temporaryPreparationDecimalValueEntries", "temporaryPreparationSourceMappingReferences",
+		"temporarySupportIndexOperandOccurrences",
+	)
+	def retention_document(key):
+		return {name: preflight[key][name] for name in retention_fields}
+	document = {
+		"schema": "aetherion.a2.window-sensitivity-preflight.v1",
+		"specificationIdentity": preflight["specification"]["specificationIdentity"],
+		"candidates": candidate_documents,
+		"expectedRetention": retention_document("expectedRetentionCounts"),
+		"actualRetention": retention_document("actualRetentionCounts"),
+	}
+	payload = canonical_json(document).encode("utf-8", errors="strict")
+	schema = "aetherion.a2.window-sensitivity-preflight.v1"
+	return schema + ":" + hashlib.sha256(payload).hexdigest()
+
+
+def verify_expected_support_membership(candidate):
+	generated = generate_expected_support_membership(candidate)
+	for expected, actual in zip(generated, candidate["expectedSupports"]):
+		if (expected["expectedState"] != actual["expectedState"]
+				or expected["unavailableReasonCode"] != actual["unavailableReasonCode"]
+				or expected["orderedKeys"] != actual["orderedKeys"]):
+			fail("expected-support membership differs from independent source mapping/stencil reconstruction")
+	return generated
 
 
 def reference_realized_support_identity(support, expected_identity):
@@ -158,7 +851,7 @@ def reference_population_identity(specification_identity, ordinal, session_date,
 	schema = "aetherion.a2.window-sensitivity-population.v1"
 	document = {"schema": schema, "specificationIdentity": specification_identity, "candidateOrdinal": ordinal,
 		"candidateSession": session_date, "populationKey": population_key, "expectedEligible": eligible}
-	return schema + ":" + hashlib.sha256(json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+	return schema + ":" + hashlib.sha256(canonical_json(document).encode("utf-8", errors="strict")).hexdigest()
 
 
 def reference_execution_policy_identity(evidence):
@@ -242,12 +935,9 @@ def reference_specification_canonical_json(evidence):
 	source = request["source"]
 	instrument = source["instrument"]
 	def text(value):
-		return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+		return canonical_json(value)
 	def utc(value):
-		if value is None:
-			return None
-		parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(datetime.timezone.utc)
-		return parsed.strftime("%Y-%m-%dT%H:%M:%S.") + f"{parsed.microsecond:06d}0Z"
+		return canonical_utc(value)
 	def raw_number(value):
 		return repr(float(value)).replace("e", "E")
 	class RawNumber:
@@ -435,6 +1125,8 @@ def compare_fitting_support_canonical_payload(cell, production_path):
 		production = stream.read(65_537)
 	if len(reference) > 65_536 or len(production) > 65_536:
 		fail("fitting-support diagnostic payload exceeded 65,536 bytes")
+	if production == reference:
+		return None, production, reference
 	limit = min(len(reference), len(production))
 	offset = next((index for index in range(limit) if reference[index] != production[index]), limit)
 	if production[:offset] + b"}" + production[offset:] != reference:
@@ -468,10 +1160,54 @@ def reference_warmup_support_identity(fitting_identity, warmup):
 
 class RawDecimal:
 	def __init__(self, value):
-		self.value = format(decimal.Decimal(value).normalize(), "f")
+		self.value = normalize_decimal(value)
+
+
+def normalize_decimal(value):
+	parsed = decimal.Decimal(str(value))
+	if not parsed.is_finite():
+		fail("nonfinite decimal in canonical JSON")
+	sign, raw_digits, exponent = parsed.as_tuple()
+	digits = list(raw_digits)
+	if not any(digits):
+		return "0"
+	while digits[-1] == 0:
+		digits.pop()
+		exponent += 1
+	digit_text = "".join(str(digit) for digit in digits)
+	if exponent >= 0:
+		length = len(digit_text) + exponent + sign
+		if length > 8192:
+			fail("canonical decimal exceeds the supported number length")
+		result = digit_text + ("0" * exponent)
+	else:
+		scale = -exponent
+		integer_digits = len(digit_text) - scale
+		length = (1 if sign else 0) + (len(digit_text) + 1 if integer_digits > 0 else 2 + scale)
+		if length > 8192:
+			fail("canonical decimal exceeds the supported number length")
+		if integer_digits > 0:
+			result = digit_text[:integer_digits] + "." + digit_text[integer_digits:]
+		else:
+			result = "0." + ("0" * -integer_digits) + digit_text
+	return ("-" if sign else "") + result
 
 
 def canonical_json(value):
+	def quote(text):
+		parts = ['"']
+		for character in text:
+			ordinal = ord(character)
+			if character == '"':
+				parts.append('\\"')
+			elif character == "\\":
+				parts.append("\\\\")
+			elif ordinal < 32:
+				parts.append(f"\\u00{ordinal:02x}")
+			else:
+				parts.append(character)
+		parts.append('"')
+		return "".join(parts)
 	def dump(item):
 		if isinstance(item, RawDecimal):
 			return item.value
@@ -480,7 +1216,7 @@ def canonical_json(value):
 		if isinstance(item, bool):
 			return "true" if item else "false"
 		if isinstance(item, str):
-			return json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+			return quote(item)
 		if isinstance(item, int):
 			return str(item)
 		if isinstance(item, list):
@@ -494,8 +1230,36 @@ def canonical_json(value):
 def canonical_utc(value):
 	if value is None:
 		return None
-	parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(datetime.timezone.utc)
-	return parsed.strftime("%Y-%m-%dT%H:%M:%S.") + f"{parsed.microsecond:06d}0Z"
+	match = re.fullmatch(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,7}))?(Z|[+-]\d{2}:\d{2})", value)
+	if match is None:
+		fail("UTC timestamp does not use a supported ISO-8601 offset form")
+	fraction = (match.group(2) or "").ljust(7, "0")
+	zone = "+00:00" if match.group(3) == "Z" else match.group(3)
+	parsed = datetime.datetime.fromisoformat(match.group(1) + "." + fraction[:6] + zone)
+	utc = parsed.astimezone(datetime.timezone.utc)
+	return utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{utc.microsecond:06d}{fraction[6]}Z"
+
+
+def verify_canonicalization_contract():
+	with decimal.localcontext() as context:
+		context.prec = 4
+		decimal_cases = {
+			"1234567890123456789012345.6700": "1234567890123456789012345.67",
+			"1.2300E-5": "0.0000123",
+			"1E+3": "1000",
+			"-0.000": "0",
+		}
+		for source, expected in decimal_cases.items():
+			if normalize_decimal(source) != expected:
+				fail("exact decimal canonicalization contract failed")
+	if canonical_json({"null": None, "empty": "", "unicode": "é", "controls": "\u0000\u001f\n\t"}) != (
+		'{"null":null,"empty":"","unicode":"é","controls":"\\u0000\\u001f\\u000a\\u0009"}'):
+		fail("canonical string/null escaping contract failed")
+	if canonical_utc("2024-01-01T01:02:03.1234567+02:30") != "2023-12-31T22:32:03.1234567Z":
+		fail("seven-digit UTC timestamp canonicalization contract failed")
+	for value in (0.0, -0.0, 1e-10, 1.2345678901234567, 1e20):
+		if struct.pack("<d", float(repr(value))) != struct.pack("<d", value):
+			fail("binary64 round-trip canonicalization contract failed")
 
 
 def verify_cell(cell):
@@ -956,18 +1720,32 @@ def verify_source_schedule_and_preparation(evidence, source_rows):
 				fail("expected transformed output length/prefix differs from independent window rules")
 
 
+def verify_fitting_and_warmup_identities(evidence):
+	for candidate in evidence["preflight"]["candidates"]:
+		for cell in candidate["configurations"]:
+			if cell["eligibilityStatus"] != "Eligible":
+				continue
+			fitting_identity = reference_fitting_support_identity(cell)
+			if fitting_identity != cell["fittingSupport"]["fittingSupportIdentity"]:
+				fail("fitting-support identity differs from independent semantic reconstruction")
+			if cell["warmupSupport"]["fittingSupportIdentity"] != fitting_identity:
+				fail("warm-up fitting-support identity reference is not independently reconstructed")
+			warmup_identity = reference_warmup_support_identity(fitting_identity, cell["warmupSupport"])
+			if warmup_identity != cell["warmupSupport"]["warmupSupportIdentity"]:
+				fail("warm-up support identity differs from independent semantic reconstruction")
+
+
 def verify_fixture(evidence):
 	if evidence.get("schema") != "aetherion.a2.window-sensitivity-semantic-evidence.v1" or evidence.get("schemaVersion") != 1:
 		fail("unsupported evidence schema")
 	preflight = evidence["preflight"]
 	execution = evidence["execution"]
-	expected_lifecycle = "CompletedWithFailures" if evidence["fixture"]["id"] == "F04" else "Completed"
+	failure_fixture = evidence["fixture"]["id"] in ("F04", "F04-late")
+	expected_lifecycle = "CompletedWithFailures" if failure_fixture else "Completed"
 	if preflight["status"] != "Completed" or execution["status"] != expected_lifecycle:
 		fail("fixture lifecycle differs from its declared success/failure mode")
 	if reference_specification_identity(evidence) != preflight["specification"]["specificationIdentity"]:
 		fail("specification identity differs from independent semantic reconstruction")
-	if execution["preflightIdentity"] != preflight["preflightIdentity"]:
-		fail("execution/preflight identity mismatch")
 	dependency = execution["dependencyEvidence"]
 	declared_dependency = evidence["specificationRequest"]["numericalDependency"]
 	dependency_pairs = (
@@ -999,6 +1777,18 @@ def verify_fixture(evidence):
 		if row["sourceRowNumber"] != index:
 			fail("source row ordinal differs from imported file order")
 	verify_source_schedule_and_preparation(evidence, source_rows)
+	verify_fitting_and_warmup_identities(evidence)
+	independent_preflight_identity = reference_preflight_identity(evidence)
+	if (independent_preflight_identity != preflight["preflightIdentity"]
+			or independent_preflight_identity != execution["preflightIdentity"]):
+		fail("preflight identity differs from independent complete semantic reconstruction")
+	independent_numerical_result_identity = reference_numerical_result_identity(evidence)
+	if independent_numerical_result_identity != execution["numericalResultIdentity"]:
+		fail("numerical-result identity differs from independent typed binary reconstruction")
+	verify_result_content_trace_prefix(evidence)
+	if reference_result_content_identity(evidence) != execution["resultContentIdentity"]:
+		fail("result-content identity differs from independent typed binary reconstruction")
+	verify_numerical_trace_prefix(evidence)
 	def verify_mappings(node, cutoff=None):
 		if isinstance(node, dict):
 			if {"sourceRowNumber", "sessionDate", "availableAtUtc"}.issubset(node):
@@ -1024,6 +1814,7 @@ def verify_fixture(evidence):
 		seen_origins.append(ordinal)
 		verify_mappings(expected, actual["informationCutoffUtc"])
 		verify_mappings(actual, actual["informationCutoffUtc"])
+		generated_expected_supports = verify_expected_support_membership(expected)
 		if len(expected["populations"]) != EXPECTED_POPULATION_KEYS or len(actual["populations"]) != EXPECTED_POPULATION_KEYS:
 			fail("population inventory is not 57 records")
 		if len(expected["configurations"]) != 16 or len(actual["configurations"]) != 16:
@@ -1061,7 +1852,7 @@ def verify_fixture(evidence):
 				if cell["status"] == "Succeeded":
 					verify_cell(cell)
 					verify_transformation(preflight_cell, cell)
-				elif cell["status"] == "Failed" and evidence["fixture"]["id"] == "F04":
+				elif cell["status"] == "Failed" and failure_fixture:
 					failed_configuration_indexes.add(cell["configurationIndex"])
 					if not cell["failureCode"] or cell["transformation"] is not None or any(operation is not None for operation in cell["operations"]):
 						fail("failed configuration retains success-shaped numerical evidence")
@@ -1069,19 +1860,26 @@ def verify_fixture(evidence):
 					fail("eligible configuration has an unsupported execution state")
 			elif cell["status"] not in ("Unavailable", "NotAttempted", "NotAttemptedPreflightExcluded", "Failed"):
 				fail("ineligible configuration has impossible execution state")
-		if evidence["fixture"]["id"] == "F04":
+		if failure_fixture:
 			if len(failed_configuration_indexes) != 1:
-				fail("F04 must contain exactly one failed eligible configuration")
+				fail("failure fixture must contain exactly one failed eligible configuration")
 			failed_index = next(iter(failed_configuration_indexes))
 			failed_operations = [operation for operation in execution["numericalOperations"]
 				if operation["candidateOrdinal"] == ordinal and operation["configurationIndex"] == failed_index]
-			if not failed_operations or failed_operations[0]["status"] != "AttemptedFailed" or not failed_operations[0]["adapterInvoked"]:
-				fail("F04 failure lacks its attempted adapter operation evidence")
-			if any(operation["status"] != "NotAttempted" for operation in failed_operations[1:]):
-				fail("F04 failed cell records operations after the failed transformation")
+			if evidence["fixture"]["id"] == "F04":
+				expected_operation_states = ["AttemptedFailed", "NotAttempted", "NotAttempted", "NotAttempted", "NotAttempted"]
+				failure_code = "controlled_recoverable_transformation_failure"
+			else:
+				expected_operation_states = ["AttemptedSucceeded", "AttemptedSucceeded", "AttemptedFailed", "NotAttempted", "NotAttempted"]
+				failure_code = "cf1_controlled_recoverable_descriptive_failure"
+			if [operation["status"] for operation in failed_operations] != expected_operation_states:
+				fail("failure fixture operation history does not preserve successful, failed and not-attempted stages")
+			if any(not operation["adapterInvoked"] for operation in failed_operations[:expected_operation_states.index("AttemptedFailed") + 1]):
+				fail("failure fixture lacks adapter invocation evidence for attempted operations")
 			failed_cell = actual["configurations"][failed_index]
-			if not any("controlled_recoverable_transformation_failure" in code for code in failed_cell["diagnosticCodes"]):
-				fail("F04 failure diagnostic is missing")
+			if (failure_code not in (failed_cell["failureCode"] or "")
+					and not any(failure_code in code for code in failed_cell["diagnosticCodes"])):
+				fail("failure fixture diagnostic is missing")
 			for expected_support, realized_support in zip(expected["expectedSupports"], actual["realizedSupports"]):
 				if failed_index in expected_support["configurationIndexes"]:
 					if (realized_support["state"] != "UnavailableDueToConfigurationFailure"
@@ -1107,8 +1905,9 @@ def verify_fixture(evidence):
 					fail("F04 failed population produced an available C03 comparison")
 		if len(expected["expectedSupports"]) != 88 or len(actual["realizedSupports"]) != 88:
 			fail("comparison support inventory is not complete")
-		for expected_support, realized_support in zip(expected["expectedSupports"], actual["realizedSupports"]):
-			reconstructed_expected_support = reference_expected_support_identity(expected_support)
+		for generated_support, expected_support, realized_support in zip(
+				generated_expected_supports, expected["expectedSupports"], actual["realizedSupports"]):
+			reconstructed_expected_support = reference_expected_support_identity(generated_support)
 			if reconstructed_expected_support != expected_support["expectedSupportIdentity"] or reconstructed_expected_support != realized_support["expectedSupportIdentity"]:
 				fail("expected support identity differs from independent semantic reconstruction")
 			reconstructed_realized_support = reference_realized_support_identity(realized_support, reconstructed_expected_support)
@@ -1211,8 +2010,14 @@ def mutations(evidence):
 		raise AssertionError("corruption was accepted: " + label)
 
 	first = evidence["execution"]["candidates"][0]
-	return [
+	results = [
 		changed("corrupted specification identity input", lambda e: e["preflight"]["specification"]["numericSettings"].__setitem__("absoluteTolerance", {"value": "0.0000000002", "bits": "3DEB7CDFD9D7BDBB"})),
+		changed("incorrect fitting-support digest", lambda e: e["preflight"]["candidates"][0]["configurations"][0]["fittingSupport"].__setitem__("fittingSupportIdentity", "aetherion.a2.window-fitting-support.v1:" + "0" * 64)),
+		changed("incorrect warm-up-support digest", lambda e: e["preflight"]["candidates"][0]["configurations"][1]["warmupSupport"].__setitem__("warmupSupportIdentity", "aetherion.a2.window-warmup-support.v1:" + "0" * 64)),
+		changed("incorrect nested identity reference", lambda e: e["preflight"]["candidates"][0]["configurations"][1]["warmupSupport"].__setitem__("fittingSupportIdentity", "aetherion.a2.window-fitting-support.v1:" + "0" * 64)),
+		changed("incorrect preflight digest", lambda e: e["preflight"].__setitem__("preflightIdentity", "aetherion.a2.window-sensitivity-preflight.v1:" + "0" * 64)),
+		changed("incorrect numerical-result digest", lambda e: e["execution"].__setitem__("numericalResultIdentity", "aetherion.a2.window-sensitivity-numerical-result.v1:" + "0" * 64)),
+		changed("incorrect result-content digest", lambda e: e["execution"].__setitem__("resultContentIdentity", "aetherion.a2.window-sensitivity-result-content.v1:" + "0" * 64)),
 		changed("changed numerical value", lambda e: e["execution"]["candidates"][0]["configurations"][0]["transformation"]["transformedSignal"]["values"].__setitem__(0, {"value": "999", "bits": "408F380000000000"})),
 		changed("missing configuration", lambda e: e["execution"]["candidates"][0]["configurations"].pop()),
 		changed("duplicate configuration", lambda e: e["execution"]["candidates"][0]["configurations"].__setitem__(1, copy.deepcopy(e["execution"]["candidates"][0]["configurations"][0]))),
@@ -1237,11 +2042,26 @@ def mutations(evidence):
 		changed("nonfinite numerical value", lambda e: e["execution"]["candidates"][0]["configurations"][0]["transformation"]["transformedSignal"]["values"].__setitem__(0, {"value": "NaN", "bits": "7FF8000000000000"})),
 		changed("invalid canonical type", lambda e: e["execution"]["candidates"][0]["configurations"][0]["transformation"]["transformedSignal"]["values"].__setitem__(0, "not-a-binary64")),
 	]
+	def fabricated_support_membership():
+		fabricated = copy.deepcopy(evidence)
+		candidate = fabricated["preflight"]["candidates"][0]
+		support = candidate["expectedSupports"][0]
+		operand = support["orderedKeys"][0]["orderedOperands"][0]
+		operand["sourceMapping"]["sourceRowNumber"] += 1
+		support["expectedSupportIdentity"] = reference_expected_support_identity(support)
+		fabricated["execution"]["candidates"][0]["realizedSupports"][0]["expectedSupportIdentity"] = support["expectedSupportIdentity"]
+		try:
+			verify_expected_support_membership(candidate)
+		except EvidenceError:
+			return "hash-consistent fabricated expected-support membership"
+		raise AssertionError("independently generated support accepted hash-consistent fabricated membership")
+	results.append(fabricated_support_membership())
+	return results
 
 
 def failure_mutations(evidence):
-	if evidence["fixture"]["id"] != "F04":
-		fail("failure mutations require the F04 fixture")
+	if evidence["fixture"]["id"] not in ("F04", "F04-late"):
+		fail("failure mutations require an F04 failure fixture")
 	def changed(label, mutate):
 		copy_evidence = copy.deepcopy(evidence)
 		mutate(copy_evidence)
@@ -1250,10 +2070,18 @@ def failure_mutations(evidence):
 		except (EvidenceError, KeyError, IndexError, TypeError):
 			return label
 		raise AssertionError("corruption was accepted: " + label)
-	return [
-		changed("missing partial operation evidence", lambda e: e["execution"]["numericalOperations"].__delitem__(next(
+	if evidence["fixture"]["id"] == "F04-late":
+		missing_partial = lambda e: e["execution"]["numericalOperations"].__delitem__(next(
 			index for index, operation in enumerate(e["execution"]["numericalOperations"])
-			if operation["status"] == "AttemptedFailed"))),
+			if operation["status"] == "AttemptedSucceeded"))
+		missing_partial_label = "missing successful partial operation evidence"
+	else:
+		missing_partial = lambda e: e["execution"]["numericalOperations"].__delitem__(next(
+			index for index, operation in enumerate(e["execution"]["numericalOperations"])
+			if operation["status"] == "AttemptedFailed"))
+		missing_partial_label = "missing failed operation evidence"
+	return [
+		changed(missing_partial_label, missing_partial),
 		changed("failed configuration included in aggregate", lambda e: next(
 			aggregate for aggregate in e["execution"]["aggregates"] if aggregate["failedOrigins"] > 0
 		)["originValues"][0].update({"state": "Available", "value": {"value": "1", "bits": "3FF0000000000000"}})),
@@ -1263,6 +2091,7 @@ def failure_mutations(evidence):
 def main():
 	if len(sys.argv) < 2 or len(sys.argv) > 4:
 		raise SystemExit("usage: python a2_1_2_2a_3_0_populated_reference.py <evidence.json.gz> [--self-check | --write-fitting-canonical <path> | --compare-fitting-canonical <production-path>]")
+	verify_canonicalization_contract()
 	path = Path(sys.argv[1])
 	evidence = read_evidence(path)
 	origins, cells = verify_fixture(evidence)
@@ -1285,15 +2114,21 @@ def main():
 			offset, production, reference = compare_fitting_support_canonical_payload(cell, sys.argv[3])
 			production_hash = hashlib.sha256(production).hexdigest()
 			reference_hash = hashlib.sha256(reference).hexdigest()
-			print(f"productionBytes={len(production)} referenceBytes={len(reference)} firstDivergentByte={offset} field=metadata.fittingStart/metadata-object-terminator")
+			if offset is None:
+				print(f"productionBytes={len(production)} referenceBytes={len(reference)} byteComparison=exact fieldInventory=valid")
+			else:
+				print(f"productionBytes={len(production)} referenceBytes={len(reference)} firstDivergentByte={offset} field=metadata.fittingStart/metadata-object-terminator")
 			print(f"productionSHA256={production_hash} referenceSHA256={reference_hash}")
-			print("root cause: production omits the closing brace for metadata before the fitting array; inserting that single delimiter makes every byte match")
+			if offset is None:
+				print("corrected production canonical payload matches the independent semantic payload byte-for-byte")
+			else:
+				print("historical root cause: production omitted the closing brace for metadata before the fitting array; inserting that single delimiter makes every byte match")
 			return 0
 		if len(sys.argv) != 3:
 			raise SystemExit("unknown option")
 		if sys.argv[2] != "--self-check":
 			raise SystemExit("unknown option")
-		if evidence["fixture"]["id"] == "F04":
+		if evidence["fixture"]["id"] in ("F04", "F04-late"):
 			failure_results = failure_mutations(evidence)
 			print(f"failure-evidence mutations rejected={len(failure_results)}: " + ", ".join(failure_results))
 		else:

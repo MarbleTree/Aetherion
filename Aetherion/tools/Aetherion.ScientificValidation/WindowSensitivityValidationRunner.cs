@@ -46,6 +46,7 @@ internal static class WindowSensitivityValidationRunner
             new("F02", [255], null, null, "Complete 16-cell matrix at 256 observations."),
             new("F03", [255, 276], null, null, "Two origins with different rolling and expanding fitting supports."),
             new("F04", [255], null, null, "Recoverable transformation failure after successful earlier numerical operations.", true),
+            new("F04-late", [255], null, null, "Recoverable residual-metrics failure after successful transformation and signal metrics.", false, true),
             new("F05-compressed", [276], 180, null, "Compressed missing-session source mapping and local transformation context."),
             new("F05-delayed", [251, 272], null, (249, new DateTimeOffset(2023, 1, 3, 23, 0, 0, TimeSpan.Zero)), "Strict delayed availability at the exact origin cutoff."),
         ];
@@ -79,6 +80,7 @@ internal static class WindowSensitivityValidationRunner
             "F02" => "import-00000000000000000000000000000002",
             "F03" => "import-00000000000000000000000000000003",
             "F04" => "import-00000000000000000000000000000006",
+            "F04-late" => "import-00000000000000000000000000000007",
             "F05-compressed" => "import-00000000000000000000000000000004",
             "F05-delayed" => "import-00000000000000000000000000000005",
             _ => throw new InvalidOperationException("Unknown CF1 fixture identifier."),
@@ -112,6 +114,7 @@ internal static class WindowSensitivityValidationRunner
 
         if (run.Identifier == "F02")
         {
+            const string correctedW01Identity = "aetherion.a2.window-fitting-support.v1:9a6fe407447d471ea51b24f05b2f38d23dc62b40643271b2d2ef0c1ea67b9348";
             WindowSensitivityConfigurationPreflight cell = preflight.Candidates[0].Configurations[0];
             WindowSensitivityFittingSupportSnapshot snapshot = cell.FittingSupport!;
             WindowSensitivityWarmupSupport warmup = cell.WarmupSupport!;
@@ -128,23 +131,36 @@ internal static class WindowSensitivityValidationRunner
             byte[] payloadBytes = new UTF8Encoding(false, true).GetBytes(payload);
             if (payloadBytes.Length > 65_536)
                 throw new InvalidOperationException("F02 W01 fitting-support canonical diagnostic exceeded 65,536 bytes.");
+            if (snapshot.FittingSupportIdentity != correctedW01Identity)
+                throw new InvalidOperationException($"F02 W01 fitting-support digest did not match the independent known answer: {snapshot.FittingSupportIdentity}.");
+            using (JsonDocument payloadDocument = JsonDocument.Parse(payloadBytes))
+            {
+                string[] rootProperties = payloadDocument.RootElement.EnumerateObject().Select(property => property.Name).ToArray();
+                if (!rootProperties.SequenceEqual(["schema", "window", "metadata", "fitting", "targets"], StringComparer.Ordinal)
+                    || payloadDocument.RootElement.GetProperty("metadata").TryGetProperty("fitting", out _)
+                    || payloadDocument.RootElement.GetProperty("metadata").TryGetProperty("targets", out _))
+                {
+                    throw new InvalidOperationException("F02 W01 fitting-support canonical JSON has an unexpected root structure or field order.");
+                }
+            }
             await File.WriteAllBytesAsync(
                 Path.Combine(outputDirectory, $"{run.Identifier}-W01-fitting-support-production-canonical.raw"),
                 payloadBytes).ConfigureAwait(false);
         }
 
-        WindowSensitivityExecutionWorkflow executionWorkflow = run.InjectRecoverableFailure
+        bool injectFailure = run.InjectRecoverableFailure || run.InjectRecoverableLateFailure;
+        WindowSensitivityExecutionWorkflow executionWorkflow = injectFailure
             ? new WindowSensitivityExecutionWorkflow(
                 new TensorSpaceNumericalDependencyEvidenceProvider(),
                 static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested(),
-                new RecoverableTransformationFailureAdapter())
+                new RecoverableTransformationFailureAdapter(run.InjectRecoverableLateFailure))
             : new WindowSensitivityExecutionWorkflow();
         WindowSensitivityExecutionResult execution = await executionWorkflow
             .ExecuteAsync(new WindowSensitivityExecutionRequest(preflightRequest, preflight))
             .ConfigureAwait(false);
         if (execution.Status == WindowSensitivityExecutionLifecycleStatus.Failed
-            || (run.InjectRecoverableFailure && execution.Status != WindowSensitivityExecutionLifecycleStatus.CompletedWithFailures)
-            || (!run.InjectRecoverableFailure && execution.Status != WindowSensitivityExecutionLifecycleStatus.Completed))
+            || (injectFailure && execution.Status != WindowSensitivityExecutionLifecycleStatus.CompletedWithFailures)
+            || (!injectFailure && execution.Status != WindowSensitivityExecutionLifecycleStatus.Completed))
             throw new InvalidOperationException($"{run.Identifier}: unexpected execution status {execution.Status}: {string.Join(';', execution.FailureCodes)}");
 
         object evidence = new
@@ -194,7 +210,7 @@ internal static class WindowSensitivityValidationRunner
             },
             specificationRequest,
             preflight = ProjectPreflight(preflight),
-            execution = ProjectExecution(execution),
+            execution = ProjectExecution(execution, preflight.Specification!, run.Identifier == "F02"),
         };
 
         string outputPath = Path.Combine(outputDirectory, run.Identifier + ".json.gz");
@@ -290,6 +306,8 @@ internal static class WindowSensitivityValidationRunner
                 cell.ExpectedOmittedPrefix,
                 cell.DiagnosticCodes,
                 cell.WarningCodes,
+                cell.DiagnosticCodesTruncated,
+                cell.WarningCodesTruncated,
                 fittingSupport = cell.FittingSupport is null ? null : new
                 {
                     cell.FittingSupport.WindowIdentifier,
@@ -347,13 +365,25 @@ internal static class WindowSensitivityValidationRunner
         }).ToArray(),
     };
 
-    private static object ProjectExecution(WindowSensitivityExecutionResult result) => new
+    private static object ProjectExecution(
+        WindowSensitivityExecutionResult result,
+        WindowSensitivitySpecification specification,
+        bool includeNumericalIdentityTrace) => new
     {
         result.Status,
         result.PreflightIdentity,
         result.ExecutionPolicyIdentity,
         result.NumericalResultIdentity,
         result.ResultContentIdentity,
+        numericalIdentityTrace = includeNumericalIdentityTrace
+            ? ProjectIdentityTrace(WindowSensitivityExecutionIdentity.TraceNumericalResultIdentity(
+                specification, result.PreflightIdentity!, result.Candidates, result.Aggregates, result.DependencyEvidence!))
+            : null,
+        resultContentIdentityTrace = includeNumericalIdentityTrace
+            ? ProjectIdentityTrace(WindowSensitivityExecutionIdentity.TraceResultContentIdentity(
+                result.NumericalResultIdentity!, result.Status, result.Candidates, result.Aggregates,
+                result.FailureCodes, operationEvidence: result.NumericalOperations))
+            : null,
         effectiveExecutionResourcePolicy = WindowSensitivityExecutionResourcePolicy.Default,
         result.FailureCodes,
         dependencyEvidence = result.DependencyEvidence is null ? null : new
@@ -537,6 +567,20 @@ internal static class WindowSensitivityValidationRunner
         }).ToArray(),
     };
 
+    private static object ProjectIdentityTrace(WindowSensitivityIdentityTrace trace) => new
+    {
+        trace.Identity,
+        trace.EncodedLength,
+        trace.FieldsTruncated,
+        fields = trace.Fields.Select(field => new
+        {
+            field.DeclaredType,
+            field.TypeDiscriminator,
+            field.PayloadLength,
+            field.EncodedBytesHex,
+        }).ToArray(),
+    };
+
     private static object? ProjectMetricOperation(DescriptiveMetricOperationResult? operation) => operation is null ? null : new
     {
         operation.Succeeded,
@@ -705,9 +749,10 @@ internal static class WindowSensitivityValidationRunner
         int? OmittedOrdinal,
         (int Ordinal, DateTimeOffset AvailableAtUtc)? AvailabilityOverride,
         string Description,
-        bool InjectRecoverableFailure = false);
+        bool InjectRecoverableFailure = false,
+        bool InjectRecoverableLateFailure = false);
 
-    private sealed class RecoverableTransformationFailureAdapter : IWindowSensitivityExecutionNumericalAdapter
+    private sealed class RecoverableTransformationFailureAdapter(bool injectLateFailure) : IWindowSensitivityExecutionNumericalAdapter
     {
         private readonly TensorSpaceWindowSensitivityExecutionNumericalAdapter inner = new();
         private bool failureInjected;
@@ -718,7 +763,8 @@ internal static class WindowSensitivityValidationRunner
             NumericContext numericContext,
             CancellationToken cancellationToken)
         {
-            if (!failureInjected
+            if (!injectLateFailure
+                && !failureInjected
                 && configuration.Method == SignalTransformationMethod.TrailingSimpleMovingAverage
                 && configuration.WindowSize == 2)
             {
@@ -737,7 +783,23 @@ internal static class WindowSensitivityValidationRunner
             inner.AnalyzeSignal(transformation, numericContext, cancellationToken);
 
         public DescriptiveMetricOperationResult AnalyzeResiduals(SignalTransformationResult transformation, NumericContext numericContext, CancellationToken cancellationToken) =>
-            inner.AnalyzeResiduals(transformation, numericContext, cancellationToken);
+            injectLateFailure && !failureInjected
+                ? CreateLateFailure(transformation, numericContext)
+                : inner.AnalyzeResiduals(transformation, numericContext, cancellationToken);
+
+        private DescriptiveMetricOperationResult CreateLateFailure(SignalTransformationResult transformation, NumericContext numericContext)
+        {
+            failureInjected = true;
+            return new DescriptiveMetricOperationResult(
+                false,
+                transformation,
+                ImmutableArray<DescriptiveMetricValue>.Empty,
+                null,
+                ImmutableArray<DescriptiveNumericalDiagnostic>.Empty,
+                EffectiveDescriptiveNumericContext.From(numericContext),
+                "cf1_controlled_recoverable_descriptive_failure",
+                "Bounded CF1 fixture residual-metrics failure injected after successful signal metrics.");
+        }
 
         public DescriptiveMetricOperationResult AnalyzeFirstDifferences(SignalTransformationResult transformation, NumericContext numericContext, CancellationToken cancellationToken) =>
             inner.AnalyzeFirstDifferences(transformation, numericContext, cancellationToken);

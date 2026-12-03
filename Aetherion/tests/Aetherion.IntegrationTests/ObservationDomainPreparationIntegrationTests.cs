@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Aetherion.Analysis.Contracts;
 using Aetherion.Analysis.TensorSpace;
 using Aetherion.Application.HistoricalData;
@@ -1050,6 +1052,145 @@ public sealed class ObservationDomainPreparationIntegrationTests
         Assert.Equal(65_842, result.ActualRetentionCounts.TemporarySupportIndexOperandOccurrences);
         Assert.Equal(8_775, result.ActualRetentionCounts.PeakTemporarySupportIndexOperandEntries);
         Assert.NotNull(result.PreflightIdentity);
+        AssertWindowSensitivityCanonicalJsonStructures(result, candidate);
+    }
+
+    private static void AssertWindowSensitivityCanonicalJsonStructures(
+        WindowSensitivityPreflightResult result,
+        WindowSensitivityCandidatePreflight candidate)
+    {
+        static void AssertPropertyOrder(JsonElement value, params string[] expected) =>
+            Assert.Equal(expected, value.EnumerateObject().Select(property => property.Name));
+
+        static void AssertDigest(string schema, string payload, string identity)
+        {
+            byte[] bytes = new UTF8Encoding(false, true).GetBytes(payload);
+            string expected = schema + ":" + Convert.ToHexStringLower(SHA256.HashData(bytes));
+            Assert.Equal(expected, identity);
+        }
+
+        WindowSensitivitySpecification specification = Assert.IsType<WindowSensitivitySpecification>(result.Specification);
+        string specificationJson = WindowSensitivityIdentity.TraceSpecificationCanonicalJson(specification);
+        using (JsonDocument document = JsonDocument.Parse(specificationJson))
+        {
+            AssertPropertyOrder(document.RootElement,
+                "canonicalization", "schema", "schemaVersion", "source", "admission", "schedulePolicy", "resolvedCandidates",
+                "configurationMatrix", "admissionRules", "inventories", "numericContext", "executionPolicy", "dependency", "resources");
+            AssertPropertyOrder(document.RootElement.GetProperty("source"),
+                "importId", "contentFingerprint", "sourceChecksum", "instrumentId", "symbol", "exchange", "currency", "assetType",
+                "sourceIdentifier", "datasetIdentifier", "priceBasis", "adjustmentPolicy", "adjustmentMethodology", "availabilityPolicy",
+                "historicalEvidenceIndependentlyVerified", "sourceRevision", "sourceRetrievedAtUtc");
+        }
+        AssertDigest(WindowSensitivitySpecification.SchemaIdentifier, specificationJson, specification.SpecificationIdentity);
+
+        foreach (int windowIndex in new[] { 0, 3 })
+        {
+            WindowSensitivityConfigurationPreflight cell = candidate.Configurations[windowIndex * 4];
+            WindowSensitivityFittingSupportSnapshot fitting = Assert.IsType<WindowSensitivityFittingSupportSnapshot>(cell.FittingSupport);
+            WindowSensitivityWarmupSupport fittingSeriesWarmup = Assert.IsType<WindowSensitivityWarmupSupport>(cell.WarmupSupport);
+            ObservationDomainSeries series = new(
+                fitting.FittingValues,
+                fitting.FittingMappings,
+                fittingSeriesWarmup.Values,
+                fittingSeriesWarmup.Mappings,
+                fitting.ProspectiveTargets,
+                [],
+                [],
+                fitting.Metadata);
+            string fittingJson = WindowSensitivityIdentity.TraceFittingSupportCanonicalJson(cell.Configuration.Window, series);
+            using (JsonDocument document = JsonDocument.Parse(fittingJson))
+            {
+                AssertPropertyOrder(document.RootElement, "schema", "window", "metadata", "fitting", "targets");
+                JsonElement metadata = document.RootElement.GetProperty("metadata");
+                AssertPropertyOrder(metadata,
+                    "importId", "importFingerprint", "sourceChecksum", "sourceIdentifier", "datasetIdentifier", "providerRevisionIdentifier",
+                    "sourceRetrievedAtUtc", "instrumentId", "symbol", "exchange", "currency", "assetType", "priceBasis", "adjustmentPolicy",
+                    "adjustmentMethodology", "availabilityPolicy", "declaredMarket", "declaredTimeZoneId", "historicalEvidenceIndependentlyVerified",
+                    "calendarIdentifier", "calendarVersion", "exceptionalClosures", "admissionMode", "gapPolicy", "origin", "cutoffUtc",
+                    "fittingCount", "fittingStart");
+                Assert.False(metadata.TryGetProperty("fitting", out _));
+                Assert.False(metadata.TryGetProperty("targets", out _));
+                AssertPropertyOrder(document.RootElement.GetProperty("fitting")[0],
+                    "coordinate", "sourceRow", "date", "value", "availableAtUtc", "providerRevision", "availabilityEvidence");
+                AssertPropertyOrder(document.RootElement.GetProperty("targets")[0], "horizon", "coordinate", "date");
+            }
+            AssertDigest(WindowSensitivityIdentity.FittingSupportSchemaIdentifier, fittingJson, fitting.FittingSupportIdentity);
+
+            WindowSensitivityWarmupSupport warmup = Assert.IsType<WindowSensitivityWarmupSupport>(
+                candidate.Configurations[(windowIndex * 4) + (windowIndex == 0 ? 3 : 0)].WarmupSupport);
+            string warmupJson = WindowSensitivityIdentity.TraceWarmupSupportCanonicalJson(
+                fitting.FittingSupportIdentity,
+                warmup.Values,
+                warmup.Mappings);
+            using (JsonDocument document = JsonDocument.Parse(warmupJson))
+            {
+                AssertPropertyOrder(document.RootElement, "schema", "fittingSupportIdentity", "warmup");
+                Assert.Equal(windowIndex == 0 ? 4 : 0, document.RootElement.GetProperty("warmup").GetArrayLength());
+                if (windowIndex == 0)
+                {
+                    Assert.Equal(-4, document.RootElement.GetProperty("warmup")[0].GetProperty("coordinate").GetInt32());
+                    AssertPropertyOrder(document.RootElement.GetProperty("warmup")[0],
+                        "coordinate", "sourceRow", "date", "value", "availableAtUtc", "providerRevision", "availabilityEvidence");
+                }
+            }
+            AssertDigest(WindowSensitivityIdentity.WarmupSupportSchemaIdentifier, warmupJson, warmup.WarmupSupportIdentity);
+        }
+
+        WindowExpectedComparisonSupport support = candidate.ExpectedSupports.First(item =>
+            item.ExpectedState == WindowExpectedSupportState.Available && !item.OrderedKeys.IsEmpty);
+        string supportJson = WindowSensitivityIdentity.TraceExpectedSupportCanonicalJson(
+            support.SupportKey,
+            support.Role,
+            support.Domain,
+            support.ConfigurationIndexes,
+            support.ExpectedState,
+            support.UnavailableReasonCode,
+            support.OrderedKeys);
+        using (JsonDocument document = JsonDocument.Parse(supportJson))
+        {
+            AssertPropertyOrder(document.RootElement,
+                "schema", "key", "role", "domain", "configurations", "state", "unavailableReason", "keys");
+            JsonElement point = document.RootElement.GetProperty("keys")[0];
+            AssertPropertyOrder(point, "key", "operands");
+            AssertPropertyOrder(point.GetProperty("operands")[0],
+                "configurationIndex", "expectedResultSeriesLocalIndex", "transformedValueOperandLocalIndex", "fittingRelativeCoordinate",
+                "expectedNumericalEvaluationCoordinate", "expectedAvailabilityCoordinate", "sourceRow", "sessionDate", "availableAtUtc",
+                "providerRevision", "availabilityEvidence");
+        }
+        AssertDigest(WindowSensitivityIdentity.ExpectedSupportSchemaIdentifier, supportJson, support.ExpectedSupportIdentity);
+
+        WindowPopulationEligibility population = candidate.Populations[0];
+        string populationJson = WindowSensitivityIdentity.TracePopulationCanonicalJson(
+            specification.SpecificationIdentity,
+            candidate.Origin.ScheduleOrdinal,
+            candidate.Origin.SessionDate,
+            population.PopulationKey,
+            population.Eligible);
+        using (JsonDocument document = JsonDocument.Parse(populationJson))
+        {
+            AssertPropertyOrder(document.RootElement,
+                "schema", "specificationIdentity", "candidateOrdinal", "candidateSession", "populationKey", "expectedEligible");
+        }
+        AssertDigest(WindowSensitivityIdentity.PopulationSchemaIdentifier, populationJson, population.PopulationIdentity);
+
+        string preflightJson = WindowSensitivityIdentity.TracePreflightCanonicalJson(
+            specification,
+            result.Candidates,
+            result.ExpectedRetentionCounts!,
+            result.ActualRetentionCounts!);
+        using (JsonDocument document = JsonDocument.Parse(preflightJson))
+        {
+            AssertPropertyOrder(document.RootElement,
+                "schema", "specificationIdentity", "candidates", "expectedRetention", "actualRetention");
+            JsonElement candidateJson = document.RootElement.GetProperty("candidates")[0];
+            AssertPropertyOrder(candidateJson, "ordinal", "date", "cutoffUtc", "cells", "populations", "expectedSupports");
+            AssertPropertyOrder(candidateJson.GetProperty("cells")[0],
+                "configuration", "status", "preparationStatus", "exclusion", "admittedCount", "fittingSupportIdentity",
+                "warmupSupportIdentity", "expectedOutputLength", "omittedPrefix", "diagnosticsTruncated", "warningsTruncated", "diagnostics", "warnings");
+            AssertPropertyOrder(candidateJson.GetProperty("populations")[0], "key", "eligible");
+            AssertPropertyOrder(candidateJson.GetProperty("expectedSupports")[0], "key", "identity");
+        }
+        AssertDigest(WindowSensitivityIdentity.PreflightSchemaIdentifier, preflightJson, result.PreflightIdentity!);
     }
 
     [Fact]
