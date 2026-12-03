@@ -14,6 +14,7 @@ using Aetherion.MarketData.Historical;
 using Aetherion.MarketData.Validation;
 using Aetherion.Research.Contracts;
 using Aetherion.Research.Specifications;
+using TensorSpace.Core.Execution;
 
 namespace Aetherion.ScientificValidation;
 
@@ -43,6 +44,7 @@ internal static class WindowSensitivityValidationRunner
             new("F01", [62], null, null, "Early partial eligibility at the first W01 identity threshold."),
             new("F02", [255], null, null, "Complete 16-cell matrix at 256 observations."),
             new("F03", [255, 276], null, null, "Two origins with different rolling and expanding fitting supports."),
+            new("F04", [255], null, null, "Recoverable transformation failure after successful earlier numerical operations.", true),
             new("F05-compressed", [276], 180, null, "Compressed missing-session source mapping and local transformation context."),
             new("F05-delayed", [251, 272], null, (249, new DateTimeOffset(2023, 1, 3, 23, 0, 0, TimeSpan.Zero)), "Strict delayed availability at the exact origin cutoff."),
         ];
@@ -75,6 +77,7 @@ internal static class WindowSensitivityValidationRunner
             "F01" => "import-00000000000000000000000000000001",
             "F02" => "import-00000000000000000000000000000002",
             "F03" => "import-00000000000000000000000000000003",
+            "F04" => "import-00000000000000000000000000000006",
             "F05-compressed" => "import-00000000000000000000000000000004",
             "F05-delayed" => "import-00000000000000000000000000000005",
             _ => throw new InvalidOperationException("Unknown CF1 fixture identifier."),
@@ -106,11 +109,19 @@ internal static class WindowSensitivityValidationRunner
         if (!preflight.Candidates.Select(candidate => candidate.Origin.ScheduleOrdinal).SequenceEqual(Enumerable.Range(0, run.Ordinals.Length)))
             throw new InvalidOperationException($"{run.Identifier}: authoritative schedule differs from the declared fixture ordinals.");
 
-        WindowSensitivityExecutionResult execution = await new WindowSensitivityExecutionWorkflow()
+        WindowSensitivityExecutionWorkflow executionWorkflow = run.InjectRecoverableFailure
+            ? new WindowSensitivityExecutionWorkflow(
+                new TensorSpaceNumericalDependencyEvidenceProvider(),
+                static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested(),
+                new RecoverableTransformationFailureAdapter())
+            : new WindowSensitivityExecutionWorkflow();
+        WindowSensitivityExecutionResult execution = await executionWorkflow
             .ExecuteAsync(new WindowSensitivityExecutionRequest(preflightRequest, preflight))
             .ConfigureAwait(false);
-        if (execution.Status == WindowSensitivityExecutionLifecycleStatus.Failed)
-            throw new InvalidOperationException($"{run.Identifier}: execution failed: {string.Join(';', execution.FailureCodes)}");
+        if (execution.Status == WindowSensitivityExecutionLifecycleStatus.Failed
+            || (run.InjectRecoverableFailure && execution.Status != WindowSensitivityExecutionLifecycleStatus.CompletedWithFailures)
+            || (!run.InjectRecoverableFailure && execution.Status != WindowSensitivityExecutionLifecycleStatus.Completed))
+            throw new InvalidOperationException($"{run.Identifier}: unexpected execution status {execution.Status}: {string.Join(';', execution.FailureCodes)}");
 
         object evidence = new
         {
@@ -669,7 +680,58 @@ internal static class WindowSensitivityValidationRunner
         int[] Ordinals,
         int? OmittedOrdinal,
         (int Ordinal, DateTimeOffset AvailableAtUtc)? AvailabilityOverride,
-        string Description);
+        string Description,
+        bool InjectRecoverableFailure = false);
+
+    private sealed class RecoverableTransformationFailureAdapter : IWindowSensitivityExecutionNumericalAdapter
+    {
+        private readonly TensorSpaceWindowSensitivityExecutionNumericalAdapter inner = new();
+        private bool failureInjected;
+
+        public SignalTransformationAdapterResult Transform(
+            ObservationDomainSeries series,
+            SignalTransformationConfiguration configuration,
+            NumericContext numericContext,
+            CancellationToken cancellationToken)
+        {
+            if (!failureInjected
+                && configuration.Method == SignalTransformationMethod.TrailingSimpleMovingAverage
+                && configuration.WindowSize == 2)
+            {
+                failureInjected = true;
+                return SignalTransformationAdapterResult.Failure(
+                    SignalTransformationStatus.NumericalFailure,
+                    new SignalTransformationDiagnostic(
+                        "cf1_controlled_recoverable_transformation_failure",
+                        "Bounded CF1 fixture failure injected after an earlier successful cell.",
+                        SignalTransformationDiagnosticSeverity.Error));
+            }
+            return inner.Transform(series, configuration, numericContext, cancellationToken);
+        }
+
+        public DescriptiveMetricOperationResult AnalyzeSignal(SignalTransformationResult transformation, NumericContext numericContext, CancellationToken cancellationToken) =>
+            inner.AnalyzeSignal(transformation, numericContext, cancellationToken);
+
+        public DescriptiveMetricOperationResult AnalyzeResiduals(SignalTransformationResult transformation, NumericContext numericContext, CancellationToken cancellationToken) =>
+            inner.AnalyzeResiduals(transformation, numericContext, cancellationToken);
+
+        public DescriptiveMetricOperationResult AnalyzeFirstDifferences(SignalTransformationResult transformation, NumericContext numericContext, CancellationToken cancellationToken) =>
+            inner.AnalyzeFirstDifferences(transformation, numericContext, cancellationToken);
+
+        public DescriptiveMetricOperationResult AnalyzeSecondDifferences(SignalTransformationResult transformation, NumericContext numericContext, CancellationToken cancellationToken) =>
+            inner.AnalyzeSecondDifferences(transformation, numericContext, cancellationToken);
+
+        public DescriptiveScalarRmsResult AnalyzeRmsPopulation(double[] values, string numericalUnit, NumericContext numericContext, CancellationToken cancellationToken) =>
+            inner.AnalyzeRmsPopulation(values, numericalUnit, numericContext, cancellationToken);
+
+        public WindowSensitivityScalarStatisticsOutcome AnalyzeScalarPopulation(
+            WindowSensitivityNumericalOperationKind operation,
+            IReadOnlyList<double> values,
+            string numericalUnit,
+            NumericContext numericContext,
+            CancellationToken cancellationToken) =>
+            inner.AnalyzeScalarPopulation(operation, values, numericalUnit, numericContext, cancellationToken);
+    }
 
     private sealed class ExactDoubleJsonConverter : JsonConverter<double>
     {

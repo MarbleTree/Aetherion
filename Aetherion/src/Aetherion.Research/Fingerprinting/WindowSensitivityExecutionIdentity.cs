@@ -496,10 +496,6 @@ public static class WindowSensitivityExecutionIdentity
         Append(builder, numericContext.Seed);
         Append(builder, numericContext.AbsoluteTolerance);
         Append(builder, numericContext.RelativeTolerance);
-        Append(builder, numericContext.MaximumWorkUnits);
-        Append(builder, numericContext.MaximumMemoryMegabytes);
-        Append(builder, numericContext.MaximumWallClockTime.HasValue);
-        if (numericContext.MaximumWallClockTime.HasValue) Append(builder, numericContext.MaximumWallClockTime.Value.Ticks);
         Append(builder, numericContext.MissingValuePolicy);
         Append(builder, numericContext.InfiniteValuePolicy);
         AppendDependencyEvidence(builder, dependencyEvidence);

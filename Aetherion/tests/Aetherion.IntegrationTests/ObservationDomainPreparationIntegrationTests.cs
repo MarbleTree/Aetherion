@@ -1579,59 +1579,175 @@ public sealed class ObservationDomainPreparationIntegrationTests
     }
 
     [Fact]
-    public async Task WindowSensitivityExecution_ExposesBudgetDependencyThroughNestedNumericalIdentity()
+    public async Task WindowSensitivityExecution_OperationalBudgetsDoNotAlterScientificIdentity()
     {
         using Fixture fixture = await CreateFixtureAsync(sessionCount: 300);
         DateOnly origin = fixture.Sessions[^1];
         WindowSensitivityOriginScheduleRequest schedule = new(origin, origin, 1, origin, true);
-        DescriptiveExperimentNumericSettings defaultSettings = new(
-            17,
-            1e-10,
-            1e-8,
-            DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
-            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
-            10_000_000,
-            100_000_000,
-            30_000);
-        DescriptiveExperimentNumericSettings lowerBudgetSettings = new(
-            17,
-            1e-10,
-            1e-8,
-            DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
-            DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
-            9_999_999,
-            100_000_000,
-            30_000);
-        WindowSensitivitySpecificationRequest baselineRequest = await CreateWindowSensitivitySpecificationRequestAsync(
-            fixture, schedule, numericSettings: defaultSettings);
-        WindowSensitivitySpecificationRequest lowerBudgetRequest = await CreateWindowSensitivitySpecificationRequestAsync(
-            fixture, schedule, numericSettings: lowerBudgetSettings);
-        WindowSensitivityPreflightResult baselinePreflight = await new WindowSensitivityPreflightWorkflow()
-            .PrepareAsync(new(fixture.StorePath, baselineRequest));
-        WindowSensitivityPreflightResult lowerBudgetPreflight = await new WindowSensitivityPreflightWorkflow()
-            .PrepareAsync(new(fixture.StorePath, lowerBudgetRequest));
-        Assert.True(baselinePreflight.Succeeded, string.Join(";", baselinePreflight.DiagnosticCodes));
-        Assert.True(lowerBudgetPreflight.Succeeded, string.Join(";", lowerBudgetPreflight.DiagnosticCodes));
-        TestDependencyEvidenceProvider dependencyProvider = new();
-        WindowSensitivityExecutionResult baseline = await new WindowSensitivityExecutionWorkflow(
-            dependencyProvider,
-            static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested())
-            .ExecuteAsync(new(new(fixture.StorePath, baselineRequest), baselinePreflight));
-        WindowSensitivityExecutionResult lowerBudget = await new WindowSensitivityExecutionWorkflow(
-            dependencyProvider,
-            static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested())
-            .ExecuteAsync(new(new(fixture.StorePath, lowerBudgetRequest), lowerBudgetPreflight));
+        DescriptiveExperimentNumericSettings baselineSettings = CreateSettings();
 
-        Assert.True(baseline.Succeeded, string.Join(";", baseline.FailureCodes));
-        Assert.True(lowerBudget.Succeeded, string.Join(";", lowerBudget.FailureCodes));
-        Assert.NotEqual(baselinePreflight.Specification!.SpecificationIdentity, lowerBudgetPreflight.Specification!.SpecificationIdentity);
-        Assert.NotEqual(baselinePreflight.PreflightIdentity, lowerBudgetPreflight.PreflightIdentity);
-        Assert.NotEqual(baseline.ExecutionPolicyIdentity, lowerBudget.ExecutionPolicyIdentity);
-        Assert.Equal(
-            baseline.Candidates.Single().Configurations.SelectMany(cell => cell.Transformation!.TransformedSignal.Values),
-            lowerBudget.Candidates.Single().Configurations.SelectMany(cell => cell.Transformation!.TransformedSignal.Values));
-        Assert.NotEqual(baseline.NumericalResultIdentity, lowerBudget.NumericalResultIdentity);
-        Assert.NotEqual(baseline.ResultContentIdentity, lowerBudget.ResultContentIdentity);
+        async Task<(WindowSensitivityPreflightResult Preflight, WindowSensitivityExecutionResult Execution)> ExecuteAsync(
+            Fixture sourceFixture,
+            DescriptiveExperimentNumericSettings settings)
+        {
+            WindowSensitivityPreflightRequest request = new(
+                sourceFixture.StorePath,
+                await CreateWindowSensitivitySpecificationRequestAsync(sourceFixture, schedule, numericSettings: settings));
+            WindowSensitivityPreflightResult preflight = await new WindowSensitivityPreflightWorkflow().PrepareAsync(request);
+            Assert.True(preflight.Succeeded, string.Join(";", preflight.DiagnosticCodes));
+            WindowSensitivityExecutionResult execution = await new WindowSensitivityExecutionWorkflow(
+                new TestDependencyEvidenceProvider(),
+                static (_, cancellationToken) => cancellationToken.ThrowIfCancellationRequested())
+                .ExecuteAsync(new WindowSensitivityExecutionRequest(request, preflight));
+            Assert.True(execution.Succeeded, string.Join(";", execution.FailureCodes));
+            return (preflight, execution);
+        }
+
+        (WindowSensitivityPreflightResult Preflight, WindowSensitivityExecutionResult Execution) baseline =
+            await ExecuteAsync(fixture, baselineSettings);
+        foreach (DescriptiveExperimentNumericSettings variedSettings in new[]
+        {
+            CreateSettings(maximumWorkUnits: 9_999_999),
+            CreateSettings(maximumMemoryBytes: 99_000_000),
+            CreateSettings(maximumExecutionMilliseconds: 29_999),
+        })
+        {
+            (WindowSensitivityPreflightResult Preflight, WindowSensitivityExecutionResult Execution) varied =
+                await ExecuteAsync(fixture, variedSettings);
+
+            Assert.NotEqual(baseline.Preflight.Specification!.SpecificationIdentity, varied.Preflight.Specification!.SpecificationIdentity);
+            Assert.NotEqual(baseline.Preflight.PreflightIdentity, varied.Preflight.PreflightIdentity);
+            Assert.NotEqual(baseline.Execution.ExecutionPolicyIdentity, varied.Execution.ExecutionPolicyIdentity);
+            Assert.Equal(ContextIdentities(baseline.Execution), ContextIdentities(varied.Execution));
+            Assert.Equal(baseline.Execution.NumericalResultIdentity, varied.Execution.NumericalResultIdentity);
+            Assert.NotEqual(baseline.Execution.ResultContentIdentity, varied.Execution.ResultContentIdentity);
+            AssertScientificEvidenceEqual(baseline.Execution, varied.Execution);
+        }
+
+        (WindowSensitivityPreflightResult Preflight, WindowSensitivityExecutionResult Execution) changedNumericContext =
+            await ExecuteAsync(fixture, CreateSettings(seed: 18));
+        Assert.NotEqual(ContextIdentities(baseline.Execution), ContextIdentities(changedNumericContext.Execution));
+
+        using Fixture changedInputFixture = await CreateFixtureAsync(sessionCount: 300, alterPricesFromIndex: 10);
+        (WindowSensitivityPreflightResult Preflight, WindowSensitivityExecutionResult Execution) changedInput =
+            await ExecuteAsync(changedInputFixture, baselineSettings);
+        Assert.NotEqual(ContextIdentities(baseline.Execution), ContextIdentities(changedInput.Execution));
+        Assert.NotEqual(
+            baseline.Execution.Candidates.SelectMany(candidate => candidate.Configurations)
+                .SelectMany(cell => cell.Transformation!.TransformedSignal.Values.Select(BitConverter.DoubleToInt64Bits)),
+            changedInput.Execution.Candidates.SelectMany(candidate => candidate.Configurations)
+                .SelectMany(cell => cell.Transformation!.TransformedSignal.Values.Select(BitConverter.DoubleToInt64Bits)));
+
+        static DescriptiveExperimentNumericSettings CreateSettings(
+            int seed = 17,
+            long maximumWorkUnits = 10_000_000,
+            long maximumMemoryBytes = 100_000_000,
+            long maximumExecutionMilliseconds = 30_000) => new(
+                seed,
+                1e-10,
+                1e-8,
+                DescriptiveExperimentNumericSettings.RejectMissingValuePolicyIdentifier,
+                DescriptiveExperimentNumericSettings.RejectInfiniteValuePolicyIdentifier,
+                maximumWorkUnits,
+                maximumMemoryBytes,
+                maximumExecutionMilliseconds);
+
+        static string?[] ContextIdentities(WindowSensitivityExecutionResult result) =>
+            result.Candidates.SelectMany(candidate => candidate.C03Comparisons)
+                .SelectMany(comparison => comparison.Domains)
+                .SelectMany(domain => domain.Points)
+                .SelectMany(point => point.LeftOutputContextIdentities.Concat(point.RightOutputContextIdentities))
+                .ToArray();
+
+        static void AssertScientificEvidenceEqual(WindowSensitivityExecutionResult expected, WindowSensitivityExecutionResult actual)
+        {
+            Assert.Equal(expected.Candidates.SelectMany(candidate => candidate.Configurations)
+                    .SelectMany(cell => cell.Transformation!.TransformedSignal.Values.Select(BitConverter.DoubleToInt64Bits)),
+                actual.Candidates.SelectMany(candidate => candidate.Configurations)
+                    .SelectMany(cell => cell.Transformation!.TransformedSignal.Values.Select(BitConverter.DoubleToInt64Bits)));
+            Assert.Equal(expected.Candidates.SelectMany(candidate => candidate.Configurations)
+                    .SelectMany(cell => cell.Transformation!.ResidualSignal.Values.Select(BitConverter.DoubleToInt64Bits)),
+                actual.Candidates.SelectMany(candidate => candidate.Configurations)
+                    .SelectMany(cell => cell.Transformation!.ResidualSignal.Values.Select(BitConverter.DoubleToInt64Bits)));
+            Assert.Equal(expected.Candidates.SelectMany(candidate => candidate.Configurations)
+                    .SelectMany(cell => cell.ScalarMetrics.Select(metric => (metric.Identifier, metric.Status, metric.Value, metric.SampleCount, metric.ExpectedSampleCount, metric.Denominator, metric.NumericalUnit))),
+                actual.Candidates.SelectMany(candidate => candidate.Configurations)
+                    .SelectMany(cell => cell.ScalarMetrics.Select(metric => (metric.Identifier, metric.Status, metric.Value, metric.SampleCount, metric.ExpectedSampleCount, metric.Denominator, metric.NumericalUnit))));
+            Assert.Equal(expected.Candidates.SelectMany(candidate => candidate.Configurations)
+                    .SelectMany(cell => cell.DifferenceSeries.SelectMany(series => series.Points.Select(point =>
+                        (series.MetricIdentifier, point.LocalNumericalIndex, point.OriginalFittingEndpointCoordinate, point.NumericalEvaluationCoordinate, point.CausalAvailabilityCoordinate, Value: BitConverter.DoubleToInt64Bits(point.Value))))),
+                actual.Candidates.SelectMany(candidate => candidate.Configurations)
+                    .SelectMany(cell => cell.DifferenceSeries.SelectMany(series => series.Points.Select(point =>
+                        (series.MetricIdentifier, point.LocalNumericalIndex, point.OriginalFittingEndpointCoordinate, point.NumericalEvaluationCoordinate, point.CausalAvailabilityCoordinate, Value: BitConverter.DoubleToInt64Bits(point.Value))))));
+            Assert.Equal(expected.Candidates.SelectMany(candidate => candidate.Populations.Select(population =>
+                    (population.Eligibility.PopulationKey, population.Eligibility.Eligible, population.State, population.RealizedMember))),
+                actual.Candidates.SelectMany(candidate => candidate.Populations.Select(population =>
+                    (population.Eligibility.PopulationKey, population.Eligibility.Eligible, population.State, population.RealizedMember))));
+            Assert.Equal(SupportEvidence(expected), SupportEvidence(actual));
+            Assert.Equal(C01Evidence(expected), C01Evidence(actual));
+            Assert.Equal(C02Evidence(expected), C02Evidence(actual));
+            Assert.Equal(C03Evidence(expected), C03Evidence(actual));
+            Assert.Equal(expected.Aggregates.Select(aggregate =>
+                    (aggregate.AggregateKey, aggregate.ExpectedOrigins, aggregate.EligibleOrigins, aggregate.AttemptedOrigins, aggregate.SuccessfulOrigins,
+                        aggregate.FailedOrigins, aggregate.DefinedOrigins, aggregate.UndefinedOrigins, aggregate.UnavailableOrigins, aggregate.SummaryStatus,
+                        Mean: aggregate.Mean is null ? (long?)null : BitConverter.DoubleToInt64Bits(aggregate.Mean.Value),
+                        Minimum: aggregate.Minimum is null ? (long?)null : BitConverter.DoubleToInt64Bits(aggregate.Minimum.Value),
+                        Maximum: aggregate.Maximum is null ? (long?)null : BitConverter.DoubleToInt64Bits(aggregate.Maximum.Value))),
+                actual.Aggregates.Select(aggregate =>
+                    (aggregate.AggregateKey, aggregate.ExpectedOrigins, aggregate.EligibleOrigins, aggregate.AttemptedOrigins, aggregate.SuccessfulOrigins,
+                        aggregate.FailedOrigins, aggregate.DefinedOrigins, aggregate.UndefinedOrigins, aggregate.UnavailableOrigins, aggregate.SummaryStatus,
+                        Mean: aggregate.Mean is null ? (long?)null : BitConverter.DoubleToInt64Bits(aggregate.Mean.Value),
+                        Minimum: aggregate.Minimum is null ? (long?)null : BitConverter.DoubleToInt64Bits(aggregate.Minimum.Value),
+                        Maximum: aggregate.Maximum is null ? (long?)null : BitConverter.DoubleToInt64Bits(aggregate.Maximum.Value))));
+            Assert.Equal(expected.NumericalOperations.Select(operation =>
+                    (operation.CandidateOrdinal, operation.ConfigurationIndex, operation.Operation, operation.Status, operation.AdapterInvoked, operation.TensorSpaceOperationReservations)),
+                actual.NumericalOperations.Select(operation =>
+                    (operation.CandidateOrdinal, operation.ConfigurationIndex, operation.Operation, operation.Status, operation.AdapterInvoked, operation.TensorSpaceOperationReservations)));
+
+            static (string SupportKey, string PointKey, int Configuration, int LocalIndex, long Value)[] SupportEvidence(
+                WindowSensitivityExecutionResult result) => result.Candidates
+                .SelectMany(candidate => candidate.RealizedSupports)
+                .SelectMany(support => support.Points.SelectMany(point => point.Operands.Select(operand =>
+                    (support.Expected.SupportKey, point.AuthoritativeKey, operand.Expected.ConfigurationIndex, operand.LocalIndex, BitConverter.DoubleToInt64Bits(operand.Value)))))
+                .ToArray();
+
+            static (string Population, string Metric, WindowSensitivityMetricState State, long? Value, int Expected, int Realized, int? Numerator, int? Denominator)[] C01Evidence(
+                WindowSensitivityExecutionResult result) => result.Candidates
+                .SelectMany(candidate => candidate.C01Comparisons)
+                .SelectMany(comparison => comparison.Metrics.Select(metric =>
+                    (comparison.PopulationKey, metric.Identifier, metric.State,
+                        metric.Value is null ? (long?)null : BitConverter.DoubleToInt64Bits(metric.Value.Value),
+                        metric.ExpectedCount, metric.RealizedCount, metric.Numerator, metric.Denominator)))
+                .ToArray();
+
+            static (string Population, string Metric, WindowSensitivityMetricState ReferenceState, WindowSensitivityMetricState ComparisonState,
+                WindowSensitivityMetricState DifferenceState, long? Reference, long? Comparison, long? Difference)[] C02Evidence(
+                WindowSensitivityExecutionResult result) => result.Candidates
+                .SelectMany(candidate => candidate.C02Comparisons)
+                .SelectMany(comparison => comparison.Metrics.Select(metric =>
+                    (comparison.PopulationKey, metric.MetricIdentifier, metric.ReferenceState, metric.ComparisonState, metric.DifferenceState,
+                        metric.ReferenceValue is null ? (long?)null : BitConverter.DoubleToInt64Bits(metric.ReferenceValue.Value),
+                        metric.ComparisonValue is null ? (long?)null : BitConverter.DoubleToInt64Bits(metric.ComparisonValue.Value),
+                        metric.SignedDifference is null ? (long?)null : BitConverter.DoubleToInt64Bits(metric.SignedDifference.Value))))
+                .ToArray();
+
+            static (string Population, string AlternateWindow, string Transformation, WindowSupportDomain Domain, string Key,
+                int LeftIndex, int RightIndex, long Left, long Right, long Difference, long? Mean, string LeftContexts, string RightContexts,
+                WindowSensitivityPredicateState EndpointMatch, WindowSensitivityPredicateState StencilMatch,
+                WindowSensitivityPredicateState ContextMatch, WindowSensitivityPredicateState NumericalAgreement, bool UnexpectedViolation)[] C03Evidence(
+                WindowSensitivityExecutionResult result) => result.Candidates
+                .SelectMany(candidate => candidate.C03Comparisons)
+                .SelectMany(comparison => comparison.Domains.SelectMany(domain => domain.Points.Select(point =>
+                    (comparison.PopulationKey, comparison.AlternateWindow, comparison.Transformation, domain.Domain, point.AuthoritativeKey,
+                        point.LeftConfigurationIndex, point.RightConfigurationIndex, BitConverter.DoubleToInt64Bits(point.LeftValue),
+                        BitConverter.DoubleToInt64Bits(point.RightValue), BitConverter.DoubleToInt64Bits(point.SignedDifference),
+                        domain.Metric.Value is null ? (long?)null : BitConverter.DoubleToInt64Bits(domain.Metric.Value.Value),
+                        string.Join("\u001F", point.LeftOutputContextIdentities.Select(identity => identity ?? "<null>")),
+                        string.Join("\u001F", point.RightOutputContextIdentities.Select(identity => identity ?? "<null>")),
+                        point.AuthoritativeEndpointMatch, point.CompleteOrderedStencilMatch, point.LocalTransformationContextMatch,
+                        point.NumericalAgreement, point.UnexpectedExactAgreementViolation))))
+                .ToArray();
+        }
     }
 
     [Theory]
