@@ -56,7 +56,19 @@ internal static class Program
                 return 0;
             }
 
-            Console.Error.WriteLine("Usage: study <work-root> <output.json> | resource <candidate-count> <work-root> <output.json> | identity <work-root> <output.json> | window-sensitivity <work-root> <output-directory>");
+            if (args.Length == 4 && args[0] == "long-history-preflight")
+            {
+                await LongHistoryPreflightValidationRunner.RunAsync(args[1], args[2], args[3]).ConfigureAwait(false);
+                return 0;
+            }
+
+            if (args.Length == 3 && args[0] == "long-history-source-verify")
+            {
+                await LongHistoryPreflightValidationRunner.VerifySourcesAsync(args[1], args[2]).ConfigureAwait(false);
+                return 0;
+            }
+
+            Console.Error.WriteLine("Usage: study <work-root> <output.json> | resource <candidate-count> <work-root> <output.json> | identity <work-root> <output.json> | window-sensitivity <work-root> <output-directory> | long-history-source-verify <source-bundle> <work-root> | long-history-preflight <source-bundle> <work-root> <output-directory>");
             return 2;
         }
         catch (Exception exception)

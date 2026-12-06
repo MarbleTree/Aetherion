@@ -1879,18 +1879,28 @@ def _aggregate_source_value(candidate, descriptor):
 
 def verify_aggregate_operands(evidence, population_model, inventory):
 	execution = evidence["execution"]
-	ordinals = [candidate["origin"]["scheduleOrdinal"] for candidate in execution["candidates"]]
-	if ordinals != sorted(set(ordinals)):
-		fail("aggregate candidate inventory is not unique and canonically ordered")
-	for aggregate, descriptor in zip(execution["aggregates"], inventory):
-		origin_values = aggregate["originValues"]
-		if [item["candidateOrdinal"] for item in origin_values] != ordinals:
-			fail("aggregate candidate associations are missing, duplicated, or out of order")
-		derived_values = []
-		associated_populations = []
-		for candidate, origin_value, ordinal in zip(execution["candidates"], origin_values, ordinals):
+	aggregates = execution["aggregates"]
+	candidate_count = len(execution["candidates"])
+	if candidate_count < 1:
+		fail("aggregate candidate inventory is empty")
+	accumulators = [{
+		"eligible": 0, "successful": 0, "failed": 0, "defined": 0, "undefined": 0,
+		"unavailable": 0, "sum": Fraction(), "minimum": None, "maximum": None,
+	} for _ in inventory]
+	previous_ordinal = None
+	for candidate_index, candidate in enumerate(execution["candidates"]):
+		ordinal = candidate["origin"]["scheduleOrdinal"]
+		if previous_ordinal is not None and ordinal <= previous_ordinal:
+			fail("aggregate candidate inventory is not unique and canonically ordered")
+		previous_ordinal = ordinal
+		for aggregate_index, (aggregate, descriptor) in enumerate(zip(aggregates, inventory)):
+			origin_values = aggregate["originValues"]
+			if len(origin_values) != candidate_count:
+				fail("aggregate candidate associations are missing or duplicated")
+			origin_value = origin_values[candidate_index]
+			if origin_value["candidateOrdinal"] != ordinal:
+				fail("aggregate candidate associations are missing, duplicated, or out of order")
 			population = population_model[ordinal][descriptor["populationKey"]]
-			associated_populations.append(population)
 			state, value, reason = _aggregate_source_value(candidate, descriptor)
 			if not population["eligible"]:
 				state, value, reason = "Unavailable", None, "population_ineligible"
@@ -1901,46 +1911,57 @@ def verify_aggregate_operands(evidence, population_model, inventory):
 			if state == "Available":
 				if origin_value.get("value") is None or value is None:
 					fail("aggregate Available origin lacks its selected scientific value")
-				assert_close(origin_value["value"], number(value), "aggregate origin value provenance")
-			else:
-				if origin_value.get("value") is not None or value is not None:
-					fail("aggregate non-Available origin carries a numeric value")
-			derived_values.append({"state": state, "value": value, "reasonCode": reason})
-		defined = [number(item["value"]) for item in derived_values if item["state"] == "Available"]
-		eligible_origins = sum(item["eligible"] for item in associated_populations)
-		attempted_origins = eligible_origins
-		successful_origins = sum(item["state"] == "Succeeded" for item in associated_populations)
-		failed_origins = sum(item["state"] == "Failed" for item in associated_populations)
-		undefined_origins = sum(item["state"] == "MathematicallyUndefined" for item in derived_values)
-		unavailable_origins = sum(item["state"] in ("Unavailable", "CalculationFailure") for item in derived_values)
+				source_value = number(value)
+				assert_close(origin_value["value"], source_value, "aggregate origin value provenance")
+				accumulator = accumulators[aggregate_index]
+				accumulator["defined"] += 1
+				accumulator["sum"] += Fraction.from_float(source_value)
+				accumulator["minimum"] = source_value if accumulator["minimum"] is None else min(accumulator["minimum"], source_value)
+				accumulator["maximum"] = source_value if accumulator["maximum"] is None else max(accumulator["maximum"], source_value)
+			elif origin_value.get("value") is not None or value is not None:
+				fail("aggregate non-Available origin carries a numeric value")
+			accumulator = accumulators[aggregate_index]
+			if population["eligible"]:
+				accumulator["eligible"] += 1
+				if population["state"] == "Succeeded":
+					accumulator["successful"] += 1
+				elif population["state"] == "Failed":
+					accumulator["failed"] += 1
+			if state == "MathematicallyUndefined":
+				accumulator["undefined"] += 1
+			elif state in ("Unavailable", "CalculationFailure"):
+				accumulator["unavailable"] += 1
+
+	for aggregate, descriptor, accumulator in zip(aggregates, inventory, accumulators):
+		defined_count = accumulator["defined"]
+		eligible_count = accumulator["eligible"]
 		counts = {
-			"expectedOrigins": len(ordinals),
-			"eligibleOrigins": eligible_origins,
-			"attemptedOrigins": attempted_origins,
-			"successfulOrigins": successful_origins,
-			"failedOrigins": failed_origins,
-			"excludedOrigins": len(ordinals) - eligible_origins,
-			"notAttemptedOrigins": eligible_origins - attempted_origins,
-			"definedOrigins": len(defined),
-			"undefinedOrigins": undefined_origins,
-			"unavailableOrigins": unavailable_origins,
-			"coverageNumerator": len(defined),
-			"coverageDenominator": len(ordinals),
+			"expectedOrigins": candidate_count,
+			"eligibleOrigins": eligible_count,
+			"attemptedOrigins": eligible_count,
+			"successfulOrigins": accumulator["successful"],
+			"failedOrigins": accumulator["failed"],
+			"excludedOrigins": candidate_count - eligible_count,
+			"notAttemptedOrigins": 0,
+			"definedOrigins": defined_count,
+			"undefinedOrigins": accumulator["undefined"],
+			"unavailableOrigins": accumulator["unavailable"],
+			"coverageNumerator": defined_count,
+			"coverageDenominator": candidate_count,
 		}
 		if any(aggregate[field] != expected for field, expected in counts.items()):
 			fail(f"aggregate denominators differ from independent population/source model ({descriptor['aggregateKey']})")
-		coverage = 0.0 if not ordinals else len(defined) / len(ordinals)
+		coverage = defined_count / candidate_count
 		assert_close(aggregate["coverage"], coverage, "aggregate coverage from verified source operands")
-		if defined:
+		if defined_count:
 			if aggregate["summaryStatus"] != "Available" or aggregate["summaryFailureCode"] is not None:
 				fail("aggregate summary status does not match defined verified origin values")
-			assert_close(aggregate["mean"], exact_mean(defined), "aggregate mean from verified source operands")
-			assert_close(aggregate["minimum"], min(defined), "aggregate minimum from verified source operands")
-			assert_close(aggregate["maximum"], max(defined), "aggregate maximum from verified source operands")
-		else:
-			if (aggregate["summaryStatus"] != "NoDefinedValues" or aggregate["summaryFailureCode"] is not None
-					or any(aggregate.get(field) is not None for field in ("mean", "minimum", "maximum"))):
-				fail("aggregate without defined verified operands has fabricated summary values")
+			assert_close(aggregate["mean"], accumulator["sum"] / defined_count, "aggregate mean from verified source operands")
+			assert_close(aggregate["minimum"], accumulator["minimum"], "aggregate minimum from verified source operands")
+			assert_close(aggregate["maximum"], accumulator["maximum"], "aggregate maximum from verified source operands")
+		elif (aggregate["summaryStatus"] != "NoDefinedValues" or aggregate["summaryFailureCode"] is not None
+				or any(aggregate.get(field) is not None for field in ("mean", "minimum", "maximum"))):
+			fail("aggregate without defined verified operands has fabricated summary values")
 
 
 def verify_population_and_aggregate_evidence(evidence):
