@@ -1,6 +1,6 @@
 # A2.1.2.2a.3.1 segmented evidence transport v1
 
-**Status:** R1 validation-only transport closure; accepted CF1 semantic evidence schema remains `aetherion.a2.window-sensitivity-semantic-evidence.v1` version 1. This transport changes physical layout only. It does not change scientific result definitions, identity schemas, execution semantics, or accepted evidence ceilings. Architectural acceptance of the overall preparation draft remains pending.
+**Status:** R1 validation-only transport is architecturally accepted; no standalone R2 is required. The accepted CF1 semantic evidence schema remains `aetherion.a2.window-sensitivity-semantic-evidence.v1` version 1. This transport changes physical layout only; it does not change scientific result definitions, identity schemas, execution semantics, or evidence ceilings. Direct populated C# export remains a mandatory CP1 carry-forward before any complete long-history numerical study.
 
 ## Bundle inventory
 
@@ -26,7 +26,7 @@ The existing bounds are unchanged and enforced independently for every segment: 
 
 The verifier reuses the accepted CF1 semantic and identity functions. Origin candidates are exposed through a lazy ordered sequence backed by a one-origin-pair cache. It never concatenates expanded segment payloads or retains a reconstructed full candidate tree. It retains the common segment, the complete aggregate segment, source and operation evidence contained in the common segment, the current origin pair, and compact identity/population/aggregate-verification state. The logical transport bound is one origin segment plus common/aggregate logical sections and reference-verifier state; the accepted 32/128 MiB limits apply per segment and are not a total-process-memory claim.
 
-Before acceptance, the verifier checks manifest shape and identity, exact segment membership/order/digests, candidate/configuration association, source admission and support mappings, population and expected-support evidence, operation evidence, all aggregate operands and origin associations, experiment-wide denominators/equal-origin statistics, and independently reconstructed specification, preflight, execution-policy, numerical-result, and result-content identities. Identity values are reconstructed from the accepted ordered semantic inputs; transport segment hashes do not replace any input. The aggregate verifier traverses candidates outside the 1,872-row inventory, so its candidate-segment load count is at most one per origin for that pass. A deterministic 23-origin test confirms that increasing the operand inventory from one diagnostic row to the full 1,872 rows does not multiply origin loads.
+The aggregate verifier traverses candidates outside the 1,872-row inventory, so its candidate-segment load count is at most one per origin for that pass. A deterministic 23-origin test confirms exactly 23 origin loads for both a one-row diagnostic inventory and the full 1,872 rows.
 
 ### R1 traversal diagnosis and instrumentation
 
@@ -43,3 +43,19 @@ The validation suite exercises missing, duplicate, reordered, unexpected, digest
 ## Long-history preflight evidence
 
 The separate L01-L15 preparation export uses one bounded origin segment per scheduled candidate and a source/preflight manifest. It contains preflight evidence only; it is not a completed scientific execution bundle and does not manufacture result identities, operations, or aggregate outputs. It performs no transformations or numerical study. The future complete experiment must retain the full operation inventory and all 1,872 experiment-wide aggregates and their origin associations under this logical experiment contract.
+
+## Architectural acceptance and mandatory CP1 carry-forward
+
+Architectural acceptance covers the Python `create_bundle_from_parts()` writer and its CF1 equivalence/corruption validation. It does not demonstrate direct populated export from the completed C# logical experiment: the four populated equivalence fixtures are accepted CF1 fixtures, not long-history numerical executions. Before a complete L01-L15 numerical study is authorized, mandatory CP1 must demonstrate:
+
+- direct export of the completed C# logical experiment without first creating an oversized monolithic evidence document;
+- reuse of accepted production semantic export mappings and complete common, origin, aggregate, and operation evidence;
+- atomic publication of only a complete bundle, with existing per-segment limits;
+- exact accepted scientific identity reconstruction and independent-verifier compatibility with frozen long-history fixture definitions; and
+- a bounded populated long-history pilot, separately authorized by architecture.
+
+This checkpoint is not implemented or executed by the documentation closure. The independent semantic preflight rerun was also not completed; its `--frozen-manifest` option writes the supplied path. The frozen manifest was preserved, and the read-only integrity verifier checked all 45 source/preflight identity bindings and all 1,035 origin-segment sizes/digests. Do not represent that integrity check as a fresh semantic preflight recomputation.
+
+## Evidence retention decision
+
+Preserve all currently committed evidence. Retain frozen sources, specifications, known-answer vectors, representative validation fixtures, experiment manifests, validation reports, digests, and reproduction commands in Git. Future complete numerical study bundles belong outside the ordinary Git source tree in a configurable local content-addressed artifact directory with immutable completed bundles; commit their manifests/digests. This is a retention direction only, not a feature implemented by this transport. Do not introduce Git LFS, cloud storage, external services, or Git history rewriting.
