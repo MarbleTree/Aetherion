@@ -10,12 +10,17 @@ not a total-process-memory guarantee.
 """
 
 import argparse
+import contextlib
 import gzip
 import hashlib
 import json
+import os
 from collections.abc import Sequence
 from pathlib import Path
+import shutil
 import sys
+import tempfile
+import time
 import zlib
 
 import a2_1_2_2a_3_0_populated_reference as cf1
@@ -31,6 +36,76 @@ ORIGIN_ROLE = "origin"
 
 class TransportError(ValueError):
 	"""Invalid segmented transport, manifest, or evidence."""
+
+
+class VerificationDiagnostics:
+	"""Bounded counters and phase timers for a single verifier invocation."""
+
+	def __init__(self):
+		self.current_phase = "bundleSetup"
+		self.phase_seconds = {}
+		self.segment_loads = {}
+		self.cache_hits = {}
+		self.cache_misses = {}
+		self.compressed_bytes = {}
+		self.expanded_bytes = {}
+		self.decompression_seconds = {}
+		self.json_parsing_seconds = {}
+		self.candidate_loads_by_phase = {}
+		self.candidate_loads_by_segment = {}
+
+	@contextlib.contextmanager
+	def phase(self, name):
+		previous = self.current_phase
+		self.current_phase = name
+		started = time.perf_counter()
+		try:
+			yield
+		finally:
+			self.phase_seconds[name] = self.phase_seconds.get(name, 0.0) + time.perf_counter() - started
+			self.current_phase = previous
+
+	def set_phase(self, name):
+		self.current_phase = name
+
+	def _add(self, collection, value):
+		phase = self.current_phase
+		collection[phase] = collection.get(phase, 0) + value
+
+	def cache_hit(self):
+		self._add(self.cache_hits, 1)
+
+	def cache_miss(self, name):
+		self._add(self.cache_misses, 1)
+		self._add(self.candidate_loads_by_phase, 1)
+		self.candidate_loads_by_segment[name] = self.candidate_loads_by_segment.get(name, 0) + 1
+
+	def segment_read(self, name, compressed_bytes, expanded_bytes, decompression_seconds, json_seconds):
+		self._add(self.segment_loads, 1)
+		self._add(self.compressed_bytes, compressed_bytes)
+		self._add(self.expanded_bytes, expanded_bytes)
+		self._add(self.decompression_seconds, decompression_seconds)
+		self._add(self.json_parsing_seconds, json_seconds)
+
+	def summary(self, cf1_seconds):
+		identity = (self.phase_seconds.get("identityVerification", 0.0)
+			+ self.phase_seconds.get("localContextIdentityVerification", 0.0))
+		population = self.phase_seconds.get("populationVerification", 0.0)
+		aggregate = self.phase_seconds.get("aggregateVerification", 0.0)
+		return {
+			"phaseSeconds": {key: round(value, 6) for key, value in sorted(self.phase_seconds.items())},
+			"cf1VerificationSeconds": round(cf1_seconds, 6),
+			"semanticVerificationSeconds": round(max(0.0, cf1_seconds - identity - population - aggregate), 6),
+			"segmentLoadsByPhase": dict(sorted(self.segment_loads.items())),
+			"candidateCacheHitsByPhase": dict(sorted(self.cache_hits.items())),
+			"candidateCacheMissesByPhase": dict(sorted(self.cache_misses.items())),
+			"candidateSegmentLoadsByPhase": dict(sorted(self.candidate_loads_by_phase.items())),
+			"compressedBytesProcessedByPhase": dict(sorted(self.compressed_bytes.items())),
+			"expandedBytesProcessedByPhase": dict(sorted(self.expanded_bytes.items())),
+			"decompressionSecondsByPhase": {key: round(value, 6) for key, value in sorted(self.decompression_seconds.items())},
+			"jsonParsingSecondsByPhase": {key: round(value, 6) for key, value in sorted(self.json_parsing_seconds.items())},
+			"candidateLoadsBySegment": dict(sorted(self.candidate_loads_by_segment.items())),
+		}
 
 
 def _fail(message):
@@ -51,7 +126,10 @@ def _identity(schema, value):
 
 
 def _aggregate_inventory(evidence):
-	aggregates = evidence["execution"]["aggregates"]
+	return _aggregate_inventory_records(evidence["execution"]["aggregates"])
+
+
+def _aggregate_inventory_records(aggregates):
 	accepted = cf1.accepted_aggregate_inventory()
 	observed_keys = [row["aggregateKey"] for row in aggregates]
 	accepted_keys = [row["aggregateKey"] for row in accepted]
@@ -69,20 +147,21 @@ def _candidate_inventory(evidence):
 	execution = evidence["execution"]["candidates"]
 	if len(preflight) != len(execution):
 		_fail("preflight/execution candidate count mismatch while creating transport")
-	result = []
-	for expected, actual in zip(preflight, execution):
-		ordinal = expected["origin"]["scheduleOrdinal"]
-		if expected["origin"] != actual["origin"]:
-			_fail("preflight/execution candidate association differs")
-		configurations = [
-			{"index": index, "windowIdentifier": cell["configuration"]["windowIdentifier"],
-			 "experimentIdentifier": cell["configuration"]["experimentIdentifier"]}
-			for index, cell in enumerate(expected["configurations"])
-		]
-		result.append({"scheduleOrdinal": ordinal,
-					   "sessionDate": expected["origin"]["sessionDate"],
-					   "configurations": configurations})
-	return result
+	return [_candidate_record(expected, actual) for expected, actual in zip(preflight, execution)]
+
+
+def _candidate_record(expected, actual):
+	ordinal = expected["origin"]["scheduleOrdinal"]
+	if expected["origin"] != actual["origin"]:
+		_fail("preflight/execution candidate association differs")
+	configurations = [
+		{"index": index, "windowIdentifier": cell["configuration"]["windowIdentifier"],
+		 "experimentIdentifier": cell["configuration"]["experimentIdentifier"]}
+		for index, cell in enumerate(expected["configurations"])
+	]
+	return {"scheduleOrdinal": ordinal,
+		"sessionDate": expected["origin"]["sessionDate"],
+		"configurations": configurations}
 
 
 def _experiment_identity(manifest):
@@ -114,77 +193,120 @@ def reseal_manifest(manifest):
 
 
 def _write_gzip(path, payload):
+	if len(payload) > MAX_EXPANDED_BYTES:
+		_fail("expanded segment exceeds 128 MiB validation bound")
 	compressed = gzip.compress(payload, compresslevel=9, mtime=0)
 	if len(compressed) > MAX_COMPRESSED_BYTES:
 		_fail("compressed segment exceeds 32 MiB validation bound")
-	if len(payload) > MAX_EXPANDED_BYTES:
-		_fail("expanded segment exceeds 128 MiB validation bound")
 	path.write_bytes(compressed)
 	return {"name": path.name, "compressedBytes": len(compressed),
 			"expandedBytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
 
 
-def create_bundle(source_path, bundle_path):
-	"""Split one accepted monolithic fixture into common, per-origin, and aggregate segments."""
-	source_path = Path(source_path)
-	bundle_path = Path(bundle_path)
-	evidence = cf1.read_evidence(source_path)
-	if evidence.get("schema") != EVIDENCE_SCHEMA or evidence.get("schemaVersion") != 1:
-		_fail("unsupported CF1 semantic evidence schema")
-	if bundle_path.exists() and any(bundle_path.iterdir()):
-		_fail("destination exists and is not empty")
-	bundle_path.mkdir(parents=True, exist_ok=True)
-
+def _common_evidence(evidence):
 	common = {key: evidence[key] for key in (
 		"schema", "schemaVersion", "fixture", "source", "specificationRequest")}
 	common["preflight"] = {key: value for key, value in evidence["preflight"].items()
 		if key != "candidates"}
 	common["execution"] = {key: value for key, value in evidence["execution"].items()
 		if key not in ("candidates", "aggregates")}
-	preflight_candidates = evidence["preflight"]["candidates"]
-	execution_candidates = evidence["execution"]["candidates"]
-	aggregates = evidence["execution"]["aggregates"]
-	descriptors = []
+	return common
 
-	descriptors.append(_write_gzip(bundle_path / "0000-common.json.gz", _canonical_bytes(common)))
-	for expected, actual in zip(preflight_candidates, execution_candidates):
-		ordinal = expected["origin"]["scheduleOrdinal"]
-		payload = {"scheduleOrdinal": ordinal, "preflightCandidate": expected,
-				   "executionCandidate": actual}
-		name = f"{ordinal + 1:04d}-origin-{ordinal:06d}.json.gz"
-		descriptors.append(_write_gzip(bundle_path / name, _canonical_bytes(payload)))
-	descriptors.append(_write_gzip(bundle_path / "9999-aggregates.json.gz",
+
+def create_bundle_from_parts(common, origin_pairs, aggregates, bundle_path):
+	"""Write one completed logical experiment without assembling monolithic evidence."""
+	bundle_path = Path(bundle_path)
+	if common.get("schema") != EVIDENCE_SCHEMA or common.get("schemaVersion") != 1:
+		_fail("unsupported CF1 semantic evidence schema")
+	if set(common) != {"schema", "schemaVersion", "fixture", "source", "specificationRequest",
+				   "preflight", "execution"}:
+		_fail("common experiment evidence has missing or unexpected fields")
+	if "candidates" in common["preflight"] or {"candidates", "aggregates"} & set(common["execution"]):
+		_fail("common experiment evidence contains origin/aggregate-reserved fields")
+	if not isinstance(aggregates, list):
+		_fail("complete experiment aggregates must be supplied as an ordered list")
+	if bundle_path.exists() and (not bundle_path.is_dir() or any(bundle_path.iterdir())):
+		_fail("destination exists and is not empty")
+	bundle_path.parent.mkdir(parents=True, exist_ok=True)
+	staging = Path(tempfile.mkdtemp(prefix=bundle_path.name + ".partial-", dir=bundle_path.parent))
+	try:
+		descriptors = [_write_gzip(staging / "0000-common.json.gz", _canonical_bytes(common))]
+		candidates = []
+		previous_ordinal = None
+		for expected, actual in origin_pairs:
+			candidate = _candidate_record(expected, actual)
+			ordinal = candidate["scheduleOrdinal"]
+			if previous_ordinal is not None and ordinal <= previous_ordinal:
+				_fail("origin evidence is duplicated or not in schedule order")
+			previous_ordinal = ordinal
+			payload = {"scheduleOrdinal": ordinal, "preflightCandidate": expected,
+					   "executionCandidate": actual}
+			name = f"{ordinal + 1:04d}-origin-{ordinal:06d}.json.gz"
+			descriptors.append(_write_gzip(staging / name, _canonical_bytes(payload)))
+			candidates.append(candidate)
+		fixture = common["fixture"]
+		if not candidates:
+			_fail("completed experiment has no origin evidence")
+		expected_origin_count = len(fixture["scheduledOrdinals"])
+		if len(candidates) != expected_origin_count:
+			_fail("origin evidence is incomplete for the declared candidate schedule")
+		for candidate_index, candidate in enumerate(candidates):
+			if candidate["scheduleOrdinal"] != candidate_index:
+				_fail("origin evidence does not cover the complete ordered candidate schedule")
+		for aggregate in aggregates:
+			origin_values = aggregate.get("originValues")
+			if not isinstance(origin_values, list) or len(origin_values) != expected_origin_count:
+				_fail("aggregate origin associations are incomplete")
+			if [item.get("candidateOrdinal") for item in origin_values] != list(range(expected_origin_count)):
+				_fail("aggregate origin associations are missing, duplicated, or reordered")
+		aggregate_inventory = _aggregate_inventory_records(aggregates)
+		descriptors.append(_write_gzip(staging / "9999-aggregates.json.gz",
 								   _canonical_bytes({"aggregates": aggregates})))
+		source = common["source"]
+		preflight = common["preflight"]
+		execution = common["execution"]
+		manifest = {
+			"manifestSchema": MANIFEST_SCHEMA,
+			"schema": common["schema"],
+			"schemaVersion": common["schemaVersion"],
+			"fixture": {"id": fixture["id"], "sourceCsvSha256": fixture["sourceCsvSha256"]},
+			"source": {"importId": source["importId"],
+					   "sourceFingerprint": source["sourceFingerprint"],
+					   "sourceChecksumSha256": source["sourceChecksumSha256"]},
+			"specificationIdentity": preflight["specification"]["specificationIdentity"],
+			"candidates": candidates,
+			"segments": descriptors,
+			"aggregateInventory": aggregate_inventory,
+			"identities": {
+				"specification": preflight["specification"]["specificationIdentity"],
+				"preflight": preflight["preflightIdentity"],
+				"executionPolicy": execution["executionPolicyIdentity"],
+				"numericalResult": execution["numericalResultIdentity"],
+				"resultContent": execution["resultContentIdentity"],
+				"aggregate": _identity("aetherion.a2.segmented-aggregate-evidence.v1", aggregate_inventory),
+				"experiment": None,
+			},
+		}
+		reseal_manifest(manifest)
+		manifest_bytes = _canonical_bytes(manifest) + b"\n"
+		if len(manifest_bytes) > 4 * 1024 * 1024:
+			_fail("manifest exceeds 4 MiB validation bound")
+		(staging / MANIFEST_FILE).write_bytes(manifest_bytes)
+		if bundle_path.exists():
+			bundle_path.rmdir()
+		os.replace(staging, bundle_path)
+		return manifest
+	finally:
+		if staging.exists():
+			shutil.rmtree(staging)
 
-	candidates = _candidate_inventory(evidence)
-	fixture = evidence["fixture"]
-	source = evidence["source"]
-	manifest = {
-		"manifestSchema": MANIFEST_SCHEMA,
-		"schema": evidence["schema"],
-		"schemaVersion": evidence["schemaVersion"],
-		"fixture": {"id": fixture["id"], "sourceCsvSha256": fixture["sourceCsvSha256"]},
-		"source": {"importId": source["importId"],
-				   "sourceFingerprint": source["sourceFingerprint"],
-				   "sourceChecksumSha256": source["sourceChecksumSha256"]},
-		"specificationIdentity": evidence["preflight"]["specification"]["specificationIdentity"],
-		"candidates": candidates,
-		"segments": descriptors,
-		"aggregateInventory": _aggregate_inventory(evidence),
-		"identities": {
-			"specification": evidence["preflight"]["specification"]["specificationIdentity"],
-			"preflight": evidence["preflight"]["preflightIdentity"],
-			"executionPolicy": evidence["execution"]["executionPolicyIdentity"],
-			"numericalResult": evidence["execution"]["numericalResultIdentity"],
-			"resultContent": evidence["execution"]["resultContentIdentity"],
-			"aggregate": _identity("aetherion.a2.segmented-aggregate-evidence.v1",
-									_aggregate_inventory(evidence)),
-			"experiment": None,
-		},
-	}
-	reseal_manifest(manifest)
-	(bundle_path / MANIFEST_FILE).write_bytes(_canonical_bytes(manifest) + b"\n")
-	return manifest
+
+def create_bundle(source_path, bundle_path):
+	"""Split one accepted monolithic fixture into common, per-origin, and aggregate segments."""
+	evidence = cf1.read_evidence(source_path)
+	common = _common_evidence(evidence)
+	origin_pairs = zip(evidence["preflight"]["candidates"], evidence["execution"]["candidates"])
+	return create_bundle_from_parts(common, origin_pairs, evidence["execution"]["aggregates"], bundle_path)
 
 
 def _reject_duplicate_keys(pairs):
@@ -265,7 +387,7 @@ def _validate_manifest_shape(manifest):
 		_fail("complete experiment identity mismatch")
 
 
-def _read_segment(path, descriptor):
+def _read_segment(path, descriptor, diagnostics=None):
 	path = Path(path)
 	try:
 		size = path.stat().st_size
@@ -281,6 +403,7 @@ def _read_segment(path, descriptor):
 	inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
 	expanded = bytearray()
 	compressed_count = 0
+	decompression_started = time.perf_counter()
 	try:
 		with path.open("rb") as stream:
 			while True:
@@ -310,17 +433,23 @@ def _read_segment(path, descriptor):
 			_fail("expanded segment exceeds 128 MiB validation bound")
 	except zlib.error as error:
 		raise TransportError("invalid or truncated gzip segment: " + path.name) from error
+	decompression_seconds = time.perf_counter() - decompression_started
 
 	if len(expanded) != descriptor["expandedBytes"]:
 		_fail("expanded segment size differs from manifest: " + path.name)
 	if hashlib.sha256(expanded).hexdigest() != descriptor["sha256"]:
 		_fail("segment digest mismatch: " + path.name)
+	json_started = time.perf_counter()
 	try:
-		return json.loads(expanded.decode("utf-8", errors="strict"),
+		result = json.loads(expanded.decode("utf-8", errors="strict"),
 						  object_pairs_hook=_reject_duplicate_keys,
 						  parse_constant=_reject_constant)
 	except (UnicodeError, json.JSONDecodeError) as error:
 		raise TransportError("segment is not strict UTF-8 JSON: " + path.name) from error
+	if diagnostics is not None:
+		diagnostics.segment_read(path.name, size, len(expanded), decompression_seconds,
+			time.perf_counter() - json_started)
+	return result
 
 
 def _expected_segment_files(bundle_path, descriptors):
@@ -342,19 +471,24 @@ def _expected_segment_files(bundle_path, descriptors):
 class _CandidatePairStore:
 	"""Load and validate one candidate pair at a time for CF1's sequence consumers."""
 
-	def __init__(self, bundle_path, descriptors, candidates):
+	def __init__(self, bundle_path, descriptors, candidates, diagnostics=None):
 		self.bundle_path = Path(bundle_path)
 		self.descriptors = descriptors
 		self.candidates = candidates
+		self.diagnostics = diagnostics
 		self.cached_index = None
 		self.cached_pair = None
 
 	def get(self, index):
 		if index == self.cached_index:
+			if self.diagnostics is not None:
+				self.diagnostics.cache_hit()
 			return self.cached_pair
 		descriptor = self.descriptors[index + 1]
 		candidate_meta = self.candidates[index]
-		segment = _read_segment(self.bundle_path / descriptor["name"], descriptor)
+		if self.diagnostics is not None:
+			self.diagnostics.cache_miss(descriptor["name"])
+		segment = _read_segment(self.bundle_path / descriptor["name"], descriptor, self.diagnostics)
 		if not isinstance(segment, dict) or set(segment) != {
 				"scheduleOrdinal", "preflightCandidate", "executionCandidate"}:
 			_fail("origin segment has missing or unexpected fields")
@@ -400,15 +534,16 @@ class _CandidateSequence(Sequence):
 		return self.store.get(index)[self.side]
 
 
-def verify_bundle(bundle_path):
+def verify_bundle(bundle_path, diagnostics=None):
 	"""Incrementally verify segments with the accepted CF1 semantic reference."""
+	diagnostics = diagnostics or VerificationDiagnostics()
 	bundle_path = Path(bundle_path)
-	manifest = _read_manifest(bundle_path / MANIFEST_FILE)
-	_validate_manifest_shape(manifest)
-	_expected_segment_files(bundle_path, manifest["segments"])
-
-	descriptors = manifest["segments"]
-	common = _read_segment(bundle_path / descriptors[0]["name"], descriptors[0])
+	with diagnostics.phase("bundleInitialization"):
+		manifest = _read_manifest(bundle_path / MANIFEST_FILE)
+		_validate_manifest_shape(manifest)
+		_expected_segment_files(bundle_path, manifest["segments"])
+		descriptors = manifest["segments"]
+		common = _read_segment(bundle_path / descriptors[0]["name"], descriptors[0], diagnostics)
 	if not isinstance(common, dict) or set(common) != set(("schema", "schemaVersion", "fixture", "source",
 			"specificationRequest", "preflight", "execution")):
 		_fail("common segment has missing or unexpected evidence sections")
@@ -419,13 +554,14 @@ def verify_bundle(bundle_path):
 	if not isinstance(common["preflight"], dict) or not isinstance(common["execution"], dict):
 		_fail("common segment preflight/execution sections are invalid")
 	evidence = common
-	store = _CandidatePairStore(bundle_path, descriptors, manifest["candidates"])
+	store = _CandidatePairStore(bundle_path, descriptors, manifest["candidates"], diagnostics)
 	evidence["preflight"]["candidates"] = _CandidateSequence(store, 0)
 	evidence["execution"]["candidates"] = _CandidateSequence(store, 1)
 
 	aggregate_descriptor = descriptors[-1]
-	aggregate_segment = _read_segment(bundle_path / aggregate_descriptor["name"],
-									  aggregate_descriptor)
+	with diagnostics.phase("aggregateInitialization"):
+		aggregate_segment = _read_segment(bundle_path / aggregate_descriptor["name"],
+									  aggregate_descriptor, diagnostics)
 	if not isinstance(aggregate_segment, dict) or set(aggregate_segment) != {"aggregates"}:
 		_fail("aggregate segment has missing or unexpected fields")
 	evidence["execution"]["aggregates"] = aggregate_segment["aggregates"]
@@ -458,8 +594,12 @@ def verify_bundle(bundle_path):
 		if identities[name] != value:
 			_fail(name + " identity differs from reconstructed CF1 evidence")
 
-	origins, cells = cf1.verify_fixture(evidence)
-	expected_candidates = _candidate_inventory(evidence)
+	cf1_started = time.perf_counter()
+	with diagnostics.phase("cf1Verification"):
+		origins, cells = cf1.verify_fixture(evidence, diagnostics)
+	cf1_seconds = time.perf_counter() - cf1_started
+	with diagnostics.phase("candidateManifestVerification"):
+		expected_candidates = _candidate_inventory(evidence)
 	if expected_candidates != manifest["candidates"]:
 		_fail("ordered candidate/configuration inventory differs from verified evidence")
 	# The reference reconstructs all existing CF1 identities, aggregate operands and
@@ -468,7 +608,8 @@ def verify_bundle(bundle_path):
 			"aggregateCount": len(evidence["execution"]["aggregates"]),
 			"numericalOperationCount": len(evidence["execution"]["numericalOperations"]),
 			"identities": actual_identities,
-			"experimentIdentity": manifest["identities"]["experiment"]}
+			"experimentIdentity": manifest["identities"]["experiment"],
+			"diagnostics": diagnostics.summary(cf1_seconds)}
 
 
 def main(argv=None):
@@ -484,6 +625,7 @@ def main(argv=None):
 	create_parser.add_argument("bundle", type=Path, help="new or empty destination directory")
 	verify_parser = subparsers.add_parser("verify", help="verify a segmented fixture bundle")
 	verify_parser.add_argument("bundle", type=Path, help="directory containing manifest.json and segments")
+	verify_parser.add_argument("--diagnostics", action="store_true", help="print bounded phase/load diagnostics")
 	args = parser.parse_args(argv)
 	try:
 		if args.command == "create":
@@ -496,6 +638,8 @@ def main(argv=None):
 			print(f"{result['fixtureId']}: origins={result['origins']}; "
 				  f"successfulCells={result['successfulCells']}; aggregates={result['aggregateCount']}; "
 				  f"incremental segmented CF1 verification passed")
+			if args.diagnostics:
+				print(json.dumps(result["diagnostics"], ensure_ascii=False, sort_keys=True, indent=2))
 		return 0
 	except (TransportError, cf1.EvidenceError, OSError, KeyError, TypeError, IndexError) as error:
 		print(f"segmented evidence verification failed: {error}", file=sys.stderr)

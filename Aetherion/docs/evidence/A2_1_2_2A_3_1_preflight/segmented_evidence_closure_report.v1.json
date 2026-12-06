@@ -1,0 +1,266 @@
+{
+  "schema": "aetherion.a2.long-history-segmented-evidence-closure-report.v1",
+  "branch": "draft/A2.1.2.2a.3.1",
+  "startingCommit": "987e7b0a40060d16806eaa82caa8bd246449f010",
+  "numericalStudyExecuted": false,
+  "historicalIncompleteRun": {
+    "fixtureId": "F03",
+    "elapsedHours": 23.2,
+    "status": "stopped without an assertion result",
+    "passed": false,
+    "repeatedForBaseline": false
+  },
+  "performanceDiagnosis": {
+    "aggregateTraversal": {
+      "observedImplementation": "candidate-major/origin-major; candidate is outer loop",
+      "aggregateMajorHypothesisConfirmed": false,
+      "postCorrectionLoadsFor23OriginsAnd1Aggregate": 23,
+      "postCorrectionLoadsFor23OriginsAnd1872Aggregates": 23
+    },
+    "historicalLocalContextRescan": {
+      "fixtureId": "F03",
+      "originIndex": 1,
+      "candidateCount": 2,
+      "inMemoryDiagnosticSeconds": 1.777,
+      "candidateSegmentLoads": 55680,
+      "loadsByOriginIndex": {
+        "0": 27840,
+        "1": 27840
+      },
+      "physicalSegmentReadsPerformed": false,
+      "measuredF03OriginSegmentBytes": {
+        "origin0": {
+          "compressed": 4893238,
+          "expanded": 59735559
+        },
+        "origin1": {
+          "compressed": 4954818,
+          "expanded": 60280621
+        }
+      },
+      "calculatedRepeatedReadVolumeBytes": {
+        "compressed": 274169879040,
+        "expanded": 3341250451200
+      }
+    },
+    "additionalRepeatedTraversalPaths": [
+      "Numerical-result identity retained complete preflight candidate trees in an ordinal map; it now retains only fitting/warm-up identity pairs by candidate and configuration.",
+      "Result-content identity searched the preflight candidate sequence for every realized support; it now pairs origins and performs a compact per-origin support-count lookup."
+    ]
+  },
+  "directExporter": {
+    "entryPoint": "create_bundle_from_parts(common, orderedOriginPairs, completeAggregates, destination)",
+    "usesMonolithicEvidenceAsInput": false,
+    "originMaterialization": "one ordered preflight/execution candidate pair at a time",
+    "completeAggregateInventory": 1872,
+    "maximumOriginAssociationsAt23Origins": 43056,
+    "acceptedAssociationCeiling": 479232,
+    "segmentLimitsBytes": {
+      "compressed": 33554432,
+      "expanded": 134217728,
+      "manifest": 4194304
+    },
+    "expandedSizeCheckedBeforeCompression": true,
+    "incompleteEvidenceRejectedBeforePublication": true,
+    "manifestPublishedAfterAllSegments": true,
+    "stagingDirectoryAtomicallyRenamed": true,
+    "directAndConvertedExportsEqualFor": ["F02", "F03", "F04-late", "F05-delayed"],
+    "comparedEqual": ["manifest identities", "candidate inventory", "aggregate inventory", "segment descriptors", "expanded segment digests"]
+  },
+  "equivalenceRuns": [
+    {
+      "fixtureId": "F02",
+      "origins": 1,
+      "successfulCells": 16,
+      "aggregateRows": 1872,
+      "numericalOperations": 2060,
+      "conversionAndVerificationElapsedSeconds": 26.883,
+      "identityValues": {
+        "specification": "aetherion.a2.window-sensitivity-specification.v1:1e2c85f37fb6b617fc20ec6b289dfd571147653f2a33f4fc3a29b8f66d01f5a7",
+        "preflight": "aetherion.a2.window-sensitivity-preflight.v1:b3848a23957e9c01efe241300accc1bd927ec28efccc1bccc2f8572e817cc687",
+        "executionPolicy": "aetherion.a2.window-sensitivity-execution-policy.v1:1438da7c4f2821a762c0d3e4fac8aa050b66590fdb4cae170c6ce684c2460c0f",
+        "numericalResult": "aetherion.a2.window-sensitivity-numerical-result.v1:6dc720d338a04af45cc3f40b329e3ccf86a243624c4feacf50fad00f5df87913",
+        "resultContent": "aetherion.a2.window-sensitivity-result-content.v1:e740cf85033379454ea30b2e5ca1e01c8c1c430a7bf9bc1dca51e2b4e686a632",
+        "aggregate": "aetherion.a2.segmented-aggregate-evidence.v1:76cc6e8b3ae48792290780877542940a728950f33c6de9eaa97f7747e25d51a0"
+      },
+      "verificationDiagnostics": {
+        "cf1VerificationSeconds": 25.099746,
+        "semanticVerificationSeconds": 12.103296,
+        "identityVerificationSeconds": 10.699558,
+        "localContextIdentityVerificationSeconds": 2.25199,
+        "populationVerificationSeconds": 0.002799,
+        "aggregateVerificationSeconds": 0.042116,
+        "segmentLoadsByPhase": {"bundleInitialization": 1, "aggregateInitialization": 1, "identityVerification": 1},
+        "candidateCacheHitsByPhase": {"aggregateVerification": 1, "candidateManifestVerification": 2, "identityVerification": 11, "populationVerification": 2, "semanticVerification": 5},
+        "candidateCacheMissesByPhase": {"identityVerification": 1},
+        "compressedBytesProcessedByPhase": {"bundleInitialization": 53354, "aggregateInitialization": 82254, "identityVerification": 4873940},
+        "expandedBytesProcessedByPhase": {"bundleInitialization": 1489962, "aggregateInitialization": 3386196, "identityVerification": 59735559},
+        "decompressionSecondsByPhase": {"bundleInitialization": 0.007633, "aggregateInitialization": 0.00783, "identityVerification": 0.097589},
+        "jsonParsingSecondsByPhase": {"bundleInitialization": 0.008006, "aggregateInitialization": 0.035229, "identityVerification": 0.838658}
+      }
+    },
+    {
+      "fixtureId": "F03",
+      "origins": 2,
+      "successfulCells": 32,
+      "aggregateRows": 1872,
+      "numericalOperations": 2248,
+      "conversionAndVerificationElapsedSeconds": 87.217,
+      "identityValues": {
+        "specification": "aetherion.a2.window-sensitivity-specification.v1:19105ba83b1950ddeb8e420e825c5745f20b19c8773302937dde98d45bf0b563",
+        "preflight": "aetherion.a2.window-sensitivity-preflight.v1:c7c0a17d4997d423997cbbf8f91fcec939ff40b3f8095e75777fdad28bc3a45d",
+        "executionPolicy": "aetherion.a2.window-sensitivity-execution-policy.v1:21b58e8e29b13cc06bc214a546ec66d3ab696b944dcff4165fb28ff2794b13bf",
+        "numericalResult": "aetherion.a2.window-sensitivity-numerical-result.v1:51ffe88c18e907d005cac2f6d03dae13b5b431e14473c4d965e28248342a982e",
+        "resultContent": "aetherion.a2.window-sensitivity-result-content.v1:13000e458bff88246142edddc438b89979f7c3865b57be033cb397ad94cd5f36",
+        "aggregate": "aetherion.a2.segmented-aggregate-evidence.v1:b10fd71062d58f31d2ed2265af136d4aed332f727cae35c9c9a1320ecf17205e"
+      },
+      "verificationDiagnostics": {
+        "cf1VerificationSeconds": 80.888252,
+        "semanticVerificationSeconds": 33.807106,
+        "identityVerificationSeconds": 35.687127,
+        "localContextIdentityVerificationSeconds": 6.129255,
+        "populationVerificationSeconds": 2.696375,
+        "aggregateVerificationSeconds": 2.568404,
+        "segmentLoadsByPhase": {"bundleInitialization": 1, "aggregateInitialization": 1, "semanticVerification": 7, "identityVerification": 13, "populationVerification": 2, "aggregateVerification": 2, "candidateManifestVerification": 2},
+        "candidateCacheHitsByPhase": {"identityVerification": 2, "populationVerification": 2, "aggregateVerification": 0, "semanticVerification": 3, "candidateManifestVerification": 2},
+        "candidateCacheMissesByPhase": {"semanticVerification": 7, "identityVerification": 13, "populationVerification": 2, "aggregateVerification": 2, "candidateManifestVerification": 2},
+        "compressedBytesProcessedByPhase": {"bundleInitialization": 29112, "aggregateInitialization": 125264, "semanticVerification": 34498986, "identityVerification": 63981574, "populationVerification": 9848056, "aggregateVerification": 9848056, "candidateManifestVerification": 9848056},
+        "expandedBytesProcessedByPhase": {"bundleInitialization": 962773, "aggregateInitialization": 3613862, "semanticVerification": 420329161, "identityVerification": 779832639, "populationVerification": 120016180, "aggregateVerification": 120016180, "candidateManifestVerification": 120016180},
+        "decompressionSecondsByPhase": {"bundleInitialization": 0.009041, "aggregateInitialization": 0.012447, "semanticVerification": 0.699773, "identityVerification": 1.402363, "populationVerification": 0.225327, "aggregateVerification": 0.214701, "candidateManifestVerification": 0.205263},
+        "jsonParsingSecondsByPhase": {"bundleInitialization": 0.00445, "aggregateInitialization": 0.043812, "semanticVerification": 7.853556, "identityVerification": 12.988853, "populationVerification": 2.255346, "aggregateVerification": 2.080252, "candidateManifestVerification": 1.99718}
+      }
+    },
+    {
+      "fixtureId": "F04-late",
+      "origins": 1,
+      "successfulCells": 15,
+      "aggregateRows": 1872,
+      "numericalOperations": 1089,
+      "conversionAndVerificationElapsedSeconds": 26.052,
+      "identityValues": {
+        "specification": "aetherion.a2.window-sensitivity-specification.v1:99450420d5d909b5e52e141103a5859257c403953886839e51606a15e8b0ea19",
+        "preflight": "aetherion.a2.window-sensitivity-preflight.v1:cc37a9853091861f5835fa6d2df72def1905dcfd3d670cdacba59aba86d3d40c",
+        "executionPolicy": "aetherion.a2.window-sensitivity-execution-policy.v1:8e3d1e686f5f1ca60a6be0d02a5c33b67d9c60e7c8433be9fba20b5a1a12f2c3",
+        "numericalResult": "aetherion.a2.window-sensitivity-numerical-result.v1:115561cbb9353bed822fae0fcbfc8b154623a7fedc354903fc82be220a0f1f59",
+        "resultContent": "aetherion.a2.window-sensitivity-result-content.v1:b548bc8e6c03be369c3cccca79d0997f783b413fcfe6dcba8e7a360926afb40a",
+        "aggregate": "aetherion.a2.segmented-aggregate-evidence.v1:e8bb81c6ddae22614a2e206442e537076db5da64f0767976f1d3214c5bfe2a4e"
+      },
+      "verificationDiagnostics": {
+        "cf1VerificationSeconds": 24.368605,
+        "semanticVerificationSeconds": 12.107537,
+        "identityVerificationSeconds": 10.366213,
+        "localContextIdentityVerificationSeconds": 1.87408,
+        "populationVerificationSeconds": 0.001819,
+        "aggregateVerificationSeconds": 0.018967,
+        "segmentLoadsByPhase": {"bundleInitialization": 1, "aggregateInitialization": 1, "identityVerification": 1},
+        "candidateCacheHitsByPhase": {"identityVerification": 7, "populationVerification": 2, "aggregateVerification": 1, "candidateManifestVerification": 2, "semanticVerification": 5},
+        "candidateCacheMissesByPhase": {"identityVerification": 1},
+        "compressedBytesProcessedByPhase": {"bundleInitialization": 23257, "aggregateInitialization": 62216, "identityVerification": 3912973},
+        "expandedBytesProcessedByPhase": {"bundleInitialization": 528282, "aggregateInitialization": 2500192, "identityVerification": 48187225},
+        "decompressionSecondsByPhase": {"bundleInitialization": 0.006222, "aggregateInitialization": 0.006123, "identityVerification": 0.071817},
+        "jsonParsingSecondsByPhase": {"bundleInitialization": 0.002565, "aggregateInitialization": 0.016625, "identityVerification": 0.59621}
+      }
+    },
+    {
+      "fixtureId": "F05-delayed",
+      "origins": 2,
+      "successfulCells": 24,
+      "aggregateRows": 1872,
+      "numericalOperations": 2122,
+      "conversionAndVerificationElapsedSeconds": 47.52,
+      "identityValues": {
+        "specification": "aetherion.a2.window-sensitivity-specification.v1:9694bec48ba0fa0663953703105f5d28424cf0ada8b4c5616e73c4f8406e15de",
+        "preflight": "aetherion.a2.window-sensitivity-preflight.v1:cae56ef9a4ebfcbac4269baffd9ea21acf290da82c8fc121ea6555c2f3849d0d",
+        "executionPolicy": "aetherion.a2.window-sensitivity-execution-policy.v1:3ef9cc083a21b0e19498f01741b42852829786a9c29fecc44363539a5510069c",
+        "numericalResult": "aetherion.a2.window-sensitivity-numerical-result.v1:f479a2f5b45218b803f2c10246f7b586bc417f328f9da291e1465f20c646b48e",
+        "resultContent": "aetherion.a2.window-sensitivity-result-content.v1:37b2f648de16eeb0171d878d32c932049078a99b8f16c98dc049bea6d2947b16",
+        "aggregate": "aetherion.a2.segmented-aggregate-evidence.v1:3fc0b45cc5f99bcd38db04c32bfd9ac254b263573f3e2c185380bf0b51b1850c"
+      },
+      "verificationDiagnostics": {
+        "cf1VerificationSeconds": 43.962054,
+        "semanticVerificationSeconds": 19.202283,
+        "identityVerificationSeconds": 18.747894,
+        "localContextIdentityVerificationSeconds": 3.23725,
+        "populationVerificationSeconds": 1.270226,
+        "aggregateVerificationSeconds": 1.504415,
+        "segmentLoadsByPhase": {"bundleInitialization": 1, "aggregateInitialization": 1, "semanticVerification": 7, "identityVerification": 13, "populationVerification": 2, "aggregateVerification": 2, "candidateManifestVerification": 2},
+        "candidateCacheHitsByPhase": {"identityVerification": 2, "populationVerification": 2, "candidateManifestVerification": 2, "semanticVerification": 3},
+        "candidateCacheMissesByPhase": {"semanticVerification": 7, "identityVerification": 13, "populationVerification": 2, "aggregateVerification": 2, "candidateManifestVerification": 2},
+        "compressedBytesProcessedByPhase": {"bundleInitialization": 28274, "aggregateInitialization": 97009, "semanticVerification": 22561009, "identityVerification": 36165201, "populationVerification": 5872621, "aggregateVerification": 5872621, "candidateManifestVerification": 5872621},
+        "expandedBytesProcessedByPhase": {"bundleInitialization": 921330, "aggregateInitialization": 3577445, "semanticVerification": 273564239, "identityVerification": 437719591, "populationVerification": 71128383, "aggregateVerification": 71128383, "candidateManifestVerification": 71128383},
+        "decompressionSecondsByPhase": {"bundleInitialization": 0.006516, "aggregateInitialization": 0.008024, "semanticVerification": 0.448802, "identityVerification": 0.674945, "populationVerification": 0.116919, "aggregateVerification": 0.120105, "candidateManifestVerification": 0.115824},
+        "jsonParsingSecondsByPhase": {"bundleInitialization": 0.006576, "aggregateInitialization": 0.038624, "semanticVerification": 4.08366, "identityVerification": 5.018385, "populationVerification": 1.022176, "aggregateVerification": 0.996228, "candidateManifestVerification": 0.709018}
+      }
+    }
+  ],
+  "segmentedTestSuite": {
+    "command": "python Aetherion\\scripts\\a2_1_2_2a_3_2_segmented_evidence_tests.py",
+    "testCount": 13,
+    "passed": 13,
+    "failed": 0,
+    "elapsedSeconds": 257.414,
+    "corruptionCases": "all new segmented transport cases passed; 42 separate accepted CF1 checks also passed"
+  },
+  "frozenEvidenceInventory": {
+    "sourceCsvCount": 45,
+    "sourceCsvBytes": 3036100,
+    "sourceManifestCount": 2,
+    "sourceManifestBytes": 14335341,
+    "preflightManifestCount": 45,
+    "preflightManifestBytes": 7388431,
+    "existingPreparationReportBytes": 1034968,
+    "preflightOriginSegmentCount": 1035,
+    "preflightCompressedSegmentBytes": 1013285516,
+    "preflightExpandedSegmentBytes": 15508785665,
+    "sourceAndPreflightTreeBytes": 1039088968
+  },
+  "fullStudyEvidenceEstimate": {
+    "method": "Measured F03 per-origin populated segment range multiplied by 45 experiments x 23 origins; measured F03 common segment used per experiment; measured two-origin aggregate segment scaled linearly to 23 origins.",
+    "measured": false,
+    "expandedBytesRange": [63739801935, 64303941105],
+    "compressedBytesRange": [5130635490, 5194370790],
+    "currentEvidencePlusFullStudyCompressedBytesRangeIfCommitted": [6169742564, 6233477864],
+    "retentionProposal": "Keep frozen manifests, hashes, reports and representative bounded validation evidence in Git. Future complete-study segmented bundles should use an architecturally approved immutable content-addressed artifact store; no external storage, Git LFS, or retention configuration is introduced by this draft."
+  },
+  "baselines": {
+    "frozenCalendarSha256": "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6",
+    "sourceAndPreflightVerified": true,
+    "verifiedSourceVariants": 45,
+    "verifiedCalendarDates": 517,
+    "accepted43VectorReferencePassed": true,
+    "acceptedCP2IdentityReferencePassed": true,
+    "acceptedCF1FixturesPassed": 7,
+    "acceptedCF1CorruptionChecksPassed": 42,
+    "preflightReferenceRerun": "not completed; stopped before writing because --frozen-manifest is an output option",
+    "preflightReadOnlyIntegrityCheck": {
+      "passed": true,
+      "variants": 45,
+      "originSegments": 1035,
+      "compressedBytesVerified": 1013285516,
+      "expandedBytesVerified": 15508785665,
+      "specificationAndPreflightIdentitiesMatchedFrozenManifest": true,
+      "segmentDigestsAndSizesMatchedFrozenManifest": true,
+      "acceptedValidationReportIdentitiesMatched": true
+    }
+  },
+  "productionAndDependency": {
+    "productionCodeChanged": false,
+    "csharpChanged": false,
+    "tensorSpaceChanged": false,
+    "resourceCeilingsChanged": false,
+    "identitySchemasChanged": false,
+    "releaseRegressionRerun": false,
+    "acceptedReleaseRegressionBaseline": "667 passed; 0 failed; 0 skipped (254 Unit, 279 Integration, 134 Research), previously accepted and unchanged",
+    "tensorSpaceT5Rerun": false,
+    "reasonNotRerun": "R1 changed only Python validation and documentation."
+  },
+  "validationCommands": [
+    "python Aetherion\\scripts\\a2_1_2_2a_1_reference.py --self-check",
+    "python Aetherion\\scripts\\a2_1_2_2a_2_identity_reference.py --self-check",
+    "python Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py <fixture.json.gz> [--self-check for F02/F04/F04-late]",
+    "python Aetherion\\scripts\\a2_1_2_2a_3_1_fixture_source.py verify Aetherion\\docs\\evidence\\A2_1_2_2A_3_1_source_fixtures",
+    "python Aetherion\\scripts\\a2_1_2_2a_3_1_preflight_manifest_integrity.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_1_source_fixtures Aetherion\\docs\\evidence\\A2_1_2_2A_3_1_preflight",
+    "python Aetherion\\scripts\\a2_1_2_2a_3_2_segmented_evidence_tests.py",
+    "python Aetherion\\scripts\\a2_1_2_2a_3_2_segmented_evidence.py verify <bundle-dir> --diagnostics"
+  ]
+}
