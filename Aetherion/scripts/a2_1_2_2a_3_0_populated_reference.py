@@ -1,5 +1,6 @@
 import copy
 import calendar
+import contextlib
 import datetime
 import decimal
 import hashlib
@@ -54,6 +55,10 @@ class EvidenceError(ValueError):
 
 def fail(message):
 	raise EvidenceError(message)
+
+
+def _diagnostic_phase(diagnostics, name):
+	return diagnostics.phase(name) if diagnostics is not None else contextlib.nullcontext()
 
 
 def read_evidence(path):
@@ -190,7 +195,11 @@ def numerical_result_values(evidence):
 	execution = evidence["execution"]
 	settings = evidence["preflight"]["specification"]["numericSettings"]
 	dependency = execution["dependencyEvidence"]
-	preflight_candidates = {candidate["origin"]["scheduleOrdinal"]: candidate
+	preflight_support_identities = {
+		candidate["origin"]["scheduleOrdinal"]: [
+			(cell["fittingSupport"]["fittingSupportIdentity"] if cell["fittingSupport"] is not None else None,
+			 cell["warmupSupport"]["warmupSupportIdentity"] if cell["warmupSupport"] is not None else None)
+			for cell in candidate["configurations"]]
 		for candidate in evidence["preflight"]["candidates"]}
 	def value(type_name, item):
 		return type_name, item
@@ -323,9 +332,10 @@ def numerical_result_values(evidence):
 		for cell in candidate["configurations"]:
 			transformation = cell["transformation"]
 			if transformation is not None:
-				preflight_cell = preflight_candidates[candidate["origin"]["scheduleOrdinal"]]["configurations"][cell["configurationIndex"]]
-				yield string(preflight_cell["fittingSupport"]["fittingSupportIdentity"] if preflight_cell["fittingSupport"] is not None else None)
-				yield string(preflight_cell["warmupSupport"]["warmupSupportIdentity"] if preflight_cell["warmupSupport"] is not None else None)
+				fitting_identity, warmup_identity = preflight_support_identities[
+					candidate["origin"]["scheduleOrdinal"]][cell["configurationIndex"]]
+				yield string(fitting_identity)
+				yield string(warmup_identity)
 				yield string(transformation["transformedSignal"]["effectiveSignalIdentity"]["value"])
 				yield string(transformation["transformedSignal"]["numericalUnit"])
 				yield from append_series(transformation["transformedSignal"])
@@ -479,6 +489,7 @@ def verify_numerical_trace_prefix(evidence):
 
 def result_content_values(evidence):
 	execution = evidence["execution"]
+	preflight_candidates = evidence["preflight"]["candidates"]
 	def value(type_name, item):
 		return type_name, item
 	def string(item):
@@ -540,16 +551,21 @@ def result_content_values(evidence):
 	yield enum("Aetherion.Research.Contracts.WindowSensitivityExecutionLifecycleStatus", execution["status"], {
 		"Completed": 0, "CompletedWithFailures": 1, "Failed": 2})
 	yield integer(len(execution["candidates"]))
-	for candidate in execution["candidates"]:
+	if len(preflight_candidates) != len(execution["candidates"]):
+		fail("result-content preflight/execution candidate inventories differ")
+	for preflight_candidate, candidate in zip(preflight_candidates, execution["candidates"]):
+		if preflight_candidate["origin"] != candidate["origin"]:
+			fail("result-content candidate association differs")
+		expected_support_counts = {item["supportKey"]: len(item["orderedKeys"])
+			for item in preflight_candidate["expectedSupports"]}
 		yield integer(len(candidate["realizedSupports"]))
 		for support in candidate["realizedSupports"]:
 			yield string(support["expectedSupportIdentity"])
 			yield enum("Aetherion.Research.Contracts.WindowExpectedSupportState", support["expectedState"], {
 				"Available": 0, "DefinedEmpty": 1, "Unavailable": 2})
-			expected = next(item for item in evidence["preflight"]["candidates"]
-				if item["origin"]["scheduleOrdinal"] == candidate["origin"]["scheduleOrdinal"])
-			expected_support = next(item for item in expected["expectedSupports"] if item["supportKey"] == support["expectedSupportKey"])
-			yield integer(len(expected_support["orderedKeys"]))
+			if support["expectedSupportKey"] not in expected_support_counts:
+				fail("result-content support is missing from its associated preflight candidate")
+			yield integer(expected_support_counts[support["expectedSupportKey"]])
 			yield string(support["identity"])
 			yield enum("Aetherion.Research.Contracts.WindowSensitivityRealizedSupportState", support["state"], {
 				"Available": 0, "DefinedEmpty": 1, "UnavailableDueToExpectedSupport": 2, "UnavailableDueToConfigurationFailure": 3})
@@ -1496,14 +1512,12 @@ def verify_comparisons(candidate, preflight_candidate):
 				verify_metric(direction, numerator / len(left_diff), "C01 direction agreement")
 
 
-def reference_local_transformation_context_identity(evidence, preflight_candidate, configuration_index, operand):
+def reference_local_transformation_context_identity(evidence, preflight_candidate, execution_candidate, configuration_index, operand):
 	preflight_cell = preflight_candidate["configurations"][configuration_index]
-	execution_cell = None
-	for candidate in evidence["execution"]["candidates"]:
-		if candidate["origin"] == preflight_candidate["origin"]:
-			execution_cell = candidate["configurations"][configuration_index]
-			break
-	if execution_cell is None or execution_cell["transformation"] is None:
+	if execution_candidate["origin"] != preflight_candidate["origin"]:
+		fail("local transformation context candidate association differs")
+	execution_cell = execution_candidate["configurations"][configuration_index]
+	if execution_cell["transformation"] is None:
 		fail("local transformation context references an unavailable configuration")
 	transformation = execution_cell["transformation"]
 	numeric = execution_cell["operations"][0]["numericContext"]
@@ -1557,7 +1571,7 @@ def reference_local_transformation_context_identity(evidence, preflight_candidat
 	return writer.finish()
 
 
-def verify_local_context_identities(evidence, preflight_candidate, execution_candidate):
+def verify_local_context_identities(evidence, preflight_candidate, execution_candidate, diagnostics=None):
 	for comparison in execution_candidate["c03Comparisons"]:
 		for domain in comparison["domains"]:
 			for point in domain["points"]:
@@ -1569,8 +1583,9 @@ def verify_local_context_identities(evidence, preflight_candidate, execution_can
 					if len(operands) != len(observed_identities):
 						fail("local context identity count differs from ordered C03 operands")
 					for operand, observed in zip(operands, observed_identities):
-						expected = reference_local_transformation_context_identity(
-							evidence, preflight_candidate, configuration_index, operand)
+						with _diagnostic_phase(diagnostics, "localContextIdentityVerification"):
+							expected = reference_local_transformation_context_identity(
+								evidence, preflight_candidate, execution_candidate, configuration_index, operand)
 						if expected != observed:
 							fail("local transformation-context identity differs from independent semantic reconstruction")
 				left_contexts = point["leftOutputContextIdentities"]
@@ -1879,18 +1894,28 @@ def _aggregate_source_value(candidate, descriptor):
 
 def verify_aggregate_operands(evidence, population_model, inventory):
 	execution = evidence["execution"]
-	ordinals = [candidate["origin"]["scheduleOrdinal"] for candidate in execution["candidates"]]
-	if ordinals != sorted(set(ordinals)):
-		fail("aggregate candidate inventory is not unique and canonically ordered")
-	for aggregate, descriptor in zip(execution["aggregates"], inventory):
-		origin_values = aggregate["originValues"]
-		if [item["candidateOrdinal"] for item in origin_values] != ordinals:
-			fail("aggregate candidate associations are missing, duplicated, or out of order")
-		derived_values = []
-		associated_populations = []
-		for candidate, origin_value, ordinal in zip(execution["candidates"], origin_values, ordinals):
+	aggregates = execution["aggregates"]
+	candidate_count = len(execution["candidates"])
+	if candidate_count < 1:
+		fail("aggregate candidate inventory is empty")
+	accumulators = [{
+		"eligible": 0, "successful": 0, "failed": 0, "defined": 0, "undefined": 0,
+		"unavailable": 0, "sum": Fraction(), "minimum": None, "maximum": None,
+	} for _ in inventory]
+	previous_ordinal = None
+	for candidate_index, candidate in enumerate(execution["candidates"]):
+		ordinal = candidate["origin"]["scheduleOrdinal"]
+		if previous_ordinal is not None and ordinal <= previous_ordinal:
+			fail("aggregate candidate inventory is not unique and canonically ordered")
+		previous_ordinal = ordinal
+		for aggregate_index, (aggregate, descriptor) in enumerate(zip(aggregates, inventory)):
+			origin_values = aggregate["originValues"]
+			if len(origin_values) != candidate_count:
+				fail("aggregate candidate associations are missing or duplicated")
+			origin_value = origin_values[candidate_index]
+			if origin_value["candidateOrdinal"] != ordinal:
+				fail("aggregate candidate associations are missing, duplicated, or out of order")
 			population = population_model[ordinal][descriptor["populationKey"]]
-			associated_populations.append(population)
 			state, value, reason = _aggregate_source_value(candidate, descriptor)
 			if not population["eligible"]:
 				state, value, reason = "Unavailable", None, "population_ineligible"
@@ -1901,53 +1926,66 @@ def verify_aggregate_operands(evidence, population_model, inventory):
 			if state == "Available":
 				if origin_value.get("value") is None or value is None:
 					fail("aggregate Available origin lacks its selected scientific value")
-				assert_close(origin_value["value"], number(value), "aggregate origin value provenance")
-			else:
-				if origin_value.get("value") is not None or value is not None:
-					fail("aggregate non-Available origin carries a numeric value")
-			derived_values.append({"state": state, "value": value, "reasonCode": reason})
-		defined = [number(item["value"]) for item in derived_values if item["state"] == "Available"]
-		eligible_origins = sum(item["eligible"] for item in associated_populations)
-		attempted_origins = eligible_origins
-		successful_origins = sum(item["state"] == "Succeeded" for item in associated_populations)
-		failed_origins = sum(item["state"] == "Failed" for item in associated_populations)
-		undefined_origins = sum(item["state"] == "MathematicallyUndefined" for item in derived_values)
-		unavailable_origins = sum(item["state"] in ("Unavailable", "CalculationFailure") for item in derived_values)
+				source_value = number(value)
+				assert_close(origin_value["value"], source_value, "aggregate origin value provenance")
+				accumulator = accumulators[aggregate_index]
+				accumulator["defined"] += 1
+				accumulator["sum"] += Fraction.from_float(source_value)
+				accumulator["minimum"] = source_value if accumulator["minimum"] is None else min(accumulator["minimum"], source_value)
+				accumulator["maximum"] = source_value if accumulator["maximum"] is None else max(accumulator["maximum"], source_value)
+			elif origin_value.get("value") is not None or value is not None:
+				fail("aggregate non-Available origin carries a numeric value")
+			accumulator = accumulators[aggregate_index]
+			if population["eligible"]:
+				accumulator["eligible"] += 1
+				if population["state"] == "Succeeded":
+					accumulator["successful"] += 1
+				elif population["state"] == "Failed":
+					accumulator["failed"] += 1
+			if state == "MathematicallyUndefined":
+				accumulator["undefined"] += 1
+			elif state in ("Unavailable", "CalculationFailure"):
+				accumulator["unavailable"] += 1
+
+	for aggregate, descriptor, accumulator in zip(aggregates, inventory, accumulators):
+		defined_count = accumulator["defined"]
+		eligible_count = accumulator["eligible"]
 		counts = {
-			"expectedOrigins": len(ordinals),
-			"eligibleOrigins": eligible_origins,
-			"attemptedOrigins": attempted_origins,
-			"successfulOrigins": successful_origins,
-			"failedOrigins": failed_origins,
-			"excludedOrigins": len(ordinals) - eligible_origins,
-			"notAttemptedOrigins": eligible_origins - attempted_origins,
-			"definedOrigins": len(defined),
-			"undefinedOrigins": undefined_origins,
-			"unavailableOrigins": unavailable_origins,
-			"coverageNumerator": len(defined),
-			"coverageDenominator": len(ordinals),
+			"expectedOrigins": candidate_count,
+			"eligibleOrigins": eligible_count,
+			"attemptedOrigins": eligible_count,
+			"successfulOrigins": accumulator["successful"],
+			"failedOrigins": accumulator["failed"],
+			"excludedOrigins": candidate_count - eligible_count,
+			"notAttemptedOrigins": 0,
+			"definedOrigins": defined_count,
+			"undefinedOrigins": accumulator["undefined"],
+			"unavailableOrigins": accumulator["unavailable"],
+			"coverageNumerator": defined_count,
+			"coverageDenominator": candidate_count,
 		}
 		if any(aggregate[field] != expected for field, expected in counts.items()):
 			fail(f"aggregate denominators differ from independent population/source model ({descriptor['aggregateKey']})")
-		coverage = 0.0 if not ordinals else len(defined) / len(ordinals)
+		coverage = defined_count / candidate_count
 		assert_close(aggregate["coverage"], coverage, "aggregate coverage from verified source operands")
-		if defined:
+		if defined_count:
 			if aggregate["summaryStatus"] != "Available" or aggregate["summaryFailureCode"] is not None:
 				fail("aggregate summary status does not match defined verified origin values")
-			assert_close(aggregate["mean"], exact_mean(defined), "aggregate mean from verified source operands")
-			assert_close(aggregate["minimum"], min(defined), "aggregate minimum from verified source operands")
-			assert_close(aggregate["maximum"], max(defined), "aggregate maximum from verified source operands")
-		else:
-			if (aggregate["summaryStatus"] != "NoDefinedValues" or aggregate["summaryFailureCode"] is not None
-					or any(aggregate.get(field) is not None for field in ("mean", "minimum", "maximum"))):
-				fail("aggregate without defined verified operands has fabricated summary values")
+			assert_close(aggregate["mean"], accumulator["sum"] / defined_count, "aggregate mean from verified source operands")
+			assert_close(aggregate["minimum"], accumulator["minimum"], "aggregate minimum from verified source operands")
+			assert_close(aggregate["maximum"], accumulator["maximum"], "aggregate maximum from verified source operands")
+		elif (aggregate["summaryStatus"] != "NoDefinedValues" or aggregate["summaryFailureCode"] is not None
+				or any(aggregate.get(field) is not None for field in ("mean", "minimum", "maximum"))):
+			fail("aggregate without defined verified operands has fabricated summary values")
 
 
-def verify_population_and_aggregate_evidence(evidence):
-	population_model = verify_population_membership(evidence)
-	inventory = accepted_aggregate_inventory()
-	verify_aggregate_inventory(evidence["execution"]["aggregates"], inventory)
-	verify_aggregate_operands(evidence, population_model, inventory)
+def verify_population_and_aggregate_evidence(evidence, diagnostics=None):
+	with _diagnostic_phase(diagnostics, "populationVerification"):
+		population_model = verify_population_membership(evidence)
+	with _diagnostic_phase(diagnostics, "aggregateVerification"):
+		inventory = accepted_aggregate_inventory()
+		verify_aggregate_inventory(evidence["execution"]["aggregates"], inventory)
+		verify_aggregate_operands(evidence, population_model, inventory)
 	return population_model
 
 
@@ -2115,7 +2153,9 @@ def verify_fitting_and_warmup_identities(evidence):
 				fail("warm-up support identity differs from independent semantic reconstruction")
 
 
-def verify_fixture(evidence):
+def verify_fixture(evidence, diagnostics=None):
+	if diagnostics is not None:
+		diagnostics.set_phase("semanticVerification")
 	if evidence.get("schema") != "aetherion.a2.window-sensitivity-semantic-evidence.v1" or evidence.get("schemaVersion") != 1:
 		fail("unsupported evidence schema")
 	preflight = evidence["preflight"]
@@ -2124,8 +2164,9 @@ def verify_fixture(evidence):
 	expected_lifecycle = "CompletedWithFailures" if failure_fixture else "Completed"
 	if preflight["status"] != "Completed" or execution["status"] != expected_lifecycle:
 		fail("fixture lifecycle differs from its declared success/failure mode")
-	if reference_specification_identity(evidence) != preflight["specification"]["specificationIdentity"]:
-		fail("specification identity differs from independent semantic reconstruction")
+	with _diagnostic_phase(diagnostics, "identityVerification"):
+		if reference_specification_identity(evidence) != preflight["specification"]["specificationIdentity"]:
+			fail("specification identity differs from independent semantic reconstruction")
 	dependency = execution["dependencyEvidence"]
 	declared_dependency = evidence["specificationRequest"]["numericalDependency"]
 	dependency_pairs = (
@@ -2152,22 +2193,25 @@ def verify_fixture(evidence):
 	for index, row in enumerate(evidence["source"]["observations"], start=2):
 		if row["sourceRowNumber"] != index:
 			fail("source row ordinal differs from imported file order")
-	verify_source_schedule_and_preparation(evidence, source_rows)
-	verify_fitting_and_warmup_identities(evidence)
-	verify_population_and_aggregate_evidence(evidence)
-	if reference_execution_policy_identity(evidence) != execution["executionPolicyIdentity"]:
-		fail("execution-policy identity differs from independent semantic reconstruction")
-	independent_preflight_identity = reference_preflight_identity(evidence)
-	if (independent_preflight_identity != preflight["preflightIdentity"]
-			or independent_preflight_identity != execution["preflightIdentity"]):
-		fail("preflight identity differs from independent complete semantic reconstruction")
-	independent_numerical_result_identity = reference_numerical_result_identity(evidence)
-	if independent_numerical_result_identity != execution["numericalResultIdentity"]:
-		fail("numerical-result identity differs from independent typed binary reconstruction")
-	verify_result_content_trace_prefix(evidence)
-	if reference_result_content_identity(evidence) != execution["resultContentIdentity"]:
-		fail("result-content identity differs from independent typed binary reconstruction")
-	verify_numerical_trace_prefix(evidence)
+	with _diagnostic_phase(diagnostics, "semanticVerification"):
+		verify_source_schedule_and_preparation(evidence, source_rows)
+	with _diagnostic_phase(diagnostics, "identityVerification"):
+		verify_fitting_and_warmup_identities(evidence)
+	verify_population_and_aggregate_evidence(evidence, diagnostics)
+	with _diagnostic_phase(diagnostics, "identityVerification"):
+		if reference_execution_policy_identity(evidence) != execution["executionPolicyIdentity"]:
+			fail("execution-policy identity differs from independent semantic reconstruction")
+		independent_preflight_identity = reference_preflight_identity(evidence)
+		if (independent_preflight_identity != preflight["preflightIdentity"]
+				or independent_preflight_identity != execution["preflightIdentity"]):
+			fail("preflight identity differs from independent complete semantic reconstruction")
+		independent_numerical_result_identity = reference_numerical_result_identity(evidence)
+		if independent_numerical_result_identity != execution["numericalResultIdentity"]:
+			fail("numerical-result identity differs from independent typed binary reconstruction")
+		verify_result_content_trace_prefix(evidence)
+		if reference_result_content_identity(evidence) != execution["resultContentIdentity"]:
+			fail("result-content identity differs from independent typed binary reconstruction")
+		verify_numerical_trace_prefix(evidence)
 	def verify_mappings(node, cutoff=None):
 		if isinstance(node, dict):
 			if {"sourceRowNumber", "sessionDate", "availableAtUtc"}.issubset(node):
@@ -2186,6 +2230,8 @@ def verify_fixture(evidence):
 			for value in node:
 				verify_mappings(value, cutoff)
 	seen_origins = []
+	if diagnostics is not None:
+		diagnostics.set_phase("semanticVerification")
 	for expected, actual in zip(preflight["candidates"], execution["candidates"]):
 		if expected["origin"] != actual["origin"]:
 			fail("candidate schedule/order mismatch")
@@ -2294,7 +2340,7 @@ def verify_fixture(evidence):
 						if evaluated["configurationIndex"] != configuration_index or evaluated["resultSeriesLocalIndex"] != expected_index:
 							fail("evaluated support index differs from expected result series")
 		verify_comparisons(actual, expected)
-		verify_local_context_identities(evidence, expected, actual)
+		verify_local_context_identities(evidence, expected, actual, diagnostics)
 	for previous, current in zip(seen_origins, seen_origins[1:]):
 		if current <= previous:
 			fail("candidate origins are not strictly ordered")

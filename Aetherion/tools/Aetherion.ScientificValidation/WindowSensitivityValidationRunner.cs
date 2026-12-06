@@ -272,72 +272,76 @@ internal static class WindowSensitivityValidationRunner
                 30_000));
     }
 
-    private static object ProjectPreflight(WindowSensitivityPreflightResult result) => new
+    internal static object ProjectPreflight(WindowSensitivityPreflightResult result) => new
     {
         status = result.Status,
         preflightIdentity = result.PreflightIdentity,
-        specification = result.Specification is null ? null : new
-        {
-            specificationIdentity = result.Specification.SpecificationIdentity,
-            source = result.Specification.Source,
-            admissionMode = result.Specification.AdmissionMode,
-            cutoffPolicy = result.Specification.OriginCutoffPolicyIdentifier,
-            gapPolicy = result.Specification.MissingSessionPolicy,
-            numericSettings = result.Specification.NumericSettings,
-            resourcePolicy = result.Specification.ResourcePolicy,
-            matrix = result.Specification.Configurations,
-            candidateSchedule = result.Specification.CandidateSchedule,
-        },
+        specification = result.Specification is null ? null : ProjectPreflightSpecification(result.Specification),
         expectedRetentionCounts = result.ExpectedRetentionCounts,
         actualRetentionCounts = result.ActualRetentionCounts,
-        candidates = result.Candidates.Select(candidate => new
-        {
-            origin = candidate.Origin,
-            informationCutoffUtc = candidate.InformationCutoffUtc,
-            exclusionReasonCodes = candidate.ExclusionReasonCodes,
-            configurations = candidate.Configurations.Select(cell => new
-            {
-                cell.Configuration,
-                cell.EligibilityStatus,
-                cell.PreparationStatusCode,
-                cell.ExclusionReasonCode,
-                cell.AdmittedFittingObservationCount,
-                cell.ExpectedOutputLength,
-                cell.ExpectedOmittedPrefix,
-                cell.DiagnosticCodes,
-                cell.WarningCodes,
-                cell.DiagnosticCodesTruncated,
-                cell.WarningCodesTruncated,
-                fittingSupport = cell.FittingSupport is null ? null : new
-                {
-                    cell.FittingSupport.WindowIdentifier,
-                    cell.FittingSupport.Policy,
-                    cell.FittingSupport.RequestedFittingCount,
-                    cell.FittingSupport.AdmittedFittingCount,
-                    cell.FittingSupport.FittingSupportIdentity,
-                    metadata = cell.FittingSupport.Metadata,
-                    fittingValues = cell.FittingSupport.FittingValues.Select(value => value.ToString("G29", CultureInfo.InvariantCulture)).ToArray(),
-                    fittingMappings = cell.FittingSupport.FittingMappings.Select(ProjectMapping).ToArray(),
-                    targets = cell.FittingSupport.ProspectiveTargets,
-                },
-                warmupSupport = cell.WarmupSupport is null ? null : new
-                {
-                    cell.WarmupSupport.FittingSupportIdentity,
-                    cell.WarmupSupport.WarmupSupportIdentity,
-                    values = cell.WarmupSupport.Values.Select(value => value.ToString("G29", CultureInfo.InvariantCulture)).ToArray(),
-                    mappings = cell.WarmupSupport.Mappings.Select(ProjectMapping).ToArray(),
-                },
-            }).ToArray(),
-            populations = candidate.Populations.Select(population => new
-            {
-                population.PopulationKey,
-                population.PopulationIdentity,
-                population.Eligible,
-                population.RealizedState,
-            }).ToArray(),
-            expectedSupports = candidate.ExpectedSupports.Select(ProjectExpectedSupport).ToArray(),
-        }).ToArray(),
+        candidates = result.Candidates.Select(ProjectPreflightCandidate).ToArray(),
         diagnosticCodes = result.DiagnosticCodes,
+    };
+
+    internal static object ProjectPreflightSpecification(WindowSensitivitySpecification specification) => new
+    {
+        specificationIdentity = specification.SpecificationIdentity,
+        source = specification.Source,
+        admissionMode = specification.AdmissionMode,
+        cutoffPolicy = specification.OriginCutoffPolicyIdentifier,
+        gapPolicy = specification.MissingSessionPolicy,
+        numericSettings = specification.NumericSettings,
+        resourcePolicy = specification.ResourcePolicy,
+        matrix = specification.Configurations,
+        candidateSchedule = specification.CandidateSchedule,
+    };
+
+    internal static object ProjectPreflightCandidate(WindowSensitivityCandidatePreflight candidate) => new
+    {
+        origin = candidate.Origin,
+        informationCutoffUtc = candidate.InformationCutoffUtc,
+        exclusionReasonCodes = candidate.ExclusionReasonCodes,
+        configurations = candidate.Configurations.Select(cell => new
+        {
+            cell.Configuration,
+            cell.EligibilityStatus,
+            cell.PreparationStatusCode,
+            cell.ExclusionReasonCode,
+            cell.AdmittedFittingObservationCount,
+            cell.ExpectedOutputLength,
+            cell.ExpectedOmittedPrefix,
+            cell.DiagnosticCodes,
+            cell.WarningCodes,
+            cell.DiagnosticCodesTruncated,
+            cell.WarningCodesTruncated,
+            fittingSupport = cell.FittingSupport is null ? null : new
+            {
+                cell.FittingSupport.WindowIdentifier,
+                cell.FittingSupport.Policy,
+                cell.FittingSupport.RequestedFittingCount,
+                cell.FittingSupport.AdmittedFittingCount,
+                cell.FittingSupport.FittingSupportIdentity,
+                metadata = cell.FittingSupport.Metadata,
+                fittingValues = cell.FittingSupport.FittingValues.Select(value => value.ToString("G29", CultureInfo.InvariantCulture)).ToArray(),
+                fittingMappings = cell.FittingSupport.FittingMappings.Select(ProjectMapping).ToArray(),
+                targets = cell.FittingSupport.ProspectiveTargets,
+            },
+            warmupSupport = cell.WarmupSupport is null ? null : new
+            {
+                cell.WarmupSupport.FittingSupportIdentity,
+                cell.WarmupSupport.WarmupSupportIdentity,
+                values = cell.WarmupSupport.Values.Select(value => value.ToString("G29", CultureInfo.InvariantCulture)).ToArray(),
+                mappings = cell.WarmupSupport.Mappings.Select(ProjectMapping).ToArray(),
+            },
+        }).ToArray(),
+        populations = candidate.Populations.Select(population => new
+        {
+            population.PopulationKey,
+            population.PopulationIdentity,
+            population.Eligible,
+            population.RealizedState,
+        }).ToArray(),
+        expectedSupports = candidate.ExpectedSupports.Select(ProjectExpectedSupport).ToArray(),
     };
 
     private static object ProjectExpectedSupport(WindowExpectedComparisonSupport support) => new
@@ -657,7 +661,7 @@ internal static class WindowSensitivityValidationRunner
         metric.NumericalDiagnostics,
     };
 
-    private static object ProjectMapping(ObservationCoordinateMapping mapping) => new
+    internal static object ProjectMapping(ObservationCoordinateMapping mapping) => new
     {
         mapping.NumericalCoordinate,
         mapping.SourceRowNumber,
