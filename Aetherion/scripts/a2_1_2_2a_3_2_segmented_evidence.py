@@ -309,6 +309,55 @@ def create_bundle(source_path, bundle_path):
 	return create_bundle_from_parts(common, origin_pairs, evidence["execution"]["aggregates"], bundle_path)
 
 
+def _read_parts_json(path):
+	path = Path(path)
+	if path.is_symlink() or not path.is_file():
+		_fail("direct-export part is not a regular file: " + path.name)
+	if path.stat().st_size > MAX_EXPANDED_BYTES:
+		_fail("direct-export part exceeds 128 MiB expanded bound: " + path.name)
+	try:
+		return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_keys,
+			parse_constant=_reject_constant)
+	except (UnicodeError, json.JSONDecodeError) as error:
+		raise TransportError("direct-export part is not strict UTF-8 JSON: " + path.name) from error
+
+
+def create_bundle_from_parts_directory(parts_directory, bundle_path):
+	"""Package C#-projected common, ordered-origin, and aggregate parts without a monolith."""
+	parts_directory = Path(parts_directory)
+	if parts_directory.is_symlink() or not parts_directory.is_dir():
+		_fail("direct-export parts directory is missing or is not a regular directory")
+	if {item.name for item in parts_directory.iterdir()} != {"common.json", "aggregates.json", "origin-pairs"}:
+		_fail("direct-export parts inventory has missing or unexpected entries")
+	common = _read_parts_json(parts_directory / "common.json")
+	if not isinstance(common, dict) or not isinstance(common.get("fixture"), dict):
+		_fail("direct-export common experiment evidence is invalid")
+	ordinals = common["fixture"].get("scheduledOrdinals")
+	if not isinstance(ordinals, list) or not ordinals:
+		_fail("direct-export candidate schedule is missing")
+	origin_directory = parts_directory / "origin-pairs"
+	if origin_directory.is_symlink() or not origin_directory.is_dir():
+		_fail("direct-export origin-pair inventory is not a regular directory")
+	expected_files = [f"{index:04d}.json" for index in range(len(ordinals))]
+	actual_files = sorted(item.name for item in origin_directory.iterdir())
+	if actual_files != expected_files or any(item.is_symlink() or not item.is_file() for item in origin_directory.iterdir()):
+		_fail("direct-export origin-pair files are missing, unexpected, duplicated, or reordered")
+	aggregate_part = _read_parts_json(parts_directory / "aggregates.json")
+	if not isinstance(aggregate_part, dict) or set(aggregate_part) != {"aggregates"}:
+		_fail("direct-export aggregate evidence is invalid")
+
+	def origin_pairs():
+		for index, filename in enumerate(expected_files):
+			pair = _read_parts_json(origin_directory / filename)
+			if not isinstance(pair, dict) or set(pair) != {"scheduleOrdinal", "preflightCandidate", "executionCandidate"}:
+				_fail("direct-export origin pair has missing or unexpected fields: " + filename)
+			if pair["scheduleOrdinal"] != index or pair["preflightCandidate"].get("origin", {}).get("scheduleOrdinal") != index:
+				_fail("direct-export pair has an incorrect candidate association: " + filename)
+			yield pair["preflightCandidate"], pair["executionCandidate"]
+
+	return create_bundle_from_parts(common, origin_pairs(), aggregate_part["aggregates"], bundle_path)
+
+
 def _reject_duplicate_keys(pairs):
 	result = {}
 	for key, value in pairs:
@@ -616,13 +665,17 @@ def main(argv=None):
 	parser = argparse.ArgumentParser(
 		description="Create or incrementally verify deterministic segmented CF1 semantic evidence.",
 		epilog=("Examples: python a2_1_2_2a_3_2_segmented_evidence.py create "
-				"<fixture.json.gz> <bundle-dir>; python a2_1_2_2a_3_2_segmented_evidence.py "
+				"<fixture.json.gz> <bundle-dir>; python a2_1_2_2a_3_2_segmented_evidence.py create-parts "
+				"<parts-dir> <bundle-dir>; python a2_1_2_2a_3_2_segmented_evidence.py "
 				"verify <bundle-dir>. Verification uses the accepted CF1 reference and does not "
 				"run the L01-L15 study."))
 	subparsers = parser.add_subparsers(dest="command", required=True)
 	create_parser = subparsers.add_parser("create", help="segment a monolithic CF1 fixture")
 	create_parser.add_argument("source", type=Path, help="accepted monolithic .json.gz fixture")
 	create_parser.add_argument("bundle", type=Path, help="new or empty destination directory")
+	parts_parser = subparsers.add_parser("create-parts", help="package bounded C#-projected evidence parts")
+	parts_parser.add_argument("parts", type=Path, help="directory with common.json, origin-pairs/, and aggregates.json")
+	parts_parser.add_argument("bundle", type=Path, help="new or empty destination directory")
 	verify_parser = subparsers.add_parser("verify", help="verify a segmented fixture bundle")
 	verify_parser.add_argument("bundle", type=Path, help="directory containing manifest.json and segments")
 	verify_parser.add_argument("--diagnostics", action="store_true", help="print bounded phase/load diagnostics")
@@ -630,10 +683,13 @@ def main(argv=None):
 	try:
 		if args.command == "create":
 			manifest = create_bundle(args.source, args.bundle)
+		elif args.command == "create-parts":
+			manifest = create_bundle_from_parts_directory(args.parts, args.bundle)
+		if args.command in ("create", "create-parts"):
 			print(f"created {manifest['fixture']['id']} bundle: origins={len(manifest['candidates'])} "
 				  f"segments={len(manifest['segments'])} experimentIdentity="
 				  f"{manifest['identities']['experiment']}")
-		else:
+		elif args.command == "verify":
 			result = verify_bundle(args.bundle)
 			print(f"{result['fixtureId']}: origins={result['origins']}; "
 				  f"successfulCells={result['successfulCells']}; aggregates={result['aggregateCount']}; "

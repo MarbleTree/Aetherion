@@ -1,6 +1,6 @@
 # A2.1.2.2a.3.1 segmented evidence transport v1
 
-**Status:** R1 validation-only transport is architecturally accepted; no standalone R2 is required. The accepted CF1 semantic evidence schema remains `aetherion.a2.window-sensitivity-semantic-evidence.v1` version 1. This transport changes physical layout only; it does not change scientific result definitions, identity schemas, execution semantics, or evidence ceilings. Direct populated C# export remains a mandatory CP1 carry-forward before any complete long-history numerical study.
+**Status:** R1 validation-only transport is architecturally accepted; no standalone R2 is required. The accepted CF1 semantic evidence schema remains `aetherion.a2.window-sensitivity-semantic-evidence.v1` version 1. CP1 has demonstrated direct populated C# export and three independently verified long-history pilots on a draft branch awaiting architectural review. This transport changes physical layout only; it does not change scientific result definitions, identity schemas, execution semantics, or evidence ceilings. The complete L01–L15 study remains unauthorized.
 
 ## Bundle inventory
 
@@ -44,7 +44,7 @@ The validation suite exercises missing, duplicate, reordered, unexpected, digest
 
 The separate L01-L15 preparation export uses one bounded origin segment per scheduled candidate and a source/preflight manifest. It contains preflight evidence only; it is not a completed scientific execution bundle and does not manufacture result identities, operations, or aggregate outputs. It performs no transformations or numerical study. The future complete experiment must retain the full operation inventory and all 1,872 experiment-wide aggregates and their origin associations under this logical experiment contract.
 
-## Architectural acceptance and mandatory CP1 carry-forward
+## R1 architectural acceptance and CP1 carry-forward (historical condition)
 
 Architectural acceptance covers the Python `create_bundle_from_parts()` writer and its CF1 equivalence/corruption validation. It does not demonstrate direct populated export from the completed C# logical experiment: the four populated equivalence fixtures are accepted CF1 fixtures, not long-history numerical executions. Before a complete L01-L15 numerical study is authorized, mandatory CP1 must demonstrate:
 
@@ -54,8 +54,14 @@ Architectural acceptance covers the Python `create_bundle_from_parts()` writer a
 - exact accepted scientific identity reconstruction and independent-verifier compatibility with frozen long-history fixture definitions; and
 - a bounded populated long-history pilot, separately authorized by architecture.
 
-This checkpoint is not implemented or executed by the documentation closure. The independent semantic preflight rerun was also not completed; its `--frozen-manifest` option writes the supplied path. The frozen manifest was preserved, and the read-only integrity verifier checked all 45 source/preflight identity bindings and all 1,035 origin-segment sizes/digests. Do not represent that integrity check as a fresh semantic preflight recomputation.
+The direct-export and bounded-pilot checkpoint described above was mandatory at R1 acceptance and was subsequently completed in the separately assigned CP1 draft. The independent semantic preflight rerun for all 45 requests remains incomplete: its `--frozen-manifest` option writes the supplied path. The frozen manifest was preserved, and the read-only integrity verifier checked all 45 source/preflight identity bindings and all 1,035 origin-segment sizes/digests. This integrity check is not a fresh semantic preflight recomputation. CP1 freshly recomputed and independently verified only the three authorized pilot preflights.
+
+## CP1 populated C# export and artifact publication
+
+The validation-only C# runner now projects complete common evidence, ordered origin pairs, and the full aggregate inventory directly from the completed logical experiment. The existing Python parts adapter packages these bounded parts without a monolithic JSON intermediate. F02, F03, F04-late, and F05-delayed direct exports matched the accepted conversions, including canonical segment bytes and identities. L01, L07, and L12 completed as one logical experiment each and passed transport plus independent scientific verification. Segment limits and the manifest bound were unchanged; any oversize or incomplete evidence is rejected.
+
+Completed bundles are staged and atomically published outside the repository in a caller-configurable local content-addressed store keyed by the accepted manifest identity. Publication verifies transport, rejects conflicting identity reuse, records relative file inventory and digests, and distinguishes generated, independently verified, and failed verification states. Filesystem read-only attributes and hashes reduce accidental replacement but are not cryptographic immutability or guaranteed durable storage. The full identities, pilot outcomes, resource measurements, storage consumption, estimates, and reproduction commands are in the [versioned CP1 pilot report](evidence/A2_1_2_2A_3_2_CP1/cp1_pilot_validation_report.v1.json) and [CP1 execution record](A2_1_2_2A_3_2_CP1_EXECUTION_INFRASTRUCTURE_AND_PILOT.md). Complete pilot bundles remain outside Git; only relative inventories and digests are committed.
 
 ## Evidence retention decision
 
-Preserve all currently committed evidence. Retain frozen sources, specifications, known-answer vectors, representative validation fixtures, experiment manifests, validation reports, digests, and reproduction commands in Git. Future complete numerical study bundles belong outside the ordinary Git source tree in a configurable local content-addressed artifact directory with immutable completed bundles; commit their manifests/digests. This is a retention direction only, not a feature implemented by this transport. Do not introduce Git LFS, cloud storage, external services, or Git history rewriting.
+Preserve all currently committed evidence. Retain frozen sources, specifications, known-answer vectors, representative validation fixtures, experiment manifests, validation reports, digests, and reproduction commands in Git. Validation-only local content-addressed storage is now implemented for completed pilot bundles; complete future study bundles likewise belong outside the ordinary Git source tree, with their manifests/digests and relative inventories committed. Local filesystem protection is not cryptographic immutability or guaranteed backup. Do not introduce Git LFS, cloud storage, external services, production persistence, or Git history rewriting.

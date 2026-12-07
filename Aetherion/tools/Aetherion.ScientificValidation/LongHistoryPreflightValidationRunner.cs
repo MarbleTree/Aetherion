@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -109,6 +110,167 @@ internal static class LongHistoryPreflightValidationRunner
         }
 
         Console.WriteLine($"Independent .NET source/import verification passed for {verified} frozen variants; no numerical study executed.");
+    }
+
+    internal static async Task<PilotInputs> PreparePilotAsync(
+        string sourceBundleDirectory,
+        string workRoot,
+        string fixtureId,
+        string variantId)
+    {
+        (string Variant, int EligibleCells) expectedPilot = (fixtureId, variantId) switch
+        {
+            ("L01", "baseline") => ("baseline", 271),
+            ("L07", "compressed-d180") => ("compressed-d180", 270),
+            ("L12", "delayed-d249") => ("delayed-d249", 270),
+            _ => throw new ArgumentOutOfRangeException(nameof(fixtureId), "Only the three architect-authorized CP1 pilots may execute."),
+        };
+        if (variantId != expectedPilot.Variant)
+            throw new ArgumentOutOfRangeException(nameof(variantId), "Pilot fixture/variant pairing is not authorized.");
+
+        string bundle = Path.GetFullPath(sourceBundleDirectory);
+        string work = Path.GetFullPath(workRoot);
+        Directory.CreateDirectory(work);
+        DateOnly[] sessions = ResolveSessions();
+        byte[] dateBytes = await File.ReadAllBytesAsync(Path.Combine(bundle, "long_history_session_dates.txt")).ConfigureAwait(false);
+        string canonicalDates = string.Join('\n', sessions.Select(date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))) + "\n";
+        if (!dateBytes.AsSpan().SequenceEqual(Encoding.ASCII.GetBytes(canonicalDates))
+            || Convert.ToHexStringLower(SHA256.HashData(dateBytes)) != "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6")
+        {
+            throw new InvalidDataException("Pilot source bundle differs from the accepted frozen calendar bytes or digest.");
+        }
+
+        using JsonDocument sourceManifest = JsonDocument.Parse(await File.ReadAllBytesAsync(
+            Path.Combine(bundle, "long_history_source_manifest.v1.json")).ConfigureAwait(false));
+        using JsonDocument frozenManifest = JsonDocument.Parse(await File.ReadAllBytesAsync(
+            Path.Combine(bundle, "long_history_frozen_fixture_manifest.v1.json")).ConfigureAwait(false));
+        JsonElement sourceEntry = sourceManifest.RootElement.GetProperty("sources").EnumerateArray()
+            .Single(entry => entry.GetProperty("fixtureId").GetString() == fixtureId
+                && entry.GetProperty("variantId").GetString() == variantId);
+        JsonElement frozenEntry = frozenManifest.RootElement.GetProperty("sources").EnumerateArray()
+            .Single(entry => entry.GetProperty("fixtureId").GetString() == fixtureId
+                && entry.GetProperty("variantId").GetString() == variantId);
+        string csvFile = sourceEntry.GetProperty("csvFile").GetString()
+            ?? throw new InvalidDataException("Frozen source filename is missing.");
+        if (frozenEntry.GetProperty("csvFile").GetString() != csvFile)
+            throw new InvalidDataException("Frozen source and source-generator manifests name different CSV files.");
+        byte[] sourceBytes = await File.ReadAllBytesAsync(Path.Combine(bundle, csvFile)).ConfigureAwait(false);
+        string sourceSha256 = Convert.ToHexStringLower(SHA256.HashData(sourceBytes));
+        if (sourceSha256 != sourceEntry.GetProperty("csvSha256").GetString()
+            || sourceSha256 != frozenEntry.GetProperty("sourceCsvSha256").GetString()
+            || sourceBytes.Length != sourceEntry.GetProperty("csvBytes").GetInt32()
+            || sourceBytes.Length != frozenEntry.GetProperty("csvBytes").GetInt32())
+        {
+            throw new InvalidDataException($"{fixtureId}/{variantId}: frozen source bytes differ from both accepted manifests.");
+        }
+
+        string fixtureWork = Path.Combine(work, fixtureId, variantId);
+        Directory.CreateDirectory(fixtureWork);
+        string localSourcePath = Path.Combine(fixtureWork, "source.csv");
+        await File.WriteAllBytesAsync(localSourcePath, sourceBytes).ConfigureAwait(false);
+        string importConfigurationPath = Path.Combine(fixtureWork, "import.json");
+        await File.WriteAllTextAsync(
+            importConfigurationPath,
+            CreateImportConfiguration(fixtureId, variantId, includeMissingSessionWarning: variantId == "compressed-d180"),
+            new UTF8Encoding(false)).ConfigureAwait(false);
+
+        Stopwatch importTimer = Stopwatch.StartNew();
+        HistoricalDatasetImportOutcome importOutcome = await new HistoricalDatasetImportWorkflow()
+            .ImportAsync(importConfigurationPath, CancellationToken.None)
+            .ConfigureAwait(false);
+        importTimer.Stop();
+        HistoricalDatasetImportResult importedResult = importOutcome.StoredImport.Result;
+        if (!importedResult.Succeeded)
+            throw new InvalidOperationException($"{fixtureId}/{variantId}: frozen source import failed authoritative validation.");
+        VerifyImportedFixtureValues(fixtureId, importedResult.Observations, sessions);
+
+        int expectedObservationCount = variantId == "compressed-d180" ? SourceHistoryCount - 1 : SourceHistoryCount;
+        if (importedResult.Observations.Length != expectedObservationCount
+            || expectedObservationCount != frozenEntry.GetProperty("observationCount").GetInt32())
+        {
+            throw new InvalidDataException($"{fixtureId}/{variantId}: observation count differs from the frozen source contract.");
+        }
+        foreach (HistoricalDatasetObservation observation in importedResult.Observations)
+        {
+            int ordinal = Array.IndexOf(sessions, observation.SessionDate);
+            int expectedRow = variantId == "compressed-d180"
+                ? ordinal < 180 ? ordinal + 2 : ordinal + 1
+                : ordinal + 2;
+            DateTimeOffset expectedAvailability = variantId == "delayed-d249" && ordinal == 249
+                ? new DateTimeOffset(2023, 1, 3, 23, 0, 0, TimeSpan.Zero)
+                : new DateTimeOffset(observation.SessionDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).AddHours(22);
+            if (observation.SourceRowNumber != expectedRow
+                || observation.DataAvailableAtUtc != expectedAvailability
+                || observation.DataAvailableAtUtc?.Offset != TimeSpan.Zero
+                || observation.ProviderRevisionId != $"aetherion.synthetic.long-window.v1:{ordinal:D4}")
+            {
+                throw new InvalidDataException($"{fixtureId}/{variantId}: authoritative imported mapping differs at scheduled ordinal {ordinal}.");
+            }
+        }
+
+        byte[] importIdDigest = SHA256.HashData(Encoding.UTF8.GetBytes(fixtureId + ":" + variantId));
+        string importId = "import-" + Convert.ToHexStringLower(importIdDigest.AsSpan(0, 16));
+        HistoricalDatasetArtifactStore artifactStore = new(Path.Combine(fixtureWork, "historical-store"));
+        await artifactStore.SaveAsync(
+            importId,
+            new DateTimeOffset(2026, 12, 2, 0, 0, 0, TimeSpan.Zero),
+            sourceBytes,
+            importedResult,
+            CancellationToken.None).ConfigureAwait(false);
+        HistoricalDatasetStoredImport imported = await artifactStore.GetAsync(importId, CancellationToken.None).ConfigureAwait(false);
+        string datasetFingerprint = imported.Result.ResearchFingerprint.Value;
+        if (importId != frozenEntry.GetProperty("importId").GetString()
+            || datasetFingerprint != frozenEntry.GetProperty("datasetFingerprint").GetString()
+            || imported.Result.SourceSha256 != sourceSha256)
+        {
+            throw new InvalidDataException($"{fixtureId}/{variantId}: authoritative import identity differs from the frozen manifest.");
+        }
+
+        WindowSensitivityOriginScheduleRequest schedule = new(
+            sessions[62],
+            sessions[SourceHistoryCount - 1],
+            21,
+            sessions[SourceHistoryCount - 1],
+            includeTerminalScheduledOrigin: true);
+        WindowSensitivitySpecificationRequest specificationRequest = CreateSpecification(imported, schedule);
+        Stopwatch preflightTimer = Stopwatch.StartNew();
+        WindowSensitivityPreflightResult preflight = await new WindowSensitivityPreflightWorkflow()
+            .PrepareAsync(new WindowSensitivityPreflightRequest(Path.Combine(fixtureWork, "historical-store"), specificationRequest))
+            .ConfigureAwait(false);
+        preflightTimer.Stop();
+        if (!preflight.Succeeded || preflight.Specification is null || preflight.PreflightIdentity is null)
+            throw new InvalidOperationException($"{fixtureId}/{variantId}: authoritative pilot preflight failed: {string.Join(';', preflight.DiagnosticCodes)}");
+        int[] expectedOrdinals = Enumerable.Range(0, 22).Select(index => 62 + 21 * index)
+            .Append(SourceHistoryCount - 1)
+            .ToArray();
+        int eligibleCells = preflight.Candidates.Sum(candidate => candidate.Configurations.Count(
+            cell => cell.EligibilityStatus == WindowSensitivityEligibilityStatus.Eligible));
+        if (preflight.Candidates.Length != expectedOrdinals.Length
+            || !preflight.Candidates.Select(candidate => Array.FindIndex(sessions, date => date == candidate.Origin.SessionDate))
+                .SequenceEqual(expectedOrdinals)
+            || eligibleCells != expectedPilot.EligibleCells
+            || preflight.Specification.SpecificationIdentity != frozenEntry.GetProperty("specificationIdentity").GetString()
+            || preflight.PreflightIdentity != frozenEntry.GetProperty("preflightIdentity").GetString())
+        {
+            throw new InvalidDataException($"{fixtureId}/{variantId}: reconstructed schedule, eligibility or preflight identity differs from frozen evidence.");
+        }
+
+        return new PilotInputs(
+            fixtureId,
+            variantId,
+            csvFile,
+            sourceSha256,
+            importId,
+            datasetFingerprint,
+            expectedObservationCount,
+            expectedPilot.EligibleCells,
+            importTimer.Elapsed.TotalMilliseconds,
+            preflightTimer.Elapsed.TotalMilliseconds,
+            sessions,
+            imported,
+            specificationRequest,
+            preflight,
+            ProjectSource(imported));
     }
 
     public static async Task RunAsync(string sourceBundleDirectory, string workRoot, string outputDirectory)
@@ -329,6 +491,23 @@ internal static class LongHistoryPreflightValidationRunner
 
         Console.WriteLine($"Authoritative preflight completed for {completed} standard/variant requests; numerical execution was not invoked.");
     }
+
+    internal sealed record PilotInputs(
+        string FixtureId,
+        string VariantId,
+        string CsvFile,
+        string SourceSha256,
+        string ImportId,
+        string DatasetFingerprint,
+        int ObservationCount,
+        int ExpectedEligibleCells,
+        double ImportMilliseconds,
+        double PreflightMilliseconds,
+        DateOnly[] Sessions,
+        HistoricalDatasetStoredImport Imported,
+        WindowSensitivitySpecificationRequest SpecificationRequest,
+        WindowSensitivityPreflightResult Preflight,
+        object SourceEvidence);
 
     private static object ProjectFixture(
         string fixtureId,

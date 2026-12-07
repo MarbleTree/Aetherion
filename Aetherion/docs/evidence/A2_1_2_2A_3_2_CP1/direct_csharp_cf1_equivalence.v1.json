@@ -1,0 +1,88 @@
+{
+  "allPassed": true,
+  "fixtureCount": 4,
+  "results": [
+    {
+      "aggregateCount": 1872,
+      "canonicalSegmentsByteIdentical": true,
+      "convertedVerificationSeconds": 18.530614,
+      "directVerificationSeconds": 18.702659,
+      "elapsedSeconds": 40.59225790000346,
+      "fixtureId": "F02",
+      "identities": {
+        "aggregate": "aetherion.a2.segmented-aggregate-evidence.v1:76cc6e8b3ae48792290780877542940a728950f33c6de9eaa97f7747e25d51a0",
+        "executionPolicy": "aetherion.a2.window-sensitivity-execution-policy.v1:1438da7c4f2821a762c0d3e4fac8aa050b66590fdb4cae170c6ce684c2460c0f",
+        "experiment": "aetherion.a2.segmented-cf1-experiment.v1:80e8892ac084d5cdfa94c94fd0bd30be327e562f9d57174f5145f30d8fd729d3",
+        "numericalResult": "aetherion.a2.window-sensitivity-numerical-result.v1:6dc720d338a04af45cc3f40b329e3ccf86a243624c4feacf50fad00f5df87913",
+        "preflight": "aetherion.a2.window-sensitivity-preflight.v1:b3848a23957e9c01efe241300accc1bd927ec28efccc1bccc2f8572e817cc687",
+        "resultContent": "aetherion.a2.window-sensitivity-result-content.v1:e740cf85033379454ea30b2e5ca1e01c8c1c430a7bf9bc1dca51e2b4e686a632",
+        "specification": "aetherion.a2.window-sensitivity-specification.v1:1e2c85f37fb6b617fc20ec6b289dfd571147653f2a33f4fc3a29b8f66d01f5a7"
+      },
+      "numericalOperationCount": 2060,
+      "originCount": 1,
+      "successfulCellCount": 16
+    },
+    {
+      "aggregateCount": 1872,
+      "canonicalSegmentsByteIdentical": true,
+      "convertedVerificationSeconds": 59.017398,
+      "directVerificationSeconds": 59.300477,
+      "elapsedSeconds": 127.89486260000558,
+      "fixtureId": "F03",
+      "identities": {
+        "aggregate": "aetherion.a2.segmented-aggregate-evidence.v1:b10fd71062d58f31d2ed2265af136d4aed332f727cae35c9c9a1320ecf17205e",
+        "executionPolicy": "aetherion.a2.window-sensitivity-execution-policy.v1:21b58e8e29b13cc06bc214a546ec66d3ab696b944dcff4165fb28ff2794b13bf",
+        "experiment": "aetherion.a2.segmented-cf1-experiment.v1:74e680d904f3f71bdfbbd47a7b316c06ad8c8da3c72cbb491e7247b8bd28ee3a",
+        "numericalResult": "aetherion.a2.window-sensitivity-numerical-result.v1:51ffe88c18e907d005cac2f6d03dae13b5b431e14473c4d965e28248342a982e",
+        "preflight": "aetherion.a2.window-sensitivity-preflight.v1:c7c0a17d4997d423997cbbf8f91fcec939ff40b3f8095e75777fdad28bc3a45d",
+        "resultContent": "aetherion.a2.window-sensitivity-result-content.v1:13000e458bff88246142edddc438b89979f7c3865b57be033cb397ad94cd5f36",
+        "specification": "aetherion.a2.window-sensitivity-specification.v1:19105ba83b1950ddeb8e420e825c5745f20b19c8773302937dde98d45bf0b563"
+      },
+      "numericalOperationCount": 2248,
+      "originCount": 2,
+      "successfulCellCount": 32
+    },
+    {
+      "aggregateCount": 1872,
+      "canonicalSegmentsByteIdentical": true,
+      "convertedVerificationSeconds": 16.913536,
+      "directVerificationSeconds": 17.02106,
+      "elapsedSeconds": 36.392344100007904,
+      "fixtureId": "F04-late",
+      "identities": {
+        "aggregate": "aetherion.a2.segmented-aggregate-evidence.v1:e8bb81c6ddae22614a2e206442e537076db5da64f0767976f1d3214c5bfe2a4e",
+        "executionPolicy": "aetherion.a2.window-sensitivity-execution-policy.v1:8e3d1e686f5f1ca60a6be0d02a5c33b67d9c60e7c8433be9fba20b5a1a12f2c3",
+        "experiment": "aetherion.a2.segmented-cf1-experiment.v1:386374c81ef8bc0d5b3975095a6a0af584dcda44cf832aa4881114007f8e1223",
+        "numericalResult": "aetherion.a2.window-sensitivity-numerical-result.v1:115561cbb9353bed822fae0fcbfc8b154623a7fedc354903fc82be220a0f1f59",
+        "preflight": "aetherion.a2.window-sensitivity-preflight.v1:cc37a9853091861f5835fa6d2df72def1905dcfd3d670cdacba59aba86d3d40c",
+        "resultContent": "aetherion.a2.window-sensitivity-result-content.v1:b548bc8e6c03be369c3cccca79d0997f783b413fcfe6dcba8e7a360926afb40a",
+        "specification": "aetherion.a2.window-sensitivity-specification.v1:99450420d5d909b5e52e141103a5859257c403953886839e51606a15e8b0ea19"
+      },
+      "numericalOperationCount": 1089,
+      "originCount": 1,
+      "successfulCellCount": 15
+    },
+    {
+      "aggregateCount": 1872,
+      "canonicalSegmentsByteIdentical": true,
+      "convertedVerificationSeconds": 31.919083,
+      "directVerificationSeconds": 32.139723,
+      "elapsedSeconds": 69.41711190000933,
+      "fixtureId": "F05-delayed",
+      "identities": {
+        "aggregate": "aetherion.a2.segmented-aggregate-evidence.v1:3fc0b45cc5f99bcd38db04c32bfd9ac254b263573f3e2c185380bf0b51b1850c",
+        "executionPolicy": "aetherion.a2.window-sensitivity-execution-policy.v1:3ef9cc083a21b0e19498f01741b42852829786a9c29fecc44363539a5510069c",
+        "experiment": "aetherion.a2.segmented-cf1-experiment.v1:35273e901feb2501b58f96cdec370b2f4f420269a416d4ebfbb43f0906ff39d8",
+        "numericalResult": "aetherion.a2.window-sensitivity-numerical-result.v1:f479a2f5b45218b803f2c10246f7b586bc417f328f9da291e1465f20c646b48e",
+        "preflight": "aetherion.a2.window-sensitivity-preflight.v1:cae56ef9a4ebfcbac4269baffd9ea21acf290da82c8fc121ea6555c2f3849d0d",
+        "resultContent": "aetherion.a2.window-sensitivity-result-content.v1:37b2f648de16eeb0171d878d32c932049078a99b8f16c98dc049bea6d2947b16",
+        "specification": "aetherion.a2.window-sensitivity-specification.v1:9694bec48ba0fa0663953703105f5d28424cf0ada8b4c5616e73c4f8406e15de"
+      },
+      "numericalOperationCount": 2122,
+      "originCount": 2,
+      "successfulCellCount": 24
+    }
+  ],
+  "schema": "aetherion.a2.direct-csharp-segmented-export-validation.v1",
+  "schemaVersion": 1
+}

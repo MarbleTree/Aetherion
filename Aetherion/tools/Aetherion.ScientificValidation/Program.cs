@@ -56,9 +56,21 @@ internal static class Program
                 return 0;
             }
 
+            if (args.Length == 4 && args[0] == "window-sensitivity-direct-export")
+            {
+                await WindowSensitivityValidationRunner.RunDirectExportValidationAsync(args[1], args[2], args[3]).ConfigureAwait(false);
+                return 0;
+            }
+
             if (args.Length == 4 && args[0] == "long-history-preflight")
             {
                 await LongHistoryPreflightValidationRunner.RunAsync(args[1], args[2], args[3]).ConfigureAwait(false);
+                return 0;
+            }
+
+            if (args.Length == 6 && args[0] == "long-history-pilot")
+            {
+                await LongHistoryPilotExecutionRunner.RunAsync(args[1], args[2], args[3], args[4], args[5]).ConfigureAwait(false);
                 return 0;
             }
 
@@ -68,7 +80,7 @@ internal static class Program
                 return 0;
             }
 
-            Console.Error.WriteLine("Usage: study <work-root> <output.json> | resource <candidate-count> <work-root> <output.json> | identity <work-root> <output.json> | window-sensitivity <work-root> <output-directory> | long-history-source-verify <source-bundle> <work-root> | long-history-preflight <source-bundle> <work-root> <output-directory>");
+            Console.Error.WriteLine("Usage: study <work-root> <output.json> | resource <candidate-count> <work-root> <output.json> | identity <work-root> <output.json> | window-sensitivity <work-root> <output-directory> | window-sensitivity-direct-export <work-root> <monolithic-output-directory> <parts-directory> | long-history-source-verify <source-bundle> <work-root> | long-history-preflight <source-bundle> <work-root> <output-directory> | long-history-pilot <source-bundle> <work-root> <output-directory> <fixture-id> <variant-id>");
             return 2;
         }
         catch (Exception exception)
