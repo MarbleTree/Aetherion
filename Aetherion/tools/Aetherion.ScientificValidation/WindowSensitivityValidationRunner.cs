@@ -57,7 +57,34 @@ internal static class WindowSensitivityValidationRunner
         }
     }
 
-    private static async Task ExportRunAsync(FixtureRun run, string workRoot, string outputDirectory)
+    public static async Task RunDirectExportValidationAsync(string workRoot, string outputDirectory, string partsDirectory)
+    {
+        string fullWorkRoot = Path.GetFullPath(workRoot);
+        string fullOutputDirectory = Path.GetFullPath(outputDirectory);
+        string fullPartsDirectory = Path.GetFullPath(partsDirectory);
+        Directory.CreateDirectory(fullWorkRoot);
+        Directory.CreateDirectory(fullOutputDirectory);
+        Directory.CreateDirectory(fullPartsDirectory);
+
+        FixtureRun[] runs =
+        [
+            new("F02", [255], null, null, "Complete 16-cell matrix at 256 observations."),
+            new("F03", [255, 276], null, null, "Two origins with different rolling and expanding fitting supports."),
+            new("F04-late", [255], null, null, "Recoverable residual-metrics failure after successful transformation and signal metrics.", false, true),
+            new("F05-delayed", [251, 272], null, (249, new DateTimeOffset(2023, 1, 3, 23, 0, 0, TimeSpan.Zero)), "Strict delayed availability at the exact origin cutoff."),
+        ];
+
+        foreach (FixtureRun run in runs)
+        {
+            await ExportRunAsync(
+                run,
+                fullWorkRoot,
+                fullOutputDirectory,
+                Path.Combine(fullPartsDirectory, run.Identifier)).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task ExportRunAsync(FixtureRun run, string workRoot, string outputDirectory, string? directPartsDirectory = null)
     {
         UsEquityTradingCalendar calendar = new("NYSE", [ExceptionalClosure]);
         DateOnly[] sessions = GenerateSessions(calendar, SourceObservationCount);
@@ -163,55 +190,72 @@ internal static class WindowSensitivityValidationRunner
             || (!injectFailure && execution.Status != WindowSensitivityExecutionLifecycleStatus.Completed))
             throw new InvalidOperationException($"{run.Identifier}: unexpected execution status {execution.Status}: {string.Join(';', execution.FailureCodes)}");
 
+        object fixtureEvidence = new
+        {
+            id = run.Identifier,
+            description = run.Description,
+            scheduledOrdinals = run.Ordinals,
+            omittedScheduledOrdinal = run.OmittedOrdinal,
+            delayedAvailability = run.AvailabilityOverride is { } delayed
+                ? new { scheduledOrdinal = delayed.Ordinal, availableAtUtc = delayed.AvailableAtUtc.ToString("O", CultureInfo.InvariantCulture) }
+                : null,
+            sourceCsvSha256 = Convert.ToHexStringLower(SHA256.HashData(sourceBytes)),
+            maximumExportBytes = MaximumFixtureBytes,
+            maximumCompressedExportBytes = MaximumCompressedFixtureBytes,
+            productionExecutionUsed = true,
+            fullStudyExecuted = false,
+        };
+
+        object sourceEvidence = new
+        {
+            importId = imported.ImportId,
+            importedAtUtc = imported.ImportedAtUtc,
+            sourceFingerprint = imported.Result.ResearchFingerprint.Value,
+            sourceChecksumSha256 = imported.Result.SourceSha256,
+            calendarIdentifier = imported.Result.Specification.CalendarIdentifier,
+            calendarVersion = imported.Result.Specification.CalendarVersion,
+            exceptionalClosures = imported.Result.Specification.ExceptionalCalendarClosures,
+            availabilityPolicy = imported.Result.Specification.AvailabilityPolicy,
+            observationCount = imported.Result.Observations.Length,
+            observations = imported.Result.Observations.Select(observation => new
+            {
+                observation.SourceRowNumber,
+                sessionDate = observation.SessionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                open = observation.Open.ToString("G29", CultureInfo.InvariantCulture),
+                high = observation.High.ToString("G29", CultureInfo.InvariantCulture),
+                low = observation.Low.ToString("G29", CultureInfo.InvariantCulture),
+                close = observation.Close.ToString("G29", CultureInfo.InvariantCulture),
+                adjustedClose = observation.NormalizedAdjustedClose?.ToString("G29", CultureInfo.InvariantCulture),
+                volume = observation.Volume.ToString("G29", CultureInfo.InvariantCulture),
+                availableAtUtc = observation.DataAvailableAtUtc?.ToString("O", CultureInfo.InvariantCulture),
+                providerRevisionId = observation.ProviderRevisionId,
+            }).ToArray(),
+            scheduledSessions = sessions.Select((date, ordinal) => new { ordinal, sessionDate = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }).ToArray(),
+        };
+        object preflightEvidence = ProjectPreflight(preflight);
+        object executionEvidence = ProjectExecution(execution, preflight.Specification!, run.Identifier == "F02");
         object evidence = new
         {
             schema = "aetherion.a2.window-sensitivity-semantic-evidence.v1",
             schemaVersion = 1,
-            fixture = new
-            {
-                id = run.Identifier,
-                description = run.Description,
-                scheduledOrdinals = run.Ordinals,
-                omittedScheduledOrdinal = run.OmittedOrdinal,
-                delayedAvailability = run.AvailabilityOverride is { } delayed
-                    ? new { scheduledOrdinal = delayed.Ordinal, availableAtUtc = delayed.AvailableAtUtc.ToString("O", CultureInfo.InvariantCulture) }
-                    : null,
-                sourceCsvSha256 = Convert.ToHexStringLower(SHA256.HashData(sourceBytes)),
-                maximumExportBytes = MaximumFixtureBytes,
-                maximumCompressedExportBytes = MaximumCompressedFixtureBytes,
-                productionExecutionUsed = true,
-                fullStudyExecuted = false,
-            },
-            source = new
-            {
-                importId = imported.ImportId,
-                importedAtUtc = imported.ImportedAtUtc,
-                sourceFingerprint = imported.Result.ResearchFingerprint.Value,
-                sourceChecksumSha256 = imported.Result.SourceSha256,
-                calendarIdentifier = imported.Result.Specification.CalendarIdentifier,
-                calendarVersion = imported.Result.Specification.CalendarVersion,
-                exceptionalClosures = imported.Result.Specification.ExceptionalCalendarClosures,
-                availabilityPolicy = imported.Result.Specification.AvailabilityPolicy,
-                observationCount = imported.Result.Observations.Length,
-                observations = imported.Result.Observations.Select(observation => new
-                {
-                    observation.SourceRowNumber,
-                    sessionDate = observation.SessionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    open = observation.Open.ToString("G29", CultureInfo.InvariantCulture),
-                    high = observation.High.ToString("G29", CultureInfo.InvariantCulture),
-                    low = observation.Low.ToString("G29", CultureInfo.InvariantCulture),
-                    close = observation.Close.ToString("G29", CultureInfo.InvariantCulture),
-                    adjustedClose = observation.NormalizedAdjustedClose?.ToString("G29", CultureInfo.InvariantCulture),
-                    volume = observation.Volume.ToString("G29", CultureInfo.InvariantCulture),
-                    availableAtUtc = observation.DataAvailableAtUtc?.ToString("O", CultureInfo.InvariantCulture),
-                    providerRevisionId = observation.ProviderRevisionId,
-                }).ToArray(),
-                scheduledSessions = sessions.Select((date, ordinal) => new { ordinal, sessionDate = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }).ToArray(),
-            },
+            fixture = fixtureEvidence,
+            source = sourceEvidence,
             specificationRequest,
-            preflight = ProjectPreflight(preflight),
-            execution = ProjectExecution(execution, preflight.Specification!, run.Identifier == "F02"),
+            preflight = preflightEvidence,
+            execution = executionEvidence,
         };
+
+        if (directPartsDirectory is not null)
+        {
+            await WriteSegmentedPartsAsync(
+                directPartsDirectory,
+                fixtureEvidence,
+                sourceEvidence,
+                specificationRequest,
+                preflight,
+                execution,
+                includeNumericalIdentityTrace: run.Identifier == "F02").ConfigureAwait(false);
+        }
 
         string outputPath = Path.Combine(outputDirectory, run.Identifier + ".json.gz");
         await using MemoryStream bounded = new();
@@ -272,15 +316,21 @@ internal static class WindowSensitivityValidationRunner
                 30_000));
     }
 
-    internal static object ProjectPreflight(WindowSensitivityPreflightResult result) => new
+    internal static object ProjectPreflight(WindowSensitivityPreflightResult result)
     {
-        status = result.Status,
-        preflightIdentity = result.PreflightIdentity,
-        specification = result.Specification is null ? null : ProjectPreflightSpecification(result.Specification),
-        expectedRetentionCounts = result.ExpectedRetentionCounts,
-        actualRetentionCounts = result.ActualRetentionCounts,
-        candidates = result.Candidates.Select(ProjectPreflightCandidate).ToArray(),
-        diagnosticCodes = result.DiagnosticCodes,
+        Dictionary<string, object?> evidence = ProjectPreflightCommon(result);
+        evidence.Add("candidates", result.Candidates.Select(ProjectPreflightCandidate).ToArray());
+        return evidence;
+    }
+
+    internal static Dictionary<string, object?> ProjectPreflightCommon(WindowSensitivityPreflightResult result) => new()
+    {
+        ["status"] = result.Status,
+        ["preflightIdentity"] = result.PreflightIdentity,
+        ["specification"] = result.Specification is null ? null : ProjectPreflightSpecification(result.Specification),
+        ["expectedRetentionCounts"] = result.ExpectedRetentionCounts,
+        ["actualRetentionCounts"] = result.ActualRetentionCounts,
+        ["diagnosticCodes"] = result.DiagnosticCodes,
     };
 
     internal static object ProjectPreflightSpecification(WindowSensitivitySpecification specification) => new
@@ -369,28 +419,39 @@ internal static class WindowSensitivityValidationRunner
         }).ToArray(),
     };
 
-    private static object ProjectExecution(
+    internal static object ProjectExecution(
         WindowSensitivityExecutionResult result,
         WindowSensitivitySpecification specification,
-        bool includeNumericalIdentityTrace) => new
+        bool includeNumericalIdentityTrace)
     {
-        result.Status,
-        result.PreflightIdentity,
-        result.ExecutionPolicyIdentity,
-        result.NumericalResultIdentity,
-        result.ResultContentIdentity,
-        numericalIdentityTrace = includeNumericalIdentityTrace
+        Dictionary<string, object?> evidence = ProjectExecutionCommon(result, specification, includeNumericalIdentityTrace);
+        evidence.Add("candidates", result.Candidates.Select(ProjectExecutionCandidate).ToArray());
+        evidence.Add("aggregates", result.Aggregates.Select(ProjectExecutionAggregate).ToArray());
+        return evidence;
+    }
+
+    internal static Dictionary<string, object?> ProjectExecutionCommon(
+        WindowSensitivityExecutionResult result,
+        WindowSensitivitySpecification specification,
+        bool includeNumericalIdentityTrace) => new()
+    {
+        ["status"] = result.Status,
+        ["preflightIdentity"] = result.PreflightIdentity,
+        ["executionPolicyIdentity"] = result.ExecutionPolicyIdentity,
+        ["numericalResultIdentity"] = result.NumericalResultIdentity,
+        ["resultContentIdentity"] = result.ResultContentIdentity,
+        ["numericalIdentityTrace"] = includeNumericalIdentityTrace
             ? ProjectIdentityTrace(WindowSensitivityExecutionIdentity.TraceNumericalResultIdentity(
                 specification, result.PreflightIdentity!, result.Candidates, result.Aggregates, result.DependencyEvidence!))
             : null,
-        resultContentIdentityTrace = includeNumericalIdentityTrace
+        ["resultContentIdentityTrace"] = includeNumericalIdentityTrace
             ? ProjectIdentityTrace(WindowSensitivityExecutionIdentity.TraceResultContentIdentity(
                 result.NumericalResultIdentity!, result.Status, result.Candidates, result.Aggregates,
                 result.FailureCodes, operationEvidence: result.NumericalOperations))
             : null,
-        effectiveExecutionResourcePolicy = WindowSensitivityExecutionResourcePolicy.Default,
-        result.FailureCodes,
-        dependencyEvidence = result.DependencyEvidence is null ? null : new
+        ["effectiveExecutionResourcePolicy"] = WindowSensitivityExecutionResourcePolicy.Default,
+        ["failureCodes"] = result.FailureCodes,
+        ["dependencyEvidence"] = result.DependencyEvidence is null ? null : new
         {
             result.DependencyEvidence.SourceCommit,
             result.DependencyEvidence.SourceEvidenceProvenance,
@@ -407,168 +468,170 @@ internal static class WindowSensitivityValidationRunner
             result.DependencyEvidence.ProcessArchitecture,
             result.DependencyEvidence.OperatingSystemArchitecture,
         },
-        expectedRetentionCounts = result.ExpectedRetentionCounts,
-        actualRetentionCounts = result.ActualRetentionCounts,
-        numericalOperations = result.NumericalOperations,
-        candidates = result.Candidates.Select(candidate => new
+        ["expectedRetentionCounts"] = result.ExpectedRetentionCounts,
+        ["actualRetentionCounts"] = result.ActualRetentionCounts,
+        ["numericalOperations"] = result.NumericalOperations,
+    };
+
+    internal static object ProjectExecutionCandidate(WindowSensitivityCandidateExecution candidate) => new
+    {
+        origin = candidate.Preflight.Origin,
+        informationCutoffUtc = candidate.Preflight.InformationCutoffUtc,
+        populations = candidate.Populations.Select(population => new
         {
-            origin = candidate.Preflight.Origin,
-            informationCutoffUtc = candidate.Preflight.InformationCutoffUtc,
-            populations = candidate.Populations.Select(population => new
+            population.Eligibility.PopulationKey,
+            population.Eligibility.PopulationIdentity,
+            population.Eligibility.Eligible,
+            population.State,
+            population.RealizedMember,
+            population.RealizedPopulationIdentity,
+        }).ToArray(),
+        configurations = candidate.Configurations.Select((cell, configurationIndex) => new
+        {
+            configurationIndex,
+            cell.Preflight.Configuration.WindowIdentifier,
+            cell.Preflight.Configuration.ExperimentIdentifier,
+            cell.Preflight.CombinedConfigurationIdentity,
+            cell.Status,
+            cell.FailureCode,
+            cell.DiagnosticCodes,
+            cell.WarningCodes,
+            transformation = cell.Transformation is null ? null : new
             {
-                population.Eligibility.PopulationKey,
-                population.Eligibility.PopulationIdentity,
-                population.Eligibility.Eligible,
-                population.State,
-                population.RealizedMember,
-                population.RealizedPopulationIdentity,
+                metadata = cell.Transformation.Metadata,
+                transformedSignal = ProjectSeries(cell.Transformation.TransformedSignal),
+                residualSignal = ProjectSeries(cell.Transformation.ResidualSignal),
+                omittedFittingPrefixCoordinates = cell.Transformation.OmittedFittingPrefixCoordinates,
+                omittedFittingPrefixMappings = cell.Transformation.OmittedFittingPrefixMappings.Select(ProjectMapping).ToArray(),
+            },
+            operations = new[]
+            {
+                ProjectMetricOperation(cell.SignalMetrics),
+                ProjectMetricOperation(cell.ResidualMetrics),
+                ProjectMetricOperation(cell.FirstDifferenceMetrics),
+                ProjectMetricOperation(cell.SecondDifferenceMetrics),
+            },
+        }).ToArray(),
+        realizedSupports = candidate.RealizedSupports.Select(support => new
+        {
+            expectedSupportKey = support.Expected.SupportKey,
+            expectedRole = support.Expected.Role,
+            expectedDomain = support.Expected.Domain,
+            expectedConfigurationIndexes = support.Expected.ConfigurationIndexes,
+            expectedState = support.Expected.ExpectedState,
+            expectedUnavailableReasonCode = support.Expected.UnavailableReasonCode,
+            expectedSupportIdentity = support.Expected.ExpectedSupportIdentity,
+            support.State,
+            support.UnavailableReasonCode,
+            support.Identity,
+            points = support.Points.Select(point => new
+            {
+                point.AuthoritativeKey,
+                operands = point.Operands.Select(operand => new { operand.Expected.ConfigurationIndex, operand.LocalIndex, operand.Value }).ToArray(),
+                evaluatedValues = point.EvaluatedValues,
             }).ToArray(),
-            configurations = candidate.Configurations.Select((cell, configurationIndex) => new
+        }).ToArray(),
+        c01Comparisons = candidate.C01Comparisons.Select(comparison => new
+        {
+            comparison.PopulationKey,
+            comparison.WindowIdentifier,
+            comparison.TransformedIdentifier,
+            metrics = comparison.Metrics.Select(ProjectComparisonMetric).ToArray(),
+            supports = comparison.Supports.Select(support => new
             {
-                configurationIndex,
-                cell.Preflight.Configuration.WindowIdentifier,
-                cell.Preflight.Configuration.ExperimentIdentifier,
-                cell.Preflight.CombinedConfigurationIdentity,
-                cell.Status,
-                cell.FailureCode,
-                cell.DiagnosticCodes,
-                cell.WarningCodes,
-                transformation = cell.Transformation is null ? null : new
-                {
-                    metadata = cell.Transformation.Metadata,
-                    transformedSignal = ProjectSeries(cell.Transformation.TransformedSignal),
-                    residualSignal = ProjectSeries(cell.Transformation.ResidualSignal),
-                    omittedFittingPrefixCoordinates = cell.Transformation.OmittedFittingPrefixCoordinates,
-                    omittedFittingPrefixMappings = cell.Transformation.OmittedFittingPrefixMappings.Select(ProjectMapping).ToArray(),
-                },
-                operations = new[]
-                {
-                    ProjectMetricOperation(cell.SignalMetrics),
-                    ProjectMetricOperation(cell.ResidualMetrics),
-                    ProjectMetricOperation(cell.FirstDifferenceMetrics),
-                    ProjectMetricOperation(cell.SecondDifferenceMetrics),
-                },
-            }).ToArray(),
-            realizedSupports = candidate.RealizedSupports.Select(support => new
-            {
-                expectedSupportKey = support.Expected.SupportKey,
-                expectedRole = support.Expected.Role,
-                expectedDomain = support.Expected.Domain,
-                expectedConfigurationIndexes = support.Expected.ConfigurationIndexes,
-                expectedState = support.Expected.ExpectedState,
-                expectedUnavailableReasonCode = support.Expected.UnavailableReasonCode,
-                expectedSupportIdentity = support.Expected.ExpectedSupportIdentity,
+                support.Expected.SupportKey,
+                support.Expected.Role,
+                support.Expected.Domain,
+                support.Expected.ExpectedSupportIdentity,
                 support.State,
-                support.UnavailableReasonCode,
                 support.Identity,
-                points = support.Points.Select(point => new
+            }).ToArray(),
+        }).ToArray(),
+        c02Comparisons = candidate.C02Comparisons.Select(comparison => new
+        {
+            comparison.PopulationKey,
+            comparison.AlternateWindow,
+            comparison.Transformation,
+            comparison.ReferenceFittingSupportIdentity,
+            comparison.ComparisonFittingSupportIdentity,
+            comparison.ReferenceOutputLength,
+            comparison.ComparisonOutputLength,
+            comparison.ReferenceFittingStart,
+            comparison.ComparisonFittingStart,
+            metrics = comparison.Metrics,
+        }).ToArray(),
+        c03Comparisons = candidate.C03Comparisons.Select(comparison => new
+        {
+            comparison.PopulationKey,
+            comparison.AlternateWindow,
+            comparison.Transformation,
+            comparison.Primary,
+            domains = comparison.Domains.Select(domain => new
+            {
+                domain.Domain,
+                domain.ExpectedIdentity,
+                domain.RealizedIdentity,
+                domain.ExpectedCount,
+                metric = ProjectComparisonMetric(domain.Metric),
+                points = domain.Points.Select(point => new
                 {
                     point.AuthoritativeKey,
-                    operands = point.Operands.Select(operand => new { operand.Expected.ConfigurationIndex, operand.LocalIndex, operand.Value }).ToArray(),
-                    evaluatedValues = point.EvaluatedValues,
-                }).ToArray(),
-            }).ToArray(),
-            c01Comparisons = candidate.C01Comparisons.Select(comparison => new
-            {
-                comparison.PopulationKey,
-                comparison.WindowIdentifier,
-                comparison.TransformedIdentifier,
-                metrics = comparison.Metrics.Select(ProjectComparisonMetric).ToArray(),
-                supports = comparison.Supports.Select(support => new
-                {
-                    support.Expected.SupportKey,
-                    support.Expected.Role,
-                    support.Expected.Domain,
-                    support.Expected.ExpectedSupportIdentity,
-                    support.State,
-                    support.Identity,
-                }).ToArray(),
-            }).ToArray(),
-            c02Comparisons = candidate.C02Comparisons.Select(comparison => new
-            {
-                comparison.PopulationKey,
-                comparison.AlternateWindow,
-                comparison.Transformation,
-                comparison.ReferenceFittingSupportIdentity,
-                comparison.ComparisonFittingSupportIdentity,
-                comparison.ReferenceOutputLength,
-                comparison.ComparisonOutputLength,
-                comparison.ReferenceFittingStart,
-                comparison.ComparisonFittingStart,
-                metrics = comparison.Metrics,
-            }).ToArray(),
-            c03Comparisons = candidate.C03Comparisons.Select(comparison => new
-            {
-                comparison.PopulationKey,
-                comparison.AlternateWindow,
-                comparison.Transformation,
-                comparison.Primary,
-                domains = comparison.Domains.Select(domain => new
-                {
-                    domain.Domain,
-                    domain.ExpectedIdentity,
-                    domain.RealizedIdentity,
-                    domain.ExpectedCount,
-                    metric = ProjectComparisonMetric(domain.Metric),
-                    points = domain.Points.Select(point => new
+                    point.LeftConfigurationIndex,
+                    point.RightConfigurationIndex,
+                    point.LeftValue,
+                    point.RightValue,
+                    point.SignedDifference,
+                    point.LeftOutputContextIdentities,
+                    point.RightOutputContextIdentities,
+                    point.AuthoritativeEndpointMatch,
+                    point.CompleteOrderedStencilMatch,
+                    point.LocalTransformationContextMatch,
+                    point.NumericalAgreement,
+                    point.UnexpectedExactAgreementViolation,
+                    orderedOperands = point.OrderedOperands.Select(operand => new
                     {
-                        point.AuthoritativeKey,
-                        point.LeftConfigurationIndex,
-                        point.RightConfigurationIndex,
-                        point.LeftValue,
-                        point.RightValue,
-                        point.SignedDifference,
-                        point.LeftOutputContextIdentities,
-                        point.RightOutputContextIdentities,
-                        point.AuthoritativeEndpointMatch,
-                        point.CompleteOrderedStencilMatch,
-                        point.LocalTransformationContextMatch,
-                        point.NumericalAgreement,
-                        point.UnexpectedExactAgreementViolation,
-                        orderedOperands = point.OrderedOperands.Select(operand => new
-                        {
-                            operand.ConfigurationIndex,
-                            operand.ResultSeriesLocalIndex,
-                            operand.TransformedOperandLocalIndex,
-                            operand.FittingRelativeCoordinate,
-                            operand.EvaluationCoordinate,
-                            operand.AvailabilityCoordinate,
-                            sourceMapping = ProjectMapping(operand.SourceMapping),
-                            operand.TransformedOperandValue,
-                        }).ToArray(),
+                        operand.ConfigurationIndex,
+                        operand.ResultSeriesLocalIndex,
+                        operand.TransformedOperandLocalIndex,
+                        operand.FittingRelativeCoordinate,
+                        operand.EvaluationCoordinate,
+                        operand.AvailabilityCoordinate,
+                        sourceMapping = ProjectMapping(operand.SourceMapping),
+                        operand.TransformedOperandValue,
                     }).ToArray(),
                 }).ToArray(),
             }).ToArray(),
         }).ToArray(),
-        aggregates = result.Aggregates.Select(aggregate => new
-        {
-            aggregate.AggregateKey,
-            aggregate.PopulationKey,
-            aggregate.MetricIdentifier,
-            aggregate.ValueRole,
-            aggregate.Unit,
-            aggregate.ExpectedOrigins,
-            aggregate.EligibleOrigins,
-            aggregate.AttemptedOrigins,
-            aggregate.SuccessfulOrigins,
-            aggregate.FailedOrigins,
-            aggregate.ExcludedOrigins,
-            aggregate.NotAttemptedOrigins,
-            aggregate.DefinedOrigins,
-            aggregate.UndefinedOrigins,
-            aggregate.UnavailableOrigins,
-            aggregate.CoverageNumerator,
-            aggregate.CoverageDenominator,
-            aggregate.Coverage,
-            aggregate.SummaryStatus,
-            aggregate.Mean,
-            aggregate.Minimum,
-            aggregate.Maximum,
-            aggregate.SummaryFailureCode,
-            aggregate.OriginValues,
-            aggregate.NumericContext,
-            aggregate.NumericalDiagnostics,
-        }).ToArray(),
+    };
+
+    private static object ProjectExecutionAggregate(WindowSensitivityAggregateRecord aggregate) => new
+    {
+        aggregate.AggregateKey,
+        aggregate.PopulationKey,
+        aggregate.MetricIdentifier,
+        aggregate.ValueRole,
+        aggregate.Unit,
+        aggregate.ExpectedOrigins,
+        aggregate.EligibleOrigins,
+        aggregate.AttemptedOrigins,
+        aggregate.SuccessfulOrigins,
+        aggregate.FailedOrigins,
+        aggregate.ExcludedOrigins,
+        aggregate.NotAttemptedOrigins,
+        aggregate.DefinedOrigins,
+        aggregate.UndefinedOrigins,
+        aggregate.UnavailableOrigins,
+        aggregate.CoverageNumerator,
+        aggregate.CoverageDenominator,
+        aggregate.Coverage,
+        aggregate.SummaryStatus,
+        aggregate.Mean,
+        aggregate.Minimum,
+        aggregate.Maximum,
+        aggregate.SummaryFailureCode,
+        aggregate.OriginValues,
+        aggregate.NumericContext,
+        aggregate.NumericalDiagnostics,
     };
 
     private static object ProjectIdentityTrace(WindowSensitivityIdentityTrace trace) => new
@@ -670,6 +733,90 @@ internal static class WindowSensitivityValidationRunner
         mapping.ProviderRevisionIdentifier,
         mapping.AvailabilityEvidence,
     };
+
+    internal static async Task WriteSegmentedPartsAsync(
+        string outputDirectory,
+        object fixture,
+        object source,
+        object specificationRequest,
+        WindowSensitivityPreflightResult preflight,
+        WindowSensitivityExecutionResult execution,
+        bool includeNumericalIdentityTrace = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
+        ArgumentNullException.ThrowIfNull(fixture);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(specificationRequest);
+        ArgumentNullException.ThrowIfNull(preflight);
+        ArgumentNullException.ThrowIfNull(execution);
+        if (preflight.Status != WindowSensitivityPreflightLifecycleStatus.Completed
+            || execution.Status is not (WindowSensitivityExecutionLifecycleStatus.Completed or WindowSensitivityExecutionLifecycleStatus.CompletedWithFailures)
+            || preflight.Candidates.Length != execution.Candidates.Length
+            || execution.Aggregates.Length != 1_872
+            || execution.Candidates.Where((candidate, index) => !ReferenceEquals(candidate.Preflight, preflight.Candidates[index])).Any())
+        {
+            throw new InvalidDataException("Direct segmented export requires a completed logical experiment with complete ordered candidate and aggregate evidence.");
+        }
+
+        string destination = Path.GetFullPath(outputDirectory);
+        if (Directory.Exists(destination) || File.Exists(destination))
+            throw new IOException("Direct segmented parts destination already exists.");
+        string parent = Path.GetDirectoryName(destination)
+            ?? throw new IOException("Direct segmented parts destination has no parent directory.");
+        Directory.CreateDirectory(parent);
+        string staging = Path.Combine(parent, "." + Path.GetFileName(destination) + ".partial-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        try
+        {
+            string originsDirectory = Path.Combine(staging, "origin-pairs");
+            Directory.CreateDirectory(originsDirectory);
+            object common = new
+            {
+                schema = "aetherion.a2.window-sensitivity-semantic-evidence.v1",
+                schemaVersion = 1,
+                fixture,
+                source,
+                specificationRequest,
+                preflight = ProjectPreflightCommon(preflight),
+                execution = ProjectExecutionCommon(execution, preflight.Specification!, includeNumericalIdentityTrace),
+            };
+            await WriteBoundedPartAsync(Path.Combine(staging, "common.json"), common).ConfigureAwait(false);
+
+            for (int index = 0; index < preflight.Candidates.Length; index++)
+            {
+                WindowSensitivityCandidatePreflight expected = preflight.Candidates[index];
+                WindowSensitivityCandidateExecution actual = execution.Candidates[index];
+                object pair = new
+                {
+                    scheduleOrdinal = expected.Origin.ScheduleOrdinal,
+                    preflightCandidate = ProjectPreflightCandidate(expected),
+                    executionCandidate = ProjectExecutionCandidate(actual),
+                };
+                await WriteBoundedPartAsync(
+                    Path.Combine(originsDirectory, index.ToString("D4", CultureInfo.InvariantCulture) + ".json"),
+                    pair).ConfigureAwait(false);
+            }
+
+            object aggregates = new
+            {
+                aggregates = execution.Aggregates.Select(ProjectExecutionAggregate).ToArray(),
+            };
+            await WriteBoundedPartAsync(Path.Combine(staging, "aggregates.json"), aggregates).ConfigureAwait(false);
+            Directory.Move(staging, destination);
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    private static async Task WriteBoundedPartAsync(string path, object value)
+    {
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions);
+        if (bytes.Length > MaximumFixtureBytes)
+            throw new InvalidDataException($"Direct segmented part exceeds the {MaximumFixtureBytes}-byte expanded evidence limit: {Path.GetFileName(path)}.");
+        await File.WriteAllBytesAsync(path, bytes).ConfigureAwait(false);
+    }
 
     private static string CreateImportConfiguration(FixtureRun run, bool includeMissingSessionWarning)
     {

@@ -1,6 +1,6 @@
 # A2.1.2.2a.3.1 — Long-History Study Preparation
 
-**Status:** A2.1.2.2a.3.1 R1 is architecturally accepted; no standalone R2 is required. The frozen preparation and segmented validation are accepted, with the direct C# populated export and bounded long-history pilot carried forward as mandatory CP1 before any complete numerical study. The full L01–L15 study remains unexecuted. This document closure is documentation-only; do not begin A2.1.2.2a.3.2 before a separate assignment.
+**Status:** A2.1.2.2a.3.1 R1 is architecturally accepted; no standalone R2 is required. The direct C# populated export and bounded pilot condition was completed on the separately assigned A2.1.2.2a.3.2 CP1 draft, which is awaiting architectural review. The complete L01–L15 study remains unexecuted and is not authorized by CP1.
 
 ## Baseline and boundary
 
@@ -74,9 +74,9 @@ The architect accepted the frozen scientific preparation and segmented validatio
 
 Historical baselines are distinguished from R1 reruns: the 667-test Release regression and accepted TensorSpace T5 verification remain preserved and unchanged, but were not rerun because R1 and this closure changed no C# or dependency configuration. No new study execution or scientific result is claimed.
 
-### Mandatory A2.1.2.2a.3.2 CP1 carry-forward
+### A2.1.2.2a.3.2 CP1 carry-forward (subsequently completed)
 
-Before a complete L01–L15 numerical study can be authorized, CP1 must demonstrate direct populated evidence export from the completed C# logical experiment without creating an oversized intermediate monolithic evidence document. It must reuse accepted production semantic export mappings; preserve complete common, origin, aggregate and operation evidence; atomically publish only a completed bundle; enforce existing per-segment limits; reconstruct exact accepted scientific identities; and pass the independent verifier against frozen long-history fixture definitions. A bounded populated long-history pilot requires separate architectural authorization. This is a mandatory checkpoint, not an optional improvement. No part of CP1 is implemented or executed by this documentation closure.
+This was a mandatory checkpoint at R1 acceptance. The separately authorized CP1 implementation and bounded L01/L07/L12 pilot subsequently demonstrated these conditions; see [the CP1 execution and pilot report](A2_1_2_2A_3_2_CP1_EXECUTION_INFRASTRUCTURE_AND_PILOT.md). Completion of CP1 does not authorize the remaining 42 experiments or the full study.
 
 ### Evidence inventory and retention
 
@@ -135,6 +135,12 @@ python Aetherion\scripts\a2_1_2_2a_3_2_segmented_evidence_tests.py
 
 The seven CF1 fixtures all verified; F02 rejected 38 corruptions and F04/F04-late rejected two failure-evidence corruptions each (42 total). The accepted 43-vector and CP2 identity references passed. The source verifier checked all 45 CSVs, all 517 calendar dates and the frozen mappings/hashes. The semantic preflight rerun did not complete; the read-only manifest/segment integrity command passed and the prior accepted semantic report remains the baseline. The initial preparation's 667/667 Release regression and accepted TensorSpace T5 run remain preserved historical baselines, not R1 reruns. The historical 23-hour 12-minute incomplete F03 segmented attempt is not a pass and was not repeated. The R1 F03 equivalence completed in 87.217 seconds; this does not support an exact end-to-end speedup claim against the incomplete historical run.
 
-## Handoff boundary and limitations
+## R1 handoff boundary and limitations (historical)
 
-This accepted milestone ends with the documentation closure merged to `main`. It does not execute L01–L15 and makes no scientific claim or recommendation. CP1 remains mandatory before authorization of the complete study, and its bounded populated pilot requires separate architectural authorization. Do not begin A2.1.2.2a.3.2 before a separate assignment. No total-process-memory guarantee is made, and cross-runtime trigonometric behavior remains bounded by the documented binary64 generation contract.
+The R1 documentation closure ended on `main` and did not execute L01–L15. CP1 was assigned separately and is now complete on its draft branch pending architectural review. No total-process-memory guarantee is made, and cross-runtime trigonometric behavior remains bounded by the documented binary64 generation contract.
+
+## A2.1.2.2a.3.2 CP1 execution and pilot closure
+
+CP1 implemented direct populated evidence export from one completed C# logical experiment, a staged Python transport adapter, external content-addressed artifact publication, and independent verification against the frozen long-history definitions. Direct export equivalence passed for F02, F03, F04-late, and F05-delayed. The only long-history numerical executions were the authorized L01 baseline, L07 compressed-D180, and L12 delayed-D249 pilots; all three passed independent verification with 811 of 811 eligible configurations successful. Their complete identities, bundle digests, relative inventories, scientific checks, verification phases, and measured resource results are in [`cp1_pilot_validation_report.v1.json`](evidence/A2_1_2_2A_3_2_CP1/cp1_pilot_validation_report.v1.json). Complete populated bundles remain outside Git.
+
+The 45-source/calendar integrity verification and all 45 frozen preflight identity/digest bindings passed. Only the three authorized pilot preflights were freshly recomputed. The independent semantic recomputation of all 45 preflight requests remains incomplete; the accepted prior semantic report remains authoritative. The full Release regression passed 667/667, the TensorSpace T5 verifier passed, all seven accepted CF1 fixtures and 42 corruption checks passed, and all 13 segmented validation cases passed. The measured-data estimate for the remaining 42 is explicitly an estimate, not a guarantee or authorization. Stop for architectural review; do not merge CP1, begin CP2, or execute the remaining 42 experiments.
