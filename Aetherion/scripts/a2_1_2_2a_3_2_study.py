@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import shutil
 import sys
@@ -53,10 +54,69 @@ EXPECTED_REMAINING = {
 	"aggregateRecords": 78_624,
 	"aggregateOriginAssociations": 1_808_352,
 }
+EXPECTED_COMPLETE = {
+	"experiments": 45,
+	"scheduledOrigins": 1_035,
+	"configurationSlots": 16_560,
+	"eligibleConfigurations": 12_165,
+	"aggregateRecords": 84_240,
+	"aggregateOriginAssociations": 1_937_520,
+}
 
 
 class StudyError(ValueError):
 	"""Invalid frozen inventory, completion record, or orchestration transition."""
+
+
+class StudyWriterLock:
+	"""Process-held exclusive ledger ownership; stale lock files do not imply ownership."""
+
+	def __init__(self, ledger_path):
+		self.ledger_path = Path(ledger_path).expanduser().resolve()
+		try:
+			self.ledger_path.relative_to(artifacts.REPOSITORY_ROOT.resolve())
+		except ValueError:
+			pass
+		else:
+			raise StudyError("durable study ledger must be outside the Git repository")
+		self.lock_path = self.ledger_path.with_name(self.ledger_path.name + ".lock")
+		self.stream = None
+
+	def __enter__(self):
+		self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+		self.stream = self.lock_path.open("a+b")
+		self.stream.seek(0, os.SEEK_END)
+		if self.stream.tell() == 0:
+			self.stream.write(b"\0")
+			self.stream.flush()
+		self.stream.seek(0)
+		try:
+			if os.name == "nt":
+				import msvcrt
+				msvcrt.locking(self.stream.fileno(), msvcrt.LK_NBLCK, 1)
+			else:
+				import fcntl
+				fcntl.flock(self.stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+		except OSError as error:
+			self.stream.close()
+			self.stream = None
+			raise StudyError("another CP2 study writer owns this ledger") from error
+		return self
+
+	def __exit__(self, exception_type, exception, traceback):
+		if self.stream is not None:
+			try:
+				if os.name == "nt":
+					import msvcrt
+					self.stream.seek(0)
+					msvcrt.locking(self.stream.fileno(), msvcrt.LK_UNLCK, 1)
+				else:
+					import fcntl
+					fcntl.flock(self.stream.fileno(), fcntl.LOCK_UN)
+			finally:
+				self.stream.close()
+				self.stream = None
+		return False
 
 
 def _canonical_bytes(value):
@@ -98,6 +158,48 @@ def _write_atomic(path, value):
 	finally:
 		if temporary.exists():
 			temporary.unlink()
+
+
+def _validate_attempt_production_report(entry, production):
+	attempts = entry.get("attempts", [])
+	if not attempts:
+		return {"attemptRelativePath": None, "fileSha256": None,
+			"canonicalSha256": _digest_bytes(_canonical_bytes(production))}
+	latest = attempts[-1]
+	details = latest.get("details", {})
+	path_value = details.get("productionRunReportPath")
+	if not path_value:
+		raise StudyError("study attempt does not bind its authoritative production-run report")
+	attempt_root = Path(latest["path"]).resolve()
+	production_path = Path(path_value).resolve(strict=True)
+	try:
+		relative = production_path.relative_to(attempt_root)
+	except ValueError as error:
+		raise StudyError("production-run report escapes the experiment attempt directory") from error
+	if relative.as_posix() != "production/production-run.v1.json":
+		raise StudyError("production-run report is not at the accepted attempt-relative path")
+	observed = _read_json(production_path, "attempt production-run report")
+	if observed != production:
+		raise StudyError("attempt production-run report differs from independently verified provenance")
+	return {
+		"attemptRelativePath": relative.as_posix(),
+		"fileSha256": _digest_bytes(production_path.read_bytes()),
+		"canonicalSha256": _digest_bytes(_canonical_bytes(production)),
+	}
+
+
+def _regular_tree_bytes(root):
+	total = 0
+	for directory, names, filenames in os.walk(root, followlinks=False):
+		for name in names:
+			if (Path(directory) / name).is_symlink():
+				raise StudyError("artifact root contains a symlink during disk-space planning")
+		for name in filenames:
+			path = Path(directory) / name
+			if path.is_symlink() or not path.is_file():
+				raise StudyError("artifact root contains a non-regular file during disk-space planning")
+			total += path.stat().st_size
+	return total
 
 
 def _entry_key(entry):
@@ -209,43 +311,139 @@ def build_inventory(source_directory, preflight_directory):
 	}
 
 
-def _completion_from_verified_artifact(entry, state, artifact_root, expected_manifest=None):
-	if state.get("verificationState") != "independently-verified":
-		raise StudyError("generated or failed artifact cannot be recognized as complete")
+def _validate_completion_evidence(entry, state, artifact_root, report_reference=None,
+		expected_manifest=None):
+	verification_state = state.get("verificationState")
+	if verification_state not in ("generated", "independently-verified"):
+		raise StudyError("failed or ungenerated artifact cannot be recognized as complete")
 	identity = state.get("manifestIdentity")
 	if expected_manifest is not None and identity != expected_manifest:
 		raise StudyError("artifact manifest identity conflicts with the expected CP1 pilot binding")
-	reference = state.get("verificationReport")
-	if not isinstance(reference, dict) or not reference.get("path") or not reference.get("sha256"):
-		raise StudyError("independently verified artifact has no report path/digest binding")
-	report_path = artifacts.REPOSITORY_ROOT.joinpath(*Path(reference["path"]).parts)
-	try:
-		report_bytes = report_path.read_bytes()
-	except OSError as error:
-		raise StudyError("independent report is missing or unreadable") from error
-	if _digest_bytes(report_bytes) != reference["sha256"]:
-		raise StudyError("independent report digest differs from its artifact binding")
+	stored_reference = state.get("verificationReport")
+	if verification_state == "independently-verified":
+		if report_reference is not None and stored_reference != report_reference:
+			raise StudyError("completion report reference differs from the promoted artifact binding")
+		report_reference = stored_reference
+	elif stored_reference is not None or report_reference is None:
+		raise StudyError("generated evidence requires a proposed independent report reference")
+	if (not isinstance(report_reference, dict) or set(report_reference) != {"path", "sha256"}
+			or not isinstance(report_reference["path"], str)
+			or not isinstance(report_reference["sha256"], str)):
+		raise StudyError("independent report reference is malformed")
+	relative_path, report_path = artifacts._resolve_report_path(report_reference["path"])
+	if relative_path != report_reference["path"] or _digest_bytes(report_path.read_bytes()) != report_reference["sha256"]:
+		raise StudyError("independent report digest or repository path differs from its binding")
 	report = _read_json(report_path, "independent report")
 	bundle = Path(artifact_root).resolve() / state["bundleRelativePath"]
 	manifest, common = artifacts._load_bundle_manifest_and_common(bundle, identity)
-	if artifacts._validate_independent_report(reference["path"], manifest, common) != reference:
+	if artifacts._validate_independent_report(relative_path, manifest, common) != report_reference:
 		raise StudyError("independent report schema, scientific identity, or digest differs from its artifact binding")
-	expected = {
+	identities = manifest["identities"]
+	expected_report = {
 		"fixtureId": entry["fixtureId"],
 		"variantId": entry["variantId"],
 		"sourceCsvSha256": entry["sourceCsvSha256"],
 		"specificationIdentity": entry["specificationIdentity"],
 		"preflightIdentity": entry["preflightIdentity"],
+		"executionPolicyIdentity": identities["executionPolicy"],
+		"numericalResultIdentity": identities["numericalResult"],
+		"resultContentIdentity": identities["resultContent"],
+		"aggregateEvidenceIdentity": identities["aggregate"],
 		"experimentManifestIdentity": identity,
+		"experimentIdentity": identities["experiment"],
+		"candidateCount": entry["candidateCount"],
+		"configurationSlotCount": entry["configurationSlots"],
+		"eligibleConfigurationCount": entry["eligibleConfigurationCount"],
+		"aggregateCount": entry["aggregateCount"],
+		"aggregateOriginAssociationCount": entry["aggregateOriginAssociationCount"],
 	}
-	if (not isinstance(report, dict)
-			or any(report.get(name) != value for name, value in expected.items())
-			or any(report.get(report_name) != value for report_name, value in (
-				("executionPolicyIdentity", manifest["identities"]["executionPolicy"]),
-				("numericalResultIdentity", manifest["identities"]["numericalResult"]),
-				("resultContentIdentity", manifest["identities"]["resultContent"]),
-				("aggregateEvidenceIdentity", manifest["identities"]["aggregate"])) )):
-		raise StudyError("independent report source, fixture, preflight, or manifest binding conflicts with the frozen inventory")
+	if not isinstance(report, dict) or any(report.get(name) != value for name, value in expected_report.items()):
+		raise StudyError("independent report source, fixture, population, or scientific identity conflicts with the frozen inventory")
+	production = report.get("productionRun")
+	if (not isinstance(production, dict)
+			or production.get("schema") not in (
+				"aetherion.a2.long-history-cp1-production-run.v1",
+				"aetherion.a2.long-history-cp2-production-run.v1")
+			or production.get("schemaVersion") != 1
+			or production.get("completeStudyExecuted") is not False):
+		raise StudyError("independent report lacks accepted production-run provenance")
+	expected_production = {
+		"fixtureId": entry["fixtureId"],
+		"variantId": entry["variantId"],
+		"sourceCsvSha256": entry["sourceCsvSha256"],
+		"importId": entry["importId"],
+		"datasetFingerprint": entry["datasetFingerprint"],
+		"specificationIdentity": entry["specificationIdentity"],
+		"preflightIdentity": entry["preflightIdentity"],
+		"executionPolicyIdentity": identities["executionPolicy"],
+		"numericalResultIdentity": identities["numericalResult"],
+		"resultContentIdentity": identities["resultContent"],
+		"configurationSlots": entry["configurationSlots"],
+		"eligibleConfigurationCount": entry["eligibleConfigurationCount"],
+		"aggregateCount": entry["aggregateCount"],
+		"aggregateOriginAssociationCount": entry["aggregateOriginAssociationCount"],
+	}
+	if any(production.get(name) != value for name, value in expected_production.items()):
+		raise StudyError("production-run source, identity, or structural inventory differs from the frozen experiment")
+	counts = {
+		"candidateCount": report.get("candidateCount"),
+		"configurationSlotCount": report.get("configurationSlotCount"),
+		"eligibleConfigurationCount": report.get("eligibleConfigurationCount"),
+		"attemptedConfigurationCount": report.get("attemptedConfigurationCount"),
+		"successfulConfigurationCount": report.get("successfulConfigurationCount"),
+		"failedConfigurationCount": report.get("failedConfigurationCount", production.get("failedConfigurationCount")),
+		"aggregateCount": report.get("aggregateCount"),
+		"aggregateOriginAssociationCount": report.get("aggregateOriginAssociationCount"),
+	}
+	production_counts = {
+		"candidateCount": production.get("scheduledOriginCount"),
+		"configurationSlotCount": production.get("configurationSlots"),
+		"eligibleConfigurationCount": production.get("eligibleConfigurationCount"),
+		"attemptedConfigurationCount": production.get("attemptedConfigurationCount"),
+		"successfulConfigurationCount": production.get("successfulConfigurationCount"),
+		"failedConfigurationCount": production.get("failedConfigurationCount"),
+		"aggregateCount": production.get("aggregateCount"),
+		"aggregateOriginAssociationCount": production.get("aggregateOriginAssociationCount"),
+	}
+	if (any(type(value) is not int or value < 0 for value in counts.values())
+			or counts != production_counts
+			or counts["candidateCount"] != entry["candidateCount"]
+			or counts["configurationSlotCount"] != entry["configurationSlots"]
+			or counts["eligibleConfigurationCount"] != entry["eligibleConfigurationCount"]
+			or counts["attemptedConfigurationCount"] != counts["eligibleConfigurationCount"]
+			or counts["successfulConfigurationCount"] != counts["eligibleConfigurationCount"]
+			or counts["failedConfigurationCount"] != 0
+			or counts["aggregateCount"] != entry["aggregateCount"]
+			or counts["aggregateOriginAssociationCount"] != entry["aggregateOriginAssociationCount"]):
+		raise StudyError("independently derived configuration outcomes or aggregate inventories do not reconcile")
+	if production.get("numericalOperationEvidenceCount") != report.get("numericalOperationEvidenceCount"):
+		raise StudyError("production and independent numerical-operation inventories differ")
+	dependency = production.get("dependencyEvidence")
+	execution_evidence = common.get("execution")
+	bundle_dependency = (execution_evidence.get("dependencyEvidence")
+		if isinstance(execution_evidence, dict) else None)
+	dependency_hashes = (
+		"corePackageArchiveSha256", "coreResolvedPackageSha256",
+		"signalProcessingPackageArchiveSha256", "signalProcessingResolvedPackageSha256")
+	if (not isinstance(dependency, dict)
+			or not isinstance(bundle_dependency, dict)
+			or any(not isinstance(dependency.get(name), str) or not dependency[name]
+				for name in ("corePackageIdentity", "signalProcessingPackageIdentity", "sourceCommit",
+					"runtimeDescription", "processArchitecture", "operatingSystemArchitecture"))
+			or any(re.fullmatch(r"[0-9a-f]{64}", dependency.get(name, "")) is None
+				for name in dependency_hashes)):
+		raise StudyError("production dependency provenance is missing or malformed")
+	for assembly_name in ("coreAssembly", "signalProcessingAssembly"):
+		assembly = dependency.get(assembly_name)
+		if (not isinstance(assembly, dict) or not assembly.get("assemblyIdentity")
+				or re.fullmatch(r"[0-9a-f]{64}", assembly.get("sha256", "")) is None):
+			raise StudyError("production dependency assembly provenance is missing or malformed")
+	if (any(bundle_dependency.get(name) != value for name, value in dependency.items())
+			or bundle_dependency.get("buildTimeSourceWorkingTreeClean") is not True
+			or not isinstance(bundle_dependency.get("sourceEvidenceProvenance"), str)
+			or not bundle_dependency["sourceEvidenceProvenance"]):
+		raise StudyError("production dependency provenance differs from the independently bundled execution evidence")
+	production_binding = _validate_attempt_production_report(entry, production)
 	return {
 		"schema": COMPLETION_SCHEMA,
 		"schemaVersion": COMPLETION_VERSION,
@@ -254,26 +452,25 @@ def _completion_from_verified_artifact(entry, state, artifact_root, expected_man
 		"sourceCsvSha256": entry["sourceCsvSha256"],
 		"specificationIdentity": entry["specificationIdentity"],
 		"preflightIdentity": entry["preflightIdentity"],
-		"executionPolicyIdentity": report["executionPolicyIdentity"],
-		"numericalResultIdentity": report["numericalResultIdentity"],
-		"resultContentIdentity": report["resultContentIdentity"],
-		"aggregateEvidenceIdentity": report["aggregateEvidenceIdentity"],
+		"executionPolicyIdentity": identities["executionPolicy"],
+		"numericalResultIdentity": identities["numericalResult"],
+		"resultContentIdentity": identities["resultContent"],
+		"aggregateEvidenceIdentity": identities["aggregate"],
 		"manifestIdentity": identity,
 		"bundleContentSha256": state["bundleContentSha256"],
 		"bundleInventory": state["bundleInventory"],
-		"verificationReport": reference,
-		"observedOutcome": {
-			"candidateCount": report["candidateCount"],
-			"configurationSlotCount": report["configurationSlotCount"],
-			"eligibleConfigurationCount": report["eligibleConfigurationCount"],
-			"attemptedConfigurationCount": report["attemptedConfigurationCount"],
-			"successfulConfigurationCount": report["successfulConfigurationCount"],
-			"failedConfigurationCount": report["failedConfigurationCount"],
-			"aggregateCount": report["aggregateCount"],
-			"aggregateOriginAssociationCount": report["aggregateOriginAssociationCount"],
-		},
-		"dependencyProvenance": report.get("productionRun", {}).get("dependencyEvidence"),
+		"verificationReport": report_reference,
+		"observedOutcome": counts,
+		"dependencyProvenance": bundle_dependency,
+		"productionRunBinding": production_binding,
 	}
+
+
+def _completion_from_verified_artifact(entry, state, artifact_root, expected_manifest=None,
+		report_reference=None):
+	if state.get("verificationState") != "independently-verified" and report_reference is None:
+		raise StudyError("generated or failed artifact cannot be recognized as complete")
+	return _validate_completion_evidence(entry, state, artifact_root, report_reference, expected_manifest)
 
 
 class StudyLedger:
@@ -415,6 +612,10 @@ class StudyLedger:
 		item = self.experiment(fixture_id, variant_id)
 		if item["state"] not in ("generated", "in-progress"):
 			raise StudyError("completion publication requires generated evidence or a running recovery verification")
+		artifact_state = artifacts.verify_artifact_bindings(
+			artifact_root, artifact_state.get("manifestIdentity"))
+		if artifact_state.get("verificationState") != "independently-verified":
+			raise StudyError("study completion requires an independently verified artifact state")
 		completion = _completion_from_verified_artifact(item, artifact_state, artifact_root=artifact_root)
 		if item["completion"] is not None and item["completion"] != completion:
 			raise StudyError("conflicting completion record already exists; historical evidence is preserved")
@@ -426,12 +627,16 @@ class StudyLedger:
 		self._persist()
 		return completion
 
-	def verify_completed(self, artifact_root):
+	def verify_completed(self, artifact_root, full_transport=False, preverified_artifacts=None):
+		verify_artifact = artifacts.verify_artifact if full_transport else artifacts.verify_artifact_bindings
+		preverified_artifacts = preverified_artifacts or {}
 		for item in self.data["experiments"]:
 			if item["state"] != "independently-verified":
 				continue
 			completion = item["completion"]
-			state = artifacts.verify_artifact_bindings(artifact_root, completion["manifestIdentity"])
+			state = preverified_artifacts.get(_entry_key(item))
+			if state is None:
+				state = verify_artifact(artifact_root, completion["manifestIdentity"])
 			observed = _completion_from_verified_artifact(item, state, artifact_root=artifact_root)
 			if observed != completion:
 				raise StudyError(f"{item['fixtureId']}/{item['variantId']} completion evidence conflicts with its artifact/report")
@@ -495,6 +700,139 @@ def recognize_cp1_pilots(inventory, artifact_root, repository_root=None):
 	return completed
 
 
+def verify_study(source_directory, preflight_directory, artifact_root, ledger_path):
+	"""Verify a fully completed ledger and every bundle without executing experiments."""
+	with StudyWriterLock(ledger_path):
+		inventory = build_inventory(source_directory, preflight_directory)
+		cp1 = recognize_cp1_pilots(inventory, artifact_root, artifacts.REPOSITORY_ROOT.resolve())
+		ledger_path = Path(ledger_path).expanduser().resolve()
+		if not ledger_path.is_file():
+			raise StudyError("study verification requires an existing durable completion ledger")
+		ledger = StudyLedger(ledger_path, inventory)
+		verified_count = ledger.verify_completed(artifact_root, full_transport=True,
+			preverified_artifacts=cp1)
+		for key, artifact_state in cp1.items():
+			item = ledger.experiment(*key)
+			completion = _completion_from_verified_artifact(item, artifact_state,
+				expected_manifest=CP1_COMPLETED[key]["manifest"], artifact_root=artifact_root)
+			if item["state"] != "independently-verified" or item["completion"] != completion:
+				raise StudyError(f"{key[0]}/{key[1]} CP1 completion is absent or conflicts with its verified artifact")
+		if verified_count != len(inventory["experiments"]) or ledger.first_incomplete() is not None:
+			raise StudyError("study verification found missing or incomplete experiment completion records")
+		structural = {
+			"experiments": len(inventory["experiments"]),
+			"scheduledOrigins": sum(item["candidateCount"] for item in inventory["experiments"]),
+			"configurationSlots": sum(item["configurationSlots"] for item in inventory["experiments"]),
+			"eligibleConfigurations": sum(item["eligibleConfigurationCount"] for item in inventory["experiments"]),
+			"aggregateRecords": sum(item["aggregateCount"] for item in inventory["experiments"]),
+			"aggregateOriginAssociations": sum(item["aggregateOriginAssociationCount"]
+				for item in inventory["experiments"]),
+		}
+		if structural != EXPECTED_COMPLETE:
+			raise StudyError(f"verified complete inventory differs from the accepted structural totals: {structural}")
+		observed_outcomes = {
+			name: sum(item["completion"]["observedOutcome"][name] for item in ledger.data["experiments"])
+			for name in ("attemptedConfigurationCount", "successfulConfigurationCount", "failedConfigurationCount")
+		}
+		return {
+			"complete": True,
+			"verifiedExperiments": verified_count,
+			"structuralInventory": structural,
+			"observedConfigurationOutcomes": observed_outcomes,
+			"ledgerSha256": _digest_bytes(ledger_path.read_bytes()),
+		}
+
+
+def _gate_a_tooling_paths(repository_root):
+	paths = {path.relative_to(repository_root).as_posix()
+		for path in (repository_root / "Aetherion" / "scripts").glob("a2_1_2_2a_*.py")}
+	paths.add("scripts/Verify-TensorSpaceT5.ps1")
+	validation_project = repository_root / "Aetherion" / "tools" / "Aetherion.ScientificValidation"
+	paths.update(path.relative_to(repository_root).as_posix()
+		for pattern in ("*.cs", "*.csproj") for path in validation_project.glob(pattern))
+	paths.add(".gitattributes")
+	return sorted(paths)
+
+
+def _managed_assembly_name(assembly_path):
+	if os.name != "nt":
+		raise StudyError("Gate A managed assembly identity verification requires Windows PowerShell")
+	quoted_path = str(assembly_path).replace("'", "''")
+	result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+		f"[System.Reflection.AssemblyName]::GetAssemblyName('{quoted_path}').Name"],
+		check=False, capture_output=True, text=True)
+	if result.returncode:
+		raise StudyError("cannot read the built scientific-validation assembly identity")
+	return result.stdout.strip()
+
+
+def _validate_implementation_provenance(implementation, repository_root, expected_paths=None):
+	if not isinstance(implementation, dict):
+		raise StudyError("Gate A report lacks tested implementation provenance")
+	tested_revision = implementation.get("testedSourceRevision")
+	if not isinstance(tested_revision, str) or re.fullmatch(r"[0-9a-f]{40,64}", tested_revision) is None:
+		raise StudyError("Gate A tested source revision is malformed")
+	tooling_digests = implementation.get("toolingSha256")
+	paths = expected_paths if expected_paths is not None else _gate_a_tooling_paths(repository_root)
+	if not isinstance(tooling_digests, dict) or set(tooling_digests) != set(paths):
+		raise StudyError("Gate A tooling inventory differs from the tested implementation")
+	def git_output(*arguments):
+		result = subprocess.run(["git", "-C", str(repository_root), *arguments],
+			check=False, capture_output=True, text=True)
+		if result.returncode:
+			raise StudyError(f"cannot verify Gate A implementation revision with git {arguments[0]}")
+		return result.stdout.strip()
+	for relative in paths:
+		path = repository_root.joinpath(*Path(relative).parts)
+		try:
+			committed = subprocess.check_output(["git", "-C", str(repository_root), "cat-file", "blob",
+				f"{tested_revision}:{relative}"])
+		except subprocess.CalledProcessError as error:
+			raise StudyError(f"Gate A tested tooling file is missing at its source revision: {relative}") from error
+		if not path.is_file() or _digest_bytes(committed) != tooling_digests[relative]:
+			raise StudyError(f"Gate A tested tooling digest differs: {relative}")
+
+	build = implementation.get("releaseBuild")
+	if (not isinstance(build, dict) or build.get("passed") is not True
+			or build.get("configuration") != "Release"
+			or build.get("warnings") != 0 or build.get("errors") != 0
+			or build.get("sourceRevision") != tested_revision):
+		raise StudyError("Gate A Release build evidence is missing, stale, or unsuccessful")
+	assembly = implementation.get("scientificValidationAssembly")
+	assembly_relative = "Aetherion/tools/Aetherion.ScientificValidation/bin/Release/net10.0/Aetherion.ScientificValidation.dll"
+	if (not isinstance(assembly, dict) or assembly.get("path") != assembly_relative
+			or assembly.get("identity") != "Aetherion.ScientificValidation"):
+		raise StudyError("Gate A scientific-validation assembly identity or path differs")
+	assembly_path = repository_root.joinpath(*Path(assembly_relative).parts)
+	if (not assembly_path.is_file()
+			or _digest_bytes(assembly_path.read_bytes()) != assembly.get("sha256")):
+		raise StudyError("Gate A scientific-validation assembly is missing, stale, or has a different digest")
+	if _managed_assembly_name(assembly_path) != assembly["identity"]:
+		raise StudyError("Gate A scientific-validation assembly metadata differs from its recorded identity")
+	tensor = implementation.get("tensorSpaceT5Verification")
+	if (not isinstance(tensor, dict) or tensor.get("passed") is not True
+			or tensor.get("verifierPath") != "scripts/Verify-TensorSpaceT5.ps1"):
+		raise StudyError("Gate A TensorSpace T5 verification provenance is missing or unsuccessful")
+	tensor_path = Path(tensor.get("evidencePath", ""))
+	if (not tensor_path.is_absolute() or not tensor_path.is_file()
+			or _digest_bytes(tensor_path.read_bytes()) != tensor.get("evidenceSha256")):
+		raise StudyError("Gate A TensorSpace T5 evidence is missing or has a different digest")
+
+	current_revision = git_output("rev-parse", "HEAD")
+	ancestor = subprocess.run(["git", "-C", str(repository_root), "merge-base", "--is-ancestor",
+		tested_revision, current_revision], check=False, capture_output=True, text=True)
+	if ancestor.returncode:
+		raise StudyError("Gate A tested source revision is not an ancestor of the current revision")
+	post_test_changes = git_output("diff", "--name-only", tested_revision + ".." + current_revision).splitlines()
+	if any(not (path.startswith("Aetherion/docs/") or path.startswith("docs/")
+			or path == "Aetherion/migration-log.md")
+			for path in post_test_changes):
+		raise StudyError("non-documentation source changes exist after the tested Gate A revision")
+	if git_output("status", "--porcelain"):
+		raise StudyError("Gate A implementation verification requires a clean working tree")
+	return tested_revision
+
+
 def _validate_gate_a_report(path):
 	path = Path(path).resolve()
 	try:
@@ -502,13 +840,15 @@ def _validate_gate_a_report(path):
 	except ValueError as error:
 		raise StudyError("Gate A report must be committed inside the repository") from error
 	report = _read_json(path, "Gate A verification report")
-	if (report.get("schema") != "aetherion.a2.long-history-cp2-gate-a.v1"
+	if (report.get("schema") != "aetherion.a2.long-history-cp2-gate-a-r1.v1"
 			or report.get("schemaVersion") != 1 or report.get("passed") is not True
 			or report.get("startingCommit") != "5ac3d3c4a9782aa350ac8cf377c7bb7c7dba4a47"
 			or report.get("remainingNumericalExperimentsStarted") is not False):
 		raise StudyError("Gate A report is missing, unsuccessful, or not bound to the accepted baseline")
+	tested_revision = _validate_implementation_provenance(
+		report.get("implementationProvenance"), artifacts.REPOSITORY_ROOT.resolve())
 	return {"path": path.relative_to(artifacts.REPOSITORY_ROOT).as_posix(),
-		"sha256": _digest_bytes(path.read_bytes())}
+		"sha256": _digest_bytes(path.read_bytes()), "testedSourceRevision": tested_revision}
 
 
 def _run(command, cwd):
@@ -541,7 +881,15 @@ def _verify_and_complete(ledger, entry, attempt, artifact_root, source_directory
 		raise StudyError("generated artifact recovery lacks a bound manifest or production-run report")
 	artifact_state = artifacts.verify_artifact_bindings(artifact_root, identity)
 	if artifact_state.get("verificationState") == "independently-verified":
-		ledger.publish_completion(fixture_id, variant_id, artifact_state, artifact_root)
+		try:
+			ledger.publish_completion(fixture_id, variant_id, artifact_state, artifact_root)
+		except (StudyError, artifacts.ArtifactError, OSError, KeyError, TypeError) as error:
+			if ledger.experiment(fixture_id, variant_id)["state"] in ("generated", "in-progress"):
+				ledger.transition(fixture_id, variant_id, "failed", {
+					"failureCode": "cp2.verified-artifact-completion-reconciliation-failed",
+					"failure": str(error),
+				})
+			raise
 		return artifact_state
 	if artifact_state.get("verificationState") != "generated":
 		raise StudyError("resume refuses an artifact with failed or conflicting verification state")
@@ -556,37 +904,30 @@ def _verify_and_complete(ledger, entry, attempt, artifact_root, source_directory
 			"verify-experiment", str(source_directory), str(preflight_directory), str(bundle),
 			str(production_report), "--report", str(report_path)], repository_root)
 	except subprocess.CalledProcessError:
-		artifacts.record_verification_state(artifact_root, identity, "failed-verification",
-			failure_code="cp2.independent-scientific-verification-failed")
 		ledger.transition(fixture_id, variant_id, "failed", {
 			"failureCode": "cp2.independent-scientific-verification-failed",
 			"productionRunReportPath": str(production_report),
+		})
+		artifacts.record_verification_state(artifact_root, identity, "failed-verification",
+			failure_code="cp2.independent-scientific-verification-failed")
+		raise
+	report_reference = {"path": relative_report_path,
+		"sha256": _digest_bytes(report_path.read_bytes())}
+	try:
+		_completion_from_verified_artifact(ledger.experiment(fixture_id, variant_id), artifact_state,
+			artifact_root, report_reference=report_reference)
+	except (StudyError, artifacts.ArtifactError, OSError, KeyError, TypeError) as error:
+		artifacts.record_verification_state(artifact_root, identity, "failed-verification",
+			failure_code="cp2.completion-reconciliation-failed", transport_verified=True)
+		ledger.transition(fixture_id, variant_id, "failed", {
+			"failureCode": "cp2.completion-reconciliation-failed",
+			"failure": str(error),
+			"independentReportPath": relative_report_path,
 		})
 		raise
 	artifacts.record_verification_state(artifact_root, identity, "independently-verified",
 		report_path=relative_report_path, transport_verified=True)
 	verified_state = artifacts.verify_artifact_bindings(artifact_root, identity)
-	report = _read_json(report_path, "completed independent verification report")
-	ledger.update_attempt_details(fixture_id, variant_id,
-		independentReportPath=relative_report_path,
-		independentReportSha256=_digest_bytes(report_path.read_bytes()))
-	counts = {name: report[name] for name in (
-		"candidateCount", "configurationSlotCount", "eligibleConfigurationCount",
-		"attemptedConfigurationCount", "successfulConfigurationCount", "failedConfigurationCount",
-		"aggregateCount", "aggregateOriginAssociationCount")}
-	if (any(type(value) is not int or value < 0 for value in counts.values())
-			or counts["candidateCount"] != entry["candidateCount"]
-			or counts["configurationSlotCount"] != entry["configurationSlots"]
-			or counts["eligibleConfigurationCount"] != entry["eligibleConfigurationCount"]
-			or counts["aggregateCount"] != entry["aggregateCount"]
-			or counts["aggregateOriginAssociationCount"] != entry["aggregateOriginAssociationCount"]
-			or counts["successfulConfigurationCount"] + counts["failedConfigurationCount"] > counts["attemptedConfigurationCount"]
-			or counts["attemptedConfigurationCount"] > counts["eligibleConfigurationCount"]):
-		ledger.transition(fixture_id, variant_id, "failed", {
-			"failureCode": "cp2.configuration-outcome-reconciliation-failed",
-			"independentReportPath": relative_report_path,
-		})
-		raise StudyError(f"{fixture_id}/{variant_id} independently verified configuration outcomes do not reconcile with the frozen inventory; study stopped")
 	ledger.publish_completion(fixture_id, variant_id, verified_state, artifact_root)
 	return verified_state
 
@@ -627,14 +968,35 @@ def _process_experiment(ledger, entry, artifact_root, source_directory,
 				segmented.verify_bundle(candidate)
 				published = artifacts.publish_bundle(candidate, artifact_root)
 				ledger.begin(fixture_id, variant_id, previous_root, resume=True)
-				ledger.update_attempt_details(fixture_id, variant_id,
-					productionRunReportPath=str(production_report),
-					manifestIdentity=published["manifestIdentity"])
-				ledger.record_generated(fixture_id, variant_id, artifacts.verify_artifact_bindings(
-					artifact_root, published["manifestIdentity"]), artifact_root)
-				attempt = ledger.experiment(fixture_id, variant_id)["attempts"][-1]
-				return _verify_and_complete(ledger, entry, attempt, artifact_root,
-					source_directory, preflight_directory, report_directory, repository_root)
+				try:
+					ledger.update_attempt_details(fixture_id, variant_id,
+						productionRunReportPath=str(production_report),
+						manifestIdentity=published["manifestIdentity"])
+					artifact_state = artifacts.verify_artifact_bindings(
+						artifact_root, published["manifestIdentity"])
+					if artifact_state.get("verificationState") == "generated":
+						ledger.record_generated(fixture_id, variant_id, artifact_state, artifact_root)
+					elif artifact_state.get("verificationState") != "independently-verified":
+						raise StudyError("resume refuses an artifact with failed or conflicting verification state")
+					attempt = ledger.experiment(fixture_id, variant_id)["attempts"][-1]
+					return _verify_and_complete(ledger, entry, attempt, artifact_root,
+						source_directory, preflight_directory, report_directory, repository_root)
+				except KeyboardInterrupt:
+					if ledger.experiment(fixture_id, variant_id)["state"] in ("in-progress", "generated"):
+						ledger.transition(fixture_id, variant_id, "interrupted", {
+							"attemptDirectoryPreserved": str(previous_root),
+						})
+					raise
+				except (subprocess.CalledProcessError, StudyError, artifacts.ArtifactError,
+					OSError, ValueError) as error:
+					state = ledger.experiment(fixture_id, variant_id)["state"]
+					if state in ("in-progress", "generated"):
+						ledger.transition(fixture_id, variant_id, "failed", {
+							"failureType": type(error).__name__,
+							"failure": str(error),
+							"attemptDirectoryPreserved": str(previous_root),
+						})
+					raise
 		# Preserve an incomplete prior attempt and use a distinct directory for recovery.
 	attempt_id = uuid.uuid4().hex
 	attempt_path = Path(artifact_root).resolve() / "study" / "attempts" / f"{fixture_id}-{variant_id}-{attempt_id}"
@@ -688,7 +1050,7 @@ def _process_experiment(ledger, entry, artifact_root, source_directory,
 		raise
 
 
-def run_study(source_directory, preflight_directory, artifact_root, ledger_path,
+def _run_study_locked(source_directory, preflight_directory, artifact_root, ledger_path,
 		gate_a_report, report_directory, stop_after_experiment=None, resume=False):
 	repository_root = Path(artifacts.REPOSITORY_ROOT).resolve()
 	gate_a_binding = _validate_gate_a_report(gate_a_report)
@@ -705,15 +1067,20 @@ def run_study(source_directory, preflight_directory, artifact_root, ledger_path,
 	scale = EXPECTED_REMAINING["experiments"] / len(CP1_COMPLETED)
 	planning_estimate = {
 		"compressedEvidenceBytes": int(CP1_MEASURED_BYTES["compressedEvidence"] * scale),
+		"temporaryStagingCompressedBytes": int(CP1_MEASURED_BYTES["compressedEvidence"] * scale),
 		"expandedEvidenceBytes": int(CP1_MEASURED_BYTES["expandedEvidence"] * scale),
 		"productionPartsBytes": int(CP1_MEASURED_BYTES["productionParts"] * scale),
 	}
 	planning_estimate["combinedRetainedBytes"] = (
 		planning_estimate["compressedEvidenceBytes"] + planning_estimate["productionPartsBytes"])
-	print(f"Gate B disk preflight: freeBytes={free_before}; CP1 measured={json.dumps(CP1_MEASURED_BYTES, sort_keys=True)}; "
+	planning_estimate["estimatedPeakWithTemporaryStagingBytes"] = (
+		planning_estimate["combinedRetainedBytes"] + planning_estimate["temporaryStagingCompressedBytes"])
+	existing_artifacts = _regular_tree_bytes(Path(artifact_root).resolve())
+	print(f"Gate B disk preflight: freeBytes={free_before}; existingArtifactRootBytes={existing_artifacts}; "
+		f"CP1 measured={json.dumps(CP1_MEASURED_BYTES, sort_keys=True)}; "
 		f"remainingPlanningEstimate={json.dumps(planning_estimate, sort_keys=True)}; "
-		"estimate is planning-only and is not a proven minimum.")
-	if free_before < planning_estimate["combinedRetainedBytes"]:
+		"filesystem overhead and retained work-store size are unmeasured; estimate is planning-only and not a proven minimum.")
+	if free_before < planning_estimate["estimatedPeakWithTemporaryStagingBytes"]:
 		raise StudyError("available disk space is below the measured-evidence planning estimate; Gate B did not start")
 	remaining = [entry for entry in inventory["experiments"]
 		if (entry["fixtureId"], entry["variantId"]) not in CP1_COMPLETED]
@@ -738,6 +1105,13 @@ def run_study(source_directory, preflight_directory, artifact_root, ledger_path,
 		"freeBytesAfter": shutil.disk_usage(Path(artifact_root).resolve()).free}
 
 
+def run_study(source_directory, preflight_directory, artifact_root, ledger_path,
+		gate_a_report, report_directory, stop_after_experiment=None, resume=False):
+	with StudyWriterLock(ledger_path):
+		return _run_study_locked(source_directory, preflight_directory, artifact_root,
+			ledger_path, gate_a_report, report_directory, stop_after_experiment, resume)
+
+
 def main(argv=None):
 	parser = argparse.ArgumentParser(description=__doc__)
 	subparsers = parser.add_subparsers(dest="command", required=True)
@@ -745,6 +1119,11 @@ def main(argv=None):
 	inventory_parser.add_argument("source_directory", type=Path)
 	inventory_parser.add_argument("preflight_directory", type=Path)
 	inventory_parser.add_argument("--output", type=Path, required=True)
+	verify_parser = subparsers.add_parser("verify", help="verify a complete study ledger and every artifact without executing")
+	verify_parser.add_argument("source_directory", type=Path)
+	verify_parser.add_argument("preflight_directory", type=Path)
+	verify_parser.add_argument("artifact_root", type=Path)
+	verify_parser.add_argument("ledger_path", type=Path)
 	run_parser = subparsers.add_parser("run", help="start or explicitly resume Gate B sequential execution")
 	run_parser.add_argument("source_directory", type=Path)
 	run_parser.add_argument("preflight_directory", type=Path)
@@ -762,6 +1141,9 @@ def main(argv=None):
 			_write_atomic(args.output, inventory)
 			result = {"experiments": len(inventory["experiments"]),
 				"remaining": inventory["remainingTotals"], "output": str(args.output)}
+		elif args.command == "verify":
+			result = verify_study(args.source_directory, args.preflight_directory,
+				args.artifact_root, args.ledger_path)
 		else:
 			if args.stop_after_experiment is not None and args.stop_after_experiment < 1:
 				raise StudyError("--stop-after-experiment must be a positive count")

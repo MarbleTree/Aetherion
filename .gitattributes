@@ -1,2 +1,12 @@
-/Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures/** -text
-/Aetherion/docs/evidence/A2_1_2_2A_3_1_preflight/** -text
+# Scientific evidence digests bind exact UTF-8 bytes; keep text evidence LF on every checkout.
+/Aetherion/docs/evidence/**/*.json text eol=lf
+/Aetherion/docs/evidence/**/*.csv text eol=lf
+/Aetherion/docs/evidence/**/*.sha256 text eol=lf
+/Aetherion/docs/evidence/**/*.md text eol=lf
+/Aetherion/docs/evidence/**/*.txt text eol=lf
+/Aetherion/docs/evidence/**/*.gz binary
+/Aetherion/docs/evidence/**/*.raw -text
+
+# Frozen source and preflight bundles are themselves checksum-bound byte inventories.
+/Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures/** -text !eol
+/Aetherion/docs/evidence/A2_1_2_2A_3_1_preflight/** -text !eol
