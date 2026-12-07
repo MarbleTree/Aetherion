@@ -1,6 +1,6 @@
 # A2.1.2.2a.3.2 CP1 — Execution Infrastructure and Long-History Pilot
 
-**Status:** CP1 execution and verification are complete on `draft/A2.1.2.2a.3.2-CP1`; awaiting architectural review. Do not merge, begin CP2, or execute the remaining 42 experiments.
+**Status:** CP1 R1 is architecturally accepted and closed. Accepted R1 commit: `1f3a1db0ef7a884f4bcaf858db922ae3f3697131`. No CP2 work or execution of the remaining 42 experiments is authorized.
 
 ## Baseline, authorization, and scope
 
@@ -145,7 +145,7 @@ The full semantic rerun for all 45 preflight requests remains an explicit limita
 
 ## Disposition
 
-CP1 closes the mandatory direct populated C# export and bounded-pilot condition. Stop for architectural review. Do not merge this draft, begin CP2, or execute the remaining 42 experiments without a new assignment.
+CP1 closes the mandatory direct populated C# export and bounded-pilot condition. The subsequent R1 refinement is architecturally accepted and closed; the documentation-only closure merges this accepted draft into `main`. This acceptance does not authorize CP2 or execution of the remaining 42 experiments.
 
 ## CP1 R1 — Bounded verification and artifact-integrity closure
 
@@ -199,6 +199,16 @@ python -B Aetherion\scripts\a2_1_2_2a_3_2_pilot_reference.py verify-pilot Aether
 
 To append a successful report for an already verified artifact, copy it into a new repository-relative report path, then run `a2_1_2_2a_3_2_artifacts.py record-revalidation <manifest-identity> --artifact-root $ArtifactRoot --report <repository-relative-report-path>` and run `artifacts.py verify` again. The three CP1 R1 revalidation records already exist; do not repeat those exact report digests. Never overwrite the historical v1 report or an existing revalidation record. The original bundle/status association and v1 report digest are preserved; generated or failed-verification artifacts cannot be promoted by revalidation.
 
-### CP2 restart requirements (documented, not implemented)
+## CP1 R1 — Architectural acceptance and closure
 
-Future CP2 must construct a deterministic inventory of the remaining 42 experiments and run them sequentially, completing independent verification before starting the next. Each experiment needs a durable completion record; before skipping any completed experiment, the runner must verify the content-addressed bundle and all report bindings. Restart begins at the first incomplete inventory entry. Any unexpected scientific, identity, admission, or resource failure stops the sequence. Failed evidence is preserved; retries may not silently overwrite or replace it. This refinement does not implement CP2 orchestration, authorize CP2, or authorize the remaining experiments.
+The architect accepted CP1 R1 with no further refinement. The accepted inventory is three completed logical experiments, 69 scheduled origins, 1,104 configuration slots, 811 eligible and successful configurations, 5,616 aggregate records, and 129,168 aggregate-origin associations. All three populated bundles were independently revalidated; direct populated C# exporter equivalence passed all four required fixtures. No pilot was numerically rerun during R1.
+
+F1 closure is the sequential origin-major verifier: each of the 23 populated and 23 frozen-preflight origin segments is loaded once per pilot-specific pass; at most three complete candidate trees are transiently materialized, and zero complete candidate trees are retained across origins. Fixture checks retain only compact state, independently reconstruct eligibility and attempted/successful counts, and verify exact aggregate and aggregate-origin inventories. The 23-origin weak-reference regression passed. The measured memory and elapsed-time observations above are observations, not total-process-memory guarantees.
+
+F2 closure requires recognized successful independent reports bound to the bundle's identities, report digests and repository-contained paths; it validates lifecycle state and bundle inventory digests and retains append-only content-addressed revalidation records. The original CP1 v1 reports and corrected R1 v2 reports are preserved. Published bundles, manifest identities, source and preflight evidence, and scientific result identities were not changed. Application-level append-only records and local filesystem protections are not tamper-proof audit storage or guaranteed durable backup.
+
+Fresh R1 verification passed: 3/3 existing pilot bundles; artifact storage 18/18; pilot reference 5/5; segmented validation 13/13; transport-parts 4/4; CF1 fixtures 7/7; CF1 corruption checks 42/42; frozen source verification 45/45; frozen calendar verification 517/517; frozen preflight integrity for 45 admissions and 1,035 origin segments; the accepted 43-vector reference; and the CP2 identity reference. The 667-test Release regression (667 passed, zero failed or skipped) and accepted TensorSpace T5 verification are preserved historical CP1 baselines, not fresh R1 runs. The all-45-request semantic preflight rerun remains incomplete and is an explicit limitation.
+
+### CP2 restart requirements (documented, not implemented or authorized)
+
+Future CP2 must create a deterministic inventory of the remaining 42 experiments with exact frozen source and preflight associations; execute and independently verify experiments sequentially; and write durable per-experiment completion records. Before skipping a completed experiment, verify its existing artifact and verification-report bindings. Restart at the first incomplete inventory item. Stop on any unexpected scientific, identity, admission, or resource failure, preserving failed and interrupted evidence; do not silently retry over or replace historical evidence. Keep complete numerical evidence outside Git, use bounded segmented verification, and preserve accepted scientific identity schemas and resource ceilings. Generalizing pilot-specific execution and verification tooling belongs to CP2. These are requirements only: CP2 orchestration, CP2 work, and the remaining 42 experiments are not authorized by this closure.
