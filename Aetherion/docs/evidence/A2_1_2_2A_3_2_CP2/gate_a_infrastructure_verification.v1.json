@@ -1,0 +1,123 @@
+{
+  "schema": "aetherion.a2.long-history-cp2-gate-a.v1",
+  "schemaVersion": 1,
+  "passed": false,
+  "gateBAuthorized": false,
+  "startingCommit": "5ac3d3c4a9782aa350ac8cf377c7bb7c7dba4a47",
+  "branch": "draft/A2.1.2.2a.3.2-CP2",
+  "remainingNumericalExperimentsStarted": false,
+  "inventory": {
+    "passed": true,
+    "experiments": 45,
+    "cp1ExperimentsInInventory": 3,
+    "remainingExperiments": 42,
+    "scheduledOrigins": 966,
+    "configurationSlots": 15456,
+    "eligibleConfigurations": 11354,
+    "aggregateRecords": 78624,
+    "aggregateOriginAssociations": 1808352,
+    "frozenSourceVariants": 45,
+    "frozenPreflightOriginSegments": 1035,
+    "freshSemanticPreflightCount": 0,
+    "freshSemanticPreflightLimitation": "The accepted 45-request semantic preflight report is historical; each experiment must receive a fresh authoritative and independent preflight before execution."
+  },
+  "validation": {
+    "scientificValidationReleaseBuild": {
+      "command": "dotnet build Aetherion\\tools\\Aetherion.ScientificValidation\\Aetherion.ScientificValidation.csproj -c Release --no-restore",
+      "passed": true,
+      "elapsedSeconds": 0.49,
+      "warnings": 0,
+      "errors": 0
+    },
+    "focusedPythonSuites": [
+      { "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_study_tests.py", "passed": true, "tests": 12, "elapsedSeconds": 0.119 },
+      { "command": "python Aetherion\\scripts\\a2_1_2_2a_3_2_pilot_reference_tests.py", "passed": true, "tests": 5, "elapsedSeconds": 0.341 },
+      { "command": "python Aetherion\\scripts\\a2_1_2_2a_3_2_artifacts_tests.py", "passed": true, "tests": 18, "elapsedSeconds": 6.379 },
+      { "command": "python Aetherion\\scripts\\a2_1_2_2a_3_2_segmented_evidence_tests.py", "passed": true, "tests": 13, "elapsedSeconds": 188.889 },
+      { "command": "python Aetherion\\scripts\\a2_1_2_2a_3_2_transport_parts_tests.py", "passed": true, "tests": 4, "elapsedSeconds": 87.779 }
+    ],
+    "releaseRegression": {
+      "command": "dotnet test Aetherion\\Aetherion.slnx -c Release --no-restore",
+      "passed": true,
+      "passedTests": 667,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "projects": {
+        "Aetherion.ResearchTests": 134,
+        "Aetherion.UnitTests": 254,
+        "Aetherion.IntegrationTests": 279
+      }
+    },
+    "tensorSpaceT5": {
+      "command": ".\\scripts\\Verify-TensorSpaceT5.ps1 -EvidencePath D:\\Aetherion-Cp1Artifacts\\TensorSpaceT5-CP1-evidence.json",
+      "passed": true,
+      "elapsedSeconds": 8,
+      "unitTests": 13,
+      "integrationTests": 10,
+      "warnings": 0,
+      "errors": 0,
+      "note": "An initial concurrent invocation failed because the Release regression testhost held output assemblies; the sequential retry passed."
+    }
+  },
+  "cp1ArtifactReportBinding": {
+    "passed": false,
+    "artifactRoot": "D:\\Aetherion-Cp1Artifacts",
+    "failedCheck": "The accepted artifact verifier compares the exact report-file SHA-256; the checked-out report bytes differ from the digest bound in each CP1 status record.",
+    "environment": { "gitCoreAutoCrlf": true },
+    "reportDigests": [
+      {
+        "experiment": "L01/baseline",
+        "report": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L01_baseline_validation_report.v1.json",
+        "artifactRecordedSha256": "aca3c6a90d8f7f460678ff5e03d956c610fdbbca1461a6add3d9789e765c7462",
+        "committedGitBlobSha256": "aca3c6a90d8f7f460678ff5e03d956c610fdbbca1461a6add3d9789e765c7462",
+        "workingTreeFileSha256": "d829664bbee81f3b5b55d26fbec185776b76d412367d8d397c95e788eeac9700"
+      },
+      {
+        "experiment": "L07/compressed-d180",
+        "report": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L07_compressed_d180_validation_report.v1.json",
+        "artifactRecordedSha256": "2b9cce6ad67af72238a52a37f6c2b2a48c33145f3740b181b9302380e4437117",
+        "committedGitBlobSha256": "2b9cce6ad67af72238a52a37f6c2b2a48c33145f3740b181b9302380e4437117",
+        "workingTreeFileSha256": "943a4969e68d4c740a77cf2d6062b4b6ffec85b65f04e11bd4d88d7280c961cc"
+      },
+      {
+        "experiment": "L12/delayed-d249",
+        "report": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L12_delayed_d249_validation_report.v1.json",
+        "artifactRecordedSha256": "f23c85dde64d91db8aa35acaaace224d09cc0d0b8d4b463478d887737898a3f0",
+        "committedGitBlobSha256": "f23c85dde64d91db8aa35acaaace224d09cc0d0b8d4b463478d887737898a3f0",
+        "workingTreeFileSha256": "2109ca9685582a0d8478b6680a42adabd86cdeb3e648393dcd2fc3c2891a87e8"
+      }
+    ],
+    "bindingVerification": "verify_artifact_bindings failed on L01 with: recorded independent verification report digest or path differs. The full CP1 verifier did not complete successfully; report digests for L07 and L12 were also found to differ between working-tree bytes and their recorded/committed bytes.",
+    "disposition": "No line-ending normalization, report rewrite, digest waiver, or artifact-state mutation was performed. Resolve the Windows checkout versus exact-byte report binding compatibility before recognizing CP1 completions."
+  },
+  "gateAOutcome": "BLOCKED: CP1 artifact/report bindings could not be verified using the accepted exact-byte integrity check.",
+  "resourcePlanning": {
+    "freeBytesObserved": 165371269120,
+    "cp1MeasuredBytes": {
+      "compressedEvidence": 201467746,
+      "expandedEvidence": 2723617913,
+      "productionParts": 2742602779
+    },
+    "remaining42PlanningEstimateBytes": {
+      "compressedEvidence": 2820548444,
+      "expandedEvidence": 38130650782,
+      "productionParts": 38396438906,
+      "combinedRetainedCompressedAndProductionParts": 41216987350
+    },
+    "estimateIsPlanningOnly": true
+  },
+  "interruptedChecks": [
+    "Three concurrent read-only CP1 full transport verification commands were stopped before completion; no artifact or report state was changed."
+  ],
+  "warnings": [
+    "The Visual Studio run_build request did not find the validation project in the loaded solution; the direct Release dotnet build command above succeeded."
+  ],
+  "errors": [
+    "Gate A failed at CP1 artifact/report binding compatibility."
+  ],
+  "executionHistory": {
+    "newNumericalExperiments": 0,
+    "completedCp1ExperimentsRecognized": 0,
+    "failedOrInterruptedNumericalExperiments": 0
+  }
+}
