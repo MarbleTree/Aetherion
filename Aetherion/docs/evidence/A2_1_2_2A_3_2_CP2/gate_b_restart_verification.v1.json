@@ -1,0 +1,119 @@
+{
+  "schema": "aetherion.a2.long-history-cp2-restart-verification.v1",
+  "schemaVersion": 1,
+  "preRestart": {
+    "branch": "draft/A2.1.2.2a.3.2-CP2",
+    "revision": "d9ff7557407f43113799de5b1470f1ad5195dadf",
+    "worktreeClean": true,
+    "gateAProvenanceValidated": true,
+    "gateAReportSha256": "30b738bede64eb46d7a37b393d5057f45c131d89732e706df3c3b85f15d75a3f",
+    "artifactRoot": "D:\\Aetherion-Cp1Artifacts",
+    "ledgerPath": "D:\\Aetherion-Cp1Artifacts\\study\\cp2_study_ledger.v1.json",
+    "verifiedEntries": 4,
+    "cp1EntriesRecognized": 3,
+    "firstCheckpointState": "independently-verified",
+    "firstCheckpointAttemptCount": 1,
+    "firstCheckpointManifestIdentity": "aetherion.a2.segmented-manifest.v1:fcb484fd574ca611d16fe743ebe32e8ed8eb08e7e9ab854c233dff3d7f334b6e",
+    "nextIncomplete": "L01/delayed-d249"
+  },
+  "restart": {
+    "commandMode": "run --resume --stop-after-experiment 1",
+    "processedThisInvocation": 1,
+    "verifiedEntriesAfterRestart": 5,
+    "completedExperiment": "L01/delayed-d249",
+    "nextIncompleteAfterRestart": "L02/baseline",
+    "firstCheckpointNumericalExecutionRepeated": false,
+    "firstCheckpointAttemptCountAfterRestart": 1,
+    "firstCheckpointManifestIdentityAfterRestart": "aetherion.a2.segmented-manifest.v1:fcb484fd574ca611d16fe743ebe32e8ed8eb08e7e9ab854c233dff3d7f334b6e"
+  },
+  "experiment": {
+    "fixtureId": "L01",
+    "variantId": "delayed-d249",
+    "attemptId": "2085390596b74f1b8de59415d1cd806e",
+    "attemptStartedUtc": "2026-12-07T17:57:15Z",
+    "attemptFinishedUtc": "2026-12-07T18:25:20Z",
+    "attemptElapsedSeconds": 1685,
+    "sourceCsvSha256": "c3e1cc6e851a7e25e0c25f126752b0caa0b923392117109459df831cb4f7faab",
+    "specificationIdentity": "aetherion.a2.window-sensitivity-specification.v1:a536cabfa92fdc445e7e706e96b5a33871de426857f722af72dfed5752b22427",
+    "preflightIdentity": "aetherion.a2.window-sensitivity-preflight.v1:8367f4fb4593d234b5705df246831809b811114c8ac08fa63adb8a61528f6991",
+    "executionPolicyIdentity": "aetherion.a2.window-sensitivity-execution-policy.v1:9c9b10a9d0b3fd628d7a0447b0121fcaaa4211e4eabc2def98a36c6e08adb685",
+    "numericalResultIdentity": "aetherion.a2.window-sensitivity-numerical-result.v1:9c86e8d212c6d16a2d1616f2b43eb19b076e39a88fd8bb41d9ba660c58eb7c59",
+    "resultContentIdentity": "aetherion.a2.window-sensitivity-result-content.v1:13dfb6c2388629a8e5082be3fad725641cd72003d867e987ae7efb03ad1f473e",
+    "aggregateEvidenceIdentity": "aetherion.a2.segmented-aggregate-evidence.v1:6a8b5f7b775feec1ed3845ab2856b0b127575b3119090ff7a0d4ae5feb6e4487",
+    "experimentIdentity": "aetherion.a2.segmented-cf1-experiment.v1:a969111df17f24c23f82cbb27d8c9f5294f304dd367e7dc16bf60e481323bcf7",
+    "manifestIdentity": "aetherion.a2.segmented-manifest.v1:58905ac0e6aa73e78f6514b20aad0fee3fcbb98e65e04ae0f836059105604ac5",
+    "bundleContentSha256": "b123592c2f9c99e2226f6916ee5a6356a5a27989f3572b792bf7f7f25a5077cb",
+    "relativeArtifactInventorySha256": "b123592c2f9c99e2226f6916ee5a6356a5a27989f3572b792bf7f7f25a5077cb",
+    "outcomes": {
+      "scheduledOrigins": 23,
+      "configurationSlots": 368,
+      "eligibleConfigurations": 270,
+      "attemptedConfigurations": 270,
+      "successfulConfigurations": 270,
+      "failedConfigurations": 0,
+      "aggregateRecords": 1872,
+      "aggregateOriginAssociations": 43056
+    },
+    "fixtureConformance": {
+      "strictDelayedCutoffAtD251Verified": true,
+      "strictDelayedSourceAvailabilityVerified": true,
+      "delayedObservationAdmittedAtD272Verified": true,
+      "beforeCutoffSupportOccurrences": 0,
+      "afterCutoffSupportOccurrences": 16,
+      "cutoffAndFittingWarmupMembershipMatchedFrozenPreflight": true
+    },
+    "independentVerification": {
+      "passed": true,
+      "sourceAndCandidateEvidenceMatchedFrozenInputs": true,
+      "preflightIndependentlyRecomputed": true,
+      "cf1ScientificVerificationPassed": true,
+      "elapsedSeconds": 698.5501341000199,
+      "compressedEvidenceBytes": 57720746,
+      "expandedEvidenceBytes": 899132313,
+      "segmentCount": 25,
+      "bundleInventoryFileCount": 26,
+      "maximumCompressedSegmentBytes": 4247627,
+      "maximumExpandedSegmentBytes": 65723187,
+      "maximumProcessPeakWorkingSetBytes": 765075456,
+      "candidateTreesRetainedAcrossOrigins": 0
+    },
+    "productionRun": {
+      "reportPath": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/L01_delayed_d249_production_run.v1.json",
+      "externalAttemptReportPath": "D:\\Aetherion-Cp1Artifacts\\study\\attempts\\L01-delayed-d249-5b92afa00378481c8e001e40c98b40c2\\production\\production-run.v1.json",
+      "fileSha256": "0878c161d302d361c58c150c7a544042ba9cee882881b5b9f5330fabd5e2279c",
+      "stageTimingsMilliseconds": {
+        "authoritativePreflight": 9313.666,
+        "directSegmentedExport": 3075.6693,
+        "numericalExecution": 14941.331,
+        "sourceImport": 135.9707
+      },
+      "partsExpandedBytes": 905442915,
+      "runtimeDescription": ".NET 10.0.15"
+    },
+    "independentReport": {
+      "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/independent_reports/L01_delayed-d249_2085390596b74f1b8de59415d1cd806e.v1.json",
+      "sha256": "bc83bd5c122514b1edf6160c2763236a7d656cd9e4ed47e8e0047221e63a082a",
+      "bytes": 18195
+    }
+  },
+  "resourceMeasurements": {
+    "artifactVolumeFreeBeforeBytes": 348840599552,
+    "artifactVolumeFreeAfterBytes": 347876552704,
+    "netArtifactVolumeConsumptionBytes": 964046848,
+    "planningEstimateBytes": {
+      "remainingCompressedEvidence": 2820548444,
+      "remainingExpandedEvidence": 38130650782,
+      "remainingProductionParts": 38396438906,
+      "retainedCompressedEvidenceAndParts": 41216987350,
+      "estimatedPeakWithTemporaryStaging": 44037535794
+    },
+    "estimatesArePlanningOnly": true
+  },
+  "evidenceFiles": {
+    "independentReport": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/independent_reports/L01_delayed-d249_2085390596b74f1b8de59415d1cd806e.v1.json",
+    "productionRun": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/L01_delayed_d249_production_run.v1.json",
+    "manifest": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/L01_delayed_d249_manifest.v1.json",
+    "relativeArtifactInventory": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/L01_delayed_d249_artifact_inventory.v1.json"
+  },
+  "populatedNumericalSegmentsCommitted": false
+}
