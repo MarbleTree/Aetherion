@@ -8,6 +8,7 @@ import sys
 import stat
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import a2_1_2_2a_3_0_populated_reference as cf1
 import a2_1_2_2a_3_2_artifacts as artifacts
@@ -23,17 +24,53 @@ class ArtifactStoreTests(unittest.TestCase):
 		self.root = Path(self.temporary.name) / "artifact-root"
 		self.staging = self.root / "staging"
 		self.staging.mkdir(parents=True)
+		self.repository = Path(self.temporary.name) / "repository"
+		self.repository.mkdir()
+		self.repository_patcher = patch.object(artifacts, "REPOSITORY_ROOT", self.repository)
+		self.repository_patcher.start()
 
 	def tearDown(self):
 		for path in self.root.rglob("*") if self.root.exists() else ():
 			if path.is_file():
 				path.chmod(path.stat().st_mode | stat.S_IWRITE)
+		self.repository_patcher.stop()
 		self.temporary.cleanup()
 
 	def candidate(self, name):
 		path = self.staging / name
 		segmented.create_bundle(FIXTURE, path)
 		return path
+
+	def _report_for_bundle(self, published, **overrides):
+		bundle = self.root / published["bundleRelativePath"]
+		manifest = segmented._read_manifest(bundle / segmented.MANIFEST_FILE)
+		common_descriptor = manifest["segments"][0]
+		common = segmented._read_segment(bundle / common_descriptor["name"], common_descriptor)
+		report = {
+			"schema": "aetherion.a2.long-history-cp1-independent-pilot-validation.v1",
+			"schemaVersion": 1,
+			"fixtureId": manifest["fixture"]["id"],
+			"variantId": common["fixture"].get("variant"),
+			"specificationIdentity": manifest["identities"]["specification"],
+			"preflightIdentity": manifest["identities"]["preflight"],
+			"executionPolicyIdentity": manifest["identities"]["executionPolicy"],
+			"numericalResultIdentity": manifest["identities"]["numericalResult"],
+			"resultContentIdentity": manifest["identities"]["resultContent"],
+			"aggregateEvidenceIdentity": manifest["identities"]["aggregate"],
+			"experimentManifestIdentity": manifest["manifestIdentity"],
+			"experimentIdentity": manifest["identities"]["experiment"],
+			"preflightIndependentlyRecomputed": True,
+			"sourceAndCandidateEvidenceMatchedFrozenInputs": True,
+			"cf1ScientificVerificationPassed": True,
+			"fixtureConformance": {"syntheticCheckPassed": True},
+		}
+		report.update(overrides)
+		report_index = len(list((self.repository / "reports").glob("*.json")))
+		relative_path = Path("reports") / (published["fixtureId"] + "-" + str(report_index) + ".json")
+		path = self.repository / relative_path
+		path.parent.mkdir(parents=True, exist_ok=True)
+		path.write_text(json.dumps(report, sort_keys=True), encoding="utf-8")
+		return relative_path, path
 
 	def test_publish_is_content_addressed_and_verification_state_is_explicit(self):
 		candidate = self.candidate("first")
@@ -44,11 +81,13 @@ class ArtifactStoreTests(unittest.TestCase):
 		identity = published["manifestIdentity"]
 		state = artifacts.verify_artifact(self.root, identity)
 		self.assertEqual("generated", state["verificationState"])
+		report_relative_path, _ = self._report_for_bundle(published)
 		verified = artifacts.record_verification_state(
-			self.root, identity, "independently-verified", report_path=Path("README.md"))
+			self.root, identity, "independently-verified", report_path=report_relative_path)
 		self.assertEqual("independently-verified", verified["verificationState"])
 		self.assertEqual(64, len(verified["verificationReport"]["sha256"]))
 		self.assertEqual("independently-verified", artifacts.verify_artifact(self.root, identity)["verificationState"])
+		self.assertEqual([], artifacts.verify_artifact(self.root, identity)["revalidationReports"])
 
 	def test_reuse_requires_exact_physical_content_for_existing_identity(self):
 		first = self.candidate("first")
@@ -84,7 +123,7 @@ class ArtifactStoreTests(unittest.TestCase):
 		self.assertEqual("test.semantic-rejection", state["failureCode"])
 		with self.assertRaisesRegex(artifacts.ArtifactError, "only from generated"):
 			artifacts.record_verification_state(
-				self.root, published["manifestIdentity"], "independently-verified", report_path=Path("README.md"))
+				self.root, published["manifestIdentity"], "independently-verified", report_path=Path("reports/unused.json"))
 
 	def test_artifact_status_cannot_redirect_bundle_resolution(self):
 		published = artifacts.publish_bundle(self.candidate("first"), self.root)
@@ -98,7 +137,114 @@ class ArtifactStoreTests(unittest.TestCase):
 
 	def test_artifact_root_must_be_outside_repository(self):
 		with self.assertRaisesRegex(artifacts.ArtifactError, "outside the Git repository"):
-			artifacts._artifact_root(SCRIPT_DIR.parent.parent)
+			artifacts._artifact_root(self.repository)
+
+	def test_unrelated_report_cannot_be_associated_with_a_valid_bundle(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		report_path, _ = self._report_for_bundle(published, fixtureId="F99")
+		with self.assertRaisesRegex(artifacts.ArtifactError, "fixture, variant, manifest"):
+			artifacts.record_verification_state(self.root, published["manifestIdentity"],
+				"independently-verified", report_path=report_path)
+
+	def test_report_with_incorrect_variant_is_rejected(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		report_path, _ = self._report_for_bundle(published, variantId="unrelated-variant")
+		with self.assertRaisesRegex(artifacts.ArtifactError, "fixture, variant, manifest"):
+			artifacts.record_verification_state(self.root, published["manifestIdentity"],
+				"independently-verified", report_path=report_path)
+
+	def test_report_with_incorrect_manifest_identity_is_rejected(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		report_path, _ = self._report_for_bundle(published,
+			experimentManifestIdentity="aetherion.a2.segmented-manifest.v1:" + "0" * 64)
+		with self.assertRaisesRegex(artifacts.ArtifactError, "fixture, variant, manifest"):
+			artifacts.record_verification_state(self.root, published["manifestIdentity"],
+				"independently-verified", report_path=report_path)
+
+	def test_report_with_incorrect_scientific_identity_is_rejected(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		report_path, _ = self._report_for_bundle(published,
+			numericalResultIdentity="aetherion.a2.window-sensitivity-numerical-result.v1:" + "0" * 64)
+		with self.assertRaisesRegex(artifacts.ArtifactError, "scientific identity"):
+			artifacts.record_verification_state(self.root, published["manifestIdentity"],
+				"independently-verified", report_path=report_path)
+
+	def test_report_without_successful_independent_verification_is_rejected(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		report_path, _ = self._report_for_bundle(published, cf1ScientificVerificationPassed=False)
+		with self.assertRaisesRegex(artifacts.ArtifactError, "does not record successful"):
+			artifacts.record_verification_state(self.root, published["manifestIdentity"],
+				"independently-verified", report_path=report_path)
+
+	def test_report_with_non_boolean_conformance_claim_is_rejected(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		report_path, _ = self._report_for_bundle(published,
+			fixtureConformance={"syntheticCheckPassed": "yes"})
+		with self.assertRaisesRegex(artifacts.ArtifactError, "does not record successful"):
+			artifacts.record_verification_state(self.root, published["manifestIdentity"],
+				"independently-verified", report_path=report_path)
+
+	def test_verification_fails_if_recorded_report_is_modified(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		report_relative_path, report_path = self._report_for_bundle(published)
+		artifacts.record_verification_state(self.root, published["manifestIdentity"],
+			"independently-verified", report_path=report_relative_path)
+		report_path.write_text(report_path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+		with self.assertRaisesRegex(artifacts.ArtifactError, "digest or path differs"):
+			artifacts.verify_artifact(self.root, published["manifestIdentity"])
+
+	def test_verification_fails_if_recorded_report_is_missing(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		report_relative_path, report_path = self._report_for_bundle(published)
+		artifacts.record_verification_state(self.root, published["manifestIdentity"],
+			"independently-verified", report_path=report_relative_path)
+		report_path.unlink()
+		with self.assertRaisesRegex(artifacts.ArtifactError, "escapes the repository or does not exist"):
+			artifacts.verify_artifact(self.root, published["manifestIdentity"])
+
+	def test_invalid_artifact_lifecycle_state_is_rejected(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		digest = published["manifestIdentity"].split(":", 1)[1]
+		state_path = self.root / "status" / (digest + ".json")
+		state = json.loads(state_path.read_text(encoding="utf-8"))
+		state["verificationState"] = "silently-promoted"
+		state_path.write_text(json.dumps(state), encoding="utf-8")
+		with self.assertRaisesRegex(artifacts.ArtifactError, "invalid lifecycle state"):
+			artifacts.verify_artifact(self.root, published["manifestIdentity"])
+
+	def test_verification_report_path_cannot_escape_repository(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		with self.assertRaisesRegex(artifacts.ArtifactError, "repository-relative"):
+			artifacts.record_verification_state(self.root, published["manifestIdentity"],
+				"independently-verified", report_path=Path("../outside.json"))
+
+	def test_verification_report_path_cannot_escape_through_a_symlink(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		report_directory = self.repository / "reports"
+		report_directory.mkdir(parents=True, exist_ok=True)
+		link = report_directory / "outside.json"
+		is_symlink = Path.is_symlink
+		with patch.object(Path, "is_symlink", lambda path: path == link or is_symlink(path)):
+			with self.assertRaisesRegex(artifacts.ArtifactError, "symlink components"):
+				artifacts.record_verification_state(self.root, published["manifestIdentity"],
+					"independently-verified", report_path=Path("reports/outside.json"))
+
+	def test_revalidation_appends_without_replacing_the_original_report(self):
+		published = artifacts.publish_bundle(self.candidate("first"), self.root)
+		identity = published["manifestIdentity"]
+		first_path, first_file = self._report_for_bundle(published)
+		state = artifacts.record_verification_state(self.root, identity,
+			"independently-verified", report_path=first_path)
+		second_path, second_file = self._report_for_bundle(published,
+			schema="aetherion.a2.long-history-cp1-independent-pilot-validation.v2",
+			schemaVersion=2)
+		self.assertTrue(first_file.exists() and second_file.exists())
+		original_reference = dict(state["verificationReport"])
+		revalidation = artifacts.record_revalidation_report(self.root, identity, second_path)
+		self.assertEqual(original_reference, revalidation["originalVerificationReportPreserved"])
+		verified = artifacts.verify_artifact(self.root, identity)
+		self.assertEqual(original_reference, verified["verificationReport"])
+		self.assertEqual([second_path.as_posix()], [item["path"] for item in verified["revalidationReports"]])
 
 
 if __name__ == "__main__":

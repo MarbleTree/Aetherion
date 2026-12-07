@@ -146,3 +146,59 @@ The full semantic rerun for all 45 preflight requests remains an explicit limita
 ## Disposition
 
 CP1 closes the mandatory direct populated C# export and bounded-pilot condition. Stop for architectural review. Do not merge this draft, begin CP2, or execute the remaining 42 experiments without a new assignment.
+
+## CP1 R1 — Bounded verification and artifact-integrity closure
+
+R1 started from `62ecec6c3b694d770c90885267c14db5121ca596` on the existing CP1 draft branch. It changes only Python validation tooling, tests, and documentation. No numerical pilot was rerun, and no published bundle, manifest, frozen source, frozen preflight, or scientific identity was changed.
+
+The pilot-specific verifier now traverses origins sequentially. For each of 23 origins it reads one populated segment and one frozen preflight segment, checks candidate ordering and association, derives eligibility and attempted/successful/failed configuration counts, applies the fixture-specific checks, and releases the candidate trees. The largest transient state is three candidate trees (two populated plus the frozen preflight candidate during exact comparison); zero candidate trees are collected across origins or held after an origin. The regression uses weak references over all 23 origins. L07 retains 92 event-membership flags; L01 and L12 retain only compact outcome/conformance state. Exact source, frozen preflight, candidate, aggregate inventory, and aggregate-origin evidence checks remain enabled.
+
+All three existing bundles were independently revalidated with the corrected verifier, then their report-bound artifact states were checked. Each corrected report has schema v2 and preserves the exact original experiment identities. Original v1 reports were not overwritten: the external status sidecars continue to bind each v1 report by SHA-256, while the new v2 report is added to an append-only, content-addressed revalidation ledger. The ledger records the report path/digest, manifest identity, and bundle-inventory digest. Revalidation requires the artifact to verify in its existing independently-verified state. Report JSON schema/success markers and all scientific identities are checked; report paths must resolve inside the repository and may not traverse symlinks. `verify` rechecks the bundle inventory and both the original and appended report bindings.
+
+| Pilot | Manifest identity | Corrected verification seconds | Max transient candidate trees | Max sampled working set | Max process peak working set |
+|---|---|---:|---:|---:|---:|
+| L01/baseline | `aetherion.a2.segmented-manifest.v1:1725be8e5086da3c92e5eca536c9cd9d6edc512fd49c918b40c88ef127be7f38` | 710.809 | 3 | 281,378,816 B | 762,347,520 B |
+| L07/compressed-D180 | `aetherion.a2.segmented-manifest.v1:dfe1c003765f6836b6d6c4361129564090af75cff2586db59ee9ff1d37088dd6` | 703.184 | 3 | 269,398,016 B | 763,985,920 B |
+| L12/delayed-D249 | `aetherion.a2.segmented-manifest.v1:6e14cb8f8c2c762c7e9aaafeee67cade487d935bf22ee2d44c6d89efbfb38395` | 724.461 | 3 | 284,286,976 B | 779,194,368 B |
+
+These are Windows sampled process-memory observations, not total-process-memory guarantees. The new [versioned R1 validation report](evidence/A2_1_2_2A_3_2_CP1/cp1_bounded_verification_R1_report.v1.json) contains the full three-experiment identity inventory, outcomes, segment sizes, memory samples, v1/v2 report hashes, and external revalidation-record hashes. The v1 reports and their original SHA-256 values remain historical evidence. No completed populated bundle was copied into Git.
+
+The Python-only R1 test results are segmented validation 13/13 (187.289 s), transport-parts 4/4 (84.709 s), artifact storage 18/18 (6.274 s), and pilot reference 5/5 (0.331 s). The frozen source oracle passed for all 45 sources and 517 calendar dates; the frozen preflight integrity check passed all 45 identity bindings and 1,035 origin segments. All seven accepted CF1 fixture verifiers and all 42 corruption checks passed; the accepted 43-vector and CP2 identity references passed. The 667-test Release regression and TensorSpace T5 result above are preserved CP1 historical baselines and were not rerun because R1 changed only Python validation and documentation.
+
+### R1 reproduction and append-only revalidation
+
+Run the four Python suites, fixture checks, and frozen-input integrity checks from the repository root:
+
+```powershell
+python -B Aetherion\scripts\a2_1_2_2a_3_2_segmented_evidence_tests.py
+python -B Aetherion\scripts\a2_1_2_2a_3_2_transport_parts_tests.py
+python -B Aetherion\scripts\a2_1_2_2a_3_2_artifacts_tests.py
+python -B Aetherion\scripts\a2_1_2_2a_3_2_pilot_reference_tests.py
+python -B Aetherion\scripts\a2_1_2_2a_3_1_fixture_source.py verify Aetherion\docs\evidence\A2_1_2_2A_3_1_source_fixtures
+python -B Aetherion\scripts\a2_1_2_2a_3_1_preflight_manifest_integrity.py Aetherion\docs\evidence\A2_1_2_2A_3_1_source_fixtures Aetherion\docs\evidence\A2_1_2_2A_3_1_preflight
+python -B Aetherion\scripts\a2_1_2_2a_1_reference.py --self-check
+python -B Aetherion\scripts\a2_1_2_2a_2_identity_reference.py --self-check
+python -B Aetherion\scripts\a2_1_2_2a_3_0_populated_reference.py Aetherion\docs\evidence\A2_1_2_2A_3_0_fixtures\F01.json.gz
+python -B Aetherion\scripts\a2_1_2_2a_3_0_populated_reference.py Aetherion\docs\evidence\A2_1_2_2A_3_0_fixtures\F02.json.gz --self-check
+python -B Aetherion\scripts\a2_1_2_2a_3_0_populated_reference.py Aetherion\docs\evidence\A2_1_2_2A_3_0_fixtures\F03.json.gz
+python -B Aetherion\scripts\a2_1_2_2a_3_0_populated_reference.py Aetherion\docs\evidence\A2_1_2_2A_3_0_fixtures\F04.json.gz --self-check
+python -B Aetherion\scripts\a2_1_2_2a_3_0_populated_reference.py Aetherion\docs\evidence\A2_1_2_2A_3_0_fixtures\F04-late.json.gz --self-check
+python -B Aetherion\scripts\a2_1_2_2a_3_0_populated_reference.py Aetherion\docs\evidence\A2_1_2_2A_3_0_fixtures\F05-compressed.json.gz
+python -B Aetherion\scripts\a2_1_2_2a_3_0_populated_reference.py Aetherion\docs\evidence\A2_1_2_2A_3_0_fixtures\F05-delayed.json.gz
+```
+
+The seven CF1 fixtures plus 38 F02 and two each F04/F04-late corruption checks are run by those commands. To independently revalidate an existing pilot without rerunning numerical execution, run the following against the existing bundle and production-run report. These output files are temporary and do not replace the committed historical reports:
+
+```powershell
+$TempRoot = Join-Path $env:TEMP 'Aetherion-CP1-R1-revalidation'
+New-Item -ItemType Directory -Force $TempRoot | Out-Null
+python -B Aetherion\scripts\a2_1_2_2a_3_2_pilot_reference.py verify-pilot Aetherion\docs\evidence\A2_1_2_2A_3_1_source_fixtures Aetherion\docs\evidence\A2_1_2_2A_3_1_preflight $ArtifactRoot\bundles\1725be8e5086da3c92e5eca536c9cd9d6edc512fd49c918b40c88ef127be7f38 $ArtifactRoot\staging\L01-production\production-run.v1.json --report (Join-Path $TempRoot 'L01.json')
+python -B Aetherion\scripts\a2_1_2_2a_3_2_pilot_reference.py verify-pilot Aetherion\docs\evidence\A2_1_2_2A_3_1_source_fixtures Aetherion\docs\evidence\A2_1_2_2A_3_1_preflight $ArtifactRoot\bundles\dfe1c003765f6836b6d6c4361129564090af75cff2586db59ee9ff1d37088dd6 $ArtifactRoot\staging\L07-production\production-run.v1.json --report (Join-Path $TempRoot 'L07.json')
+python -B Aetherion\scripts\a2_1_2_2a_3_2_pilot_reference.py verify-pilot Aetherion\docs\evidence\A2_1_2_2A_3_1_source_fixtures Aetherion\docs\evidence\A2_1_2_2A_3_1_preflight $ArtifactRoot\bundles\6e14cb8f8c2c762c7e9aaafeee67cade487d935bf22ee2d44c6d89efbfb38395 $ArtifactRoot\staging\L12-production\production-run.v1.json --report (Join-Path $TempRoot 'L12.json')
+```
+
+To append a successful report for an already verified artifact, copy it into a new repository-relative report path, then run `a2_1_2_2a_3_2_artifacts.py record-revalidation <manifest-identity> --artifact-root $ArtifactRoot --report <repository-relative-report-path>` and run `artifacts.py verify` again. The three CP1 R1 revalidation records already exist; do not repeat those exact report digests. Never overwrite the historical v1 report or an existing revalidation record. The original bundle/status association and v1 report digest are preserved; generated or failed-verification artifacts cannot be promoted by revalidation.
+
+### CP2 restart requirements (documented, not implemented)
+
+Future CP2 must construct a deterministic inventory of the remaining 42 experiments and run them sequentially, completing independent verification before starting the next. Each experiment needs a durable completion record; before skipping any completed experiment, the runner must verify the content-addressed bundle and all report bindings. Restart begins at the first incomplete inventory entry. Any unexpected scientific, identity, admission, or resource failure stops the sequence. Failed evidence is preserved; retries may not silently overwrite or replace it. This refinement does not implement CP2 orchestration, authorize CP2, or authorize the remaining experiments.

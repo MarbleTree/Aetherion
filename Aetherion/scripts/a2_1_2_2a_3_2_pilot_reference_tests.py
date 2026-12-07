@@ -2,12 +2,14 @@
 """Focused mismatch tests for the CP1 frozen-input and reused CF1 verifier path."""
 
 import json
+import gc
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import weakref
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -58,12 +60,119 @@ class PilotReferenceTests(unittest.TestCase):
 						pilot.verify_frozen_preflight(source, preflight_root, "L01", "baseline")
 
 	def test_long_history_candidate_association_must_match_the_frozen_schedule(self):
-		common = {"fixture": {"scheduledOrdinals": pilot.EXPECTED_SCHEDULE}}
-		candidates = [{"origin": {"scheduleOrdinal": index}} for index in range(23)]
-		pilot._verify_candidate_schedule(common, candidates)
-		candidates[11], candidates[12] = candidates[12], candidates[11]
-		with self.assertRaisesRegex(ValueError, "frozen ordered schedule"):
-			pilot._verify_candidate_schedule(common, candidates)
+		index = 11
+		date = "2023-02-02"
+		configuration = [{"windowIdentifier": f"W{config_index // 4 + 1:02d}",
+			"experimentIdentifier": f"E{config_index % 4 + 1:02d}"} for config_index in range(16)]
+		preflight_candidate = {"origin": {"scheduleOrdinal": index, "sessionDate": date},
+			"configurations": [{"configuration": item} for item in configuration]}
+		execution_candidate = {"origin": {"scheduleOrdinal": index, "sessionDate": date},
+			"configurations": [{"configurationIndex": config_index,
+				"windowIdentifier": item["windowIdentifier"],
+				"experimentIdentifier": item["experimentIdentifier"]}
+				for config_index, item in enumerate(configuration)]}
+		manifest_candidate = {"scheduleOrdinal": index, "sessionDate": date,
+			"configurations": [{"index": config_index, **item}
+				for config_index, item in enumerate(configuration)]}
+		common = {"fixture": {"scheduledOrdinals": pilot.EXPECTED_SCHEDULE},
+			"source": {"scheduledSessions": [{"ordinal": pilot.EXPECTED_SCHEDULE[index], "sessionDate": date}]}}
+		payload = {"scheduleOrdinal": index, "preflightCandidate": preflight_candidate,
+			"executionCandidate": execution_candidate}
+		pilot._verify_candidate_schedule(common, index, payload, preflight_candidate, manifest_candidate)
+		preflight_candidate["origin"]["scheduleOrdinal"] = index + 1
+		with self.assertRaisesRegex(ValueError, "origin associations differ"):
+			pilot._verify_candidate_schedule(common, index, payload, preflight_candidate, manifest_candidate)
+
+	def test_pilot_specific_traversal_releases_candidate_trees_between_origins(self):
+		class TrackedCandidate(dict):
+			pass
+
+		bundle = self.scratch / "bundle"
+		frozen_directory = self.scratch / "frozen"
+		bundle.mkdir()
+		frozen_directory.mkdir()
+		dates = [f"2022-01-{index + 1:02d}" for index in range(23)]
+		common = {"fixture": {"scheduledOrdinals": pilot.EXPECTED_SCHEDULE},
+			"source": {"scheduledSessions": [
+				{"ordinal": ordinal, "sessionDate": dates[index]}
+				for index, ordinal in enumerate(pilot.EXPECTED_SCHEDULE)]}}
+		manifest_candidates = []
+		frozen_descriptors = []
+		origin_descriptors = []
+		for index, date in enumerate(dates):
+			manifest_candidates.append({"scheduleOrdinal": index, "sessionDate": date,
+				"configurations": [{"index": config_index, "windowIdentifier": f"W{config_index // 4 + 1:02d}",
+					"experimentIdentifier": f"E{config_index % 4 + 1:02d}"}
+					for config_index in range(16)]})
+			frozen_descriptors.append({"candidateScheduleOrdinal": index, "file": f"frozen-{index}.json"})
+			origin_descriptors.append({"name": f"origin-{index}.json"})
+		manifest = {"segments": [{"name": "common.json"}, *origin_descriptors, {"name": "aggregates.json"}],
+			"candidates": manifest_candidates}
+		weak_candidates = []
+		live_candidate_counts_at_origin_load = []
+		live_candidate_counts_at_frozen_load = []
+		origin_loads = 0
+		frozen_loads = 0
+
+		def make_preflight_candidate(index, date):
+			return TrackedCandidate({
+				"origin": {"scheduleOrdinal": index, "sessionDate": date},
+				"configurations": [{
+					"configuration": {"windowIdentifier": f"W{config_index // 4 + 1:02d}",
+						"experimentIdentifier": f"E{config_index % 4 + 1:02d}"},
+					"eligibilityStatus": "Ineligible", "fittingSupport": None, "warmupSupport": None,
+				} for config_index in range(16)],
+			})
+
+		def make_execution_candidate(index, date):
+			return TrackedCandidate({
+				"origin": {"scheduleOrdinal": index, "sessionDate": date},
+				"configurations": [{
+					"configurationIndex": config_index,
+					"windowIdentifier": f"W{config_index // 4 + 1:02d}",
+					"experimentIdentifier": f"E{config_index % 4 + 1:02d}",
+					"status": "NotAttemptedPreflightExcluded",
+				} for config_index in range(16)],
+				"c01Comparisons": [], "populations": [],
+			})
+
+		def read_populated_segment(path, descriptor):
+			nonlocal origin_loads, frozen_loads
+			gc.collect()
+			if Path(path).parent == bundle:
+				index = origin_loads
+				origin_loads += 1
+				live_candidate_counts_at_origin_load.append(sum(reference() is not None
+					for reference in weak_candidates))
+				preflight_candidate = make_preflight_candidate(index, dates[index])
+				execution_candidate = make_execution_candidate(index, dates[index])
+				weak_candidates.extend((weakref.ref(preflight_candidate), weakref.ref(execution_candidate)))
+				return {"scheduleOrdinal": index, "preflightCandidate": preflight_candidate,
+					"executionCandidate": execution_candidate}
+			index = frozen_loads
+			frozen_loads += 1
+			live_candidate_counts_at_frozen_load.append(sum(reference() is not None
+				for reference in weak_candidates))
+			candidate = make_preflight_candidate(index, dates[index])
+			weak_candidates.append(weakref.ref(candidate))
+			return {"candidate": candidate}
+
+		weak_candidates = []
+		with patch.object(segmented, "_read_segment", side_effect=read_populated_segment), \
+				patch.object(pilot.preflight_reference, "_read_segment", side_effect=read_populated_segment):
+			counts, _, traversal, _ = pilot._verify_pilot_origins(
+				bundle, manifest, frozen_directory,
+				{"segmentInventory": frozen_descriptors}, common, "L01")
+		gc.collect()
+		self.assertEqual(23, origin_loads)
+		self.assertEqual(23, frozen_loads)
+		self.assertEqual([0] * 23, live_candidate_counts_at_origin_load)
+		self.assertEqual([2] * 23, live_candidate_counts_at_frozen_load)
+		self.assertEqual(3, traversal["maximumRetainedCandidateTrees"])
+		self.assertEqual(3, traversal["maximumRetainedCandidateReferences"])
+		self.assertEqual(0, traversal["completeCandidateTreesRetainedAcrossOrigins"])
+		self.assertEqual(0, sum(reference() is not None for reference in weak_candidates))
+		self.assertEqual(368, counts["configurationSlots"])
 
 	def test_reused_cf1_aggregate_verifier_rejects_a_hash_independent_wrong_operand(self):
 		inventory = cf1.accepted_aggregate_inventory()
