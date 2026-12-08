@@ -1,0 +1,142 @@
+{
+  "bundleContentSha256": "582e2452b8c219888f9e4aa27029e3d803e2e436e9b29275060bda7a3e8dcba9",
+  "fileCount": 26,
+  "files": [
+    {
+      "bytes": 43318,
+      "path": "0000-common.json.gz",
+      "sha256": "c36ff30e3bf79f22e4f847dc9540ad135e9f434dbc107f72f74607daf71da1ee"
+    },
+    {
+      "bytes": 47295,
+      "path": "0001-origin-000000.json.gz",
+      "sha256": "f83c5dc74d01eb965e422027ec304d8a934321571765f331f8c7058baec2ac1c"
+    },
+    {
+      "bytes": 170432,
+      "path": "0002-origin-000001.json.gz",
+      "sha256": "b681fb256f736e3a5691ccd56c0bbaeda91d44bef514627b812c60db4718d114"
+    },
+    {
+      "bytes": 169764,
+      "path": "0003-origin-000002.json.gz",
+      "sha256": "f1d7bf84558cb5a8d70dfd7eae49032f60d87a339365c0ed5fb68266f37821a1"
+    },
+    {
+      "bytes": 287810,
+      "path": "0004-origin-000003.json.gz",
+      "sha256": "fc35b1ac4ad07745dee0a10e713fb12dc83d3ad28049b38aca0bf694e20b4094"
+    },
+    {
+      "bytes": 839865,
+      "path": "0005-origin-000004.json.gz",
+      "sha256": "b0e5f6c7f58fcc3d7b24a99d3045e8d5e638e3cbf242e0b7211294dabe5be9cd"
+    },
+    {
+      "bytes": 841264,
+      "path": "0006-origin-000005.json.gz",
+      "sha256": "667da3c1b38588e02e89a2ba1df29b1a6d5fcd4167eb97ac7374e64d636d8c50"
+    },
+    {
+      "bytes": 835323,
+      "path": "0007-origin-000006.json.gz",
+      "sha256": "d4cc04585427c9e06b14ea3b51e8c443f6f04613f505920339d9c9c75263841a"
+    },
+    {
+      "bytes": 841702,
+      "path": "0008-origin-000007.json.gz",
+      "sha256": "1c79c0037b8bd172ff373776c43a2922af91c03a2179071af60fa93c330efdd9"
+    },
+    {
+      "bytes": 838340,
+      "path": "0009-origin-000008.json.gz",
+      "sha256": "471c15bf332494b319be522a4240921017584ca98cef5216a8e1bf2f4f63b416"
+    },
+    {
+      "bytes": 843869,
+      "path": "0010-origin-000009.json.gz",
+      "sha256": "749e7090f37fb5d9090bc7d33059282e1e665311c15775c34d2064740f56266f"
+    },
+    {
+      "bytes": 4262808,
+      "path": "0011-origin-000010.json.gz",
+      "sha256": "00ac4b458fdc47ad05a3fa20e2448c1df58bc56c844d36df227b1e5c920dadad"
+    },
+    {
+      "bytes": 4314358,
+      "path": "0012-origin-000011.json.gz",
+      "sha256": "196e096845917b835d5db7aed780d98ea066d609d8ce6d5c665d6b94818f04c2"
+    },
+    {
+      "bytes": 4346984,
+      "path": "0013-origin-000012.json.gz",
+      "sha256": "421a53258c8eb9ec66d4e33e78fdea7c7136ca0ae84787b4e60d9dd7b6c8dd4e"
+    },
+    {
+      "bytes": 4378497,
+      "path": "0014-origin-000013.json.gz",
+      "sha256": "2835ad60492d2fba670b76010c58efa0da499a02799b4e04fe3bd7f42213556b"
+    },
+    {
+      "bytes": 4449013,
+      "path": "0015-origin-000014.json.gz",
+      "sha256": "df8aff26d639d7bb76e9e3317ddecabebd10b47c5d3e9bff06147448858265f1"
+    },
+    {
+      "bytes": 4458033,
+      "path": "0016-origin-000015.json.gz",
+      "sha256": "eef20b8f7c99270396013895dc30b4de4de43b744ac3ca9f2e5af288b8d6a23a"
+    },
+    {
+      "bytes": 4524689,
+      "path": "0017-origin-000016.json.gz",
+      "sha256": "878d9bf4ffadf2a0b8a280b3c1cdf75bfd2091a503705c7a12d1fc185bca8fb3"
+    },
+    {
+      "bytes": 4558381,
+      "path": "0018-origin-000017.json.gz",
+      "sha256": "efb1f3bf85f11dee5ffa5362ad775dc06e6d12328d6f114b363a3399f28e38eb"
+    },
+    {
+      "bytes": 4607014,
+      "path": "0019-origin-000018.json.gz",
+      "sha256": "4698ba215c0f64d4d760985d42be7a21b6dba748ed68fa9a373a9f812a4a30e4"
+    },
+    {
+      "bytes": 4623345,
+      "path": "0020-origin-000019.json.gz",
+      "sha256": "7208aab11d7374203d894737ab046f704d475fa1111e98a819d548b31d1486c9"
+    },
+    {
+      "bytes": 4681626,
+      "path": "0021-origin-000020.json.gz",
+      "sha256": "96b5cecf11bd4f5d415c66b0a5ce8a094b4a2c75001459213dd89b562e21c7bb"
+    },
+    {
+      "bytes": 4718490,
+      "path": "0022-origin-000021.json.gz",
+      "sha256": "44972aa7def759933cacd6fa74effb554765d72bcf0db54b9a7cee5dc34e097c"
+    },
+    {
+      "bytes": 4741895,
+      "path": "0023-origin-000022.json.gz",
+      "sha256": "381ee1e501423ca082fe5259bb98ee747b5a4b87909200897314931aea950cfd"
+    },
+    {
+      "bytes": 384358,
+      "path": "9999-aggregates.json.gz",
+      "sha256": "2a53e7e04375dde98efdef4355f4631342bd777f1dc4b55b3d65bcf16147ad4d"
+    },
+    {
+      "bytes": 32047,
+      "path": "manifest.json",
+      "sha256": "61c0d7179f80c8733c7aec7d909e05a7df0d60acd9cc92934529bf13f8a71c69"
+    }
+  ],
+  "fixtureId": "L05",
+  "inventorySha256": "582e2452b8c219888f9e4aa27029e3d803e2e436e9b29275060bda7a3e8dcba9",
+  "manifestIdentity": "aetherion.a2.segmented-manifest.v1:f12c34fd8dfd95ffaf1bb384d1e61335b9321fece3b7f705e1de2898513bb037",
+  "schema": "aetherion.a2.long-history-cp2-relative-artifact-inventory.v1",
+  "schemaVersion": 1,
+  "variantId": "delayed-d249"
+}
