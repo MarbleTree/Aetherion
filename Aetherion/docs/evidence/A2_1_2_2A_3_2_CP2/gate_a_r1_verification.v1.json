@@ -1,0 +1,566 @@
+{
+  "schema": "aetherion.a2.long-history-cp2-gate-a-r1.v1",
+  "schemaVersion": 1,
+  "passed": true,
+  "status": "internally-verified-awaiting-architectural-acceptance",
+  "verificationDateUtc": "2026-12-07",
+  "startingCommit": "5ac3d3c4a9782aa350ac8cf377c7bb7c7dba4a47",
+  "continuationStartingRevision": "2d95b81c6f654c82f9a3e6271fbd742af6903167",
+  "branch": "draft/A2.1.2.2a.3.2-CP2",
+  "initialContinuationWorktree": {
+    "clean": false,
+    "description": "The carried-forward initial Gate A implementation changes in .gitattributes and three Python validation files were present; no unrelated changes were observed. They are committed as the tested implementation revision."
+  },
+  "testedImplementationRevision": "035fc8309c517236053e8880a2fdf21c0a8fc154",
+  "remainingNumericalExperimentsStarted": false,
+  "cp1NumericalReruns": 0,
+  "gateBAuthorized": false,
+  "historicalFailedGateAReport": {
+    "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/gate_a_infrastructure_verification.v1.json",
+    "sha256": "da75153f8b6ce4dda18df554cb4700d25ea95926bccb15355a9e0941f06bc2d1",
+    "unchanged": true,
+    "recordedDisposition": "failed at CP1 artifact/report binding compatibility before exact-byte restoration"
+  },
+  "exactByteCheckoutAudit": {
+    "platform": "Windows",
+    "coreAutocrlf": true,
+    "affectedTrackedEvidenceFiles": 12,
+    "rootCause": "Every affected prior working-tree byte sequence was exactly the committed LF byte sequence with LF converted to CRLF; no semantic differences were found.",
+    "restoration": "After confirming each file had no uncommitted semantic changes, the canonical Git blob bytes were restored with binary-safe writes. No report, artifact state, or recorded digest was rewritten.",
+    "allAffectedWorkingBytesMatchCommittedBlobs": true,
+    "frozenSourceAndPreflightUnchanged": true,
+    "historicalEvidenceContentDiff": false,
+    "attributes": {
+      "evidenceJsonCsvChecksumsMarkdownText": "text eol=lf",
+      "gzip": "binary",
+      "rawEvidence": "-text",
+      "frozenSourceAndPreflightTrees": "-text !eol"
+    },
+    "checkoutRegression": {
+      "test": "Aetherion/scripts/a2_1_2_2a_3_2_artifacts_tests.py exact-byte checkout regression",
+      "procedure": "A temporary Git clone with core.autocrlf=true verifies canonical JSON, gzip, and frozen CSV checkout bytes against committed blobs.",
+      "result": "passed"
+    },
+    "affectedFiles": [
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_2_CP2_VALIDATION.md",
+        "preRestoreCrlfSha256": "cf69c1ed10f4d6e1592478749c3414d1b8241c5d150bf9724a59fbe58c5db39e",
+        "canonicalCommittedAndRestoredSha256": "5e4fbff156a4d72b989ffd089d1f9cd3da466cf48b5cafb7d4faedb41970a908"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_0_CF1_EVIDENCE.md",
+        "preRestoreCrlfSha256": "f702fb3c27ddd73f174d0ed1239133aac5a2c27181209c320385b87a3404b6e5",
+        "canonicalCommittedAndRestoredSha256": "9a72675187d814bab3657c95f530ba1f121d885d985851575e19c9af0d6e5556"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L01_baseline_validation_report.v1.json",
+        "preRestoreCrlfSha256": "d829664bbee81f3b5b55d26fbec185776b76d412367d8d397c95e788eeac9700",
+        "canonicalCommittedAndRestoredSha256": "aca3c6a90d8f7f460678ff5e03d956c610fdbbca1461a6add3d9789e765c7462",
+        "artifactRecordedSha256": "aca3c6a90d8f7f460678ff5e03d956c610fdbbca1461a6add3d9789e765c7462"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L01_baseline_validation_report.v2.json",
+        "preRestoreCrlfSha256": "92075133cf45d830dd71b9a9c1d84be5cd6a4b314a16b9818867588a19a325e7",
+        "canonicalCommittedAndRestoredSha256": "364f89c34c3c31596f902b70c2f30768c442513b658cf8bd52c3b66468cc2d56",
+        "revalidationRecordedSha256": "364f89c34c3c31596f902b70c2f30768c442513b658cf8bd52c3b66468cc2d56"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L07_compressed_d180_validation_report.v1.json",
+        "preRestoreCrlfSha256": "943a4969e68d4c740a77cf2d6062b4b6ffec85b65f04e11bd4d88d7280c961cc",
+        "canonicalCommittedAndRestoredSha256": "2b9cce6ad67af72238a52a37f6c2b2a48c33145f3740b181b9302380e4437117",
+        "artifactRecordedSha256": "2b9cce6ad67af72238a52a37f6c2b2a48c33145f3740b181b9302380e4437117"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L07_compressed_d180_validation_report.v2.json",
+        "preRestoreCrlfSha256": "d6a8c2181a35535ac34866028afd3471ce818dc6b9bb4da4ebd8eda4990722e1",
+        "canonicalCommittedAndRestoredSha256": "5748576c144702b7fc60e3a7179d7c1fa3131353bd8854459efa9b4bbd89c5a9",
+        "revalidationRecordedSha256": "5748576c144702b7fc60e3a7179d7c1fa3131353bd8854459efa9b4bbd89c5a9"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L12_delayed_d249_validation_report.v1.json",
+        "preRestoreCrlfSha256": "2109ca9685582a0d8478b6680a42adabd86cdeb3e648393dcd2fc3c2891a87e8",
+        "canonicalCommittedAndRestoredSha256": "f23c85dde64d91db8aa35acaaace224d09cc0d0b8d4b463478d887737898a3f0",
+        "artifactRecordedSha256": "f23c85dde64d91db8aa35acaaace224d09cc0d0b8d4b463478d887737898a3f0"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L12_delayed_d249_validation_report.v2.json",
+        "preRestoreCrlfSha256": "b4009c1022eaeca99ff4ad810f4850edfc817232c4759823ee01f2cfff3c9ed7",
+        "canonicalCommittedAndRestoredSha256": "317d6c13a393135ef39f50f4e336007568798982fe55fa2aed86041c2834335b",
+        "revalidationRecordedSha256": "317d6c13a393135ef39f50f4f336007568798982fe55fa2aed86041c2834335b"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/cp1_bounded_verification_R1_report.v1.json",
+        "preRestoreCrlfSha256": "82d259705536407e7d8b0f3926e04e2fb8f35f391c89e1a0b76ddda8298ccd04",
+        "canonicalCommittedAndRestoredSha256": "8b64f264e2c768702ecc6ac3827d6309e0d79a621bcc00573d50a8c2c7d51f53"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/cp1_pilot_validation_report.v1.json",
+        "preRestoreCrlfSha256": "d4a3e0d55aee999dd14db8bd6619370b2d7ef5cb27ee0559983ae40d3b1c0ebd",
+        "canonicalCommittedAndRestoredSha256": "7f0cc83d45e6d9ed92071a12d1c4d100f86171bbcf6a8195b7bc1d74142a3274"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/direct_csharp_cf1_equivalence.v1.json",
+        "preRestoreCrlfSha256": "d34f2825ba3dc2979208956f3478e8583ff60e3466fe66cc17ad65025cfded30",
+        "canonicalCommittedAndRestoredSha256": "5125ddc6264af6bf52d355a51718ed6a69dd4cabb54b9bad2dde848adbbf0d03"
+      },
+      {
+        "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/gate_a_infrastructure_verification.v1.json",
+        "preRestoreCrlfSha256": "12044b966dfc1898f5fd2828ff7be55e4cbdcf34407d45efe623058ab6d8ca0a",
+        "canonicalCommittedAndRestoredSha256": "da75153f8b6ce4dda18df554cb4700d25ea95926bccb15355a9e0941f06bc2d1"
+      }
+    ],
+    "existingEvidenceGitDiff": "empty; only newly added CP2 inventory and R1 report are new evidence files"
+  },
+  "writerOwnership": {
+    "implementation": "StudyWriterLock uses a process-held OS file lock; the lock file's existence is not interpreted as live ownership.",
+    "windows": "msvcrt byte-range lock; closing the process handle or terminating the process releases ownership, and an inert lock file can remain.",
+    "posix": "fcntl.flock",
+    "acquisitionBoundary": "Before ledger inspection, creation, or mutation for both run and verify invocations.",
+    "releaseAndRecovery": "Normal exceptions release ownership; process termination releases the OS lock and explicit resume rechecks durable evidence.",
+    "platformLimitation": "Network filesystem locking guarantees are not established; use a supported local filesystem.",
+    "tests": [
+      "competing writers reject the second active writer",
+      "normal return and ordinary exceptions release ownership",
+      "process termination/interruption recovery reacquires ownership and preserves historical evidence"
+    ],
+    "testOutcome": "passed"
+  },
+  "completionReconciliation": {
+    "unifiedForGeneratedAndPreviouslyVerifiedArtifacts": true,
+    "checks": [
+      "exact fixture and variant association",
+      "frozen source checksum and specification/preflight identities",
+      "execution-policy, numerical-result, result-content, aggregate and manifest identities",
+      "candidate/scheduled, configuration-slot, eligibility and independently derived attempted/successful/failed outcome counts",
+      "exact aggregate and aggregate-origin association inventory",
+      "successful independent verification markers, report schema/version, repository path and SHA-256",
+      "accepted implementation/dependency provenance and bundle inventory digest"
+    ],
+    "unexpectedProductionFailuresStop": true,
+    "failedOrInterruptedEvidenceReplaced": false,
+    "atomicPromotionRecovery": "A verified artifact published before an interrupted ledger completion is reconciled on resume without repeating numerical execution; conflicting or invalid completion evidence is rejected and preserved.",
+    "coveredCases": [
+      "invalid outcome and aggregate counts",
+      "unexpected configuration failure",
+      "recovery of an already verified artifact with invalid completion evidence",
+      "interruption between artifact promotion and completion publication",
+      "successful recovery without numerical execution",
+      "completion conflict, duplicate record, missing/corrupt bundle or report, and report/identity/fixture association mismatch",
+      "stop before subsequent experiment after scientific verification failure"
+    ],
+    "testOutcome": "passed"
+  },
+  "studyInventory": {
+    "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/complete_experiment_inventory.v1.json",
+    "sha256": "b359f5fda3c78f8ab23e128f55710ecc643613c60490cfa6d104ca4198e0a0e7",
+    "sizeBytes": 34831,
+    "generationCommand": "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_study.py inventory Aetherion\\docs\\evidence\\A2_1_2_2A_3_1_source_fixtures Aetherion\\docs\\evidence\\A2_1_2_2A_3_1_preflight --output Aetherion\\docs\\evidence\\A2_1_2_2A_3_2_CP2\\complete_experiment_inventory.v1.json",
+    "generationElapsedSeconds": 13.14,
+    "ordering": "L01 through L15; within each family baseline, compressed-d180, delayed-d249",
+    "experiments": 45,
+    "recognizedCp1Completed": [
+      {
+        "fixtureId": "L01",
+        "variantId": "baseline",
+        "manifestIdentity": "aetherion.a2.segmented-manifest.v1:1725be8e5086da3c92e5eca536c9cd9d6edc512fd49c918b40c88ef127be7f38"
+      },
+      {
+        "fixtureId": "L07",
+        "variantId": "compressed-d180",
+        "manifestIdentity": "aetherion.a2.segmented-manifest.v1:dfe1c003765f6836b6d6c4361129564090af75cff2586db59ee9ff1d37088dd6"
+      },
+      {
+        "fixtureId": "L12",
+        "variantId": "delayed-d249",
+        "manifestIdentity": "aetherion.a2.segmented-manifest.v1:6e14cb8f8c2c762c7e9aaafeee67cade487d935bf22ee2d44c6d89efbfb38395"
+      }
+    ],
+    "remaining": {
+      "experiments": 42,
+      "scheduledOrigins": 966,
+      "configurationSlots": 15456,
+      "eligibleConfigurations": 11354,
+      "aggregateRecords": 78624,
+      "aggregateOriginAssociations": 1808352
+    },
+    "completeStructuralInventory": {
+      "experiments": 45,
+      "scheduledOrigins": 1035,
+      "configurationSlots": 16560,
+      "eligibleConfigurations": 12165,
+      "aggregateRecords": 84240,
+      "aggregateOriginAssociations": 1937520
+    },
+    "cp1ObservedOutcomes": {
+      "attempted": 811,
+      "successful": 811,
+      "failed": 0
+    },
+    "remainingObservedOutcomes": "not applicable: numerical execution was not authorized or started",
+    "all45SemanticPreflightRerun": "incomplete historical request; not represented as completed or rerun during R1"
+  },
+  "existingCp1ArtifactVerification": {
+    "artifactRoot": "D:\\Aetherion-Cp1Artifacts",
+    "verificationCommand": "PowerShell here-string piped to python -B -: import study; inventory = study.build_inventory(source, preflight); study.recognize_cp1_pilots(inventory, D:\\Aetherion-Cp1Artifacts); emit each returned fixture/variant state as JSON.",
+    "sequence": "L01/baseline, L07/compressed-d180, L12/delayed-d249; no concurrency",
+    "elapsedSeconds": 2253,
+    "bundlesPassed": 3,
+    "bundlesExpected": 3,
+    "numericalReruns": 0,
+    "eachBundleInventoryFiles": 26,
+    "results": [
+      {
+        "fixtureId": "L01",
+        "variantId": "baseline",
+        "manifestIdentity": "aetherion.a2.segmented-manifest.v1:1725be8e5086da3c92e5eca536c9cd9d6edc512fd49c918b40c88ef127be7f38",
+        "bundleInventorySha256": "a6b5d8bab1ae37d7d8bfbfec7f2afe7994cdd3867451c339b0da9b7be5a052df",
+        "successfulConfigurations": 271,
+        "failedConfigurations": 0,
+        "aggregateRecords": 1872,
+        "aggregateOriginAssociations": 43056,
+        "originalReport": {
+          "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L01_baseline_validation_report.v1.json",
+          "sha256": "aca3c6a90d8f7f460678ff5e03d956c610fdbbca1461a6add3d9789e765c7462"
+        },
+        "revalidationReport": {
+          "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L01_baseline_validation_report.v2.json",
+          "sha256": "364f89c34c3c31596f902b70c2f30768c442513b658cf8bd52c3b66468cc2d56"
+        },
+        "revalidationLedgerRecordPath": "revalidations/1725be8e5086da3c92e5eca536c9cd9d6edc512fd49c918b40c88ef127be7f38/141d3f2b0201e9a393f5a2a26cf72705a76034d0679818780d48ee127a5ccf11.json",
+        "revalidationLedgerRecordSha256": "141d3f2b0201e9a393f5a2a26cf72705a76034d0679818780d48ee127a5ccf11",
+        "sourceCsvSha256": "4c789c74e10b7490af8de53bdb971fccd180516747cad063c3b7768e8a685914",
+        "specificationIdentity": "aetherion.a2.window-sensitivity-specification.v1:0d7899511abb588b8c6e76edf3c32030915e3d1b0948789d59f6fefaf37ca48c",
+        "preflightIdentity": "aetherion.a2.window-sensitivity-preflight.v1:1536af50aafc42f788604bb80ecae7f06f658b66e0b9ede7de19f6560325c0f3",
+        "executionPolicyIdentity": "aetherion.a2.window-sensitivity-execution-policy.v1:0b13671c6e7fa10fb48798e69163afe5ea64a46867f7b0da8436d407ecc31d6f",
+        "numericalResultIdentity": "aetherion.a2.window-sensitivity-numerical-result.v1:335d509aa33f3b8b927aa5c57fb3db21277ae197a1714dd393e77e91de4cb115",
+        "resultContentIdentity": "aetherion.a2.window-sensitivity-result-content.v1:ffe023f66f315faba7a5f40f7983f55326648dac1fa80124c654cf05ef4adc07",
+        "aggregateEvidenceIdentity": "aetherion.a2.segmented-aggregate-evidence.v1:8a8cec1a0eb8f153a43188f5579515e82df457bd983d4b5516994879f6307778",
+        "experimentIdentity": "aetherion.a2.segmented-cf1-experiment.v1:bc606e57bfe4a1d44e512db914ebc9e2e69bbc2bcd70a44eaca2ad6769b99d8e"
+      },
+      {
+        "fixtureId": "L07",
+        "variantId": "compressed-d180",
+        "manifestIdentity": "aetherion.a2.segmented-manifest.v1:dfe1c003765f6836b6d6c4361129564090af75cff2586db59ee9ff1d37088dd6",
+        "bundleInventorySha256": "f04e2d757271fb6ebea92a5bcabee32ff58c5c77642c03c83eae68136a65cd67",
+        "successfulConfigurations": 270,
+        "failedConfigurations": 0,
+        "aggregateRecords": 1872,
+        "aggregateOriginAssociations": 43056,
+        "originalReport": {
+          "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L07_compressed_d180_validation_report.v1.json",
+          "sha256": "2b9cce6ad67af72238a52a37f6c2b2a48c33145f3740b181b9302380e4437117"
+        },
+        "revalidationReport": {
+          "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L07_compressed_d180_validation_report.v2.json",
+          "sha256": "5748576c144702b7fc60e3a7179d7c1fa3131353bd8854459efa9b4bbd89c5a9"
+        },
+        "revalidationLedgerRecordPath": "revalidations/dfe1c003765f6836b6d6c4361129564090af75cff2586db59ee9ff1d37088dd6/285bd41a1728dd8dee7473a2d3490c064c36067d5ff68ce5d5d0bb6a7697323b.json",
+        "revalidationLedgerRecordSha256": "285bd41a1728dd8dee7473a2d3490c064c36067d5ff68ce5d5d0bb6a7697323b",
+        "sourceCsvSha256": "9397c39bf37f7bd4f2b6252f3fc3a89387d945312617bd07004a03b57bf83af3",
+        "specificationIdentity": "aetherion.a2.window-sensitivity-specification.v1:e6f2c34b97eb0a5ebf589f4ce643fa3186654bc2afec20651576713130a0960b",
+        "preflightIdentity": "aetherion.a2.window-sensitivity-preflight.v1:db1c4bc6b48a54020ce8167ede75bf52ee2073af61374546770049c149ba549e",
+        "executionPolicyIdentity": "aetherion.a2.window-sensitivity-execution-policy.v1:841e4e838dd1eed152353d5ad4646a6cf65478673869d8bb37445d8ff8d4573c",
+        "numericalResultIdentity": "aetherion.a2.window-sensitivity-numerical-result.v1:154dbb037db35f7c41b576a56861d56bc476a73508382d04fb6235fb90aff8f2",
+        "resultContentIdentity": "aetherion.a2.window-sensitivity-result-content.v1:edbbc9cfdc0acc5caaddf79dcb98d31dfecb7811d3eb703cc58d0c9cf7ea767a",
+        "aggregateEvidenceIdentity": "aetherion.a2.segmented-aggregate-evidence.v1:2ed7eef9b12ae7993002468784c740e1287d79398ca3c66950b357dcbb8206f5",
+        "experimentIdentity": "aetherion.a2.segmented-cf1-experiment.v1:59b16f60b8c51e00b72ffd676e8fd52605889e6721fc837cda7a991c42193c01"
+      },
+      {
+        "fixtureId": "L12",
+        "variantId": "delayed-d249",
+        "manifestIdentity": "aetherion.a2.segmented-manifest.v1:6e14cb8f8c2c762c7e9aaafeee67cade487d935bf22ee2d44c6d89efbfb38395",
+        "bundleInventorySha256": "c67d0d37448b42cb3bafdd9e3c2bf7e40868e5fd5493ecdcda0f729c98681cd7",
+        "successfulConfigurations": 270,
+        "failedConfigurations": 0,
+        "aggregateRecords": 1872,
+        "aggregateOriginAssociations": 43056,
+        "originalReport": {
+          "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L12_delayed_d249_validation_report.v1.json",
+          "sha256": "f23c85dde64d91db8aa35acaaace224d09cc0d0b8d4b463478d887737898a3f0"
+        },
+        "revalidationReport": {
+          "path": "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/L12_delayed_d249_validation_report.v2.json",
+          "sha256": "317d6c13a393135ef39f50f4e336007568798982fe55fa2aed86041c2834335b"
+        },
+        "revalidationLedgerRecordPath": "revalidations/6e14cb8f8c2c762c7e9aaafeee67cade487d935bf22ee2d44c6d89efbfb38395/27b441c049e5979aa6235a710146bf4ef9cdf0f1b5ab19930f0a5e2d06e2d7b8.json",
+        "revalidationLedgerRecordSha256": "27b441c049e5979aa6235a710146bf4ef9cdf0f1b5ab19930f0a5e2d06e2d7b8",
+        "sourceCsvSha256": "764525ea0a5628cf3bf2e7a37bedbfd4291e302f4a1f811eeefea24ad33a8144",
+        "specificationIdentity": "aetherion.a2.window-sensitivity-specification.v1:d95fc44b94dac0878b2ed0aa033f454b3c1cc31e15e4b2843ce7966e7d5c3607",
+        "preflightIdentity": "aetherion.a2.window-sensitivity-preflight.v1:104977fd4abdfad5ad6f0967ece3d4be29f23af695a3ccf2a37d13f1de4f9123",
+        "executionPolicyIdentity": "aetherion.a2.window-sensitivity-execution-policy.v1:88b31fda9e8844bf06de91dc3b86995863a65c343d27e4aa0f33c3491715cd38",
+        "numericalResultIdentity": "aetherion.a2.window-sensitivity-numerical-result.v1:a495de57fc086331c80bb82dea7d40d3db2dfb8fb2b69d2ddb4782d9a847e8e1",
+        "resultContentIdentity": "aetherion.a2.window-sensitivity-result-content.v1:764029fb9bc37128249b9ed0fed97d75cb00dcaf72b8ccd6bc41a765825171f8",
+        "aggregateEvidenceIdentity": "aetherion.a2.segmented-aggregate-evidence.v1:b34187bc90adde1619b91b581806960d8d346f863ec74fea097471b93a86ab4d",
+        "experimentIdentity": "aetherion.a2.segmented-cf1-experiment.v1:bc580744d19ed0e71f07f0007667b520ff9763dde302b46c0e3425db9d82e945"
+      }
+    ],
+    "verificationChecks": [
+      "artifact transport and complete bundle content inventory",
+      "original v1 report bindings",
+      "corrected R1 v2 revalidation report and append-only ledger bindings",
+      "manifest and all scientific identities",
+      "outcome, aggregate, aggregate-origin, frozen source, and preflight associations",
+      "repository-contained paths and report SHA-256 values"
+    ],
+    "result": "all three passed sequentially; no numerical reruns"
+  },
+  "implementationProvenance": {
+    "testedSourceRevision": "035fc8309c517236053e8880a2fdf21c0a8fc154",
+    "toolingSha256": {
+      ".gitattributes": "782af8160385e4584451f3ec2bd8121015c3318cbe41ed300dc8efdd57da3d24",
+      "Aetherion/scripts/a2_1_2_2a_1_reference.py": "8dffeda1cdb73043666086fb4160b7391046c972096b15bd6c6554cbfea30bf9",
+      "Aetherion/scripts/a2_1_2_2a_2_identity_reference.py": "41c893d5afb7bbe6bfebeb9ccee2a4c2af3a85fe8cd0a8b330f6d9a63d5dbe1d",
+      "Aetherion/scripts/a2_1_2_2a_3_0_populated_reference.py": "39f6409f7fae3da78b65591f536bf2060bc377f5785cfe950349695d1e40d888",
+      "Aetherion/scripts/a2_1_2_2a_3_1_fixture_source.py": "8a0697b45b9cda82f26caf3842d8c260f4ef2e3973798478e24bda2032b63687",
+      "Aetherion/scripts/a2_1_2_2a_3_1_fixture_source_tests.py": "3771349b46799f81d079ef136da21c5f8cd5002f1895eba1beab0c5312229580",
+      "Aetherion/scripts/a2_1_2_2a_3_1_preflight_manifest_integrity.py": "76f7669f52e1d9fb77f07a61036f060c0eec480d99a2000bc622d97db2a4bc0e",
+      "Aetherion/scripts/a2_1_2_2a_3_1_preflight_reference.py": "17f6478e9067c409fc0796696df917ec19e6056694a9bf901f0609bee69fa725",
+      "Aetherion/scripts/a2_1_2_2a_3_2_artifacts.py": "e4faa1682aced1a6f53c7e68cf2ec2a69330901ee28f0988d7e01be09cfeb8f9",
+      "Aetherion/scripts/a2_1_2_2a_3_2_artifacts_tests.py": "f44df9142d16d195a49886cec040eb47fc68c37e85383bdbd1db11237c6932b4",
+      "Aetherion/scripts/a2_1_2_2a_3_2_direct_export_validation.py": "0fa690c2543f5fe093eed934e9cb4df3117365acffa886fa73b89b42b16bba8f",
+      "Aetherion/scripts/a2_1_2_2a_3_2_pilot_reference.py": "26b4bf21dba3704acea4e55b86d0b47733c671b6ae69390a7df80488fff38a69",
+      "Aetherion/scripts/a2_1_2_2a_3_2_pilot_reference_tests.py": "e3a8ea5120da35c6c9412a9563e44cf1e426524db1710b9e0278ea01590e848a",
+      "Aetherion/scripts/a2_1_2_2a_3_2_pilot_report.py": "258ba7d411cd0dab33bab73d0d02f80f36ef52c2df0649b57e904b5d50c61f18",
+      "Aetherion/scripts/a2_1_2_2a_3_2_segmented_evidence.py": "494c50b278df3ea6f324c666710f2d9bea32ccf64c176d0463ae87e7d9a94d2b",
+      "Aetherion/scripts/a2_1_2_2a_3_2_segmented_evidence_tests.py": "90b89e335922837bf92d786b1e595dad3362a78d16d8f5d6afb1b4e3ee911fcf",
+      "Aetherion/scripts/a2_1_2_2a_3_2_study.py": "e813d37970802a96616857eb6c3b7f281b0af4c247956c0719880d5fb2cf98cf",
+      "Aetherion/scripts/a2_1_2_2a_3_2_study_tests.py": "a49f24251448553eb2bdc7d11d01e0ac84d0984c347aa467e88c44276a4a3ac9",
+      "Aetherion/scripts/a2_1_2_2a_3_2_transport_parts_tests.py": "682ef20675bdc59cb506593b213e00e54a514258ec07253915030ea338b8174c",
+      "Aetherion/tools/Aetherion.ScientificValidation/Aetherion.ScientificValidation.csproj": "54ff354be4d691fc503d6bf101adcc84b0af0746b436828ad784d0a26fdeab69",
+      "Aetherion/tools/Aetherion.ScientificValidation/LongHistoryPilotExecutionRunner.cs": "cb6ae190113b913fb2e95c3684c15ba039caf53edd407aef3f9e6872bb91fd4e",
+      "Aetherion/tools/Aetherion.ScientificValidation/LongHistoryPreflightValidationRunner.cs": "f182231ae1c63d843877de7b999b7012c6f74815b47d991b601ae70328c98392",
+      "Aetherion/tools/Aetherion.ScientificValidation/Program.cs": "b38e579fd7696ff04a5898fe4d94a29df35459f81d0c72f99c0a9dc4a5de3b1a",
+      "Aetherion/tools/Aetherion.ScientificValidation/WindowSensitivityValidationRunner.cs": "947592ad0972c66179253ea965bac90189d5fd9bab58da0af8110c9354ea23ee",
+      "scripts/Verify-TensorSpaceT5.ps1": "47b6fb1a2d4bab07b8ad82fe811a91edfa67f4cac57ba42fb736833d299a6ad6"
+    },
+    "releaseBuild": {
+      "passed": true,
+      "configuration": "Release",
+      "warnings": 0,
+      "errors": 0,
+      "sourceRevision": "035fc8309c517236053e8880a2fdf21c0a8fc154",
+      "command": "dotnet build Aetherion\\tools\\Aetherion.ScientificValidation\\Aetherion.ScientificValidation.csproj --configuration Release --no-restore --nologo -m:1",
+      "elapsedSeconds": 14.172,
+      "dotnetReportedElapsedSeconds": 13.66,
+      "sdkVersion": "11.0.100"
+    },
+    "scientificValidationAssembly": {
+      "path": "Aetherion/tools/Aetherion.ScientificValidation/bin/Release/net10.0/Aetherion.ScientificValidation.dll",
+      "identity": "Aetherion.ScientificValidation",
+      "sha256": "a1edf81817e5c51a90516b67d1d89fc77ed55419aa56e823580871b0cc6a3bc1"
+    },
+    "tensorSpaceT5Verification": {
+      "passed": true,
+      "freshForR1": false,
+      "verifierPath": "scripts/Verify-TensorSpaceT5.ps1",
+      "evidencePath": "D:\\Aetherion-Cp1Artifacts\\TensorSpaceT5-CP1-evidence.json",
+      "evidenceSha256": "f3df5f379dcb016075d9d3def6108d3158385f07dbe3da9a052a69849c98c80f",
+      "verifiedAtUtc": "2026-12-07T09:07:48.6084136+00:00",
+      "aetherionCommit": "5ac3d3c4a9782aa350ac8cf377c7bb7c7dba4a47",
+      "tensorSpaceSourceCommit": "499e2dff34637386bdea82663d0871fe08fe6392",
+      "historicalFocusedTestGroups": "13 + 9 + 1",
+      "warningErrorFailureSkipCounts": {
+        "warnings": 0,
+        "errors": 0,
+        "failures": 0,
+        "skips": 0
+      }
+    }
+  },
+  "verificationResults": {
+    "freshPythonTests": [
+      {
+        "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_study_tests.py",
+        "passed": 26,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "elapsedSeconds": 2.555
+      },
+      {
+        "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_artifacts_tests.py",
+        "passed": 19,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "elapsedSeconds": 7.14
+      },
+      {
+        "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_pilot_reference_tests.py",
+        "passed": 5,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "elapsedSeconds": 0.66
+      },
+      {
+        "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_segmented_evidence_tests.py",
+        "passed": 13,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "elapsedSeconds": 186.447
+      },
+      {
+        "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_transport_parts_tests.py",
+        "passed": 4,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "elapsedSeconds": 84.753
+      },
+      {
+        "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_1_fixture_source_tests.py",
+        "passed": 6,
+        "failures": 0,
+        "errors": 0,
+        "skips": 0,
+        "elapsedSeconds": 0.804
+      }
+    ],
+    "cf1Fixtures": [
+      {"fixtureId": "F01", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F01.json.gz", "passed": true, "origins": 1, "successfulCells": 1, "aggregateRecords": 1872, "elapsedSeconds": 0.186},
+      {"fixtureId": "F02", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F02.json.gz", "passed": true, "origins": 1, "successfulCells": 16, "aggregateRecords": 1872, "elapsedSeconds": 17.806},
+      {"fixtureId": "F03", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F03.json.gz", "passed": true, "origins": 2, "successfulCells": 32, "aggregateRecords": 1872, "elapsedSeconds": 35.759},
+      {"fixtureId": "F04", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F04.json.gz", "passed": true, "origins": 1, "successfulCells": 15, "aggregateRecords": 1872, "elapsedSeconds": 16.451},
+      {"fixtureId": "F04-late", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F04-late.json.gz", "passed": true, "origins": 1, "successfulCells": 15, "aggregateRecords": 1872, "elapsedSeconds": 16.476},
+      {"fixtureId": "F05-compressed", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F05-compressed.json.gz", "passed": true, "origins": 1, "successfulCells": 16, "aggregateRecords": 1872, "elapsedSeconds": 18.295},
+      {"fixtureId": "F05-delayed", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F05-delayed.json.gz", "passed": true, "origins": 2, "successfulCells": 24, "aggregateRecords": 1872, "elapsedSeconds": 21.017}
+    ],
+    "cf1CorruptionChecks": [
+      {"fixtureId": "F02", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F02.json.gz --self-check", "rejected": 38, "expected": 38, "passed": true, "elapsedSeconds": 184.335},
+      {"fixtureId": "F04", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F04.json.gz --self-check", "rejected": 2, "expected": 2, "passed": true, "elapsedSeconds": 25.615},
+      {"fixtureId": "F04-late", "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_0_populated_reference.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_0_fixtures\\F04-late.json.gz --self-check", "rejected": 2, "expected": 2, "passed": true, "elapsedSeconds": 25.86}
+    ],
+    "accepted43Vector": {
+      "command": "python -B Aetherion\\scripts\\a2_1_2_2a_1_reference.py --self-check",
+      "passed": true,
+      "identities": 43,
+      "elapsedSeconds": 0.166
+    },
+    "cp2IdentityReference": {
+      "command": "python -B Aetherion\\scripts\\a2_1_2_2a_2_identity_reference.py",
+      "passed": true,
+      "elapsedSeconds": 0.06
+    },
+    "frozenSource": {
+      "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_1_fixture_source.py verify Aetherion\\docs\\evidence\\A2_1_2_2A_3_1_source_fixtures",
+      "passed": true,
+      "fixtures": 45,
+      "calendarDates": 517,
+      "elapsedSeconds": 0.432
+    },
+    "frozenPreflightIntegrity": {
+      "command": "python -B Aetherion\\scripts\\a2_1_2_2a_3_1_preflight_manifest_integrity.py Aetherion\\docs\\evidence\\A2_1_2_2A_3_1_source_fixtures Aetherion\\docs\\evidence\\A2_1_2_2A_3_1_preflight",
+      "passed": true,
+      "admissions": 45,
+      "originSegments": 1035,
+      "compressedEvidenceBytes": 1013285516,
+      "expandedEvidenceBytes": 15508785665,
+      "elapsedSeconds": 13.544
+    },
+    "cp1ArtifactBindings": {
+      "passed": 3,
+      "expected": 3,
+      "elapsedSeconds": 2253,
+      "commandDescription": "Sequential Python invocation of build_inventory(source, preflight) and recognize_cp1_pilots(inventory, D:\\Aetherion-Cp1Artifacts); completed all three CP1 bundle bindings without numerical execution."
+    },
+    "releaseBuild": {
+      "passed": true,
+      "warnings": 0,
+      "errors": 0,
+      "elapsedSeconds": 14.172
+    },
+    "historicalReleaseRegression": {
+      "freshForR1": false,
+      "passed": 667,
+      "failures": 0,
+      "skips": 0,
+      "disposition": "preserved fresh initial Gate A Release regression; R1 changes Python validation tooling, Git attributes and documentation only"
+    },
+    "historicalTensorSpaceT5": {
+      "freshForR1": false,
+      "passedFocusedTestGroups": "13 + 9 + 1",
+      "failures": 0,
+      "skips": 0,
+      "evidenceSha256": "f3df5f379dcb016075d9d3def6108d3158385f07dbe3da9a052a69849c98c80f"
+    }
+  },
+  "resourcePlanning": {
+    "observedAtUtc": "2026-12-07T11:11:49.020782+00:00",
+    "artifactRoot": "D:\\Aetherion-Cp1Artifacts",
+    "artifactRootFreeBytes": 349807079424,
+    "artifactRootRegularFiles": 440,
+    "artifactRootRegularFileBytes": 3750057073,
+    "temporaryVolume": "C:\\Users\\sylee\\AppData\\Local\\Temp",
+    "temporaryVolumeFreeBytes": 164447547392,
+    "studyTestTemporaryVolumeFreeBytesAtTest": 164456787968,
+    "cp1MeasuredBytes": {
+      "compressedEvidence": 201467746,
+      "expandedEvidence": 2723617913,
+      "productionParts": 2742602779
+    },
+    "remainingPlanningEstimateBytes": {
+      "compressedEvidence": 2820548444,
+      "expandedEvidence": 38130650782,
+      "productionParts": 38396438906,
+      "combinedRetainedCompressedAndParts": 41216987350,
+      "temporaryStagingCompressedCopy": 2820548444,
+      "estimatedPeakIncludingTemporaryStaging": 44037535794
+    },
+    "estimateStatus": "Planning estimates only; not guaranteed minimums. Existing artifacts, temporary staging, filesystem overhead and retained work-store size must be accounted for. No resource ceiling was increased.",
+    "gateBRecheckRequired": true
+  },
+  "commandsAndNonGatingObservations": {
+    "studyCliHelp": {
+      "commands": [
+        "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_study.py --help",
+        "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_study.py verify --help",
+        "python -B Aetherion\\scripts\\a2_1_2_2a_3_2_study.py run --help"
+      ],
+      "result": "passed; no study execution was started",
+      "nonGatingWrapperAttempt": "An initial PowerShell wrapper passed 'verify --help' as one argument and returned an argument error; the exact subcommand commands above were then run directly and passed."
+    },
+    "visualStudioBuildTool": {
+      "command": "run_build for Aetherion/tools/Aetherion.ScientificValidation/Aetherion.ScientificValidation.csproj",
+      "result": "Visual Studio reported the project was not found in the loaded solution; the direct dotnet Release build succeeded.",
+      "gateResult": "not a build failure"
+    },
+    "supplementalOutOfScopeInvocation": {
+      "command": "python -B Aetherion\\scripts\\a2_1_2_1d_reference_tests.py (invoked without its required generated-study JSON argument)",
+      "result": "argument validation failed before tests ran; excluded from CP2 Gate A results",
+      "required43VectorSelfCheck": "passed separately"
+    },
+    "warnings": [
+      "Visual Studio run_build could not select the validation project from the loaded solution; a direct Release dotnet build then passed with zero warnings and errors.",
+        "The unrelated supplemental 1d test invocation lacked a required input argument and ran no tests; all required CP2 checks passed.",
+        "An initial help-command wrapper grouped the verify subcommand and --help into one argument; the correct direct help commands passed."
+    ],
+    "requiredFailures": 0,
+    "requiredErrors": 0,
+    "requiredSkips": 0
+  },
+  "changedFiles": [
+    ".gitattributes",
+    "Aetherion/scripts/a2_1_2_2a_3_2_artifacts_tests.py",
+    "Aetherion/scripts/a2_1_2_2a_3_2_study.py",
+    "Aetherion/scripts/a2_1_2_2a_3_2_study_tests.py",
+    "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/complete_experiment_inventory.v1.json",
+    "Aetherion/docs/evidence/A2_1_2_2A_3_2_CP2/gate_a_r1_verification.v1.json",
+    "Aetherion/docs/A2_1_2_2A_3_1_SEGMENTED_EVIDENCE_TRANSPORT.md",
+    "Aetherion/docs/A2_1_2_2A_IMPLEMENTATION_PLAN.md",
+    "Aetherion/docs/A2_DECISION_LOG.md",
+    "Aetherion/docs/A2_ROADMAP.md",
+    "Aetherion/migration-log.md",
+    "Aetherion/docs/A2_1_2_2A_3_2_CP1_EXECUTION_INFRASTRUCTURE_AND_PILOT.md"
+  ],
+  "limitations": [
+    "No long-history numerical experiment was started; the remaining 42 outcomes are unobserved, not assumed successful.",
+    "The all-45-request semantic preflight rerun remains incomplete and is not reported as completed.",
+    "The 667-test Release regression and accepted TensorSpace T5 verification are preserved historical baselines and were not rerun because R1 changed Python validation tooling, Git attributes and documentation only.",
+    "The writer lock was exercised on Windows; POSIX flock behavior was not runtime-tested on this host, and network-filesystem lock guarantees are not established.",
+    "Local artifact storage and append-only application records are not tamper-proof external storage or guaranteed backup.",
+    "No 2a.3.3 scientific interpretation, real-market study, preferred transformation/window selection, or production numerical/schema change was performed."
+  ],
+  "errors": []
+}

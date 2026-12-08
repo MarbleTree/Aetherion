@@ -20,8 +20,33 @@ internal static class LongHistoryPilotExecutionRunner
         string workRoot,
         string outputDirectory,
         string fixtureId,
-        string variantId)
+        string variantId) => await RunCoreAsync(
+            sourceBundleDirectory, workRoot, outputDirectory, fixtureId, variantId, cp1Compatibility: true).ConfigureAwait(false);
+
+    public static async Task RunExperimentAsync(
+        string sourceBundleDirectory,
+        string workRoot,
+        string outputDirectory,
+        string fixtureId,
+        string variantId) => await RunCoreAsync(
+            sourceBundleDirectory, workRoot, outputDirectory, fixtureId, variantId, cp1Compatibility: false).ConfigureAwait(false);
+
+    private static async Task RunCoreAsync(
+        string sourceBundleDirectory,
+        string workRoot,
+        string outputDirectory,
+        string fixtureId,
+        string variantId,
+        bool cp1Compatibility)
     {
+        if (cp1Compatibility
+            && !((fixtureId == "L01" && variantId == "baseline")
+                || (fixtureId == "L07" && variantId == "compressed-d180")
+                || (fixtureId == "L12" && variantId == "delayed-d249")))
+        {
+            throw new ArgumentOutOfRangeException(nameof(fixtureId), "The CP1 compatibility entry point accepts only its three frozen pilot pairs.");
+        }
+
         string output = Path.GetFullPath(outputDirectory);
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
             throw new IOException("Pilot output directory must be new or empty.");
@@ -30,7 +55,7 @@ internal static class LongHistoryPilotExecutionRunner
         string reportPath = Path.Combine(output, "production-run.v1.json");
 
         LongHistoryPreflightValidationRunner.PilotInputs inputs = await LongHistoryPreflightValidationRunner
-            .PreparePilotAsync(sourceBundleDirectory, workRoot, fixtureId, variantId).ConfigureAwait(false);
+            .PrepareExperimentAsync(sourceBundleDirectory, workRoot, fixtureId, variantId).ConfigureAwait(false);
         int[] sourceOrdinals = Enumerable.Range(0, 22).Select(index => 62 + 21 * index)
             .Append(511)
             .ToArray();
@@ -38,7 +63,9 @@ internal static class LongHistoryPilotExecutionRunner
         {
             id = inputs.FixtureId,
             variant = inputs.VariantId,
-            description = "Architect-authorized bounded A2.1.2.2a.3.2 CP1 pilot.",
+            description = cp1Compatibility
+                ? "Architect-authorized bounded A2.1.2.2a.3.2 CP1 pilot."
+                : "Frozen A2.1.2.2a.3.2 CP2 complete logical experiment.",
             scheduledOrdinals = sourceOrdinals,
             sourceCsvSha256 = inputs.SourceSha256,
             sourceCsvFile = inputs.CsvFile,
@@ -81,11 +108,12 @@ internal static class LongHistoryPilotExecutionRunner
             cell => cell.Status == WindowSensitivityCellExecutionStatus.Succeeded));
         int failedCells = execution.Candidates.Sum(candidate => candidate.Configurations.Count(
             cell => cell.Status == WindowSensitivityCellExecutionStatus.Failed));
-        if (eligibleCells != inputs.ExpectedEligibleCells || failedCells != 0
-            || execution.ActualRetentionCounts.AttemptedConfigurations != eligibleCells)
+        if (eligibleCells != inputs.ExpectedEligibleCells
+            || (cp1Compatibility && (failedCells != 0
+                || execution.ActualRetentionCounts.AttemptedConfigurations != eligibleCells)))
         {
             throw new InvalidDataException(
-                $"{fixtureId}/{variantId}: realized eligibility/outcomes differ from the frozen pilot contract; "
+                $"{fixtureId}/{variantId}: realized eligibility/outcomes differ from the frozen experiment contract; "
                 + $"eligible={eligibleCells}; successful={successfulCells}; failed={failedCells}.");
         }
 
@@ -106,7 +134,9 @@ internal static class LongHistoryPilotExecutionRunner
             .ToArray();
         object report = new
         {
-            schema = "aetherion.a2.long-history-cp1-production-run.v1",
+            schema = cp1Compatibility
+                ? "aetherion.a2.long-history-cp1-production-run.v1"
+                : "aetherion.a2.long-history-cp2-production-run.v1",
             schemaVersion = 1,
             fixtureId = inputs.FixtureId,
             variantId = inputs.VariantId,

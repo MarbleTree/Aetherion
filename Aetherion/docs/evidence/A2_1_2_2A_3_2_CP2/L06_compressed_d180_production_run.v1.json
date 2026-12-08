@@ -1,0 +1,266 @@
+{
+  "schema": "aetherion.a2.long-history-cp2-production-run.v1",
+  "schemaVersion": 1,
+  "fixtureId": "L06",
+  "variantId": "compressed-d180",
+  "sourceCsvSha256": "eae716b734abeffcd7366f8bd945ed26914b5ed4894e617c4ea5c83c1ffd6b1c",
+  "importId": "import-27c2648378ca7b2d356d1cf365b51971",
+  "datasetFingerprint": "aetherion.a1.historical-import.v1:74302f29f88ed1fb0970a5779104e4191657d881973c859d7b2196e336e32e59",
+  "observationCount": 511,
+  "specificationIdentity": "aetherion.a2.window-sensitivity-specification.v1:ab5542d234df2ea482db29b21e2bf713b124c997156c744cb10f4619eb7be8de",
+  "preflightIdentity": "aetherion.a2.window-sensitivity-preflight.v1:491208cbd8486f64335032ecb80852ca6f43d676c5c681653e2d73ff59dbb3e4",
+  "executionPolicyIdentity": "aetherion.a2.window-sensitivity-execution-policy.v1:ffacd9d1a5204701fa93fccd97de242e328f2f7910d4e4e9626216086f557f56",
+  "numericalResultIdentity": "aetherion.a2.window-sensitivity-numerical-result.v1:5e13157436554b4151a1546fdb2bda01ffbf31800a67663d4381e20727125ce7",
+  "resultContentIdentity": "aetherion.a2.window-sensitivity-result-content.v1:094148525c843539061423527fb965b7f59a61c43a81a45111bb096ae07d8d58",
+  "scheduledOriginCount": 23,
+  "eligibleConfigurationCount": 270,
+  "successfulConfigurationCount": 270,
+  "failedConfigurationCount": 0,
+  "attemptedConfigurationCount": 270,
+  "configurationSlots": 368,
+  "aggregateCount": 1872,
+  "aggregateOriginAssociationCount": 43056,
+  "numericalOperationEvidenceCount": 4771,
+  "adapterInvocations": 4771,
+  "tensorSpaceReservations": 6121,
+  "observedTensorSpaceOperationAttempts": null,
+  "expectedRetentionCounts": {
+    "candidateRecords": 23,
+    "configurationRecords": 368,
+    "attemptedConfigurations": 270,
+    "adapterInvocations": 4771,
+    "tensorSpaceOperationsReserved": 6121,
+    "c01MatchedRmsOperations": 201,
+    "reconstructedPreparationEntries": 55719,
+    "retainedSeriesValues": 195054,
+    "comparisonRecords": 1104,
+    "comparisonPoints": 219600,
+    "c01MatchedPoints": 109479,
+    "c03PairSpecificPoints": 71277,
+    "c03PrimaryPoints": 38844,
+    "aggregateRecords": 1872,
+    "aggregateOriginSlots": 43056,
+    "diagnosticReferences": 100000,
+    "warningReferences": 1000000,
+    "authoritativePreflightRevalidationEntries": 1071360,
+    "authoritativePreflightSupportIndexOperandOccurrences": 12609536,
+    "authoritativePreflightPeakSupportIndexOperandEntries": 12375,
+    "fittingSnapshotDecimalValues": 266496,
+    "warmupDecimalValues": 5376,
+    "retainedOriginalSeriesValues": 1071360,
+    "principalSeriesValues": 48966,
+    "realizedSupportRecords": 22528,
+    "realizedSupportPointRecords": 3734784,
+    "realizedSupportOperandOccurrences": 12609536,
+    "sourceMappingReferenceOccurrences": 173523200,
+    "metricRecords": 147280,
+    "comparisonMetricRecords": 79872,
+    "c02MetricRecords": 43008,
+    "c02ScalarValueOccurrences": 129024,
+    "scalarValueOccurrences": 708080,
+    "c03ComparisonOperandOccurrences": 7127040,
+    "c03PrimaryPairOperandOccurrences": 2660352,
+    "c03SupplementaryMeanRecords": 1104,
+    "c03PrimaryMeanRecords": 1104,
+    "localTransformationContextIdentityCalculations": 7127040,
+    "c01RmsScratchValueOccurrences": 2383872,
+    "numericalDiagnosticReferences": 100000,
+    "numericalWarningReferences": 1000000,
+    "peakTemporarySupportIndexOperandEntries": 12375,
+    "peakC01RmsScratchValues": 598,
+    "peakC01RmsScratchEntries": 1196,
+    "peakC01DirectionScratchEntries": 1209,
+    "peakC03MeanScratchValues": 126,
+    "peakAggregateScratchEntries": 512,
+    "identityEncodingBufferBytes": 4096,
+    "tensorSpaceOperationAttemptsObserved": null
+  },
+  "actualRetentionCounts": {
+    "candidateRecords": 23,
+    "configurationRecords": 368,
+    "attemptedConfigurations": 270,
+    "adapterInvocations": 4771,
+    "tensorSpaceOperationsReserved": 6121,
+    "c01MatchedRmsOperations": 201,
+    "reconstructedPreparationEntries": 55719,
+    "retainedSeriesValues": 195054,
+    "comparisonRecords": 1104,
+    "comparisonPoints": 219600,
+    "c01MatchedPoints": 109479,
+    "c03PairSpecificPoints": 71277,
+    "c03PrimaryPoints": 38844,
+    "aggregateRecords": 1872,
+    "aggregateOriginSlots": 43056,
+    "diagnosticReferences": 13681,
+    "warningReferences": 0,
+    "authoritativePreflightRevalidationEntries": 55719,
+    "authoritativePreflightSupportIndexOperandOccurrences": 1021073,
+    "authoritativePreflightPeakSupportIndexOperandEntries": 11307,
+    "fittingSnapshotDecimalValues": 12406,
+    "warmupDecimalValues": 378,
+    "retainedOriginalSeriesValues": 49435,
+    "principalSeriesValues": 48966,
+    "realizedSupportRecords": 2024,
+    "realizedSupportPointRecords": 183993,
+    "realizedSupportOperandOccurrences": 630214,
+    "sourceMappingReferenceOccurrences": 2917447,
+    "metricRecords": 11496,
+    "comparisonMetricRecords": 7176,
+    "c02MetricRecords": 3864,
+    "c02ScalarValueOccurrences": 8470,
+    "scalarValueOccurrences": 378795,
+    "c03ComparisonOperandOccurrences": 383570,
+    "c03PrimaryPairOperandOccurrences": 135096,
+    "c03SupplementaryMeanRecords": 724,
+    "c03PrimaryMeanRecords": 624,
+    "localTransformationContextIdentityCalculations": 383570,
+    "c01RmsScratchValueOccurrences": 36359,
+    "numericalDiagnosticReferences": 13681,
+    "numericalWarningReferences": 0,
+    "peakTemporarySupportIndexOperandEntries": 11307,
+    "peakC01RmsScratchValues": 509,
+    "peakC01RmsScratchEntries": 1018,
+    "peakC01DirectionScratchEntries": 509,
+    "peakC03MeanScratchValues": 126,
+    "peakAggregateScratchEntries": 23,
+    "identityEncodingBufferBytes": 4096,
+    "tensorSpaceOperationAttemptsObserved": null
+  },
+  "dependencyEvidence": {
+    "corePackageIdentity": "TensorSpace.Core/1.0.0",
+    "corePackageArchiveSha256": "b6ec08f72388552a85ae23bc85ae2c05e2f86142417ff421ae5927d5760fe74f",
+    "coreResolvedPackageSha256": "b6ec08f72388552a85ae23bc85ae2c05e2f86142417ff421ae5927d5760fe74f",
+    "signalProcessingPackageIdentity": "TensorSpace.SignalProcessing/1.0.0",
+    "signalProcessingPackageArchiveSha256": "a486d219c990be2a7fd2b562dc003b6ac326ce5608558b1782abc059f739e642",
+    "signalProcessingResolvedPackageSha256": "a486d219c990be2a7fd2b562dc003b6ac326ce5608558b1782abc059f739e642",
+    "coreAssembly": {
+      "assemblyIdentity": "TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+      "sha256": "d8aac149904e9634299d1e8a69f982fc65c13f3989cebef225caa506f0620525"
+    },
+    "signalProcessingAssembly": {
+      "assemblyIdentity": "TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+      "sha256": "3923a46537755c9d260e3b6be28d357b697f9f76a719a88891a74b2469e9c3d7"
+    },
+    "sourceCommit": "499e2dff34637386bdea82663d0871fe08fe6392",
+    "runtimeDescription": ".NET 10.0.15",
+    "processArchitecture": "X64",
+    "operatingSystemArchitecture": "X64"
+  },
+  "timingsMilliseconds": {
+    "sourceImport": 138.5594,
+    "authoritativePreflight": 9884.4256,
+    "numericalExecution": 16286.4124,
+    "directSegmentedExport": 3492.4668
+  },
+  "processMeasurements": {
+    "workingSetBeforeExecutionBytes": 283287552,
+    "workingSetAfterExecutionBytes": 646451200,
+    "workingSetAfterExportBytes": 2090713088,
+    "managedAllocationDeltaThroughExecutionBytes": 33649825792,
+    "managedAllocationDeltaThroughExportBytes": 35871157912
+  },
+  "partsInventory": [
+    {
+      "path": "aggregates.json",
+      "bytes": 8060559
+    },
+    {
+      "path": "common.json",
+      "bytes": 1845169
+    },
+    {
+      "path": "origin-pairs/0000.json",
+      "bytes": 474175
+    },
+    {
+      "path": "origin-pairs/0001.json",
+      "bytes": 2138681
+    },
+    {
+      "path": "origin-pairs/0002.json",
+      "bytes": 2139032
+    },
+    {
+      "path": "origin-pairs/0003.json",
+      "bytes": 3799606
+    },
+    {
+      "path": "origin-pairs/0004.json",
+      "bytes": 11181681
+    },
+    {
+      "path": "origin-pairs/0005.json",
+      "bytes": 11184614
+    },
+    {
+      "path": "origin-pairs/0006.json",
+      "bytes": 11187813
+    },
+    {
+      "path": "origin-pairs/0007.json",
+      "bytes": 11187154
+    },
+    {
+      "path": "origin-pairs/0008.json",
+      "bytes": 11187782
+    },
+    {
+      "path": "origin-pairs/0009.json",
+      "bytes": 11185772
+    },
+    {
+      "path": "origin-pairs/0010.json",
+      "bytes": 61466012
+    },
+    {
+      "path": "origin-pairs/0011.json",
+      "bytes": 62021765
+    },
+    {
+      "path": "origin-pairs/0012.json",
+      "bytes": 62581624
+    },
+    {
+      "path": "origin-pairs/0013.json",
+      "bytes": 63132563
+    },
+    {
+      "path": "origin-pairs/0014.json",
+      "bytes": 63689250
+    },
+    {
+      "path": "origin-pairs/0015.json",
+      "bytes": 64241152
+    },
+    {
+      "path": "origin-pairs/0016.json",
+      "bytes": 64801871
+    },
+    {
+      "path": "origin-pairs/0017.json",
+      "bytes": 65357208
+    },
+    {
+      "path": "origin-pairs/0018.json",
+      "bytes": 65915756
+    },
+    {
+      "path": "origin-pairs/0019.json",
+      "bytes": 66465756
+    },
+    {
+      "path": "origin-pairs/0020.json",
+      "bytes": 67021746
+    },
+    {
+      "path": "origin-pairs/0021.json",
+      "bytes": 67573708
+    },
+    {
+      "path": "origin-pairs/0022.json",
+      "bytes": 67789948
+    }
+  ],
+  "partsExpandedBytes": 927630397,
+  "completeStudyExecuted": false
+}

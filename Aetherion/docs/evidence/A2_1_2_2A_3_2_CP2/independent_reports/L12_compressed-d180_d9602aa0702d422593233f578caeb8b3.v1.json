@@ -1,0 +1,458 @@
+{
+  "aggregateCount": 1872,
+  "aggregateEvidenceIdentity": "aetherion.a2.segmented-aggregate-evidence.v1:5d52237eabbd9fde323a224ddcd811bcb591120d66d484d2f92b76464670aa1d",
+  "aggregateOriginAssociationCount": 43056,
+  "attemptedConfigurationCount": 270,
+  "candidateCount": 23,
+  "cf1ScientificVerificationPassed": true,
+  "compressedEvidenceBytes": 85351724,
+  "configurationSlotCount": 368,
+  "datasetFingerprint": "aetherion.a1.historical-import.v1:146cecc536e25453672a73f12ae20dd7054efd48e6bbb2796ec61a8b0d47f5ee",
+  "eligibleConfigurationCount": 270,
+  "executionPolicyIdentity": "aetherion.a2.window-sensitivity-execution-policy.v1:3fc6ec3287fa3d179590f7872ef993d175b74d8cd59021fc988c32772844427f",
+  "expandedEvidenceBytes": 920872785,
+  "experimentIdentity": "aetherion.a2.segmented-cf1-experiment.v1:c8e4a8146e16b9d9d5660f07b0a7edf6e7020c1cd86c378d1962873ff8618fcc",
+  "experimentManifestIdentity": "aetherion.a2.segmented-manifest.v1:6b65d2690e9263111236cb1a2446eb32e9566451956d89d73fe055aca86466c8",
+  "failedConfigurationCount": 0,
+  "fixtureConformance": {
+    "fittingWarmupAndStencilMembershipMatchedFrozenPreflight": true,
+    "physicalRowsAndEligibleCoordinatesReconstructedFromFrozenSource": true,
+    "scheduledObservationD180MissingVerified": true
+  },
+  "fixtureId": "L12",
+  "importId": "import-a2344d81461a867faa5bd62151bb53db",
+  "independentVerificationSeconds": 724.8958813000063,
+  "maximumCompressedSegmentBytes": 6307367,
+  "maximumExpandedSegmentBytes": 67276564,
+  "numericalOperationEvidenceCount": 4771,
+  "numericalResultIdentity": "aetherion.a2.window-sensitivity-numerical-result.v1:f212df030ee77224b8da999fa7a8457e0a33f5c34910ad868a4fe8dd5692d518",
+  "observedVerifierMemory": {
+    "available": true,
+    "maximumProcessPeakWorkingSetBytes": 780161024,
+    "maximumSampledPrivateUsageBytes": 271609856,
+    "maximumSampledWorkingSetBytes": 279498752,
+    "measurement": "Windows PROCESS_MEMORY_COUNTERS_EX snapshots",
+    "snapshotCount": 3,
+    "totalProcessMemoryGuarantee": false
+  },
+  "preflightIdentity": "aetherion.a2.window-sensitivity-preflight.v1:4a07811d538bbc9f485a9be553da1f8e5352cb7cca9d19eff850aee6d968c961",
+  "preflightIndependentlyRecomputed": true,
+  "productionRun": {
+    "actualRetentionCounts": {
+      "adapterInvocations": 4771,
+      "aggregateOriginSlots": 43056,
+      "aggregateRecords": 1872,
+      "attemptedConfigurations": 270,
+      "authoritativePreflightPeakSupportIndexOperandEntries": 11307,
+      "authoritativePreflightRevalidationEntries": 55719,
+      "authoritativePreflightSupportIndexOperandOccurrences": 1021073,
+      "c01MatchedPoints": 109479,
+      "c01MatchedRmsOperations": 201,
+      "c01RmsScratchValueOccurrences": 36359,
+      "c02MetricRecords": 3864,
+      "c02ScalarValueOccurrences": 8470,
+      "c03ComparisonOperandOccurrences": 383570,
+      "c03PairSpecificPoints": 71277,
+      "c03PrimaryMeanRecords": 624,
+      "c03PrimaryPairOperandOccurrences": 135096,
+      "c03PrimaryPoints": 38844,
+      "c03SupplementaryMeanRecords": 724,
+      "candidateRecords": 23,
+      "comparisonMetricRecords": 7176,
+      "comparisonPoints": 219600,
+      "comparisonRecords": 1104,
+      "configurationRecords": 368,
+      "diagnosticReferences": 13681,
+      "fittingSnapshotDecimalValues": 12406,
+      "identityEncodingBufferBytes": 4096,
+      "localTransformationContextIdentityCalculations": 383570,
+      "metricRecords": 11496,
+      "numericalDiagnosticReferences": 13681,
+      "numericalWarningReferences": 0,
+      "peakAggregateScratchEntries": 23,
+      "peakC01DirectionScratchEntries": 509,
+      "peakC01RmsScratchEntries": 1018,
+      "peakC01RmsScratchValues": 509,
+      "peakC03MeanScratchValues": 126,
+      "peakTemporarySupportIndexOperandEntries": 11307,
+      "principalSeriesValues": 48966,
+      "realizedSupportOperandOccurrences": 630214,
+      "realizedSupportPointRecords": 183993,
+      "realizedSupportRecords": 2024,
+      "reconstructedPreparationEntries": 55719,
+      "retainedOriginalSeriesValues": 49435,
+      "retainedSeriesValues": 195054,
+      "scalarValueOccurrences": 378795,
+      "sourceMappingReferenceOccurrences": 2917447,
+      "tensorSpaceOperationAttemptsObserved": null,
+      "tensorSpaceOperationsReserved": 6121,
+      "warmupDecimalValues": 378,
+      "warningReferences": 0
+    },
+    "adapterInvocations": 4771,
+    "aggregateCount": 1872,
+    "aggregateOriginAssociationCount": 43056,
+    "attemptedConfigurationCount": 270,
+    "completeStudyExecuted": false,
+    "configurationSlots": 368,
+    "datasetFingerprint": "aetherion.a1.historical-import.v1:146cecc536e25453672a73f12ae20dd7054efd48e6bbb2796ec61a8b0d47f5ee",
+    "dependencyEvidence": {
+      "coreAssembly": {
+        "assemblyIdentity": "TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+        "sha256": "d8aac149904e9634299d1e8a69f982fc65c13f3989cebef225caa506f0620525"
+      },
+      "corePackageArchiveSha256": "b6ec08f72388552a85ae23bc85ae2c05e2f86142417ff421ae5927d5760fe74f",
+      "corePackageIdentity": "TensorSpace.Core/1.0.0",
+      "coreResolvedPackageSha256": "b6ec08f72388552a85ae23bc85ae2c05e2f86142417ff421ae5927d5760fe74f",
+      "operatingSystemArchitecture": "X64",
+      "processArchitecture": "X64",
+      "runtimeDescription": ".NET 10.0.15",
+      "signalProcessingAssembly": {
+        "assemblyIdentity": "TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+        "sha256": "3923a46537755c9d260e3b6be28d357b697f9f76a719a88891a74b2469e9c3d7"
+      },
+      "signalProcessingPackageArchiveSha256": "a486d219c990be2a7fd2b562dc003b6ac326ce5608558b1782abc059f739e642",
+      "signalProcessingPackageIdentity": "TensorSpace.SignalProcessing/1.0.0",
+      "signalProcessingResolvedPackageSha256": "a486d219c990be2a7fd2b562dc003b6ac326ce5608558b1782abc059f739e642",
+      "sourceCommit": "499e2dff34637386bdea82663d0871fe08fe6392"
+    },
+    "eligibleConfigurationCount": 270,
+    "executionPolicyIdentity": "aetherion.a2.window-sensitivity-execution-policy.v1:3fc6ec3287fa3d179590f7872ef993d175b74d8cd59021fc988c32772844427f",
+    "expectedRetentionCounts": {
+      "adapterInvocations": 4771,
+      "aggregateOriginSlots": 43056,
+      "aggregateRecords": 1872,
+      "attemptedConfigurations": 270,
+      "authoritativePreflightPeakSupportIndexOperandEntries": 12375,
+      "authoritativePreflightRevalidationEntries": 1071360,
+      "authoritativePreflightSupportIndexOperandOccurrences": 12609536,
+      "c01MatchedPoints": 109479,
+      "c01MatchedRmsOperations": 201,
+      "c01RmsScratchValueOccurrences": 2383872,
+      "c02MetricRecords": 43008,
+      "c02ScalarValueOccurrences": 129024,
+      "c03ComparisonOperandOccurrences": 7127040,
+      "c03PairSpecificPoints": 71277,
+      "c03PrimaryMeanRecords": 1104,
+      "c03PrimaryPairOperandOccurrences": 2660352,
+      "c03PrimaryPoints": 38844,
+      "c03SupplementaryMeanRecords": 1104,
+      "candidateRecords": 23,
+      "comparisonMetricRecords": 79872,
+      "comparisonPoints": 219600,
+      "comparisonRecords": 1104,
+      "configurationRecords": 368,
+      "diagnosticReferences": 100000,
+      "fittingSnapshotDecimalValues": 266496,
+      "identityEncodingBufferBytes": 4096,
+      "localTransformationContextIdentityCalculations": 7127040,
+      "metricRecords": 147280,
+      "numericalDiagnosticReferences": 100000,
+      "numericalWarningReferences": 1000000,
+      "peakAggregateScratchEntries": 512,
+      "peakC01DirectionScratchEntries": 1209,
+      "peakC01RmsScratchEntries": 1196,
+      "peakC01RmsScratchValues": 598,
+      "peakC03MeanScratchValues": 126,
+      "peakTemporarySupportIndexOperandEntries": 12375,
+      "principalSeriesValues": 48966,
+      "realizedSupportOperandOccurrences": 12609536,
+      "realizedSupportPointRecords": 3734784,
+      "realizedSupportRecords": 22528,
+      "reconstructedPreparationEntries": 55719,
+      "retainedOriginalSeriesValues": 1071360,
+      "retainedSeriesValues": 195054,
+      "scalarValueOccurrences": 708080,
+      "sourceMappingReferenceOccurrences": 173523200,
+      "tensorSpaceOperationAttemptsObserved": null,
+      "tensorSpaceOperationsReserved": 6121,
+      "warmupDecimalValues": 5376,
+      "warningReferences": 1000000
+    },
+    "failedConfigurationCount": 0,
+    "fixtureId": "L12",
+    "importId": "import-a2344d81461a867faa5bd62151bb53db",
+    "numericalOperationEvidenceCount": 4771,
+    "numericalResultIdentity": "aetherion.a2.window-sensitivity-numerical-result.v1:f212df030ee77224b8da999fa7a8457e0a33f5c34910ad868a4fe8dd5692d518",
+    "observationCount": 511,
+    "observedTensorSpaceOperationAttempts": null,
+    "partsExpandedBytes": 927182532,
+    "partsInventory": [
+      {
+        "bytes": 8065795,
+        "path": "aggregates.json"
+      },
+      {
+        "bytes": 1844705,
+        "path": "common.json"
+      },
+      {
+        "bytes": 473977,
+        "path": "origin-pairs/0000.json"
+      },
+      {
+        "bytes": 2137158,
+        "path": "origin-pairs/0001.json"
+      },
+      {
+        "bytes": 2137682,
+        "path": "origin-pairs/0002.json"
+      },
+      {
+        "bytes": 3797273,
+        "path": "origin-pairs/0003.json"
+      },
+      {
+        "bytes": 11178704,
+        "path": "origin-pairs/0004.json"
+      },
+      {
+        "bytes": 11181169,
+        "path": "origin-pairs/0005.json"
+      },
+      {
+        "bytes": 11180402,
+        "path": "origin-pairs/0006.json"
+      },
+      {
+        "bytes": 11182523,
+        "path": "origin-pairs/0007.json"
+      },
+      {
+        "bytes": 11182790,
+        "path": "origin-pairs/0008.json"
+      },
+      {
+        "bytes": 11184105,
+        "path": "origin-pairs/0009.json"
+      },
+      {
+        "bytes": 61443447,
+        "path": "origin-pairs/0010.json"
+      },
+      {
+        "bytes": 61998028,
+        "path": "origin-pairs/0011.json"
+      },
+      {
+        "bytes": 62546997,
+        "path": "origin-pairs/0012.json"
+      },
+      {
+        "bytes": 63095157,
+        "path": "origin-pairs/0013.json"
+      },
+      {
+        "bytes": 63645056,
+        "path": "origin-pairs/0014.json"
+      },
+      {
+        "bytes": 64210712,
+        "path": "origin-pairs/0015.json"
+      },
+      {
+        "bytes": 64766970,
+        "path": "origin-pairs/0016.json"
+      },
+      {
+        "bytes": 65319864,
+        "path": "origin-pairs/0017.json"
+      },
+      {
+        "bytes": 65882000,
+        "path": "origin-pairs/0018.json"
+      },
+      {
+        "bytes": 66439590,
+        "path": "origin-pairs/0019.json"
+      },
+      {
+        "bytes": 67002961,
+        "path": "origin-pairs/0020.json"
+      },
+      {
+        "bytes": 67538271,
+        "path": "origin-pairs/0021.json"
+      },
+      {
+        "bytes": 67747196,
+        "path": "origin-pairs/0022.json"
+      }
+    ],
+    "preflightIdentity": "aetherion.a2.window-sensitivity-preflight.v1:4a07811d538bbc9f485a9be553da1f8e5352cb7cca9d19eff850aee6d968c961",
+    "processMeasurements": {
+      "managedAllocationDeltaThroughExecutionBytes": 33680039104,
+      "managedAllocationDeltaThroughExportBytes": 36037463184,
+      "workingSetAfterExecutionBytes": 664338432,
+      "workingSetAfterExportBytes": 1888481280,
+      "workingSetBeforeExecutionBytes": 260026368
+    },
+    "resultContentIdentity": "aetherion.a2.window-sensitivity-result-content.v1:ea24bab4dd14fd840fcdfcfc5829f887f3ae04649cd8b0b4b5372e3e7f637e7c",
+    "scheduledOriginCount": 23,
+    "schema": "aetherion.a2.long-history-cp2-production-run.v1",
+    "schemaVersion": 1,
+    "sourceCsvSha256": "9f0fff4fb1b7f93cbe2d86df217a0ad99459400a60c33dd5c1f22e36e5977b71",
+    "specificationIdentity": "aetherion.a2.window-sensitivity-specification.v1:146f568cbfe0579e5d4097dd8c789e08e99210342d0514d06d336d44532a2892",
+    "successfulConfigurationCount": 270,
+    "tensorSpaceReservations": 6121,
+    "timingsMilliseconds": {
+      "authoritativePreflight": 9855.7401,
+      "directSegmentedExport": 3304.5909,
+      "numericalExecution": 16044.5217,
+      "sourceImport": 186.9828
+    },
+    "variantId": "compressed-d180"
+  },
+  "resultContentIdentity": "aetherion.a2.window-sensitivity-result-content.v1:ea24bab4dd14fd840fcdfcfc5829f887f3ae04649cd8b0b4b5372e3e7f637e7c",
+  "retainedLogicalVerifierState": {
+    "cf1TransportOriginCandidatePairAtATime": true,
+    "cf1TransportOriginSegments": 1,
+    "commonOperationEvidenceRetained": true,
+    "completeAggregateSegmentAndInventory": true,
+    "originPassCandidateTreeCollectionsRetained": 0,
+    "originPassCandidateTreesRetainedAcrossOrigins": 0,
+    "originPassCandidateTreesRetainedAfterEachOrigin": 0,
+    "originPassCompactState": {
+      "configurationOutcomeCounters": 5,
+      "conformanceFlagsAndCounts": 3,
+      "eventMembershipFlags": 0,
+      "storedCandidateTrees": 0,
+      "verifiedOriginCount": 23
+    },
+    "originPassMaximumRetainedCandidateReferences": 3,
+    "originPassMaximumRetainedCandidateTrees": 3,
+    "originPassTransientMaterialization": "two populated candidate trees plus one frozen preflight candidate during exact comparison",
+    "totalProcessMemoryGuarantee": false
+  },
+  "schema": "aetherion.a2.long-history-cp2-independent-verification.v1",
+  "schemaVersion": 1,
+  "segmentCount": 25,
+  "sourceAndCandidateEvidenceMatchedFrozenInputs": true,
+  "sourceCsvSha256": "9f0fff4fb1b7f93cbe2d86df217a0ad99459400a60c33dd5c1f22e36e5977b71",
+  "specificationIdentity": "aetherion.a2.window-sensitivity-specification.v1:146f568cbfe0579e5d4097dd8c789e08e99210342d0514d06d336d44532a2892",
+  "studyTraversalDiagnostics": {
+    "candidateSegmentLoads": 23,
+    "candidateTreeCollectionsRetained": 0,
+    "candidateTreesRetainedAfterEachOrigin": 0,
+    "compactRetainedState": {
+      "configurationOutcomeCounters": 5,
+      "conformanceFlagsAndCounts": 3,
+      "eventMembershipFlags": 0,
+      "storedCandidateTrees": 0,
+      "verifiedOriginCount": 23
+    },
+    "completeCandidateTreesRetainedAcrossOrigins": 0,
+    "frozenPreflightSegmentLoads": 23,
+    "maximumRetainedCandidateReferences": 3,
+    "maximumRetainedCandidateTrees": 3,
+    "transientMaterialization": "two populated candidate trees plus one frozen preflight candidate during exact comparison",
+    "verifiedOrigins": 23
+  },
+  "successfulConfigurationCount": 270,
+  "transportDiagnostics": {
+    "candidateCacheHitsByPhase": {
+      "candidateManifestVerification": 23,
+      "identityVerification": 23,
+      "populationVerification": 23,
+      "semanticVerification": 24
+    },
+    "candidateCacheMissesByPhase": {
+      "aggregateVerification": 23,
+      "candidateManifestVerification": 23,
+      "identityVerification": 139,
+      "populationVerification": 23,
+      "semanticVerification": 91
+    },
+    "candidateLoadsBySegment": {
+      "0001-origin-000000.json.gz": 13,
+      "0002-origin-000001.json.gz": 13,
+      "0003-origin-000002.json.gz": 13,
+      "0004-origin-000003.json.gz": 13,
+      "0005-origin-000004.json.gz": 13,
+      "0006-origin-000005.json.gz": 13,
+      "0007-origin-000006.json.gz": 13,
+      "0008-origin-000007.json.gz": 13,
+      "0009-origin-000008.json.gz": 13,
+      "0010-origin-000009.json.gz": 13,
+      "0011-origin-000010.json.gz": 13,
+      "0012-origin-000011.json.gz": 13,
+      "0013-origin-000012.json.gz": 13,
+      "0014-origin-000013.json.gz": 13,
+      "0015-origin-000014.json.gz": 13,
+      "0016-origin-000015.json.gz": 13,
+      "0017-origin-000016.json.gz": 13,
+      "0018-origin-000017.json.gz": 13,
+      "0019-origin-000018.json.gz": 13,
+      "0020-origin-000019.json.gz": 13,
+      "0021-origin-000020.json.gz": 13,
+      "0022-origin-000021.json.gz": 13,
+      "0023-origin-000022.json.gz": 13
+    },
+    "candidateSegmentLoadsByPhase": {
+      "aggregateVerification": 23,
+      "candidateManifestVerification": 23,
+      "identityVerification": 139,
+      "populationVerification": 23,
+      "semanticVerification": 91
+    },
+    "cf1VerificationSeconds": 474.796445,
+    "compressedBytesProcessedByPhase": {
+      "aggregateInitialization": 571925,
+      "aggregateVerification": 84733392,
+      "bundleInitialization": 46407,
+      "candidateManifestVerification": 84733392,
+      "identityVerification": 508450775,
+      "populationVerification": 84733392,
+      "semanticVerification": 338883145
+    },
+    "decompressionSecondsByPhase": {
+      "aggregateInitialization": 0.009559,
+      "aggregateVerification": 1.297964,
+      "bundleInitialization": 0.00095,
+      "candidateManifestVerification": 1.300055,
+      "identityVerification": 7.8526,
+      "populationVerification": 1.303251,
+      "semanticVerification": 5.230393
+    },
+    "expandedBytesProcessedByPhase": {
+      "aggregateInitialization": 8065795,
+      "aggregateVerification": 910964936,
+      "bundleInitialization": 1842054,
+      "candidateManifestVerification": 910964936,
+      "identityVerification": 5466261902,
+      "populationVerification": 910964936,
+      "semanticVerification": 3643387458
+    },
+    "jsonParsingSecondsByPhase": {
+      "aggregateInitialization": 0.078751,
+      "aggregateVerification": 12.163957,
+      "bundleInitialization": 0.009381,
+      "candidateManifestVerification": 12.218405,
+      "identityVerification": 74.025615,
+      "populationVerification": 12.32646,
+      "semanticVerification": 51.91257
+    },
+    "phaseSeconds": {
+      "aggregateInitialization": 0.091874,
+      "aggregateVerification": 14.897672,
+      "bundleInitialization": 0.012587,
+      "candidateManifestVerification": 14.720334,
+      "cf1Verification": 474.796445,
+      "identityVerification": 208.460032,
+      "localContextIdentityVerification": 28.906251,
+      "populationVerification": 14.870654,
+      "semanticVerification": 29.532034
+    },
+    "segmentLoadsByPhase": {
+      "aggregateInitialization": 1,
+      "aggregateVerification": 23,
+      "bundleInitialization": 1,
+      "candidateManifestVerification": 23,
+      "identityVerification": 139,
+      "populationVerification": 23,
+      "semanticVerification": 91
+    },
+    "semanticVerificationSeconds": 207.661836
+  },
+  "variantId": "compressed-d180"
+}

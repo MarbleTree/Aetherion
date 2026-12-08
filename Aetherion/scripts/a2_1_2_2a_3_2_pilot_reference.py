@@ -28,13 +28,15 @@ def _read_json(path):
 
 
 def _validate_frozen_preflight_binding(key, entry, result):
-	if (result["specificationIdentity"] != entry["specificationIdentity"]
+	expected_eligible_cells = sum(len(candidate["eligibleConfigurations"]) for candidate in entry["candidates"])
+	if (result["candidateCount"] != len(entry["candidates"])
+			or result["specificationIdentity"] != entry["specificationIdentity"]
 			or result["preflightIdentity"] != entry["preflightIdentity"]
 			or result["sourceCsvSha256"] != entry["sourceCsvSha256"]
 			or result["importId"] != entry["importId"]
 			or result["datasetFingerprint"] != entry["datasetFingerprint"]
 			or result["observationCount"] != entry["observationCount"]
-			or result["eligibleCellCount"] != AUTHORIZED[key]):
+			or result["eligibleCellCount"] != expected_eligible_cells):
 		raise ValueError(f"{key[0]}/{key[1]}: independent preflight result differs from the frozen identity inventory")
 
 
@@ -78,8 +80,9 @@ def _verify_candidate_schedule(common, index, payload, frozen_candidate, manifes
 def verify_frozen_preflight(source_directory: Path, preflight_directory: Path,
 		fixture_id: str, variant_id: str) -> dict:
 	key = (fixture_id, variant_id)
-	if key not in AUTHORIZED:
-		raise ValueError("only L01/baseline, L07/compressed-d180, and L12/delayed-d249 are authorized")
+	if (fixture_id not in {f"L{index:02d}" for index in range(1, 16)}
+			or variant_id not in ("baseline", "compressed-d180", "delayed-d249")):
+		raise ValueError("fixture and variant identifiers must exactly match the frozen L01-L15 inventory")
 	frozen = _read_json(source_directory / "long_history_frozen_fixture_manifest.v1.json")
 	entry = next(item for item in frozen["sources"]
 		if (item["fixtureId"], item["variantId"]) == key)
@@ -281,6 +284,112 @@ def _verify_pilot_origins(bundle, manifest, frozen_directory, frozen_manifest, c
 	return counts, _finish_conformance(fixture_id, state), traversal, state
 
 
+def _verify_source_variant_conformance(common, variant_id):
+	source = common["source"]
+	observations = source["observations"]
+	sessions = source["scheduledSessions"]
+	by_date = {item["sessionDate"]: item["ordinal"] for item in sessions}
+	if variant_id == "baseline":
+		if len(observations) != 512:
+			raise ValueError("baseline fixture does not contain its complete 512-observation source history")
+		for observation in observations:
+			ordinal = by_date.get(observation["sessionDate"])
+			if ordinal is None or observation["sourceRowNumber"] != ordinal + 2:
+				raise ValueError("baseline source row mapping differs from the frozen complete history")
+		return {"completeScheduledObservationHistoryVerified": True,
+			"exactAcceptedAvailabilityEvidenceVerified": True}
+	if variant_id == "compressed-d180":
+		if len(observations) != 511 or any(item["sessionDate"] == "2022-09-21" for item in observations):
+			raise ValueError("compressed-D180 source does not contain exactly the frozen omitted observation")
+		for observation in observations:
+			ordinal = by_date.get(observation["sessionDate"])
+			expected_row = ordinal + 2 if ordinal < 180 else ordinal + 1
+			if ordinal is None or ordinal == 180 or observation["sourceRowNumber"] != expected_row:
+				raise ValueError("compressed-D180 source mapping contains a fabricated or misnumbered observation")
+		return {"scheduledObservationD180MissingVerified": True,
+			"physicalRowsAndEligibleCoordinatesReconstructedFromFrozenSource": True,
+			"fittingWarmupAndStencilMembershipMatchedFrozenPreflight": True}
+	if variant_id == "delayed-d249":
+		delayed = [item for item in observations if item["sessionDate"] == "2022-12-29"]
+		if (len(observations) != 512 or len(delayed) != 1
+				or delayed[0]["sourceRowNumber"] != 251
+				or delayed[0]["availableAtUtc"] != "2023-01-03T23:00:00.0000000+00:00"):
+			raise ValueError("delayed-D249 source differs from the frozen late-availability contract")
+		return {"strictDelayedSourceAvailabilityVerified": True,
+			"cutoffAndFittingWarmupMembershipMatchedFrozenPreflight": True}
+	raise ValueError("unsupported frozen long-history source variant")
+
+
+def _verify_experiment_origins(bundle, manifest, frozen_directory, frozen_manifest, common, variant_id):
+	origin_descriptors = manifest["segments"][1:-1]
+	frozen_descriptors = frozen_manifest["segmentInventory"]
+	manifest_candidates = manifest["candidates"]
+	if (len(origin_descriptors) != 23 or len(frozen_descriptors) != 23
+			or len(manifest_candidates) != 23):
+		raise ValueError("origin, frozen-preflight, or manifest candidate inventory is not 23")
+	counts = {"configurationSlots": 0, "eligibleConfigurations": 0,
+		"attemptedConfigurations": 0, "successfulConfigurations": 0, "failedConfigurations": 0}
+	delayed_state = {
+		"beforeCutoffSupportOccurrences": 0,
+		"afterCutoffSupportOccurrences": 0,
+		"strictDelayedCutoffAtD251Verified": False,
+		"delayedObservationAdmittedAtD272Verified": False,
+	}
+	traversal = {"candidateSegmentLoads": 0, "frozenPreflightSegmentLoads": 0,
+		"verifiedOrigins": 0, "maximumRetainedCandidateReferences": 0,
+		"maximumRetainedCandidateTrees": 0, "completeCandidateTreesRetainedAcrossOrigins": 0}
+	for index, (descriptor, frozen_descriptor, manifest_candidate) in enumerate(
+			zip(origin_descriptors, frozen_descriptors, manifest_candidates)):
+		payload = segmented._read_segment(bundle / descriptor["name"], descriptor)
+		traversal["candidateSegmentLoads"] += 1
+		preflight_candidate = payload["preflightCandidate"]
+		execution_candidate = payload["executionCandidate"]
+		traversal["maximumRetainedCandidateReferences"] = max(
+			traversal["maximumRetainedCandidateReferences"], 2)
+		traversal["maximumRetainedCandidateTrees"] = max(
+			traversal["maximumRetainedCandidateTrees"], 2)
+		frozen_payload = preflight_reference._read_segment(
+			frozen_directory / frozen_descriptor["file"], frozen_descriptor)
+		traversal["frozenPreflightSegmentLoads"] += 1
+		frozen_candidate = frozen_payload["candidate"]
+		traversal["maximumRetainedCandidateReferences"] = max(
+			traversal["maximumRetainedCandidateReferences"], 3)
+		traversal["maximumRetainedCandidateTrees"] = max(
+			traversal["maximumRetainedCandidateTrees"], 3)
+		if frozen_descriptor["candidateScheduleOrdinal"] != index:
+			raise ValueError("frozen preflight origin segments are missing or reordered")
+		_verify_candidate_schedule(common, index, payload, frozen_candidate, manifest_candidate)
+		_verify_configuration_outcomes(preflight_candidate, execution_candidate, counts)
+		if variant_id == "delayed-d249":
+			_verify_l12_origin(preflight_candidate, index, delayed_state)
+		traversal["verifiedOrigins"] += 1
+		del frozen_candidate, frozen_payload, preflight_candidate, execution_candidate, payload
+	if traversal["verifiedOrigins"] != 23 or traversal["candidateSegmentLoads"] != 23 \
+			or traversal["frozenPreflightSegmentLoads"] != 23:
+		raise ValueError("independent traversal did not verify exactly one ordered pass of all origins")
+	if variant_id == "delayed-d249" and (
+			not delayed_state["strictDelayedCutoffAtD251Verified"]
+			or not delayed_state["delayedObservationAdmittedAtD272Verified"]):
+		raise ValueError("delayed-D249 cutoff exclusion and subsequent admission were not both verified")
+	traversal["candidateTreeCollectionsRetained"] = 0
+	traversal["candidateTreesRetainedAfterEachOrigin"] = 0
+	traversal["transientMaterialization"] = "two populated candidate trees plus one frozen preflight candidate during exact comparison"
+	traversal["compactRetainedState"] = {
+		"verifiedOriginCount": traversal["verifiedOrigins"],
+		"configurationOutcomeCounters": len(counts),
+		"storedCandidateTrees": 0,
+	}
+	conformance = _verify_source_variant_conformance(common, variant_id)
+	if variant_id == "delayed-d249":
+		conformance.update({
+			"strictDelayedCutoffAtD251Verified": delayed_state["strictDelayedCutoffAtD251Verified"],
+			"delayedObservationAdmittedAtD272Verified": delayed_state["delayedObservationAdmittedAtD272Verified"],
+			"beforeCutoffSupportOccurrences": delayed_state["beforeCutoffSupportOccurrences"],
+			"afterCutoffSupportOccurrences": delayed_state["afterCutoffSupportOccurrences"],
+		})
+	return counts, conformance, traversal
+
+
 class _ProcessMemoryCountersEx(ctypes.Structure):
 	_fields_ = [
 		("cb", ctypes.c_ulong),
@@ -349,10 +458,26 @@ def _verify_aggregate_inventory(bundle, manifest, production, transport_result):
 
 def verify_pilot(source_directory: Path, preflight_directory: Path, bundle: Path,
 		production_report_path: Path) -> dict:
+	production = _read_json(production_report_path)
+	key = (production.get("fixtureId"), production.get("variantId"))
+	if key not in AUTHORIZED:
+		raise ValueError("CP1 verification remains limited to its three accepted pilot pairs")
+	return verify_experiment(source_directory, preflight_directory, bundle,
+		production_report_path, cp1_compatibility=True)
+
+
+def verify_experiment(source_directory: Path, preflight_directory: Path, bundle: Path,
+		production_report_path: Path, cp1_compatibility=False) -> dict:
 	started = time.perf_counter()
 	memory_snapshots = [_process_memory_snapshot()]
 	production = _read_json(production_report_path)
 	fixture_id, variant_id = production["fixtureId"], production["variantId"]
+	if cp1_compatibility and (fixture_id, variant_id) not in AUTHORIZED:
+		raise ValueError("CP1 verification remains limited to its three accepted pilot pairs")
+	expected_production_schema = ("aetherion.a2.long-history-cp1-production-run.v1"
+		if cp1_compatibility else "aetherion.a2.long-history-cp2-production-run.v1")
+	if production.get("schema") != expected_production_schema or production.get("schemaVersion") != 1:
+		raise ValueError("production-run report schema or version differs from the requested verification path")
 	preflight_report = verify_frozen_preflight(source_directory, preflight_directory, fixture_id, variant_id)
 	diagnostics = segmented.VerificationDiagnostics()
 	transport_result = segmented.verify_bundle(bundle, diagnostics)
@@ -386,12 +511,25 @@ def verify_pilot(source_directory: Path, preflight_directory: Path, bundle: Path
 			or production["datasetFingerprint"] != preflight_report["datasetFingerprint"]
 			or production["fixtureId"] != fixture_id or production["variantId"] != variant_id):
 		raise ValueError("production-run source or fixture identity differs from independently verified frozen input")
-	counts, conformance, traversal, compact_conformance = _verify_pilot_origins(
-		bundle, manifest, preflight_directory / (fixture_id + "-" + variant_id),
-		frozen_preflight_manifest, common, fixture_id)
+	if cp1_compatibility:
+		counts, conformance, traversal, compact_conformance = _verify_pilot_origins(
+			bundle, manifest, preflight_directory / (fixture_id + "-" + variant_id),
+			frozen_preflight_manifest, common, fixture_id)
+	elif (fixture_id, variant_id) in AUTHORIZED:
+		counts, pilot_conformance, traversal, compact_conformance = _verify_pilot_origins(
+			bundle, manifest, preflight_directory / (fixture_id + "-" + variant_id),
+			frozen_preflight_manifest, common, fixture_id)
+		conformance = _verify_source_variant_conformance(common, variant_id)
+		conformance.update(pilot_conformance)
+	else:
+		counts, conformance, traversal = _verify_experiment_origins(
+			bundle, manifest, preflight_directory / (fixture_id + "-" + variant_id),
+			frozen_preflight_manifest, common, variant_id)
+		compact_conformance = conformance
 	if (transport_result["origins"] != 23
 			or counts["configurationSlots"] != production["configurationSlots"]
-			or counts["eligibleConfigurations"] != AUTHORIZED[(fixture_id, variant_id)]
+			or counts["eligibleConfigurations"] != preflight_report["eligibleCellCount"]
+			or (cp1_compatibility and counts["eligibleConfigurations"] != AUTHORIZED[(fixture_id, variant_id)])
 			or counts["eligibleConfigurations"] != production["eligibleConfigurationCount"]
 			or counts["successfulConfigurations"] != production["successfulConfigurationCount"]
 			or counts["attemptedConfigurations"] != production["attemptedConfigurationCount"]
@@ -417,8 +555,9 @@ def verify_pilot(source_directory: Path, preflight_directory: Path, bundle: Path
 	}
 	memory_summary = _summarize_memory_snapshots(memory_snapshots)
 	return {
-		"schema": "aetherion.a2.long-history-cp1-independent-pilot-validation.v2",
-		"schemaVersion": 2,
+		"schema": "aetherion.a2.long-history-cp1-independent-pilot-validation.v2"
+			if cp1_compatibility else "aetherion.a2.long-history-cp2-independent-verification.v1",
+		"schemaVersion": 2 if cp1_compatibility else 1,
 		"fixtureId": fixture_id,
 		"variantId": variant_id,
 		"sourceCsvSha256": preflight_report["sourceCsvSha256"],
@@ -446,7 +585,7 @@ def verify_pilot(source_directory: Path, preflight_directory: Path, bundle: Path
 		"cf1ScientificVerificationPassed": True,
 		"fixtureConformance": conformance,
 		"transportDiagnostics": diagnostics.summary(diagnostics.phase_seconds.get("cf1Verification", 0.0)),
-		"pilotTraversalDiagnostics": traversal,
+		("pilotTraversalDiagnostics" if cp1_compatibility else "studyTraversalDiagnostics"): traversal,
 		"observedVerifierMemory": memory_summary,
 		"compressedEvidenceBytes": sum(compressed_sizes),
 		"expandedEvidenceBytes": sum(expanded_sizes),
@@ -454,13 +593,13 @@ def verify_pilot(source_directory: Path, preflight_directory: Path, bundle: Path
 		"maximumExpandedSegmentBytes": max(expanded_sizes),
 		"segmentCount": len(manifest["segments"]),
 		"retainedLogicalVerifierState": {
-			"pilotSpecificPassMaximumRetainedCandidateReferences": traversal["maximumRetainedCandidateReferences"],
-			"pilotSpecificPassMaximumRetainedCandidateTrees": traversal["maximumRetainedCandidateTrees"],
-			"pilotSpecificPassCandidateTreesRetainedAcrossOrigins": traversal["completeCandidateTreesRetainedAcrossOrigins"],
-			"pilotSpecificPassCandidateTreeCollectionsRetained": traversal["candidateTreeCollectionsRetained"],
-			"pilotSpecificPassCandidateTreesRetainedAfterEachOrigin": traversal["candidateTreesRetainedAfterEachOrigin"],
-			"pilotSpecificPassTransientMaterialization": traversal["transientMaterialization"],
-			"pilotSpecificCompactState": traversal["compactRetainedState"],
+			"originPassMaximumRetainedCandidateReferences": traversal["maximumRetainedCandidateReferences"],
+			"originPassMaximumRetainedCandidateTrees": traversal["maximumRetainedCandidateTrees"],
+			"originPassCandidateTreesRetainedAcrossOrigins": traversal["completeCandidateTreesRetainedAcrossOrigins"],
+			"originPassCandidateTreeCollectionsRetained": traversal["candidateTreeCollectionsRetained"],
+			"originPassCandidateTreesRetainedAfterEachOrigin": traversal["candidateTreesRetainedAfterEachOrigin"],
+			"originPassTransientMaterialization": traversal["transientMaterialization"],
+			"originPassCompactState": traversal["compactRetainedState"],
 			"cf1TransportOriginCandidatePairAtATime": True,
 			"cf1TransportOriginSegments": 1,
 			"completeAggregateSegmentAndInventory": True,
@@ -475,7 +614,7 @@ def verify_pilot(source_directory: Path, preflight_directory: Path, bundle: Path
 def main(argv=None):
 	parser = argparse.ArgumentParser(description=__doc__)
 	subparsers = parser.add_subparsers(dest="command", required=True)
-	preflight_parser = subparsers.add_parser("verify-preflight", help="independently reconstruct one authorized frozen preflight")
+	preflight_parser = subparsers.add_parser("verify-preflight", help="independently reconstruct one frozen preflight")
 	preflight_parser.add_argument("source_directory", type=Path)
 	preflight_parser.add_argument("preflight_directory", type=Path)
 	preflight_parser.add_argument("fixture_id")
@@ -486,13 +625,25 @@ def main(argv=None):
 	pilot_parser.add_argument("bundle", type=Path)
 	pilot_parser.add_argument("production_run_report", type=Path)
 	pilot_parser.add_argument("--report", type=Path, required=True)
+	experiment_parser = subparsers.add_parser("verify-experiment", help="verify one complete frozen experiment against source, preflight, and CF1")
+	experiment_parser.add_argument("source_directory", type=Path)
+	experiment_parser.add_argument("preflight_directory", type=Path)
+	experiment_parser.add_argument("bundle", type=Path)
+	experiment_parser.add_argument("production_run_report", type=Path)
+	experiment_parser.add_argument("--report", type=Path, required=True)
 	args = parser.parse_args(argv)
 	try:
 		if args.command == "verify-preflight":
 			result = verify_frozen_preflight(args.source_directory, args.preflight_directory,
 				args.fixture_id, args.variant_id)
-		else:
+		elif args.command == "verify-pilot":
 			result = verify_pilot(args.source_directory, args.preflight_directory,
+				args.bundle, args.production_run_report)
+			args.report.parent.mkdir(parents=True, exist_ok=True)
+			args.report.write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+				encoding="utf-8", newline="\n")
+		else:
+			result = verify_experiment(args.source_directory, args.preflight_directory,
 				args.bundle, args.production_run_report)
 			args.report.parent.mkdir(parents=True, exist_ok=True)
 			args.report.write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
@@ -501,7 +652,7 @@ def main(argv=None):
 		return 0
 	except (OSError, KeyError, TypeError, ValueError, cf1.EvidenceError,
 		preflight_reference.PreflightEvidenceError, segmented.TransportError) as error:
-		print(f"long-history pilot verification failed: {error}", file=sys.stderr)
+		print(f"long-history independent verification failed: {error}", file=sys.stderr)
 		return 1
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import sys
 import stat
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -245,6 +246,47 @@ class ArtifactStoreTests(unittest.TestCase):
 		verified = artifacts.verify_artifact(self.root, identity)
 		self.assertEqual(original_reference, verified["verificationReport"])
 		self.assertEqual([second_path.as_posix()], [item["path"] for item in verified["revalidationReports"]])
+
+	def test_evidence_attributes_preserve_checksum_bytes_with_autocrlf_enabled(self):
+		with tempfile.TemporaryDirectory(prefix="a2-evidence-checkout-") as temporary:
+			root = Path(temporary)
+			source = root / "source"
+			checkout = root / "checkout"
+			source.mkdir()
+			subprocess.run(["git", "init", "--quiet", str(source)], check=True, capture_output=True)
+			subprocess.run(["git", "-C", str(source), "config", "user.name", "Evidence Test"], check=True)
+			subprocess.run(["git", "-C", str(source), "config", "user.email", "evidence-test@example.invalid"], check=True)
+			repository_root = Path(__file__).resolve().parents[2]
+			(source / ".gitattributes").write_bytes((repository_root / ".gitattributes").read_bytes())
+			report_relative = Path("Aetherion/docs/evidence/A2_1_2_2A_3_2_CP1/report.v1.json")
+			bundle_relative = Path("Aetherion/docs/evidence/A2_1_2_2A_3_0_fixtures/F01.json.gz")
+			frozen_csv_relative = Path("Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures/L01.csv")
+			report_bytes = b'{"evidence":"bound"}\n'
+			bundle_bytes = b"\x1f\x8b\x08\x00\r\n\xff\x00compressed-evidence"
+			frozen_csv_bytes = b"date,value\r\n2030-01-01,1.25\r\n"
+			for relative, content in ((report_relative, report_bytes),
+					(bundle_relative, bundle_bytes), (frozen_csv_relative, frozen_csv_bytes)):
+				path = source / relative
+				path.parent.mkdir(parents=True, exist_ok=True)
+				path.write_bytes(content)
+			subprocess.run(["git", "-C", str(source), "add", "--all"], check=True, capture_output=True)
+			subprocess.run(["git", "-C", str(source), "commit", "--quiet", "-m",
+				"seed evidence\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"],
+				check=True, capture_output=True)
+			subprocess.run(["git", "-c", "core.autocrlf=true", "clone", "--quiet", str(source), str(checkout)],
+				check=True, capture_output=True)
+			self.assertEqual(b"true\n", subprocess.check_output(
+				["git", "-C", str(checkout), "config", "--get", "core.autocrlf"]))
+
+			for relative, expected in ((report_relative, report_bytes),
+					(bundle_relative, bundle_bytes), (frozen_csv_relative, frozen_csv_bytes)):
+				actual = (checkout / relative).read_bytes()
+				committed = subprocess.check_output(["git", "-C", str(checkout), "cat-file", "blob",
+					f"HEAD:{relative.as_posix()}"])
+				self.assertEqual(expected, committed)
+				self.assertEqual(committed, actual)
+			self.assertIn(b": eol: lf\n", subprocess.check_output(["git", "-C", str(checkout),
+				"check-attr", "eol", "--", report_relative.as_posix()]))
 
 
 if __name__ == "__main__":

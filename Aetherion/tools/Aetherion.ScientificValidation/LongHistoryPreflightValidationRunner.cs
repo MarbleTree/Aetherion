@@ -118,15 +118,27 @@ internal static class LongHistoryPreflightValidationRunner
         string fixtureId,
         string variantId)
     {
-        (string Variant, int EligibleCells) expectedPilot = (fixtureId, variantId) switch
+        if ((fixtureId, variantId) is not (("L01", "baseline") or ("L07", "compressed-d180") or ("L12", "delayed-d249")))
+            throw new ArgumentOutOfRangeException(nameof(fixtureId), "The CP1 compatibility entry point accepts only its three frozen pilot pairs.");
+
+        return await PrepareExperimentAsync(sourceBundleDirectory, workRoot, fixtureId, variantId).ConfigureAwait(false);
+    }
+
+    internal static async Task<PilotInputs> PrepareExperimentAsync(
+        string sourceBundleDirectory,
+        string workRoot,
+        string fixtureId,
+        string variantId)
+    {
+        if (fixtureId.Length != 3 || fixtureId[0] != 'L'
+            || !int.TryParse(fixtureId.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out int fixtureNumber)
+            || fixtureNumber is < 1 or > 15)
         {
-            ("L01", "baseline") => ("baseline", 271),
-            ("L07", "compressed-d180") => ("compressed-d180", 270),
-            ("L12", "delayed-d249") => ("delayed-d249", 270),
-            _ => throw new ArgumentOutOfRangeException(nameof(fixtureId), "Only the three architect-authorized CP1 pilots may execute."),
-        };
-        if (variantId != expectedPilot.Variant)
-            throw new ArgumentOutOfRangeException(nameof(variantId), "Pilot fixture/variant pairing is not authorized.");
+            throw new ArgumentOutOfRangeException(nameof(fixtureId), "Fixture identifier must be one of the frozen L01-L15 IDs.");
+        }
+
+        if (variantId is not ("baseline" or "compressed-d180" or "delayed-d249"))
+            throw new ArgumentOutOfRangeException(nameof(variantId), "Variant identifier must exactly match a frozen long-history variant.");
 
         string bundle = Path.GetFullPath(sourceBundleDirectory);
         string work = Path.GetFullPath(workRoot);
@@ -150,6 +162,8 @@ internal static class LongHistoryPreflightValidationRunner
         JsonElement frozenEntry = frozenManifest.RootElement.GetProperty("sources").EnumerateArray()
             .Single(entry => entry.GetProperty("fixtureId").GetString() == fixtureId
                 && entry.GetProperty("variantId").GetString() == variantId);
+        int expectedEligibleCells = frozenEntry.GetProperty("candidates").EnumerateArray()
+            .Sum(candidate => candidate.GetProperty("eligibleConfigurations").GetArrayLength());
         string csvFile = sourceEntry.GetProperty("csvFile").GetString()
             ?? throw new InvalidDataException("Frozen source filename is missing.");
         if (frozenEntry.GetProperty("csvFile").GetString() != csvFile)
@@ -245,10 +259,14 @@ internal static class LongHistoryPreflightValidationRunner
             .ToArray();
         int eligibleCells = preflight.Candidates.Sum(candidate => candidate.Configurations.Count(
             cell => cell.EligibilityStatus == WindowSensitivityEligibilityStatus.Eligible));
+        int[] frozenCandidateOrdinals = frozenEntry.GetProperty("candidates").EnumerateArray()
+            .Select(candidate => candidate.GetProperty("scheduledOrdinal").GetInt32())
+            .ToArray();
         if (preflight.Candidates.Length != expectedOrdinals.Length
             || !preflight.Candidates.Select(candidate => Array.FindIndex(sessions, date => date == candidate.Origin.SessionDate))
                 .SequenceEqual(expectedOrdinals)
-            || eligibleCells != expectedPilot.EligibleCells
+            || !frozenCandidateOrdinals.SequenceEqual(expectedOrdinals)
+            || eligibleCells != expectedEligibleCells
             || preflight.Specification.SpecificationIdentity != frozenEntry.GetProperty("specificationIdentity").GetString()
             || preflight.PreflightIdentity != frozenEntry.GetProperty("preflightIdentity").GetString())
         {
@@ -263,7 +281,7 @@ internal static class LongHistoryPreflightValidationRunner
             importId,
             datasetFingerprint,
             expectedObservationCount,
-            expectedPilot.EligibleCells,
+            expectedEligibleCells,
             importTimer.Elapsed.TotalMilliseconds,
             preflightTimer.Elapsed.TotalMilliseconds,
             sessions,

@@ -41,7 +41,9 @@ class PilotReferenceTests(unittest.TestCase):
 			"observationCount": 512,
 			"specificationIdentity": "specification-frozen",
 			"preflightIdentity": "preflight-frozen",
+			"candidates": [{"eligibleConfigurations": ["W01-E01"]} for _ in range(23)],
 		}
+		entry["candidates"][0]["eligibleConfigurations"] = ["W01-E01"] * 271
 		(source / "long_history_frozen_fixture_manifest.v1.json").write_text(
 			json.dumps({"sources": [entry]}), encoding="utf-8")
 		result = dict(entry)

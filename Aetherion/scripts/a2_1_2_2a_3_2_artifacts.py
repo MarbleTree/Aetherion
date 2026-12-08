@@ -20,6 +20,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PILOT_REPORT_SCHEMAS = {
 	("aetherion.a2.long-history-cp1-independent-pilot-validation.v1", 1),
 	("aetherion.a2.long-history-cp1-independent-pilot-validation.v2", 2),
+	("aetherion.a2.long-history-cp2-independent-verification.v1", 1),
 }
 LIFECYCLE_STATES = {"generated", "independently-verified", "failed-verification"}
 
@@ -347,7 +348,8 @@ def publish_bundle(candidate_bundle, artifact_root):
 	}
 
 
-def record_verification_state(artifact_root, identity, state_name, report_path=None, failure_code=None):
+def record_verification_state(artifact_root, identity, state_name, report_path=None, failure_code=None,
+		transport_verified=False):
 	if state_name not in ("independently-verified", "failed-verification"):
 		_fail("verification state must be independently-verified or failed-verification")
 	if (state_name == "independently-verified") != (report_path is not None):
@@ -368,7 +370,10 @@ def record_verification_state(artifact_root, identity, state_name, report_path=N
 	if state.get("bundleRelativePath") != "bundles/" + digest:
 		_fail("artifact state points outside its identity-derived bundle location")
 	bundle = root / state["bundleRelativePath"]
-	segmented.verify_bundle(bundle)
+	if transport_verified:
+		verify_artifact_bindings(root, identity)
+	else:
+		segmented.verify_bundle(bundle)
 	inventory = _bundle_inventory(bundle)
 	manifest, common = _load_bundle_manifest_and_common(bundle, identity)
 	_validate_state(root, state, identity, bundle, manifest, common, inventory)
@@ -386,7 +391,7 @@ def record_verification_state(artifact_root, identity, state_name, report_path=N
 	return state
 
 
-def verify_artifact(artifact_root, identity):
+def _verify_artifact(artifact_root, identity, verify_transport):
 	root = _artifact_root(artifact_root)
 	digest = _identity_digest(identity)
 	state_path = _state_path(root, digest)
@@ -398,7 +403,8 @@ def verify_artifact(artifact_root, identity):
 	if state.get("bundleRelativePath") != "bundles/" + digest:
 		_fail("artifact state points outside its identity-derived bundle location")
 	bundle = root / state["bundleRelativePath"]
-	segmented.verify_bundle(bundle)
+	if verify_transport:
+		segmented.verify_bundle(bundle)
 	inventory = _bundle_inventory(bundle)
 	manifest, common = _load_bundle_manifest_and_common(bundle, identity)
 	_validate_state(root, state, identity, bundle, manifest, common, inventory)
@@ -408,6 +414,16 @@ def verify_artifact(artifact_root, identity):
 		_fail("only independently verified artifacts may have revalidation reports")
 	state["revalidationReports"] = revalidations
 	return state
+
+
+def verify_artifact(artifact_root, identity):
+	"""Verify transport, content-addressed inventory, lifecycle, and report bindings."""
+	return _verify_artifact(artifact_root, identity, verify_transport=True)
+
+
+def verify_artifact_bindings(artifact_root, identity):
+	"""Recheck every physical digest and report binding after full transport/science verification."""
+	return _verify_artifact(artifact_root, identity, verify_transport=False)
 
 
 def record_revalidation_report(artifact_root, identity, report_path):
