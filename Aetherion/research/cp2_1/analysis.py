@@ -940,7 +940,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 	levels = tables["waveform_levels.csv"]
 	residuals = tables["waveform_residuals.csv"]
 	differences = tables["waveform_differences.csv"]
-	fig, axes = plt.subplots(6, 3, figsize=(18, 22), sharex=True)
+	fig, axes = plt.subplots(6, 3, figsize=(18, 22), sharex=True, sharey="row")
 	for i, fixture in enumerate(FIXTURES):
 		for j, variant in enumerate(VARIANTS):
 			ax = axes[i, j]
@@ -989,7 +989,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 	fig.tight_layout(rect=(0, 0, 1, 0.985))
 	record("waveform_levels.png", ["waveform_levels.csv", "D10_selected_annotations.csv"], fig)
 
-	fig, axes = plt.subplots(6, 3, figsize=(18, 22), sharex=True)
+	fig, axes = plt.subplots(6, 3, figsize=(18, 22), sharex=True, sharey="row")
 	for i, fixture in enumerate(FIXTURES):
 		for j, variant in enumerate(VARIANTS):
 			ax = axes[i, j]
@@ -1016,7 +1016,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 
 	for domain, filename in (("FirstDifferences", "first_differences.png"),
 							 ("SecondDifferences", "second_differences.png")):
-		fig, axes = plt.subplots(6, 3, figsize=(18, 22), sharex=True)
+		fig, axes = plt.subplots(6, 3, figsize=(18, 22), sharex=True, sharey="row")
 		for i, fixture in enumerate(FIXTURES):
 			for j, variant in enumerate(VARIANTS):
 				ax = axes[i, j]
@@ -1046,7 +1046,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 	d03 = tables["D03_selected_metrics.csv"]
 	metric_axes = ((METRIC_MEAN, "Mean (USD/normalized-adjusted-close)"),
 				   (METRIC_SD, "Population SD (USD/normalized-adjusted-close)"))
-	fig, axes = plt.subplots(6, 2, figsize=(15, 20), sharex=True)
+	fig, axes = plt.subplots(6, 2, figsize=(15, 20), sharex=True, sharey="col")
 	for i, fixture in enumerate(FIXTURES):
 		for j, (metric, label) in enumerate(metric_axes):
 			ax = axes[i, j]
@@ -1072,7 +1072,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 	d04 = tables["D04_C01_transformations.csv"]
 	for metric, filename, ylabel in ((METRIC_C01_RATIO, "c01_roughness_ratios.png", "Roughness ratio"),
 									 (METRIC_C01_DIRECTION, "c01_direction_agreement.png", "Direction agreement fraction")):
-		fig, axes = plt.subplots(6, 2, figsize=(14, 19), sharex=True)
+		fig, axes = plt.subplots(6, 2, figsize=(14, 19), sharex=True, sharey="row")
 		for i, fixture in enumerate(FIXTURES):
 			for j, role in enumerate(("complete-fourway-primary", "pair-specific-supplementary")):
 				ax = axes[i, j]
@@ -1123,7 +1123,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 	record("c02_population_sd_differences.png", ["D05_C02_windows.csv"], fig)
 
 	d06 = tables["D06_C03_common_coordinates.csv"]
-	fig, axes = plt.subplots(6, 2, figsize=(15, 20), sharex=True)
+	fig, axes = plt.subplots(6, 2, figsize=(15, 20), sharex=True, sharey="row")
 	domain_styles = {"Levels": "-", "EndpointAlignedResiduals": "--", "FirstDifferences": "-.", "SecondDifferences": ":"}
 	for i, fixture in enumerate(FIXTURES):
 		for j, role in enumerate(ROLE_ORDER):

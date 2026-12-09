@@ -29,6 +29,7 @@
     "transformationLineStyles": {"E01": "-", "E02": "--", "E03": "-.", "E04": ":"},
     "scheduledOriginAxis": "scheduled candidate index, explicitly labeled; D09 series axes use scheduled-session ordinal derived from the frozen session-date list.",
     "sourceVariantEvents": "D09 level, residual, and difference charts mark D10 scheduled ordinals for missing-D180 and delayed-D249 variants; the chart manifest binds the D10 annotation source table.",
+    "directComparisonScales": "Waveform and derivative facets share y scales across source variants within each fixture; C01/C03 support-role facets share y scales within each fixture; metric trajectories share y scales by metric column.",
     "undefinedAndUnavailable": "Never imputed; plotted as gaps and preserved as explicit source statuses in tables.",
     "supportRoles": "Primary, complete-four-way, and pair-specific support are separate facets or figures."
   },
