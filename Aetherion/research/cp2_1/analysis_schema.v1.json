@@ -28,6 +28,7 @@
     "windowColors": {"W01": "#1f77b4", "W02": "#ff7f0e", "W03": "#2ca02c", "W04": "#d62728"},
     "transformationLineStyles": {"E01": "-", "E02": "--", "E03": "-.", "E04": ":"},
     "scheduledOriginAxis": "scheduled candidate index, explicitly labeled; D09 series axes use scheduled-session ordinal derived from the frozen session-date list.",
+    "sourceVariantEvents": "D09 level, residual, and difference charts mark D10 scheduled ordinals for missing-D180 and delayed-D249 variants; the chart manifest binds the D10 annotation source table.",
     "undefinedAndUnavailable": "Never imputed; plotted as gaps and preserved as explicit source statuses in tables.",
     "supportRoles": "Primary, complete-four-way, and pair-specific support are separate facets or figures."
   },
