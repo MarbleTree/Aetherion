@@ -16,7 +16,7 @@
     "D11_selected_agreement.csv.gz": "Selected accepted D11 predicate counts and exact denominators.",
     "D11_agreement_summary.csv.gz": "Descriptive sums across explicitly identified scheduled origins, by predicate and support role.",
     "baseline_terminal_controls.csv.gz": "Accepted D03 scalar metrics at scheduled candidate index 22 for baseline controls.",
-    "D03_all_origin_ranges.csv.gz": "W02/E01 descriptive ranges over all 23 scheduled origins, with status counts and exact D03 source row numbers.",
+    "D03_all_origin_ranges.csv.gz": "W02/E01 descriptive ranges over all 23 scheduled origins, with status counts and per-origin D02/D03 source row associations.",
     "analytical_theoretical_controls.csv.gz": "Predeclared alternating and ideal sinusoidal mathematical control values.",
     "analytical_expectation_checks.csv.gz": "Terminal D09 expected/observed control checks with fixed accepted tolerance and classification.",
     "waveform_levels.csv.gz": "Selective D09 original, warm-up, and transformed levels with accepted source mappings.",

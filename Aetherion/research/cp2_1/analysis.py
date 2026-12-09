@@ -654,30 +654,61 @@ def _make_control_table(d03: list[dict]) -> list[dict]:
 									   r["metricIdentifier"]))
 
 
-def _make_origin_range_table(d03: list[dict]) -> list[dict]:
+def _make_origin_range_table(d03: list[dict], d02: list[dict]) -> list[dict]:
 	metrics = (METRIC_MEAN, METRIC_SD, METRIC_RMS_D1, METRIC_RMS_D2, METRIC_NET_CHANGE)
+	d02_index = {}
+	for row in d02:
+		if row["windowIdentifier"] == "W02" and row["transformationIdentifier"] == "E01":
+			key = (row["fixtureId"], row["variantId"], int(row["scheduleOrdinal"]))
+			if key in d02_index:
+				raise ValueError(f"D02 all-origin configuration is duplicated for {key}")
+			d02_index[key] = row
+	d03_index = defaultdict(list)
+	for row in d03:
+		if row["windowIdentifier"] == "W02" and row["transformationIdentifier"] == "E01" \
+				and row["metricIdentifier"] in metrics:
+			d03_index[(row["fixtureId"], row["variantId"], int(row["scheduleOrdinal"]),
+				row["metricIdentifier"])].append(row)
 	rows = []
 	for fixture in FIXTURES:
 		for variant in VARIANTS:
+			if any((fixture, variant, ordinal) not in d02_index for ordinal in range(23)):
+				raise ValueError(f"D02 all-origin configuration inventory is incomplete for {fixture}/{variant}")
 			for metric in metrics:
-				observations = [row for row in d03 if (row["fixtureId"], row["variantId"], row["windowIdentifier"],
-					row["transformationIdentifier"], row["metricIdentifier"]) ==
-					(fixture, variant, "W02", "E01", metric)]
-				if (len(observations) != 23 or {int(row["scheduleOrdinal"]) for row in observations} != set(range(23))):
-					raise ValueError(f"D03 all-origin metric inventory is incomplete for {fixture}/{variant}/{metric}")
-				statuses = Counter(row["status"] for row in observations)
-				values = [value for row in observations
+				value_rows = []
+				associations = []
+				statuses = Counter()
+				for ordinal in range(23):
+					origin = d02_index[(fixture, variant, ordinal)]
+					matches = d03_index[(fixture, variant, ordinal, metric)]
+					if len(matches) > 1:
+						raise ValueError(f"D03 all-origin metric is duplicated for {fixture}/{variant}/{ordinal}/{metric}")
+					metric_row = matches[0] if matches else None
+					if metric_row is None:
+						if origin["eligibilityStatus"] == "Eligible" and origin["executionStatus"] == "Succeeded":
+							raise ValueError(f"successful D02 configuration lacks D03 metric for {fixture}/{variant}/{ordinal}/{metric}")
+						state = "Ineligible" if origin["eligibilityStatus"] != "Eligible" else origin["executionStatus"]
+						statuses[state] += 1
+					else:
+						if origin["eligibilityStatus"] != "Eligible" or origin["executionStatus"] != "Succeeded":
+							raise ValueError(f"D03 metric is associated with a non-successful D02 origin for {fixture}/{variant}/{ordinal}")
+						state = metric_row["status"]
+						statuses[state] += 1
+						value_rows.append(metric_row)
+					associations.append({"scheduleOrdinal": str(ordinal), "D02SourceRow": origin["_sourceRowNumber"],
+						"D02EligibilityStatus": origin["eligibilityStatus"], "D02ExecutionStatus": origin["executionStatus"],
+						"D03SourceRow": metric_row["_sourceRowNumber"] if metric_row else NULL, "state": state})
+				values = [value for row in value_rows
 					if (value := accepted_float(row["valueJson"], row["status"])) is not None]
-				ordered = sorted(observations, key=lambda row: int(row["scheduleOrdinal"]))
 				rows.append({"fixtureId": fixture, "variantId": variant, "windowIdentifier": "W02",
 					"transformationIdentifier": "E01", "metricIdentifier": metric,
 					"minimumValue": repr(min(values)) if values else NULL,
 					"maximumValue": repr(max(values)) if values else NULL,
-					"unit": observations[0]["unit"], "validOriginCount": str(len(values)),
-					"scheduledOriginCount": str(len(observations)), "statusCountsJson": canonical_json(dict(sorted(statuses.items()))),
-					"sourceScheduleOrdinals": ";".join(row["scheduleOrdinal"] for row in ordered),
-					"sourceRowNumbers": ";".join(row["_sourceRowNumber"] for row in ordered),
-					"sourceDataset": "D03", "sourceExtractionIdentity": EXPECTED_ORIGINAL_IDENTITY})
+					"unit": next((row["unit"] for row in value_rows), NULL),
+					"validOriginCount": str(len(values)), "scheduledOriginCount": "23",
+					"statusCountsJson": canonical_json(dict(sorted(statuses.items()))),
+					"sourceRowsJson": canonical_json(associations), "sourceDataset": "D02,D03",
+					"sourceExtractionIdentity": EXPECTED_ORIGINAL_IDENTITY})
 	return rows
 
 
@@ -1374,7 +1405,7 @@ def _render_report(path: Path, summary: dict, tables: dict[str, list[dict]], cha
 		"", *theoretical_lines, ""]
 	idx = lines.index("## Quantitative observations: baseline terminal W02 controls")
 	lines[idx:idx] = ["## All-origin source-variant ranges", "",
-		"The following W02/E01 ranges use each of the 23 scheduled origins separately for every fixture and source variant. Each range is descriptive across overlapping, dependent origins—not a sampling interval or inferential estimate. Undefined/unavailable statuses remain explicit; variants are not pooled. The accepted scalar values are in `D03_selected_metrics.csv.gz`, while `D03_all_origin_ranges.csv.gz` binds each range to the exact 23 D03 source rows.",
+		"The following W02/E01 ranges use each of the 23 scheduled origins separately for every fixture and source variant. Each range is descriptive across overlapping, dependent origins—not a sampling interval or inferential estimate. Undefined, unavailable, and ineligible statuses remain distinct; variants are not pooled. The accepted scalar values are in `D03_selected_metrics.csv.gz`, while `D03_all_origin_ranges.csv.gz` binds every origin to its D02 eligibility row and, where a metric exists, its D03 source row.",
 		"", *origin_range_lines, ""]
 	idx = lines.index("## C02 full-window sensitivity")
 	lines[idx:idx] = ["", *c01_lines]
@@ -1466,7 +1497,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 	d11_summary_rows = _aggregate_d11(d11_rows)
 	theoretical_control_rows = _theoretical_control_table()
 	control_rows = _make_control_table(original_tables["D03"])
-	origin_range_rows = _make_origin_range_table(original_tables["D03"])
+	origin_range_rows = _make_origin_range_table(original_tables["D03"], original_tables["D02"])
 	checks = _make_expectation_checks(query_tables["waveform_levels.csv"],
 		query_tables["waveform_residuals.csv"], query_tables["waveform_differences.csv"], date_to_ordinal)
 	analysis_elapsed = time.perf_counter() - analysis_started

@@ -139,9 +139,19 @@ class EvidenceHandlingTests(unittest.TestCase):
 		metrics = (analysis.METRIC_MEAN, analysis.METRIC_SD, analysis.METRIC_RMS_D1,
 			analysis.METRIC_RMS_D2, analysis.METRIC_NET_CHANGE)
 		rows = []
+		origins = []
 		for fixture, variant in analysis._selected_keys():
+			for ordinal in range(23):
+				excluded = (fixture, variant) == ("L01", "baseline") and ordinal < 3
+				origins.append({"fixtureId": fixture, "variantId": variant, "windowIdentifier": "W02",
+					"transformationIdentifier": "E01", "scheduleOrdinal": str(ordinal),
+					"eligibilityStatus": "Excluded" if excluded else "Eligible",
+					"executionStatus": "NotAttemptedPreflightExcluded" if excluded else "Succeeded",
+					"_sourceRowNumber": str(ordinal + 1)})
 			for metric in metrics:
 				for ordinal in range(23):
+					if (fixture, variant) == ("L01", "baseline") and ordinal < 3:
+						continue
 					undefined = (fixture, variant, metric, ordinal) == (
 						"L01", "baseline", analysis.METRIC_MEAN, 22)
 					rows.append({"fixtureId": fixture, "variantId": variant, "windowIdentifier": "W02",
@@ -149,17 +159,18 @@ class EvidenceHandlingTests(unittest.TestCase):
 						"scheduleOrdinal": str(ordinal), "valueJson": r"\N" if undefined else
 							json.dumps({"value": str(ordinal)}), "status": "Undefined" if undefined else "Available",
 						"unit": "source unit", "_sourceRowNumber": str(ordinal + 1)})
-		summary = analysis._make_origin_range_table(rows)
+		summary = analysis._make_origin_range_table(rows, origins)
 		self.assertEqual(90, len(summary))
 		selected = next(row for row in summary if row["fixtureId"] == "L01" and
 			row["variantId"] == "baseline" and row["metricIdentifier"] == analysis.METRIC_MEAN)
-		self.assertEqual(("0.0", "21.0", "22", "23"),
+		self.assertEqual(("3.0", "21.0", "19", "23"),
 					 (selected["minimumValue"], selected["maximumValue"], selected["validOriginCount"],
 					  selected["scheduledOriginCount"]))
-		self.assertEqual({"Available": 22, "Undefined": 1}, json.loads(selected["statusCountsJson"]))
-		self.assertEqual(23, len(selected["sourceRowNumbers"].split(";")))
-		with self.assertRaisesRegex(ValueError, "D03 all-origin metric inventory is incomplete"):
-			analysis._make_origin_range_table(rows[:-1])
+		self.assertEqual({"Available": 19, "Ineligible": 3, "Undefined": 1},
+					 json.loads(selected["statusCountsJson"]))
+		self.assertEqual(23, len(json.loads(selected["sourceRowsJson"])))
+		with self.assertRaisesRegex(ValueError, "successful D02 configuration lacks D03 metric"):
+			analysis._make_origin_range_table(rows[:-1], origins)
 
 	def test_defined_zero_is_not_undefined_or_unavailable(self):
 		self.assertEqual(0.0, analysis.accepted_float('{"value":"0","bits":"0000000000000000"}', "Defined"))
