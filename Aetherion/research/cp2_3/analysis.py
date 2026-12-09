@@ -88,6 +88,7 @@ D11_FILE = "D11_c03_agreement_predicates.csv"
 REPORT_FILENAME = "A2_1_2_2A_3_3_CP2_3_MIXED_AND_IRREGULAR_SIGNALS.md"
 DOMAINS = ("Levels", "EndpointAlignedResiduals", "FirstDifferences", "SecondDifferences")
 COMPONENTS = ("baseline", "trend", "periodic", "irregular", "event150", "event163")
+L12_EVENT_ANNOTATION_TYPE = "additive-shock"
 TABLE_NAMES = (
 	"scope_inventory.csv.gz", "origin_inventory.csv.gz", "configuration_inventory.csv.gz",
 	"all_origin_metric_values.csv.gz", "all_origin_metric_ranges.csv.gz",
@@ -652,7 +653,8 @@ def _boundary_selections(origins_by_exp: dict, configs: dict, sources: dict,
 					for transform in TRANSFORMS:
 						_add_selection(selection, rows, key, origin, "delayed-D249-availability-boundary", "249", side,
 							window, transform, "actual origin cutoff compared to frozen row availability time")
-	l12_events = [event for event in annotations if event["fixtureId"] == "L12" and event["eventType"] == "transient-shock"]
+	l12_events = [event for event in annotations if event["fixtureId"] == "L12" and
+		event["eventType"] == L12_EVENT_ANNOTATION_TYPE]
 	for event in l12_events:
 		key, event_ordinal = (event["fixtureId"], event["variantId"]), int(event["scheduledEventOrdinal"])
 		origins = origins_by_exp[key]
@@ -711,7 +713,8 @@ def _select_l12_event_origins(origins_by_exp: dict, configs: dict, annotations: 
 							  selection: dict, selection_rows: list[dict], diagnostics: dict) -> tuple[list[dict], dict]:
 	dispositions, selected_responses = [], {}
 	candidates_table = []
-	events = [row for row in annotations if row["fixtureId"] == "L12" and row["eventType"] == "transient-shock"]
+	events = [row for row in annotations if row["fixtureId"] == "L12" and
+		row["eventType"] == L12_EVENT_ANNOTATION_TYPE]
 	for event in events:
 		key = (event["fixtureId"], event["variantId"])
 		event_ordinal = int(event["scheduledEventOrdinal"])
@@ -989,7 +992,9 @@ def _render_charts(tables: dict[str, list[dict]], staging: Path) -> list[dict]:
 					ax.set_xlabel("scheduled-session coordinate relative to event")
 				if j == 0:
 					ax.set_ylabel(label)
-		axes[0][0].legend(fontsize=7)
+		handles, labels = axes[0][0].get_legend_handles_labels()
+		if handles:
+			axes[0][0].legend(handles, labels, fontsize=7)
 		fig.suptitle(f"L12 {label}: selected principal W02 event component, separate from total signal")
 		save(fig, filename, ["L12_event_response_selection.csv.gz", "L12_event_response_waveforms.csv.gz"])
 
@@ -1006,7 +1011,7 @@ def _render_charts(tables: dict[str, list[dict]], staging: Path) -> list[dict]:
 				by_transform[row["transformationIdentifier"]].append(value)
 		present = [transform for transform in TRANSFORMS if by_transform[transform]]
 		if present:
-			ax.boxplot([by_transform[transform] for transform in present], labels=present, showfliers=False)
+			ax.boxplot([by_transform[transform] for transform in present], tick_labels=present, showfliers=False)
 		else:
 			ax.text(.5, .5, "no defined accepted ratios", ha="center", va="center", transform=ax.transAxes)
 		ax.axhline(1, color="black", linewidth=.8, linestyle=":")
