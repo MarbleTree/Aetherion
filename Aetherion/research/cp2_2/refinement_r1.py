@@ -54,7 +54,7 @@ DOMAIN_UNITS = {
 }
 REPORT_FILENAME = "A2_1_2_2A_3_3_CP2_2_R1_REFINEMENT.md"
 INHERITED_PYTHON_TEST_COUNT = 109
-R1_FOCUSED_TEST_COUNT = 19
+R1_FOCUSED_TEST_COUNT = 20
 TABLE_NAMES = (
 	"r1_transient_event_response.csv.gz",
 	"r1_transient_response_waveforms.csv.gz",
@@ -921,11 +921,11 @@ def _render_c02_chart(d05: list[dict], summaries: list[dict], path: Path) -> dic
 				series = [r for r in d05 if r["fixtureId"] == fixture and r["variantId"] == "baseline" and
 					r["alternateWindow"] == alternate and r["transformationIdentifier"] == transform and
 					r["metricIdentifier"] == "aetherion.descriptive.signal.standard-deviation.population.v1"]
-			series.sort(key=lambda row: int(row["scheduleOrdinal"]))
-			if series:
-				ax.plot([int(r["scheduleOrdinal"]) for r in series],
-					[_json_scalar(r["signedDifferenceJson"]) if r["differenceStatus"] == "Available" else None for r in series],
-					color=colors[alternate], linestyle=cp2.TRANSFORM_STYLES[transform], linewidth=0.8)
+				series.sort(key=lambda row: int(row["scheduleOrdinal"]))
+				if series:
+					ax.plot([int(r["scheduleOrdinal"]) for r in series],
+						[_json_scalar(r["signedDifferenceJson"]) if r["differenceStatus"] == "Available" else None for r in series],
+						color=colors[alternate], linestyle=cp21.TRANSFORM_STYLES[transform], linewidth=0.8)
 		ax.axhline(0, color="black", linewidth=0.5)
 		ax.set_title(f"{fixture} / baseline / population SD", fontsize=9)
 		ax.set_ylabel(unit)
@@ -933,7 +933,7 @@ def _render_c02_chart(d05: list[dict], summaries: list[dict], path: Path) -> dic
 		if index == 4:
 			ax.set_xlabel("scheduled origin index")
 	fig.legend(handles=[Line2D([0], [0], color=colors[w], label=f"{w} − W02") for w in colors] +
-		[Line2D([0], [0], color="black", linestyle=cp2.TRANSFORM_STYLES[t], label=t) for t in cp2.TRANSFORMS],
+		[Line2D([0], [0], color="black", linestyle=cp21.TRANSFORM_STYLES[t], label=t) for t in cp2.TRANSFORMS],
 		loc="upper center", ncol=7)
 	fig.suptitle("C02 full-window population-SD signed differences; defined values use the metric signal unit", y=1.005)
 	fig.tight_layout(rect=(0, 0, 1, 0.985))

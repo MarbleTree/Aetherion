@@ -144,6 +144,24 @@ class CP2PointTwoR1Tests(unittest.TestCase):
 			self.assertEqual(chart["sourceTables"], ["r1_transient_event_response.csv.gz",
 				"r1_transient_response_waveforms.csv.gz"])
 
+	def test_c02_chart_renders_every_transformation_with_authoritative_styles(self):
+		rows = [{"fixtureId": fixture, "variantId": "baseline", "alternateWindow": alternate,
+			"transformationIdentifier": transform,
+			"metricIdentifier": "aetherion.descriptive.signal.standard-deviation.population.v1",
+			"scheduleOrdinal": "0", "signedDifferenceJson": '{"value":"1"}', "differenceStatus": "Available"}
+			for fixture in cp2.FIXTURES for alternate in ("W01", "W03", "W04")
+			for transform in cp2.TRANSFORMS]
+		summaries = [{"metricUnit": "USD/normalized-adjusted-close"}]
+		original_subplots = r1.plt.subplots
+		captured = {}
+		def capture_subplots(*args, **kwargs):
+			figure, axes = original_subplots(*args, **kwargs)
+			captured["axes"] = axes
+			return figure, axes
+		with tempfile.TemporaryDirectory() as temp_dir, patch.object(r1.plt, "subplots", side_effect=capture_subplots):
+			r1._render_c02_chart(rows, summaries, Path(temp_dir) / "c02.png")
+		self.assertEqual(len(captured["axes"][0].lines), 13)
+
 	def test_missing_transient_source_creates_explicit_unavailable_profiles(self):
 		event = {"fixtureId": "L15", "variantId": "baseline", "eventType": "transient-shock",
 			"scheduledEventOrdinal": "80", "eventDate": "2022-04-01", "eventMagnitude": "30",
