@@ -148,6 +148,8 @@ def _step_response_profile(waveforms: list[dict], source_waveforms: list[dict]) 
 					continue
 				if check["domain"] not in ("Levels", "EndpointAlignedResiduals", "FirstDifferences", "SecondDifferences"):
 					continue
+				if check["scheduledCoordinate"] in (None, "", NULL):
+					continue
 				x = int(check["scheduledCoordinate"])
 				relative = x - coordinate
 				if not -1 <= relative <= width + 1:
@@ -209,6 +211,8 @@ def _transient_response_profile(waveforms: list[dict], source_waveforms: list[di
 					fixture, variant, event_type, event_ordinal, origin, "W02", transform):
 					continue
 				if check["domain"] not in ("Levels", "EndpointAlignedResiduals", "FirstDifferences", "SecondDifferences"):
+					continue
+				if check["scheduledCoordinate"] in (None, "", NULL):
 					continue
 				x = int(check["scheduledCoordinate"])
 				relative = x - coordinate
