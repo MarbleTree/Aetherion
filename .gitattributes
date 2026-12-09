@@ -27,6 +27,12 @@
 /Aetherion/research/cp2_2/refinement_r1.py text eol=crlf
 /Aetherion/research/cp2_2/refinement_r1_tests.py text eol=crlf
 /Aetherion/research/cp2_2/refinement_r1_schema.v1.json text eol=crlf
+/Aetherion/research/cp2_3/analysis.py text eol=crlf
+/Aetherion/research/cp2_3/analysis_tests.py text eol=crlf
+/Aetherion/research/cp2_3/analysis_schema.v1.json text eol=crlf
+
+# Preserve the manifest-bound CP2.3 report as canonical UTF-8/LF text.
+/Aetherion/docs/A2_1_2_2A_3_3_CP2_3_MIXED_AND_IRREGULAR_SIGNALS.md text eol=lf
 
 # Frozen source and preflight bundles are themselves checksum-bound byte inventories.
 /Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures/** -text !eol
