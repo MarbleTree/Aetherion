@@ -1555,6 +1555,8 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 				 source_fixtures: Path, output: Path, report_copy: Path,
 				 d01_verification_seconds: float, d11_verification_seconds: float) -> dict:
 	provenance = _git_provenance()
+	output = output.resolve()
+	report_copy = report_copy.resolve()
 	if output.exists() or report_copy.exists():
 		raise ValueError("CP2.2 package and report destinations must not exist")
 	input_started = time.perf_counter()
