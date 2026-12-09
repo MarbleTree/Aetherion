@@ -1,0 +1,806 @@
+{
+  "acceptedInputs": {
+    "d11Datasets": [
+      {
+        "bytes": 73246551,
+        "path": "D11_c03_agreement_predicates.csv",
+        "sha256": "97a10a08acc3e78e4da57e0637049de6c23aeb5afd6294f3cc747071ba7a1265"
+      }
+    ],
+    "d11ExtractionIdentity": "aetherion.a2.long-history-c03-agreement-extraction.v1:a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d",
+    "externalManifestsAndReports": [
+      {
+        "bytes": 215092,
+        "path": "extraction_manifest.v1.json",
+        "sha256": "47f74a01c524b078885971bc5ba08bafca926a97024bc39b5d3b8e217deaa13b"
+      },
+      {
+        "bytes": 4379,
+        "path": "extraction_report.v1.json",
+        "sha256": "f206c720aa57987c8f91b463469844691cbf9b57987f6a3c4d78cad0f0409454"
+      },
+      {
+        "bytes": 214055,
+        "path": "c03_agreement_manifest.v1.json",
+        "sha256": "d0076adcfe862a5b10766b0ed58a5141abce78a0ec67fbc82352287f4061e667"
+      },
+      {
+        "bytes": 2638,
+        "path": "c03_agreement_report.v1.json",
+        "sha256": "cd935ec866eb905fb78d2ea46269e7f867828796ecc63244f8f9035829b91173"
+      }
+    ],
+    "originalDatasets": [
+      {
+        "bytes": 51254,
+        "path": "D01_experiment_inventory.csv",
+        "sha256": "d1452c6abc68aef45dcd7a0ff6c14fc9a9a039db8caf74f716df1a1be58eeeee"
+      },
+      {
+        "bytes": 5479067,
+        "path": "D02_origin_configuration_inventory.csv",
+        "sha256": "1b89f075a8f6620d129cc4929ed0b5dfd55c3b3524099afb3e95a9402dacf46a"
+      },
+      {
+        "bytes": 508078984,
+        "path": "D03_descriptive_metric_observations.csv",
+        "sha256": "bfd2334b154f5185a935d9b54553b45f561f5d953f774c2dda75b7348cef5eb6"
+      },
+      {
+        "bytes": 139612955,
+        "path": "D04_transformation_comparisons.csv",
+        "sha256": "bc80eb58519df450a0b81c7b88b04f8ea386331e1e22da86ed5eaead615077d0"
+      },
+      {
+        "bytes": 147352081,
+        "path": "D05_training_window_comparisons.csv",
+        "sha256": "7db575647c2320c939adbe8f0312fcf2d0bb131384510fec92c79a2376a0a870"
+      },
+      {
+        "bytes": 132205682,
+        "path": "D06_common_coordinate_comparisons.csv",
+        "sha256": "808aab437557efa34df0643f4db41a7f9413647afc141e8ca2fc506e03187a9a"
+      },
+      {
+        "bytes": 20857006,
+        "path": "D07_population_membership.csv",
+        "sha256": "8309af8d693ed4f7c464efca862722c28435ccd9de409aa93f9fd1378ed55461"
+      },
+      {
+        "bytes": 184984,
+        "path": "D07_population_coverage.csv",
+        "sha256": "765cedbd546650bfcea87f4b7d5e3a2512fffd14ece1e6b7b5532ccf98ebb190"
+      },
+      {
+        "bytes": 198464358,
+        "path": "D08_aggregate_evidence.csv",
+        "sha256": "45047a81bf9d90213a5f202695c7e793780bb22a7253ee03ac4f0bec6b5e35ed"
+      },
+      {
+        "bytes": 356763307,
+        "path": "D08_aggregate_origin_associations.csv",
+        "sha256": "f9a3aa534f007cb8c0a2e02d3914b2cd68ca77e61aeb93a4e91788e9f35caa3e"
+      },
+      {
+        "bytes": 18840,
+        "path": "D10_frozen_event_annotations.csv",
+        "sha256": "4d497852b3bb197fd367108285aec45544070dbdd29ae8650948c3a4109c8651"
+      }
+    ],
+    "originalExtractionIdentity": "aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118",
+    "sourceCalendar": {
+      "bytes": 5687,
+      "path": "long_history_session_dates.txt",
+      "scheduledSessionCount": 517,
+      "sha256": "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6"
+    },
+    "sourceManifest": {
+      "bytes": 4297499,
+      "path": "long_history_source_manifest.v1.json",
+      "sha256": "de2cf7ed9319b7a614a9dc9ab8ffcb782683f8030aa09c27698d9ffc7bcaae65"
+    }
+  },
+  "analysisIdentity": "aetherion.a2.long-history-cp2-1-analysis.v1:0af4b0e013bbde31874d991dd4f9bce946305237d22c6bc98eb19ad045835c98",
+  "analysisSchema": {
+    "bytes": 4272,
+    "path": "analysis_schema.v1.json",
+    "sha256": "311cad3805312aa36e65194d549f21eb6c1e9bb6f544b0864dbc530e7069b17c"
+  },
+  "chartConventions": {
+    "missingValues": "status-preserving gaps",
+    "scheduledAxes": "candidate indices for trajectory charts; scheduled-session ordinals for D09 waveforms",
+    "supportRoles": "separate roles/facets",
+    "transformationLineStyles": {
+      "E01": "-",
+      "E02": "--",
+      "E03": "-.",
+      "E04": ":"
+    },
+    "variantLineStyles": {
+      "baseline": "-",
+      "compressed-d180": "--",
+      "delayed-d249": ":"
+    },
+    "windowColors": {
+      "W01": "#1f77b4",
+      "W02": "#ff7f0e",
+      "W03": "#2ca02c",
+      "W04": "#d62728"
+    }
+  },
+  "charts": [
+    {
+      "bytes": 2857501,
+      "path": "waveform_levels.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "8beea4a357043d9bfe4be0cd8c2509623482747f1690a2c44d51cda6d4ad833a",
+      "sourceTables": [
+        "waveform_levels.csv.gz",
+        "D10_selected_annotations.csv.gz"
+      ]
+    },
+    {
+      "bytes": 3328995,
+      "path": "waveform_residuals.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "cbc88f49adfb6570decbe5c3676d388f0446a4beaef55cde52c9554e9fffab1c",
+      "sourceTables": [
+        "waveform_residuals.csv.gz",
+        "D10_selected_annotations.csv.gz"
+      ]
+    },
+    {
+      "bytes": 2186539,
+      "path": "first_differences.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "84d4275ce9591167b2b8a2969d01b19cd92185a7016d3f15476bad10a99c60be",
+      "sourceTables": [
+        "waveform_differences.csv.gz",
+        "D10_selected_annotations.csv.gz"
+      ]
+    },
+    {
+      "bytes": 1717758,
+      "path": "second_differences.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "3acfbfb9d06bb2e78d720eaeee3b72dd70ba81a7a10fbd53f38826441881f528",
+      "sourceTables": [
+        "waveform_differences.csv.gz",
+        "D10_selected_annotations.csv.gz"
+      ]
+    },
+    {
+      "bytes": 379701,
+      "path": "metric_trajectories.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "89e1b59b79c8ffc92403391cfe7ae5427b8b7b7b713330b64566c80d32d78137",
+      "sourceTables": [
+        "D03_selected_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 290358,
+      "path": "c01_roughness_ratios.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "78af38eaf0ca7f1aceda110b56c1a2d1b8693795784ddbd808ce0d12251ef9f4",
+      "sourceTables": [
+        "D04_C01_transformations.csv.gz"
+      ]
+    },
+    {
+      "bytes": 278848,
+      "path": "c01_direction_agreement.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "831fdd7585437c900a4fa5ea4efeb50f37012b8c8f07d84e5c5068fbf4081729",
+      "sourceTables": [
+        "D04_C01_transformations.csv.gz"
+      ]
+    },
+    {
+      "bytes": 539494,
+      "path": "c02_population_sd_differences.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "911052a2d591b3c01d2da06559af6d73805d27de88be3fbc3fa98eed1879afce",
+      "sourceTables": [
+        "D05_C02_windows.csv.gz"
+      ]
+    },
+    {
+      "bytes": 280252,
+      "path": "c03_common_coordinate_differences.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "c315e835a1400578f05714eda9aa91c7eb2bffd39b287623d70344f2f03a660f",
+      "sourceTables": [
+        "D06_C03_common_coordinates.csv.gz"
+      ]
+    },
+    {
+      "bytes": 82441,
+      "path": "d11_agreement_predicates.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "504763669161bf9843889ac3c00720cb6e3763034de92dc737ce5cac4d5a3efa",
+      "sourceTables": [
+        "D11_agreement_summary.csv.gz",
+        "D11_selected_agreement.csv.gz"
+      ]
+    },
+    {
+      "bytes": 368746,
+      "path": "eligibility_coverage.png",
+      "pngEncoding": "Matplotlib PNG; environment-dependent",
+      "sha256": "d5a9a21e7251ce586f6ba9ebe315eaf3236ceb509f7af0ee8868006ebd874aa0",
+      "sourceTables": [
+        "eligibility_coverage.csv.gz",
+        "D07_selected_membership.csv.gz"
+      ]
+    }
+  ],
+  "deterministicTables": [
+    {
+      "bytes": 10704,
+      "contentBytes": 662670,
+      "contentSha256": "b876502cd6142bddb0f37d2349a6afe2f5612c893426a34cf6579b8926fbc8cf",
+      "path": "C03_D11_agreement_predicate_counts.csv.gz",
+      "sha256": "0e2eb60614db098fef6caa517613e45fd80a4a5297efd3dc2fc77cd37e042e5d"
+    },
+    {
+      "bytes": 10973,
+      "contentBytes": 405651,
+      "contentSha256": "1af8c49a4b66e51bbf3a8cdd0c4e816b356e50a47daed1c4a837a80c0fd012c5",
+      "path": "D03_all_origin_ranges.csv.gz",
+      "sha256": "85839166dd75113139122216d0c9169c2434c4f78b5a7a22198b710ff072d462"
+    },
+    {
+      "bytes": 6077785,
+      "contentBytes": 212819726,
+      "contentSha256": "5d61d78a255d9b14560f3ea5d47c82dccc989278e6997e6ee51fbf9ed557ad6f",
+      "path": "D03_selected_metrics.csv.gz",
+      "sha256": "358952aa79e4e15823130175b4a417f80ac64cd45871f4eb0cf5ee87972677f1"
+    },
+    {
+      "bytes": 2497204,
+      "contentBytes": 57966199,
+      "contentSha256": "1f013e5c4406f318b4047a628fa89dadcf8b0f7e7ba37d70f808362b556bbddf",
+      "path": "D04_C01_transformations.csv.gz",
+      "sha256": "026f7da05d2395e30732f4b522af49155184a9826b46a55e5fdd3c0cb19bbf43"
+    },
+    {
+      "bytes": 2415971,
+      "contentBytes": 67116993,
+      "contentSha256": "979aac06aa7e8afaffa9a5e91e6cc59d62f86486c88ab257f22f12dc6fbc6eaf",
+      "path": "D05_C02_windows.csv.gz",
+      "sha256": "90d7b0517f56d8a325d622e352495c41d5222f817c89bfab0eaa7db8af468b8e"
+    },
+    {
+      "bytes": 2650354,
+      "contentBytes": 57879154,
+      "contentSha256": "6ffe91b9bacadf8a6c3ab79641f8fbf93d415771063c4cdd64fec1ad2fba58a8",
+      "path": "D06_C03_common_coordinates.csv.gz",
+      "sha256": "df262f8adf3cd699611e43251ba0457918f4795be5b374fb1b6e8d6319f94176"
+    },
+    {
+      "bytes": 6490,
+      "contentBytes": 202298,
+      "contentSha256": "39ac26fd0a60c9c52a7ae60d1b46f91b1bb844b5a9554aac721269c96e8af28a",
+      "path": "D07C_selected_coverage.csv.gz",
+      "sha256": "0869fe40b530c5101e2989c5cbb8e2770faa2b8ceb53b28553d26ee631de7aae"
+    },
+    {
+      "bytes": 2209060,
+      "contentBytes": 11305233,
+      "contentSha256": "90864da5066813b9cb1a9afb2de62dfffa8ec53cf6a1d479c047b153ccf69a22",
+      "path": "D07_selected_membership.csv.gz",
+      "sha256": "e87af852ed470004476755877f2d5597ef6ecde534faa2f3682e17093df36b2c"
+    },
+    {
+      "bytes": 2282023,
+      "contentBytes": 83077006,
+      "contentSha256": "df0bd05f2829253688fee8699d39ece8a3510aa78d07216b34c62d02a2227b7e",
+      "path": "D08_selected_aggregates.csv.gz",
+      "sha256": "5f5663667fe55052adcea1893eb2fed87e066f51f3ad51afb878a4603a63ba3f"
+    },
+    {
+      "bytes": 710,
+      "contentBytes": 8816,
+      "contentSha256": "a43f7671d4b38c6c2225fed880d4b18eb6f0ca215876c7d6f9576c5b1449ee8f",
+      "path": "D10_selected_annotations.csv.gz",
+      "sha256": "b247f9d7119bd38e162afa027b3c1c3761275c5ce743136f44d722c310434de5"
+    },
+    {
+      "bytes": 10704,
+      "contentBytes": 662670,
+      "contentSha256": "b876502cd6142bddb0f37d2349a6afe2f5612c893426a34cf6579b8926fbc8cf",
+      "path": "D11_agreement_summary.csv.gz",
+      "sha256": "0e2eb60614db098fef6caa517613e45fd80a4a5297efd3dc2fc77cd37e042e5d"
+    },
+    {
+      "bytes": 2545261,
+      "contentBytes": 34415231,
+      "contentSha256": "3f084b6d9f739728ee009ef76ffa3f542589f13c2d0b5dbb01d51b24ce5d725a",
+      "path": "D11_selected_agreement.csv.gz",
+      "sha256": "c6d4528336ad0e3bfd2c098eb7d3fc554e0bf5b1197773be4801511d857f9c45"
+    },
+    {
+      "bytes": 4179,
+      "contentBytes": 208090,
+      "contentSha256": "21c7e1db31cd866c9ba7517e05feda1a954ebbc38f4b0779142771d99689489e",
+      "path": "analytical_expectation_checks.csv.gz",
+      "sha256": "b0efce9c81c543243ee929b6af402385dc4a1b78d4126b86f1d888c577e3b406"
+    },
+    {
+      "bytes": 788,
+      "contentBytes": 2986,
+      "contentSha256": "4f18167bec04c6fc1997187e36b2c095f64cfa69b46bdcdd4223b626675124cd",
+      "path": "analytical_theoretical_controls.csv.gz",
+      "sha256": "669dd87cb8af30d745188ed7424866e197378eecdd0cd0797aa4c2f6a00b7126"
+    },
+    {
+      "bytes": 11254,
+      "contentBytes": 377700,
+      "contentSha256": "e29fb29d0b641ff57ffbbc9fa4b63665afb3cf86d5e9d74826f935d4fa64a099",
+      "path": "baseline_terminal_controls.csv.gz",
+      "sha256": "6f4d1bfc417a29273d4401e43b879143bce5f13e60ae3fa93ad463dbea868332"
+    },
+    {
+      "bytes": 55815,
+      "contentBytes": 169374,
+      "contentSha256": "812fd7f47f5d5696cd4b7fcd148072bcd1d83e966a3a25e8c625e9ab998deea8",
+      "path": "eligibility_coverage.csv.gz",
+      "sha256": "b05eca711c40a58324d9bb685c61c89e185a2bb115348215171d5e2a89bbbc2b"
+    },
+    {
+      "bytes": 2803,
+      "contentBytes": 8756,
+      "contentSha256": "4ac78195473cae487ddf3f3039b84ed7039388b4eff74f19b1cad9d970f9497a",
+      "path": "scope_inventory.csv.gz",
+      "sha256": "02ace21ddad9c05652433a4c04e3400fe26a13fd1c97b908ff7a6b1377d0aa5c"
+    },
+    {
+      "bytes": 3814672,
+      "contentBytes": 65323523,
+      "contentSha256": "1b737e8f598524aafff0fe6088542460badc281dd9568b9a9d2fcd66c9fdffe5",
+      "path": "waveform_differences.csv.gz",
+      "sha256": "2b4fea59c1675e2a6726334f29657078364249158c95e0e7da0367d0c09695e5"
+    },
+    {
+      "bytes": 1998185,
+      "contentBytes": 51542312,
+      "contentSha256": "4cfebeadd39dd0984dd5fe0f5e37c2d0e32ee45fd62cd7e9452c9c7a3d755917",
+      "path": "waveform_levels.csv.gz",
+      "sha256": "6ae19dcb9ec719c4cac18a18b45ab5b46684a81d56de094cb53f4c5a8be59545"
+    },
+    {
+      "bytes": 1562831,
+      "contentBytes": 41932775,
+      "contentSha256": "0edf6c769e95af2ad720a48cbde535abd6f93c0caa6329f9badf95c0c825a055",
+      "path": "waveform_residuals.csv.gz",
+      "sha256": "868ace1e1026a609744eefe2718185408b4350f7302c2b48de204d54894859bc"
+    }
+  ],
+  "implementation": {
+    "branch": "draft/A2.1.2.2a.3.3-CP2.1",
+    "matplotlibVersion": "3.11.2",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "plottingDependencyVersions": {
+      "contourpy": "1.4.0",
+      "cycler": "0.12.1",
+      "fonttools": "4.69.1",
+      "kiwisolver": "1.5.1",
+      "matplotlib": "3.11.2",
+      "numpy": "2.5.5",
+      "packaging": "26.4",
+      "pillow": "13.0.0",
+      "pyparsing": "3.3.3",
+      "python-dateutil": "4.0.0",
+      "tzdata": "2026.6"
+    },
+    "pythonVersion": "3.14.6",
+    "revision": "49ce78b278c63d602121db4ff8390a925a32f70b",
+    "tooling": [
+      {
+        "bytes": 107890,
+        "path": "Aetherion/research/cp2_1/analysis.py",
+        "sha256": "8f86004c32b21025b21e503e19996d1749ac4bd10ec0ee6257b3e7c4b8e356a1"
+      },
+      {
+        "bytes": 18565,
+        "path": "Aetherion/research/cp2_1/analysis_tests.py",
+        "sha256": "d679c643aaf80806745f76ebb46ec9ea8d2194dc18d191ec63f0716144110943"
+      },
+      {
+        "bytes": 197,
+        "path": "Aetherion/research/cp2_1/requirements.txt",
+        "sha256": "515d5b0acdd3a29cedca9920586e57cba634469b0cb776eef7b35c0e7078f5b9"
+      },
+      {
+        "bytes": 4272,
+        "path": "Aetherion/research/cp2_1/analysis_schema.v1.json",
+        "sha256": "311cad3805312aa36e65194d549f21eb6c1e9bb6f544b0864dbc530e7069b17c"
+      },
+      {
+        "bytes": 720,
+        "path": ".gitattributes",
+        "sha256": "53eff408a69dacae39835585281be9b7f3b1ac1294203e750a2d97d2a0693869"
+      }
+    ],
+    "workingTree": "clean"
+  },
+  "inputVerification": {
+    "boundReportsAndManifests": [
+      {
+        "bytes": 215092,
+        "path": "extraction_manifest.v1.json",
+        "sha256": "47f74a01c524b078885971bc5ba08bafca926a97024bc39b5d3b8e217deaa13b"
+      },
+      {
+        "bytes": 4379,
+        "path": "extraction_report.v1.json",
+        "sha256": "f206c720aa57987c8f91b463469844691cbf9b57987f6a3c4d78cad0f0409454"
+      },
+      {
+        "bytes": 214055,
+        "path": "c03_agreement_manifest.v1.json",
+        "sha256": "d0076adcfe862a5b10766b0ed58a5141abce78a0ec67fbc82352287f4061e667"
+      },
+      {
+        "bytes": 2638,
+        "path": "c03_agreement_report.v1.json",
+        "sha256": "cd935ec866eb905fb78d2ea46269e7f867828796ecc63244f8f9035829b91173"
+      }
+    ],
+    "d11Datasets": [
+      {
+        "bytes": 73246551,
+        "path": "D11_c03_agreement_predicates.csv",
+        "sha256": "97a10a08acc3e78e4da57e0637049de6c23aeb5afd6294f3cc747071ba7a1265"
+      }
+    ],
+    "d11ExternalManifestSha256": "d0076adcfe862a5b10766b0ed58a5141abce78a0ec67fbc82352287f4061e667",
+    "d11ExternalReportSha256": "cd935ec866eb905fb78d2ea46269e7f867828796ecc63244f8f9035829b91173",
+    "d11ExtractionIdentity": "aetherion.a2.long-history-c03-agreement-extraction.v1:a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d",
+    "d11SchemaSha256": "eeae182772ffdebebd7a52cb145aad0b0d56d232ff74c6e43a5466d8842d24fc",
+    "elapsedSeconds": 1.3156114000012167,
+    "originalDatasets": [
+      {
+        "bytes": 51254,
+        "path": "D01_experiment_inventory.csv",
+        "sha256": "d1452c6abc68aef45dcd7a0ff6c14fc9a9a039db8caf74f716df1a1be58eeeee"
+      },
+      {
+        "bytes": 5479067,
+        "path": "D02_origin_configuration_inventory.csv",
+        "sha256": "1b89f075a8f6620d129cc4929ed0b5dfd55c3b3524099afb3e95a9402dacf46a"
+      },
+      {
+        "bytes": 508078984,
+        "path": "D03_descriptive_metric_observations.csv",
+        "sha256": "bfd2334b154f5185a935d9b54553b45f561f5d953f774c2dda75b7348cef5eb6"
+      },
+      {
+        "bytes": 139612955,
+        "path": "D04_transformation_comparisons.csv",
+        "sha256": "bc80eb58519df450a0b81c7b88b04f8ea386331e1e22da86ed5eaead615077d0"
+      },
+      {
+        "bytes": 147352081,
+        "path": "D05_training_window_comparisons.csv",
+        "sha256": "7db575647c2320c939adbe8f0312fcf2d0bb131384510fec92c79a2376a0a870"
+      },
+      {
+        "bytes": 132205682,
+        "path": "D06_common_coordinate_comparisons.csv",
+        "sha256": "808aab437557efa34df0643f4db41a7f9413647afc141e8ca2fc506e03187a9a"
+      },
+      {
+        "bytes": 20857006,
+        "path": "D07_population_membership.csv",
+        "sha256": "8309af8d693ed4f7c464efca862722c28435ccd9de409aa93f9fd1378ed55461"
+      },
+      {
+        "bytes": 184984,
+        "path": "D07_population_coverage.csv",
+        "sha256": "765cedbd546650bfcea87f4b7d5e3a2512fffd14ece1e6b7b5532ccf98ebb190"
+      },
+      {
+        "bytes": 198464358,
+        "path": "D08_aggregate_evidence.csv",
+        "sha256": "45047a81bf9d90213a5f202695c7e793780bb22a7253ee03ac4f0bec6b5e35ed"
+      },
+      {
+        "bytes": 356763307,
+        "path": "D08_aggregate_origin_associations.csv",
+        "sha256": "f9a3aa534f007cb8c0a2e02d3914b2cd68ca77e61aeb93a4e91788e9f35caa3e"
+      },
+      {
+        "bytes": 18840,
+        "path": "D10_frozen_event_annotations.csv",
+        "sha256": "4d497852b3bb197fd367108285aec45544070dbdd29ae8650948c3a4109c8651"
+      }
+    ],
+    "originalExtractionIdentity": "aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118",
+    "originalManifestSha256": "47f74a01c524b078885971bc5ba08bafca926a97024bc39b5d3b8e217deaa13b",
+    "originalReportSha256": "f206c720aa57987c8f91b463469844691cbf9b57987f6a3c4d78cad0f0409454",
+    "originalSchemaSha256": "5c23de844c03726b500f1a18540fab7abad6bae8a45947e0d7f7f1129536517d"
+  },
+  "report": {
+    "bytes": 44065,
+    "copyBytes": 44065,
+    "copyRelativePath": "Aetherion/docs/A2_1_2_2A_3_3_CP2_1_MATHEMATICAL_CONTROL_SIGNALS.md",
+    "copySha256": "1b1a68ac1e6b63c76bae16535327cfb0c0c49b2d80b11bcdbdc77c6cc304bb4c",
+    "path": "A2_1_2_2A_3_3_CP2_1_MATHEMATICAL_CONTROL_SIGNALS.md",
+    "scientificReportAssociation": "aetherion.a2.long-history-cp2-1-analysis.v1:0af4b0e013bbde31874d991dd4f9bce946305237d22c6bc98eb19ad045835c98",
+    "sha256": "1b1a68ac1e6b63c76bae16535327cfb0c0c49b2d80b11bcdbdc77c6cc304bb4c"
+  },
+  "resourceObservations": {
+    "analysisElapsedSeconds": 84.73054179999963,
+    "chartBytes": 12310633,
+    "chartGenerationElapsedSeconds": 27.4451181000004,
+    "d09QueriesByMode": {
+      "external-warmup": 18,
+      "original-fitting": 18,
+      "transformation-context": 18
+    },
+    "d09QueryCalls": 54,
+    "d09SegmentReads": 162,
+    "memory": {
+      "measurement": "Windows PSAPI",
+      "observedWorkingSetBytes": 1988325376,
+      "peakObservedWorkingSetBytes": 2205913088
+    },
+    "outputStorageConfigurable": true,
+    "tableBytes": 28167766,
+    "tableContentBytes": 686087163
+  },
+  "schema": "aetherion.a2.long-history-cp2-1-analysis-manifest.v1",
+  "schemaVersion": 1,
+  "scientificExpectations": {
+    "independentAbsoluteTolerance": 1e-10,
+    "independentRelativeTolerance": 1e-11,
+    "protocol": "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_1_PREDECLARED_EXPECTATIONS.md",
+    "representativeSelectionRule": "same terminal scheduled candidate index 22 for all selected experiments; fixed before chart inspection",
+    "terminalScheduledCandidateIndex": 22
+  },
+  "selectedExperimentInventory": [
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "271",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "271",
+      "failedConfigurations": "0",
+      "fixtureId": "L01",
+      "ineligibleConfigurations": "97",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "271",
+      "variantId": "baseline"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L01",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "compressed-d180"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L01",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "delayed-d249"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "271",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "271",
+      "failedConfigurations": "0",
+      "fixtureId": "L02",
+      "ineligibleConfigurations": "97",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "271",
+      "variantId": "baseline"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L02",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "compressed-d180"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L02",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "delayed-d249"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "271",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "271",
+      "failedConfigurations": "0",
+      "fixtureId": "L03",
+      "ineligibleConfigurations": "97",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "271",
+      "variantId": "baseline"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L03",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "compressed-d180"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L03",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "delayed-d249"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "271",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "271",
+      "failedConfigurations": "0",
+      "fixtureId": "L04",
+      "ineligibleConfigurations": "97",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "271",
+      "variantId": "baseline"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L04",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "compressed-d180"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L04",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "delayed-d249"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "271",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "271",
+      "failedConfigurations": "0",
+      "fixtureId": "L05",
+      "ineligibleConfigurations": "97",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "271",
+      "variantId": "baseline"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L05",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "compressed-d180"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L05",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "delayed-d249"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "271",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "271",
+      "failedConfigurations": "0",
+      "fixtureId": "L06",
+      "ineligibleConfigurations": "97",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "271",
+      "variantId": "baseline"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L06",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "compressed-d180"
+    },
+    {
+      "aggregateOriginAssociations": "43056",
+      "aggregateRecords": "1872",
+      "attemptedConfigurations": "270",
+      "configurationSlots": "368",
+      "eligibleConfigurations": "270",
+      "failedConfigurations": "0",
+      "fixtureId": "L06",
+      "ineligibleConfigurations": "98",
+      "scheduledOrigins": "23",
+      "successfulConfigurations": "270",
+      "variantId": "delayed-d249"
+    }
+  ],
+  "selectedExperimentInventorySha256": "b4eb25a1566c846d8d5d2d13f54fb25051a53f5353bc912ff4b7c63a7fc721f2",
+  "verification": {
+    "acceptedComplete": true,
+    "acceptedD06RowsReconciled": 99360,
+    "d11VerificationElapsedSeconds": 46.575,
+    "originalVerificationElapsedSeconds": 27.05
+  }
+}
