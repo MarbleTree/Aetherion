@@ -1691,6 +1691,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		source_manifest_digest, source_manifest_bytes = sha256_file(source_fixtures / "long_history_source_manifest.v1.json")
 		date_digest, date_bytes = sha256_file(source_fixtures / "long_history_session_dates.txt")
 		input_material = {"originalExtractionIdentity": ORIGINAL_IDENTITY, "d11ExtractionIdentity": D11_IDENTITY,
+			"cp2_1AnalysisIdentity": CP2_1_IDENTITY, "cp2_1R1Identity": CP2_1_R1_IDENTITY,
 			"originalInputVerification": input_verification,
 			"sourceCalendar": {"path": "long_history_session_dates.txt", "sha256": date_digest, "bytes": date_bytes,
 								"scheduledSessionCount": len(dates)},
