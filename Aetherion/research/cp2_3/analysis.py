@@ -1139,10 +1139,16 @@ def _report_text(identity: str, totals: dict, gates: dict, tables: dict,
 			direction_rows = [row for row in c01 if row["populationRole"] == role and
 				row["transformationIdentifier"] == transform and row["metricIdentifier"] == c01_direction]
 			direction_available = sum(row.get("viewStatus") == "Available" for row in direction_rows)
-			ratio_summary = (f"{len(ratio_values)}/{len(ratio_rows)}; mean {sum(ratio_values) / len(ratio_values):.5g}; "
-				f"range {min(ratio_values):.5g}..{max(ratio_values):.5g}" if ratio_values else
-				f"0/{len(ratio_rows)}; no defined ratio")
-			c01_measure_lines.append(f"| {role} | {transform} | {ratio_summary} | {direction_available}/{len(direction_rows)} |")
+			if not ratio_rows:
+				ratio_summary, direction_summary = "not applicable (0/0)", "not applicable (0/0)"
+			elif ratio_values:
+				ratio_summary = (f"{len(ratio_values)}/{len(ratio_rows)}; mean {sum(ratio_values) / len(ratio_values):.5g}; "
+					f"range {min(ratio_values):.5g}..{max(ratio_values):.5g}")
+				direction_summary = f"{direction_available}/{len(direction_rows)}"
+			else:
+				ratio_summary = f"0/{len(ratio_rows)}; no defined ratio"
+				direction_summary = f"{direction_available}/{len(direction_rows)}"
+			c01_measure_lines.append(f"| {role} | {transform} | {ratio_summary} | {direction_summary} |")
 	c02_measure_lines = []
 	for fixture in FIXTURES:
 		for variant in VARIANTS:
@@ -1202,8 +1208,8 @@ The exact admitted operand mean is used for each transformed component. Linear-c
 
 L10/L12 component increments are labeled reinforcing/opposing/neutral relative to the positive trend only where scheduled support is contiguous. Total transformed direction is recorded separately. A local sign change does not establish a persistent trend reversal. Smoothing or roughness reduction is not signal improvement.
 
-| Fixture | Variant | Selected component increments | Reinforcing | Opposing | Neutral | Noncontiguous; not compared |
-|---|---|---:|---:|---:|---:|---:|
+| Fixture | Component increments | Reinforcing | Opposing | Neutral | Noncontiguous; not compared |
+|---|---:|---:|---:|---:|---:|
 {chr(10).join(interaction_lines)}
 
 For the listed component-increment records, the trend slopes are +0.10 (L10) and +0.08 (L12) per scheduled observation. The periodic term is compared to that direction only when mapped support is contiguous; the table retains each total transformed first difference separately.
