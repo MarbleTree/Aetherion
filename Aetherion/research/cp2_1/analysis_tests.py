@@ -188,6 +188,20 @@ class EvidenceHandlingTests(unittest.TestCase):
 			self.assertFalse(target.exists())
 			self.assertEqual([], list(Path(temp).glob(".accepted-analysis.staging-*")))
 
+	def test_failed_analysis_verification_rolls_back_both_published_destinations(self):
+		with tempfile.TemporaryDirectory() as temp:
+			root = Path(temp)
+			staging = root / ".staging"
+			staging.mkdir()
+			(staging / "report.md").write_bytes(b"report")
+			output = root / "analysis"
+			report_copy = root / "report.md"
+			with patch("analysis.verify_analysis_output", side_effect=ValueError("verification failed")):
+				with self.assertRaisesRegex(ValueError, "verification failed"):
+					analysis._publish_analysis_and_report(staging, output, report_copy, b"report")
+			self.assertFalse(output.exists())
+			self.assertFalse(report_copy.exists())
+
 	def test_failed_atomic_rename_cleans_staging_and_keeps_destination_absent(self):
 		with tempfile.TemporaryDirectory() as temp:
 			target = Path(temp) / "accepted-analysis"

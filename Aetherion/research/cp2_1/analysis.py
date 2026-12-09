@@ -1378,6 +1378,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 	query_tables, d09_diagnostics = _query_d09(artifact_root, ledger, original_tables["D01"],
 		original_tables["D02"], date_to_ordinal)
 	d11_summary_rows = _aggregate_d11(d11_rows)
+	theoretical_control_rows = _theoretical_control_table()
 	control_rows = _make_control_table(original_tables["D03"])
 	checks = _make_expectation_checks(query_tables["waveform_levels.csv"],
 		query_tables["waveform_residuals.csv"], query_tables["waveform_differences.csv"], date_to_ordinal)
@@ -1396,7 +1397,10 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		"D10_selected_annotations.csv": original_tables["D10"],
 		"D11_selected_agreement.csv": d11_rows,
 		"D11_agreement_summary.csv": d11_summary_rows,
+		"C03_D11_agreement_predicate_counts.csv": d11_summary_rows,
+
 		"baseline_terminal_controls.csv": control_rows,
+		"analytical_theoretical_controls.csv": theoretical_control_rows,
 		"analytical_expectation_checks.csv": checks,
 		**query_tables,
 	}
@@ -1478,16 +1482,8 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 											indent=2, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
 		# Re-read all staged output bindings before the atomic directory publication.
 		verify_analysis_output(staging, verify_external_report=False)
-		_publish_staging_directory(staging, output)
-		copy_published = False
-		try:
-			_atomic_write_bytes(report_copy_path, (output / provenance["report"]["path"]).read_bytes())
-			copy_published = True
-			verify_analysis_output(output)
-		except Exception:
-			if not copy_published and output.exists():
-				shutil.rmtree(output)
-			raise
+		_publish_analysis_and_report(staging, output, report_copy_path,
+			(staging / provenance["report"]["path"]).read_bytes())
 		return {"analysisIdentity": analysis_identity, "publishedOutput": str(output),
 				"tableCount": len(table_files), "chartCount": len(charts),
 				"tableBytes": provenance["resourceObservations"]["tableBytes"],
@@ -1564,6 +1560,22 @@ def run_atomic_publication(output: Path, build) -> object:
 	except Exception:
 		if staging.exists():
 			shutil.rmtree(staging)
+		raise
+
+
+def _publish_analysis_and_report(staging: Path, output: Path, report_copy_path: Path,
+								 report_content: bytes) -> None:
+	_publish_staging_directory(staging, output)
+	report_published = False
+	try:
+		_atomic_write_bytes(report_copy_path, report_content)
+		report_published = True
+		verify_analysis_output(output)
+	except Exception:
+		if report_published and report_copy_path.exists():
+			report_copy_path.unlink()
+		if output.exists():
+			shutil.rmtree(output)
 		raise
 
 
