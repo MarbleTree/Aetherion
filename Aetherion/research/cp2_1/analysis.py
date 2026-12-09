@@ -6,8 +6,10 @@ from __future__ import annotations
 import argparse
 import csv
 import ctypes
+import gzip
 import hashlib
 import importlib.metadata
+import io
 import json
 import math
 import os
@@ -253,11 +255,23 @@ def _read_selected_csv(path: Path, dataset_id: str, selected: set[tuple[str, str
 def _write_csv(path: Path, rows: list[dict], columns: list[str] | None = None) -> None:
 	if columns is None:
 		columns = list(rows[0]) if rows else []
-	with path.open("w", encoding="utf-8", newline="") as stream:
-		writer = csv.DictWriter(stream, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
-		writer.writeheader()
-		for row in rows:
-			writer.writerow({key: row.get(key, NULL) if row.get(key) is not None else NULL for key in columns})
+	if path.name.endswith(".csv.gz"):
+		with path.open("wb") as raw_stream:
+			with gzip.GzipFile(fileobj=raw_stream, mode="wb", filename="", mtime=0, compresslevel=9) as encoded:
+				stream = io.TextIOWrapper(encoded, encoding="utf-8", newline="")
+				_write_csv_stream(stream, rows, columns)
+				stream.flush()
+				stream.detach()
+	else:
+		with path.open("w", encoding="utf-8", newline="") as stream:
+			_write_csv_stream(stream, rows, columns)
+
+
+def _write_csv_stream(stream, rows: list[dict], columns: list[str]) -> None:
+	writer = csv.DictWriter(stream, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
+	writer.writeheader()
+	for row in rows:
+		writer.writerow({key: row.get(key, NULL) if row.get(key) is not None else NULL for key in columns})
 
 
 def _as_int(value: str) -> int:
@@ -786,7 +800,20 @@ def _check_row(fixture: str, window: str, transform: str, quantity: str, expecte
 
 def _write_plot_tables(tables: dict[str, list[dict]], staging: Path) -> None:
 	for filename, rows in tables.items():
-		_write_csv(staging / filename, rows)
+		_write_csv(staging / f"{filename}.gz", rows)
+
+
+def _gzip_content_digest(path: Path) -> tuple[str, int]:
+	digest = hashlib.sha256()
+	size = 0
+	with gzip.open(path, "rb") as stream:
+		while True:
+			block = stream.read(1024 * 1024)
+			if not block:
+				break
+			digest.update(block)
+			size += len(block)
+	return digest.hexdigest(), size
 
 
 def _series_value(row: dict, key: str = "valueJson", status_key: str = "status") -> float | None:
@@ -811,7 +838,8 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 		figure.savefig(path, dpi=150, bbox_inches="tight", metadata={"Software": "CP2.1 research-only"})
 		plt.close(figure)
 		charts.append({"path": filename, "sha256": sha256_file(path)[0], "bytes": path.stat().st_size,
-					   "sourceTables": source_tables, "pngEncoding": "Matplotlib PNG; environment-dependent"})
+					   "sourceTables": [f"{name}.gz" for name in source_tables],
+					   "pngEncoding": "Matplotlib PNG; environment-dependent"})
 
 	levels = tables["waveform_levels.csv"]
 	residuals = tables["waveform_residuals.csv"]
@@ -1285,7 +1313,7 @@ def _render_report(path: Path, summary: dict, tables: dict[str, list[dict]], cha
 		"", "All CSVs are UTF-8, LF-terminated, deterministic, and preserve accepted source values/status fields; only explicitly labeled derived summaries are calculated by this research implementation. The manifest binds both accepted extraction identities, the full accepted input digest inventory, selected experiment inventory, implementation/schema digests, deterministic table digests, chart digests/source associations, and this report. PNG hashes are provenance records but excluded from the deterministic analysis identity.",
 		f"The isolated plotting stack is pinned in `Aetherion/research/cp2_1/requirements.txt`; recorded versions: `{canonical_json(summary['plottingDependencies'])}`. It is not a production dependency.",
 		"", "## Resource observations", "",
-		f"Analysis elapsed time (selected table streaming, D09 selective retrieval, and derived summaries): {summary['resources']['analysisElapsedSeconds']:.3f}s. Chart generation: {summary['resources']['chartGenerationElapsedSeconds']:.3f}s. Selective D09 query calls: {summary['resources']['d09QueryCalls']} ({summary['resources']['d09QueriesByMode']}); accepted segment reads observed: {summary['resources']['d09SegmentReads']}. Peak process working set observed: {summary['resources']['memory'].get('peakObservedWorkingSetBytes', 'unavailable')} bytes. Scientific CSV tables: {summary['resources']['tableBytes']} bytes; PNGs: {summary['resources']['chartBytes']} bytes. These are measurements, not guaranteed memory/time bounds.",
+		f"Analysis elapsed time (selected table streaming, D09 selective retrieval, and derived summaries): {summary['resources']['analysisElapsedSeconds']:.3f}s. Chart generation: {summary['resources']['chartGenerationElapsedSeconds']:.3f}s. Selective D09 query calls: {summary['resources']['d09QueryCalls']} ({summary['resources']['d09QueriesByMode']}); accepted segment reads observed: {summary['resources']['d09SegmentReads']}. Peak process working set observed: {summary['resources']['memory'].get('peakObservedWorkingSetBytes', 'unavailable')} bytes. Gzip CSV artifacts: {summary['resources']['tableBytes']} bytes; decoded deterministic CSV content: {summary['resources']['tableContentBytes']} bytes; PNGs: {summary['resources']['chartBytes']} bytes. These are measurements, not guaranteed memory/time bounds.",
 		"", "## Limitations and CP2.2 readiness", "",
 		"The study contains six deterministic synthetic fixtures and three accepted source variants, not a population sample. Scheduled origins and overlapping windows are dependent; no p-values, confidence intervals, significance, or independent-replication claims are made. L05/L06 source rounding and binary64 trigonometry limit ideal-waveform exactness. Detailed D09 charts use the common terminal candidate index only; comprehensive availability characterization remains CP2.4. C03 chart display uses E01 for legibility while the accepted table is complete. There is no FFT, spectral peak detection, curve fitting, forecasting, real-market evidence, or preferred window/transformation selection.",
 		"No independently verified backup of the external accepted artifact root is available; local results are not a durable archive. The inherited 667-test C# regression and TensorSpace T5 verification remain accepted prior evidence and were not rerun for CP2.1.",
@@ -1307,7 +1335,12 @@ def _render_report(path: Path, summary: dict, tables: dict[str, list[dict]], cha
 		"", *c03_lines, "", "### D11 predicate counts across 23 scheduled origins", "",
 		"The exact denominators below sum only within each identified fixture/variant/window pair/transformation/domain/support-role population. They do not represent independent origins.",
 		"", *d11_lines, ""]
-	path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+	report_text = "\n".join(lines)
+	for table_name in tables:
+		report_text = report_text.replace(f"`{table_name}`", f"`{table_name}.gz`")
+	report_text = report_text.replace("All CSVs are UTF-8, LF-terminated, deterministic",
+		"All `.csv.gz` tables contain deterministic UTF-8, LF-terminated CSV content")
+	path.write_text(report_text, encoding="utf-8", newline="\n")
 
 
 def _analysis_identity(provenance: dict) -> str:
@@ -1413,9 +1446,11 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		chart_started = time.perf_counter()
 		charts = _render_charts(tables, staging, date_to_ordinal)
 		chart_elapsed = time.perf_counter() - chart_started
-		table_files = [item for item in _output_file_inventory(staging) if item["path"].endswith(".csv")]
-		table_digest_material = [{"path": item["path"], "sha256": item["sha256"], "bytes": item["bytes"]}
-								 for item in table_files]
+		table_files = [item for item in _output_file_inventory(staging) if item["path"].endswith(".csv.gz")]
+		table_digest_material = []
+		for item in table_files:
+			content_sha256, content_bytes = _gzip_content_digest(staging / item["path"])
+			table_digest_material.append({**item, "contentSha256": content_sha256, "contentBytes": content_bytes})
 		schema_digest, schema_bytes = sha256_file(Path(__file__).resolve().parent / "analysis_schema.v1.json")
 		source_manifest_digest, source_manifest_bytes = sha256_file(source_fixtures / "long_history_source_manifest.v1.json")
 		source_calendar = {"path": "long_history_session_dates.txt", "sha256": EXPECTED_DATE_LIST_SHA256,
@@ -1462,6 +1497,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 				"d09QueryCalls": d09_diagnostics["queryCalls"], "d09QueriesByMode": d09_diagnostics["queriesByMode"],
 				"d09SegmentReads": d09_diagnostics["segmentReads"], "memory": _memory_observation(),
 				"tableBytes": sum(item["bytes"] for item in table_files),
+			"tableContentBytes": sum(item["contentBytes"] for item in table_digest_material),
 				"chartBytes": sum(item["bytes"] for item in charts),
 				"outputStorageConfigurable": True},
 		}
@@ -1529,7 +1565,12 @@ def verify_analysis_output(directory: Path, verify_external_report: bool = True)
 		raise ValueError("analysis schema association differs from committed schema bytes")
 	table_paths = {item["path"] for item in manifest.get("deterministicTables", [])}
 	for item in manifest.get("deterministicTables", []):
-		_assert_digest(directory / item["path"], item["sha256"], item["bytes"])
+		table_path = directory / item["path"]
+		_assert_digest(table_path, item["sha256"], item["bytes"])
+		if item["path"].endswith(".csv.gz"):
+			content_sha256, content_bytes = _gzip_content_digest(table_path)
+			if (content_sha256, content_bytes) != (item.get("contentSha256"), item.get("contentBytes")):
+				raise ValueError(f"deterministic CSV content digest/size mismatch: {item['path']}")
 	for chart in manifest.get("charts", []):
 		_assert_digest(directory / chart["path"], chart["sha256"], chart["bytes"])
 		if not chart.get("sourceTables") or not set(chart["sourceTables"]).issubset(table_paths):

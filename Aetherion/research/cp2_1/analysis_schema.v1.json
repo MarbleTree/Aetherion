@@ -3,25 +3,25 @@
   "schemaVersion": 1,
   "description": "Research-only deterministic scientific tables and environment-dependent PNGs derived from accepted CP1 evidence.",
   "tables": {
-    "scope_inventory.csv": "18 selected experiment totals reconciled across D01, D02, D06, D08, and D11.",
-    "eligibility_coverage.csv": "Per scheduled origin eligible, attempted, successful, ineligible, failed, and complete-16 state counts.",
-    "D03_selected_metrics.csv": "Selected accepted D03 rows with source associations.",
-    "D04_C01_transformations.csv": "Selected accepted C01 comparisons retaining population roles and metric statuses.",
-    "D05_C02_windows.csv": "Selected accepted C02 full-window operands and signed differences.",
-    "D06_C03_common_coordinates.csv": "Selected accepted C03 signed-difference summaries retaining primary and supplementary roles.",
-    "D07_selected_membership.csv": "Selected accepted population-membership rows.",
-    "D07C_selected_coverage.csv": "Selected accepted population-coverage rows.",
-    "D08_selected_aggregates.csv": "Selected accepted aggregate evidence; accepted summaries are not recomputed.",
-    "D10_selected_annotations.csv": "Selected frozen fixture annotations, kept distinct from outcomes.",
-    "D11_selected_agreement.csv": "Selected accepted D11 predicate counts and exact denominators.",
-    "D11_agreement_summary.csv": "Descriptive sums across explicitly identified scheduled origins, by predicate and support role.",
-    "baseline_terminal_controls.csv": "Accepted D03 scalar metrics at scheduled candidate index 22 for baseline controls.",
-    "analytical_theoretical_controls.csv": "Predeclared alternating and ideal sinusoidal mathematical control values.",
-    "analytical_expectation_checks.csv": "Terminal D09 expected/observed control checks with fixed accepted tolerance and classification.",
-    "waveform_levels.csv": "Selective D09 original, warm-up, and transformed levels with accepted source mappings.",
-    "waveform_residuals.csv": "Selective D09 endpoint-aligned residuals with accepted source mappings.",
-    "waveform_differences.csv": "Selective D09 first and second differences with accepted source mappings.",
-    "C03_D11_agreement_predicate_counts.csv": "D11 predicate totals for each selected experiment/comparison/support-role population."
+    "scope_inventory.csv.gz": "18 selected experiment totals reconciled across D01, D02, D06, D08, and D11.",
+    "eligibility_coverage.csv.gz": "Per scheduled origin eligible, attempted, successful, ineligible, failed, and complete-16 state counts.",
+    "D03_selected_metrics.csv.gz": "Selected accepted D03 rows with source associations.",
+    "D04_C01_transformations.csv.gz": "Selected accepted C01 comparisons retaining population roles and metric statuses.",
+    "D05_C02_windows.csv.gz": "Selected accepted C02 full-window operands and signed differences.",
+    "D06_C03_common_coordinates.csv.gz": "Selected accepted C03 signed-difference summaries retaining primary and supplementary roles.",
+    "D07_selected_membership.csv.gz": "Selected accepted population-membership rows.",
+    "D07C_selected_coverage.csv.gz": "Selected accepted population-coverage rows.",
+    "D08_selected_aggregates.csv.gz": "Selected accepted aggregate evidence; accepted summaries are not recomputed.",
+    "D10_selected_annotations.csv.gz": "Selected frozen fixture annotations, kept distinct from outcomes.",
+    "D11_selected_agreement.csv.gz": "Selected accepted D11 predicate counts and exact denominators.",
+    "D11_agreement_summary.csv.gz": "Descriptive sums across explicitly identified scheduled origins, by predicate and support role.",
+    "baseline_terminal_controls.csv.gz": "Accepted D03 scalar metrics at scheduled candidate index 22 for baseline controls.",
+    "analytical_theoretical_controls.csv.gz": "Predeclared alternating and ideal sinusoidal mathematical control values.",
+    "analytical_expectation_checks.csv.gz": "Terminal D09 expected/observed control checks with fixed accepted tolerance and classification.",
+    "waveform_levels.csv.gz": "Selective D09 original, warm-up, and transformed levels with accepted source mappings.",
+    "waveform_residuals.csv.gz": "Selective D09 endpoint-aligned residuals with accepted source mappings.",
+    "waveform_differences.csv.gz": "Selective D09 first and second differences with accepted source mappings.",
+    "C03_D11_agreement_predicate_counts.csv.gz": "D11 predicate totals for each selected experiment/comparison/support-role population."
   },
   "chartConventions": {
     "windowColors": {"W01": "#1f77b4", "W02": "#ff7f0e", "W03": "#2ca02c", "W04": "#d62728"},
@@ -33,5 +33,6 @@
   "identity": {
     "deterministicAnalysisIdentityExcludes": ["PNG bytes", "machine-specific absolute paths", "volatile timestamps"],
     "manifestBinds": ["accepted input identities and digests", "selected experiment inventory", "implementation and schema digests", "deterministic table digests", "chart digests and source-table associations", "report digest", "resource observations"]
-  }
+  },
+  "tableEncoding": "RFC 1952 gzip containing UTF-8 LF-terminated CSV; contentSha256/contentBytes bind decoded deterministic CSV, while sha256/bytes bind the compressed artifact."
 }

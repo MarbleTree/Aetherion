@@ -178,6 +178,20 @@ class EvidenceHandlingTests(unittest.TestCase):
 			self.assertIn(b"\\N", first.read_bytes())
 			self.assertTrue(first.read_bytes().endswith(b"\n"))
 
+	def test_deterministic_gzip_csv_binds_decoded_csv_content(self):
+		rows = [{"fixtureId": "L01", "value": "0"}, {"fixtureId": "L02", "value": r"\N"}]
+		with tempfile.TemporaryDirectory() as temp:
+			first = Path(temp) / "first.csv.gz"
+			second = Path(temp) / "second.csv.gz"
+			analysis._write_csv(first, rows)
+			analysis._write_csv(second, rows)
+			self.assertEqual(first.read_bytes(), second.read_bytes())
+			with analysis.gzip.open(first, "rb") as stream:
+				content = stream.read()
+			self.assertEqual(b"fixtureId,value\nL01,0\nL02,\\N\n", content)
+			self.assertEqual((hashlib.sha256(content).hexdigest(), len(content)),
+						 analysis._gzip_content_digest(first))
+
 	def test_interrupted_publication_never_exposes_partial_destination(self):
 		with tempfile.TemporaryDirectory() as temp:
 			target = Path(temp) / "accepted-analysis"
