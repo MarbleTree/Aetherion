@@ -109,6 +109,12 @@ class EvidenceHandlingTests(unittest.TestCase):
 		with self.assertRaisesRegex(ValueError, "totals differ"):
 			analysis._validate_scope_totals(rows)
 
+	def test_d02_inventory_requires_sixteen_configurations_at_each_scheduled_origin(self):
+		rows = [{"scheduleOrdinal": str(ordinal)} for ordinal in range(23) for _ in range(16)]
+		analysis._validate_origin_configuration_inventory(rows, ("L01", "baseline"))
+		with self.assertRaisesRegex(ValueError, "D02 origin/configuration inventory is incomplete"):
+			analysis._validate_origin_configuration_inventory(rows[:-1], ("L01", "baseline"))
+
 	def test_defined_zero_is_not_undefined_or_unavailable(self):
 		self.assertEqual(0.0, analysis.accepted_float('{"value":"0","bits":"0000000000000000"}', "Defined"))
 		self.assertIsNone(analysis.accepted_float('{"value":"0","bits":"0000000000000000"}', "Undefined"))

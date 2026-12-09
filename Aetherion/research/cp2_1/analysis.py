@@ -288,6 +288,11 @@ def _validate_scope_totals(scope_rows: list[dict]) -> dict:
 	return totals
 
 
+def _validate_origin_configuration_inventory(candidates: list[dict], key: tuple[str, str]) -> None:
+	if len(candidates) != 23 * 16 or {int(x["scheduleOrdinal"]) for x in candidates} != set(range(23)):
+		raise ValueError(f"D02 origin/configuration inventory is incomplete for {key}")
+
+
 def _verify_selected_inventory(d01: list[dict], d02: list[dict], d06: list[dict], d07: list[dict],
 							   d08: list[dict], d11: list[dict]) -> tuple[list[dict], list[dict], str]:
 	expected_keys = _selected_keys()
@@ -319,8 +324,7 @@ def _verify_selected_inventory(d01: list[dict], d02: list[dict], d06: list[dict]
 	for inventory in sorted(d01, key=lambda x: (FIXTURES.index(x["fixtureId"]), VARIANTS.index(x["variantId"]))):
 		key = (inventory["fixtureId"], inventory["variantId"])
 		candidates = by_experiment[key]
-		if len(candidates) != 23 or {int(x["scheduleOrdinal"]) for x in candidates} != set(range(23)):
-			raise ValueError(f"D02 origin/configuration inventory is incomplete for {key}")
+		_validate_origin_configuration_inventory(candidates, key)
 		eligible = sum(row["eligibilityStatus"] == "Eligible" for row in candidates)
 		attempted = sum(row["executionStatus"] not in ("NotAttemptedPreflightExcluded", NULL, "") for row in candidates)
 		successful = sum(row["executionStatus"] == "Succeeded" for row in candidates)
