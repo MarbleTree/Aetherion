@@ -1,0 +1,30 @@
+{
+  "schema": "aetherion.a2.long-history-scientific-extraction-representative-sample.v1",
+  "schemaVersion": 1,
+  "sourceExtractionIdentity": "aetherion.a2.long-history-scientific-extraction.v1:1871c5061761387ad11eeb830773f36d4cafc2b67bee42cb6aaaa4f559744da3",
+  "scope": ["L01/baseline", "L07/compressed-d180", "L12/delayed-d249"],
+  "experimentBindings": [
+    {"fixtureId":"L01","variantId":"baseline","manifestIdentity":"aetherion.a2.segmented-manifest.v1:1725be8e5086da3c92e5eca536c9cd9d6edc512fd49c918b40c88ef127be7f38","independentReportSha256":"aca3c6a90d8f7f460678ff5e03d956c610fdbbca1461a6add3d9789e765c7462","scheduledOrigins":23,"successfulConfigurations":271,"failedConfigurations":0},
+    {"fixtureId":"L07","variantId":"compressed-d180","manifestIdentity":"aetherion.a2.segmented-manifest.v1:dfe1c003765f6836b6d6c4361129564090af75cff2586db59ee9ff1d37088dd6","independentReportSha256":"2b9cce6ad67af72238a52a37f6c2b2a48c33145f3740b181b9302380e4437117","scheduledOrigins":23,"successfulConfigurations":270,"failedConfigurations":0},
+    {"fixtureId":"L12","variantId":"delayed-d249","manifestIdentity":"aetherion.a2.segmented-manifest.v1:6e14cb8f8c2c762c7e9aaafeee67cade487d935bf22ee2d44c6d89efbfb38395","independentReportSha256":"f23c85dde64d91db8aa35acaaace224d09cc0d0b8d4b463478d887737898a3f0","scheduledOrigins":23,"successfulConfigurations":270,"failedConfigurations":0}
+  ],
+  "metricExample": {
+    "fixtureId":"L01","variantId":"baseline","scheduleOrdinal":22,
+    "windowIdentifier":"W01","transformationIdentifier":"E01",
+    "metricIdentifier":"aetherion.descriptive.signal.mean.v1",
+    "status":"Available","valueJson":{"bits":"4059000000000000","value":"100"},
+    "valueBinary64Bits":"4059000000000000","realizedCount":63
+  },
+  "commonCoordinateExample": {
+    "fixtureId":"L07","variantId":"compressed-d180","scheduleOrdinal":22,
+    "referenceWindow":"W02","alternateWindow":"W01","transformationIdentifier":"E01",
+    "domain":"Levels","supportRole":"matrix-wide-primary-all-16",
+    "populationKey":"P-MATRIX16-REALIZED","expectedSupportCount":63,
+    "realizedSupportCount":63,"status":"Available","pointEvidenceCount":63
+  },
+  "frozenEvents": [
+    {"fixtureId":"L07","variantId":"compressed-d180","eventType":"missing-scheduled-observation","scheduledEventOrdinal":180,"eventDate":"2022-09-21","availableAtUtc":null},
+    {"fixtureId":"L12","variantId":"delayed-d249","eventType":"delayed-availability","scheduledEventOrdinal":249,"eventDate":"2022-12-29","availableAtUtc":"2023-01-03T23:00:00.0000000+00:00"}
+  ],
+  "note": "Bounded illustrative rows only; not a conclusion, ranking, or substitute for the external derived datasets."
+}
