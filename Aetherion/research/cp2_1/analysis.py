@@ -408,6 +408,13 @@ def _source_filename(fixture: str, variant: str) -> str:
 	return f"{fixture}-{variant}.csv"
 
 
+def _manifest_identity_map(d01: list[dict]) -> dict[tuple[str, str], str]:
+	identities = {(row["fixtureId"], row["variantId"]): row["manifestIdentity"] for row in d01}
+	if len(identities) != len(d01) or any(not identity for identity in identities.values()):
+		raise ValueError("D01 manifest identities are missing or duplicated")
+	return identities
+
+
 def _memory_observation() -> dict:
 	if os.name == "nt":
 		class Counters(ctypes.Structure):
@@ -438,8 +445,10 @@ def _value_and_bits(item: object) -> tuple[str, str]:
 	return str(item), NULL
 
 
-def _query_d09(artifact_root: Path, ledger: Path, d02: list[dict], date_to_ordinal: dict[str, int]) -> tuple[dict, dict]:
+def _query_d09(artifact_root: Path, ledger: Path, d01: list[dict], d02: list[dict],
+			   date_to_ordinal: dict[str, int]) -> tuple[dict, dict]:
 	diagnostics = {"queryCalls": 0, "segmentReads": 0, "queriesByMode": Counter()}
+	manifest_identities = _manifest_identity_map(d01)
 	saved_reader = extraction.segmented._read_segment
 	def counted_reader(*args, **kwargs):
 		diagnostics["segmentReads"] += 1
@@ -453,6 +462,7 @@ def _query_d09(artifact_root: Path, ledger: Path, d02: list[dict], date_to_ordin
 			for variant in VARIANTS:
 				origin_rows = [r for r in d02 if r["fixtureId"] == fixture and r["variantId"] == variant
 							   and int(r["scheduleOrdinal"]) == TERMINAL_CANDIDATE]
+				manifest_identity = manifest_identities[(fixture, variant)]
 				by_config = {(r["windowIdentifier"], r["transformationIdentifier"]): r for r in origin_rows}
 				queries = {}
 				for mode in ("original-fitting", "external-warmup", "transformation-context"):
@@ -462,8 +472,7 @@ def _query_d09(artifact_root: Path, ledger: Path, d02: list[dict], date_to_ordin
 					diagnostics["queriesByMode"][mode] += 1
 					queries[mode] = {(item["windowIdentifier"], item["transformationIdentifier"]): item["evidence"]
 									 for item in response["configurations"]}
-					if response["manifestIdentity"] != next(
-							row["manifestIdentity"] for row in origin_rows if row["manifestIdentity"] not in (NULL, "")):
+					if response["manifestIdentity"] != manifest_identity:
 						raise ValueError(f"D09 manifest association differs for {fixture}/{variant}")
 				for window in WINDOWS:
 					raw_key = (window, "E01")
@@ -481,7 +490,7 @@ def _query_d09(artifact_root: Path, ledger: Path, d02: list[dict], date_to_ordin
 						for index, (value, point) in enumerate(zip(warmup["values"], mapping)):
 							ordinal = date_to_ordinal[point["sessionDate"]]
 							level_rows.append(_level_record(fixture, variant, window, transform, "external-warmup",
-								index, ordinal, point, value, d02_row, TERMINAL_CANDIDATE))
+								index, ordinal, point, value, d02_row, TERMINAL_CANDIDATE, manifest_identity))
 						context = queries["transformation-context"][(window, transform)]
 						transformed = context["transformation"]["transformedSignal"]
 						residual = context["transformation"]["residualSignal"]
@@ -500,7 +509,7 @@ def _query_d09(artifact_root: Path, ledger: Path, d02: list[dict], date_to_ordin
 								ordinal = date_to_ordinal[point["sessionDate"]]
 								target.append(_level_record(fixture, variant, window, transform, role,
 									index, ordinal, point, value, d02_row, TERMINAL_CANDIDATE,
-									fit_coord, local_index))
+									manifest_identity, fit_coord, local_index))
 						for operation in context["operations"]:
 							if not operation or not operation.get("series"):
 								continue
@@ -528,8 +537,7 @@ def _query_d09(artifact_root: Path, ledger: Path, d02: list[dict], date_to_ordin
 									"providerRevisionIdentifier": source_map.get("providerRevisionIdentifier", NULL),
 									"availabilityEvidence": source_map.get("availabilityEvidence", NULL),
 									"availableAtUtc": source_map.get("availableAtUtc", NULL),
-									"manifestIdentity": next(r["manifestIdentity"] for r in origin_rows
-															  if r["manifestIdentity"] not in (NULL, "")),
+									"manifestIdentity": manifest_identity,
 									"sourceEvidence": "D09 selective transformation-context",
 								})
 				# Preserve raw fitting series once per window; each transformed configuration remains separate.
@@ -539,7 +547,7 @@ def _query_d09(artifact_root: Path, ledger: Path, d02: list[dict], date_to_ordin
 					for index, (value, point) in enumerate(zip(raw["values"], raw["mappings"])):
 						ordinal = date_to_ordinal[point["sessionDate"]]
 						level_rows.append(_level_record(fixture, variant, window, "E01", "original-fitting",
-							index, ordinal, point, value, d02_row, TERMINAL_CANDIDATE))
+							index, ordinal, point, value, d02_row, TERMINAL_CANDIDATE, manifest_identity))
 	finally:
 		extraction.segmented._read_segment = saved_reader
 	diagnostics["queriesByMode"] = dict(sorted(diagnostics["queriesByMode"].items()))
@@ -549,7 +557,8 @@ def _query_d09(artifact_root: Path, ledger: Path, d02: list[dict], date_to_ordin
 
 def _level_record(fixture: str, variant: str, window: str, transform: str, role: str,
 				  index: int, ordinal: int, mapping: dict, value_item: object, d02: dict,
-				  candidate: int, fit_coordinate: object = NULL, local_index: object = NULL) -> dict:
+				  candidate: int, manifest_identity: str, fit_coordinate: object = NULL,
+				  local_index: object = NULL) -> dict:
 	value, bits = _value_and_bits(value_item)
 	return {
 		"fixtureId": fixture, "variantId": variant, "scheduledOriginIndex": str(candidate),
@@ -566,7 +575,7 @@ def _level_record(fixture: str, variant: str, window: str, transform: str, role:
 		"warmupStartSession": d02["warmupStartSession"], "warmupEndSession": d02["warmupEndSession"],
 		"fittingSupportIdentity": d02["fittingSupportIdentity"],
 		"warmupSupportIdentity": d02["warmupSupportIdentity"],
-		"manifestIdentity": d02["manifestIdentity"],
+		"manifestIdentity": manifest_identity,
 		"sourceEvidence": "D09 selective accepted-segment query",
 	}
 
@@ -1359,7 +1368,8 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		if source_digest != row["sourceChecksumSha256"]:
 			raise ValueError(f"selected frozen fixture source digest differs from D01 for {row['fixtureId']}/{row['variantId']}")
 	analysis_started = time.perf_counter()
-	query_tables, d09_diagnostics = _query_d09(artifact_root, ledger, original_tables["D02"], date_to_ordinal)
+	query_tables, d09_diagnostics = _query_d09(artifact_root, ledger, original_tables["D01"],
+		original_tables["D02"], date_to_ordinal)
 	d11_summary_rows = _aggregate_d11(d11_rows)
 	control_rows = _make_control_table(original_tables["D03"])
 	checks = _make_expectation_checks(query_tables["waveform_levels.csv"],

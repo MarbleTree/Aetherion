@@ -91,6 +91,12 @@ class EvidenceHandlingTests(unittest.TestCase):
 		with self.assertRaisesRegex(ValueError, "unsupported accepted source variant"):
 			analysis._source_filename("L04", "compressed-D180")
 
+	def test_manifest_association_comes_from_d01_inventory(self):
+		rows = [{"fixtureId": "L01", "variantId": "baseline", "manifestIdentity": "manifest-1"}]
+		self.assertEqual({("L01", "baseline"): "manifest-1"}, analysis._manifest_identity_map(rows))
+		with self.assertRaisesRegex(ValueError, "manifest identities are missing or duplicated"):
+			analysis._manifest_identity_map(rows + rows)
+
 	def test_selected_inventory_totals_reconcile_and_reject_a_changed_count(self):
 		rows = []
 		for fixture in analysis.FIXTURES:
