@@ -36,7 +36,7 @@ EXPECTED_D11_IDENTITY = (
 	"a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d")
 EXPECTED_DATE_LIST_SHA256 = "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6"
 FIXTURES = tuple(f"L{i:02}" for i in range(1, 7))
-VARIANTS = ("baseline", "compressed-D180", "delayed-D249")
+VARIANTS = ("baseline", "compressed-d180", "delayed-d249")
 WINDOWS = ("W01", "W02", "W03", "W04")
 TRANSFORMS = ("E01", "E02", "E03", "E04")
 TERMINAL_CANDIDATE = 22
@@ -57,7 +57,7 @@ DOMAIN_ORDER = ("Levels", "EndpointAlignedResiduals", "FirstDifferences", "Secon
 ROLE_ORDER = ("matrix-wide-primary-all-16", "pair-specific-supplementary")
 WINDOW_COLORS = {"W01": "#1f77b4", "W02": "#ff7f0e", "W03": "#2ca02c", "W04": "#d62728"}
 TRANSFORM_STYLES = {"E01": "-", "E02": "--", "E03": "-.", "E04": ":"}
-VARIANT_STYLES = {"baseline": "-", "compressed-D180": "--", "delayed-D249": ":"}
+VARIANT_STYLES = {"baseline": "-", "compressed-d180": "--", "delayed-d249": ":"}
 
 
 def canonical_json(value: object) -> str:
@@ -399,8 +399,9 @@ def _verify_selected_inventory(d01: list[dict], d02: list[dict], d06: list[dict]
 def _source_filename(fixture: str, variant: str) -> str:
 	if variant == "baseline":
 		return f"{fixture}.csv"
-	suffix = "compressed-d180" if variant == "compressed-D180" else "delayed-d249"
-	return f"{fixture}-{suffix}.csv"
+	if variant not in VARIANTS[1:]:
+		raise ValueError(f"unsupported accepted source variant: {variant}")
+	return f"{fixture}-{variant}.csv"
 
 
 def _memory_observation() -> dict:
@@ -1034,7 +1035,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 
 	coverage = tables["eligibility_coverage.csv"]
 	fig, axes = plt.subplots(6, 3, figsize=(16, 20), sharex=True, sharey=True)
-	variant_colors = {"baseline": "#1f77b4", "compressed-D180": "#ff7f0e", "delayed-D249": "#2ca02c"}
+	variant_colors = {"baseline": "#1f77b4", "compressed-d180": "#ff7f0e", "delayed-d249": "#2ca02c"}
 	for i, fixture in enumerate(FIXTURES):
 		for j, variant in enumerate(VARIANTS):
 			ax = axes[i, j]

@@ -87,7 +87,9 @@ class EvidenceHandlingTests(unittest.TestCase):
 		selected = analysis._selected_keys()
 		self.assertEqual(18, len(selected))
 		self.assertEqual({(f"L{i:02}", v) for i in range(1, 7) for v in analysis.VARIANTS}, selected)
-		self.assertEqual("L04-compressed-d180.csv", analysis._source_filename("L04", "compressed-D180"))
+		self.assertEqual("L04-compressed-d180.csv", analysis._source_filename("L04", "compressed-d180"))
+		with self.assertRaisesRegex(ValueError, "unsupported accepted source variant"):
+			analysis._source_filename("L04", "compressed-D180")
 
 	def test_selected_inventory_totals_reconcile_and_reject_a_changed_count(self):
 		rows = []
