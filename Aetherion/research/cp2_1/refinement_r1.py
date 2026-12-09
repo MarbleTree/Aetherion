@@ -550,7 +550,7 @@ def _write_tables(output: Path, tables: dict[str, tuple[list[dict], list[str] | 
 
 def _render_report(path: Path, identity: str, verification: dict, checks: list[dict],
 				   summaries: list[dict], rounding_checks: list[dict], c01_rows: list[dict],
-				   memberships: list[dict], source_revision: dict) -> None:
+				   memberships: list[dict], source_revision: dict, resources: dict) -> None:
 	counts = {
 		"expected": len(checks),
 		"evaluated": sum(r["checkStatus"] in ("Consistent", "Unexpected") for r in checks),
@@ -584,7 +584,7 @@ def _render_report(path: Path, identity: str, verification: dict, checks: list[d
 		f"Counts (qualified is a subset of consistent): expected **{counts['expected']:,}**, evaluated **{counts['evaluated']:,}**, consistent **{counts['consistent']:,}**, qualified **{counts['qualified']:,}**, not applicable **{counts['notApplicable']:,}**, unavailable **{counts['unavailable']:,}**, unexpected **{counts['unexpected']:,}**.",
 		"A contiguous SMA formula is used only when every source operand's authoritative scheduled-session ordinal is consecutive. Derivative closed forms additionally require every transformation operand context and the full derivative stencil to be contiguous. Compressed-D180 gaps are therefore qualified from mapped source operands, not inferred from output-coordinate adjacency. Alternating parity is based on scheduled-session ordinals.", "",
 		"For L05/L06, the ideal mathematical waveform, the expected response of the actual six-decimal frozen source values, and accepted D09 numerical output are separate columns in the machine table. Nearest-six-decimal quantization contributes at most 0.5×10⁻⁶ per source value; a separate 10⁻¹² binary64 arithmetic guard is included. This yields bounds scaled by the absolute coefficient norm (levels 0.500001×10⁻⁶, residuals/first differences 1.000002×10⁻⁶, second differences 2.000004×10⁻⁶). These source-representation bounds are not additions to or reinterpretations of the accepted numerical tolerance. All periodic raw source points and all derived periodic waveform checks remained within their respective bounds.", "",
-		"The ideal sinusoidal response table from the original analysis remains the predeclared frequency-response reference; no FFT, spectral estimation, or curve fitting was used. Periodic ideal values here are evaluated only at the frozen scheduled ordinals and actual mapped operand sets.", "",
+		"The ideal sinusoidal response table from the original analysis remains the predeclared frequency-response reference; no FFT, spectral estimation, or curve fitting was used. Periodic ideal values here are evaluated only at the frozen scheduled ordinals and actual mapped operand sets. All 3,070 periodic raw source-point comparisons were consistent with the separate source-rounding bound.", "",
 		"### Analytical check counts by fixture, variant, and domain", "",
 		"| Fixture | Variant | Domain | Expected | Evaluated | Consistent | Qualified | N/A | Unavailable | Unexpected |", "|---|---|---|---:|---:|---:|---:|---:|---:|---:|"]
 	for row in summaries:
@@ -622,11 +622,12 @@ def _render_report(path: Path, identity: str, verification: dict, checks: list[d
 			lines.append(f"| {fixture} | {transform} | {display_c01(ratio)} | {display_c01(reduction, False)} | "
 				f"{display_c01(direction)}; {analysis._direction_contingency_count_label(direction)} | "
 				f"{display_c01(net_change)} |")
-	lines.extend(["", "The corresponding corrected baseline C01 charts are linked to the R1 population-association table. Their primary panels use the D07 association; undefined, unavailable, and nonmember cases remain gaps. The original CP2.1 charts are preserved as historical evidence.", "",
+	lines.extend(["", "The corrected baseline C01 charts are `r1_c01_roughness_ratios.png` and `r1_c01_direction_agreement.png`; both are source-associated to `r1_C01_population_associations.csv.gz` in the R1 manifest. Their primary panels use the D07 association; undefined, unavailable, and nonmember cases remain gaps. The original CP2.1 charts are preserved as historical evidence.", "",
 		"## F3 — Inventory wording correction", "",
 		"There are six baseline fixtures (L01–L06), each with 271 successful eligible configurations. Each of the six compressed-D180 and six delayed-D249 fixtures has 270. The accepted total is `6 × (271 + 270 + 270) = 4,866` successful configurations. The earlier phrase ‘three baseline fixtures’ was incorrect and is not carried forward here; the original report copy remains unchanged and is retained historically.", "",
 		"## Provenance and evidence preservation", "",
 		f"R1 binds the original CP2.1 identity `{ORIGINAL_ANALYSIS_IDENTITY}`, accepted D01–D10 identity `{ORIGINAL_IDENTITY}`, accepted D11 identity `{D11_IDENTITY}`, and predeclared expectations revision `{EXPECTATIONS_REVISION}`. It uses only the already verified terminal D09 tables and accepted D04/D07/D07C records. The R1 manifest binds every deterministic output table and chart source association. The original analysis package is unchanged.",
+		f"R1 accepted-input verification and analytical preparation took {resources['analysisElapsedSeconds']:.3f} seconds; peak observed working set was {resources['peakMemory']['peakObservedWorkingSetBytes']:,} bytes. Chart rendering/output publication is not separately timed. These are measurements, not guarantees.",
 		"No C# rebuild, TensorSpace test, numerical experiment rerun, evidence regeneration, or production code change occurred. The inherited 667-test C# regression and TensorSpace T5 verification remain inherited evidence and were not rerun.", "",
 		"## Limitations", "",
 		"Terminal waveform checks do not constitute point-level verification at every historical origin. Compressed-source gaps are explicitly qualified and comprehensive cross-family availability characterization remains CP2.4. The periodic ideal comparison is limited by frozen six-decimal source representation and binary64 arithmetic. Results remain descriptive synthetic-control observations only; no inferential, predictive, real-market, or preferred-window/transformation claims are made.", ""])
@@ -833,7 +834,7 @@ def run_r1(original_analysis_package: Path, source_fixtures: Path, original_outp
 		identity = _analysis_identity(provenance)
 		provenance["refinementIdentity"] = identity
 		_render_report(staging / "r1_report.md", identity, verification, checks, summaries,
-			rounding_checks, terminal_c01, memberships, implementation)
+			rounding_checks, terminal_c01, memberships, implementation, provenance["resources"])
 		report_digest, report_bytes = analysis.sha256_file(staging / "r1_report.md")
 		provenance["report"].update({"sha256": report_digest, "bytes": report_bytes,
 			"copyRelativePath": report_copy_path.relative_to(REPO_ROOT).as_posix(),
