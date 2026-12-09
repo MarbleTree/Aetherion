@@ -152,6 +152,25 @@ def _assert_digest(path: Path, expected_digest: str, expected_bytes: int | None 
 	return {"path": path.name, "sha256": digest, "bytes": size}
 
 
+def _verify_schema_associations(compact: dict, d11_summary: dict,
+								committed_schema_path: Path, d11_schema_path: Path) -> tuple[str, str]:
+	original_schema_digest, _ = sha256_file(committed_schema_path)
+	d11_schema_digest, _ = sha256_file(d11_schema_path)
+	if original_schema_digest != extraction.COMMITTED_SCHEMA_SHA256:
+		raise ValueError("committed D01-D10 schema digest mismatch")
+	if d11_schema_digest != extraction.C03_COMMITTED_SCHEMA_SHA256:
+		raise ValueError("committed D11 schema digest mismatch")
+	if extraction._validate_schema() != compact.get("schemaSha256"):
+		raise ValueError("D01-D10 compact manifest historical schema association mismatch")
+	if compact.get("schemaSha256") != extraction.HISTORICAL_SCHEMA_SHA256:
+		raise ValueError("D01-D10 compact manifest schema provenance mismatch")
+	if extraction._validate_c03_schema() != d11_summary.get("schemaIdentity", {}).get("schemaSha256"):
+		raise ValueError("D11 compact manifest historical schema association mismatch")
+	if d11_summary.get("schemaIdentity", {}).get("schemaSha256") != extraction.C03_ACCEPTED_SCHEMA_SHA256:
+		raise ValueError("D11 compact manifest schema provenance mismatch")
+	return original_schema_digest, d11_schema_digest
+
+
 def verify_inputs(original_output: Path, d11_output: Path, compact_manifest_path: Path,
 				  d11_summary_path: Path, committed_schema_path: Path,
 				  d11_schema_path: Path) -> dict:
@@ -163,16 +182,8 @@ def verify_inputs(original_output: Path, d11_output: Path, compact_manifest_path
 		raise ValueError("committed D01-D10 extraction identity is not the accepted identity")
 	if d11_summary.get("agreementExtractionIdentity") != EXPECTED_D11_IDENTITY:
 		raise ValueError("committed D11 identity is not the accepted-complete identity")
-	original_schema_digest, _ = sha256_file(committed_schema_path)
-	d11_schema_digest, _ = sha256_file(d11_schema_path)
-	if original_schema_digest != extraction.COMMITTED_SCHEMA_SHA256:
-		raise ValueError("committed D01-D10 schema digest mismatch")
-	if d11_schema_digest != extraction.C03_COMMITTED_SCHEMA_SHA256:
-		raise ValueError("committed D11 schema digest mismatch")
-	if compact.get("schemaSha256") != original_schema_digest:
-		raise ValueError("D01-D10 compact manifest schema association mismatch")
-	if d11_summary.get("schemaIdentity", {}).get("schemaSha256") != d11_schema_digest:
-		raise ValueError("D11 compact manifest schema association mismatch")
+	original_schema_digest, d11_schema_digest = _verify_schema_associations(
+		compact, d11_summary, committed_schema_path, d11_schema_path)
 	if d11_summary.get("originalCp1Extraction", {}).get("identity") != EXPECTED_ORIGINAL_IDENTITY:
 		raise ValueError("D11 does not bind the accepted original extraction")
 

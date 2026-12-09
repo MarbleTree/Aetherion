@@ -57,6 +57,32 @@ class MathematicalControlTests(unittest.TestCase):
 
 
 class EvidenceHandlingTests(unittest.TestCase):
+	def test_schema_provenance_binds_historical_hash_and_committed_bytes_separately(self):
+		compact = {"schemaSha256": analysis.extraction.HISTORICAL_SCHEMA_SHA256}
+		d11_summary = {"schemaIdentity": {
+			"schemaSha256": analysis.extraction.C03_ACCEPTED_SCHEMA_SHA256}}
+		original_path = Path("derived_extraction_schema.v1.json")
+		d11_path = Path("c03_agreement_schema.v1.json")
+		def digest_for(path):
+			if path == original_path:
+				return analysis.extraction.COMMITTED_SCHEMA_SHA256, 4096
+			return analysis.extraction.C03_COMMITTED_SCHEMA_SHA256, 2048
+		with patch("analysis.sha256_file", side_effect=digest_for), \
+				patch.object(analysis.extraction, "_validate_schema",
+							 return_value=analysis.extraction.HISTORICAL_SCHEMA_SHA256), \
+				patch.object(analysis.extraction, "_validate_c03_schema",
+							 return_value=analysis.extraction.C03_ACCEPTED_SCHEMA_SHA256):
+			self.assertEqual((analysis.extraction.COMMITTED_SCHEMA_SHA256,
+						  analysis.extraction.C03_COMMITTED_SCHEMA_SHA256),
+						 analysis._verify_schema_associations(compact, d11_summary, original_path, d11_path))
+			compact["schemaSha256"] = analysis.extraction.COMMITTED_SCHEMA_SHA256
+			with self.assertRaisesRegex(ValueError, "historical schema association"):
+				analysis._verify_schema_associations(compact, d11_summary, original_path, d11_path)
+			compact["schemaSha256"] = analysis.extraction.HISTORICAL_SCHEMA_SHA256
+			d11_summary["schemaIdentity"]["schemaSha256"] = analysis.extraction.C03_COMMITTED_SCHEMA_SHA256
+			with self.assertRaisesRegex(ValueError, "D11 compact manifest historical schema association"):
+				analysis._verify_schema_associations(compact, d11_summary, original_path, d11_path)
+
 	def test_exact_selected_fixture_variant_matrix(self):
 		selected = analysis._selected_keys()
 		self.assertEqual(18, len(selected))
