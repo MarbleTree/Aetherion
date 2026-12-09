@@ -54,7 +54,7 @@ DOMAIN_UNITS = {
 }
 REPORT_FILENAME = "A2_1_2_2A_3_3_CP2_2_R1_REFINEMENT.md"
 INHERITED_PYTHON_TEST_COUNT = 109
-R1_FOCUSED_TEST_COUNT = 20
+R1_FOCUSED_TEST_COUNT = 22
 TABLE_NAMES = (
 	"r1_transient_event_response.csv.gz",
 	"r1_transient_response_waveforms.csv.gz",
@@ -1062,6 +1062,18 @@ def _write_report(path: Path, identity: str, gate: dict, transient: list[dict], 
 	path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
+def _publish_r1_output(staging: Path, output: Path, report_copy: Path) -> dict:
+	os.replace(staging, output)
+	try:
+		cp2._atomic_write(report_copy, (output / REPORT_FILENAME).read_bytes())
+		return verify_r1_output(output, report_copy)
+	except BaseException:
+		if report_copy.exists():
+			report_copy.unlink()
+		shutil.rmtree(output)
+		raise
+
+
 def _build_r1(original_cp2_1: Path, original_cp2_1_r1: Path, original_cp2_2: Path,
 			  original_output: Path, d11_output: Path, artifact_root: Path, ledger: Path,
 			  source_fixtures: Path, output: Path, report_copy: Path) -> dict:
@@ -1192,15 +1204,7 @@ def _build_r1(original_cp2_1: Path, original_cp2_1_r1: Path, original_cp2_2: Pat
 		verify_r1_output(staging)
 		if output.exists():
 			raise ValueError("R1 output destination appeared during staging")
-		os.replace(staging, output)
-		try:
-			cp2._atomic_write(report_copy, report.read_bytes())
-			verify_r1_output(output, report_copy)
-		except BaseException:
-			if report_copy.exists():
-				report_copy.unlink()
-			shutil.rmtree(output)
-			raise
+		_publish_r1_output(staging, output, report_copy)
 		return {"refinementIdentity": identity, "output": str(output), "reportCopy": str(report_copy),
 			"tableCount": len(table_records), "chartCount": len(charts), "transientCombinations": len(transient_summary),
 			"d09QueryCalls": diagnostics["queryCalls"], "d09SegmentReads": diagnostics["segmentReads"],

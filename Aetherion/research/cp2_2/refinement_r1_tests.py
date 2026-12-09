@@ -162,6 +162,31 @@ class CP2PointTwoR1Tests(unittest.TestCase):
 			r1._render_c02_chart(rows, summaries, Path(temp_dir) / "c02.png")
 		self.assertEqual(len(captured["axes"][0].lines), 13)
 
+	def test_publication_reads_report_from_moved_output_and_verifies_copy(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			root = Path(temp_dir)
+			staging, output, report_copy = root / "staging", root / "output", root / "report.md"
+			staging.mkdir()
+			(staging / r1.REPORT_FILENAME).write_bytes(b"complete report")
+			with patch.object(r1, "verify_r1_output", return_value={"verified": True}) as verify:
+				result = r1._publish_r1_output(staging, output, report_copy)
+				self.assertEqual(result, {"verified": True})
+				self.assertEqual((output / r1.REPORT_FILENAME).read_bytes(), b"complete report")
+				self.assertEqual(report_copy.read_bytes(), b"complete report")
+				verify.assert_called_once_with(output, report_copy)
+
+	def test_publication_failure_removes_partial_output_and_report_copy(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			root = Path(temp_dir)
+			staging, output, report_copy = root / "staging", root / "output", root / "report.md"
+			staging.mkdir()
+			(staging / r1.REPORT_FILENAME).write_bytes(b"complete report")
+			with patch.object(r1, "verify_r1_output", side_effect=RuntimeError("verification failed")):
+				with self.assertRaisesRegex(RuntimeError, "verification failed"):
+					r1._publish_r1_output(staging, output, report_copy)
+			self.assertFalse(output.exists())
+			self.assertFalse(report_copy.exists())
+
 	def test_missing_transient_source_creates_explicit_unavailable_profiles(self):
 		event = {"fixtureId": "L15", "variantId": "baseline", "eventType": "transient-shock",
 			"scheduledEventOrdinal": "80", "eventDate": "2022-04-01", "eventMagnitude": "30",
