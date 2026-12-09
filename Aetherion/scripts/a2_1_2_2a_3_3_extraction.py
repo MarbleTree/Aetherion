@@ -164,6 +164,11 @@ HISTORICAL_EXTRACTION_PATH = "Aetherion/scripts/a2_1_2_2a_3_3_extraction.py"
 HISTORICAL_EXTRACTION_BLOB = "4a86f562adcd97c20c329b9731c55ee0dd3ffef7"
 HISTORICAL_SCHEMA_PATH = "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP1/derived_extraction_schema.v1.json"
 HISTORICAL_SCHEMA_BLOB = "578385d649733dfb760e482dbaef41224a1590de"
+HISTORICAL_SCHEMA_SHA256 = "a35005f56431cc023d350c25f95388647e9bb5a0d0a2dae159ac704efafdb742"
+COMMITTED_SCHEMA_SHA256 = "5c23de844c03726b500f1a18540fab7abad6bae8a45947e0d7f7f1129536517d"
+C03_SCHEMA_PATH = "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP1/c03_agreement_schema.v1.json"
+C03_SCHEMA_BLOB = "002f4cf51e292ebdd289499d09ed69882f3446ea"
+C03_COMMITTED_SCHEMA_SHA256 = "eeae182772ffdebebd7a52cb145aad0b0d56d232ff74c6e43a5466d8842d24fc"
 
 FAMILY_DEFINITIONS = {
 	"L01": "constant",
@@ -1319,7 +1324,8 @@ def _validate_schema():
 			raise ExtractionError(f"versioned schema columns differ for {dataset}")
 	if document.get("format", {}).get("csvNull") != NULL:
 		raise ExtractionError("versioned schema null representation differs from the implementation")
-	return file_sha256(path)
+	return _validate_committed_schema_checkout(path, HISTORICAL_SCHEMA_PATH, HISTORICAL_SCHEMA_BLOB,
+		COMMITTED_SCHEMA_SHA256, HISTORICAL_SCHEMA_SHA256, "extraction")
 
 
 def _validate_c03_schema():
@@ -1331,7 +1337,8 @@ def _validate_c03_schema():
 	dataset = document.get("dataset", {})
 	if dataset.get("file") != C03_AGREEMENT_DATASET or dataset.get("columns") != list(C03_AGREEMENT_COLUMNS):
 		raise ExtractionError("C03 agreement schema columns or dataset filename differ from the implementation")
-	return file_sha256(path)
+	return _validate_committed_schema_checkout(path, C03_SCHEMA_PATH, C03_SCHEMA_BLOB,
+		C03_COMMITTED_SCHEMA_SHA256, C03_ACCEPTED_SCHEMA_SHA256, "C03 agreement")
 
 
 def _implementation_digest():
@@ -1371,7 +1378,34 @@ def _git_output(repo_root, *arguments):
 	try:
 		return subprocess.check_output(["git", "-C", str(repo_root), *arguments], stderr=subprocess.PIPE)
 	except (OSError, subprocess.CalledProcessError) as error:
-		raise ExtractionError("historical extraction provenance cannot be read from Git") from error
+		raise ExtractionError("required schema or historical provenance object cannot be read from Git") from error
+
+
+def _validate_committed_schema_checkout(path, relative_path, expected_blob_id, expected_committed_sha256,
+		expected_historical_sha256, schema_name):
+	try:
+		working_bytes = Path(path).read_bytes()
+	except OSError as error:
+		raise ExtractionError(f"current {schema_name} schema bytes are unavailable") from error
+	repository_root = artifacts.REPOSITORY_ROOT
+	head_object_id = _git_output(repository_root, "rev-parse", f"HEAD:{relative_path}").decode("ascii").strip()
+	index_object_id = _git_output(repository_root, "rev-parse", f":{relative_path}").decode("ascii").strip()
+	committed_bytes = _git_output(repository_root, "cat-file", "blob", f"HEAD:{relative_path}")
+	if head_object_id != expected_blob_id or index_object_id != expected_blob_id:
+		raise ExtractionError(f"committed {schema_name} schema Git object identity differs from the accepted schema")
+	if sha256_bytes(committed_bytes) != expected_committed_sha256:
+		raise ExtractionError(f"committed {schema_name} schema bytes differ from the accepted representation")
+	if b"\r" in committed_bytes or sha256_bytes(committed_bytes.replace(b"\n", b"\r\n")) != expected_historical_sha256:
+		raise ExtractionError(f"historical {schema_name} schema digest does not match the committed bytes")
+	if working_bytes != committed_bytes:
+		raise ExtractionError(f"current {schema_name} schema working-tree bytes differ from the committed representation")
+	attributes = _git_output(repository_root, "check-attr", "eol", "--", relative_path).decode("utf-8").strip()
+	if attributes != f"{relative_path}: eol: lf":
+		raise ExtractionError(f"current {schema_name} schema Git checkout policy is not LF")
+	eol_inventory = _git_output(repository_root, "ls-files", "--eol", "--", relative_path).decode("utf-8").strip()
+	if eol_inventory.split() != ["i/lf", "w/lf", "attr/text", "eol=lf", relative_path]:
+		raise ExtractionError(f"current {schema_name} schema index or working-tree line endings are not LF")
+	return expected_historical_sha256
 
 
 def _verify_historical_provenance(provenance, repository_root):
@@ -1422,7 +1456,8 @@ def _verify_historical_provenance(provenance, repository_root):
 		f"{HISTORICAL_EXTRACTION_REVISION}:{HISTORICAL_SCHEMA_PATH}").decode("ascii").strip()
 	if schema_object_id != HISTORICAL_SCHEMA_BLOB or b"\r" in schema_blob:
 		raise ExtractionError("historical schema Git blob identity or line endings are invalid")
-	if sha256_bytes(schema_blob.replace(b"\n", b"\r\n")) != provenance.get("schemaSha256"):
+	historical_schema_sha256 = sha256_bytes(schema_blob.replace(b"\n", b"\r\n"))
+	if historical_schema_sha256 != HISTORICAL_SCHEMA_SHA256 or historical_schema_sha256 != provenance.get("schemaSha256"):
 		raise ExtractionError("historical schema checkout digest differs from the compact manifest")
 
 
@@ -1545,8 +1580,8 @@ def _verify_derived_evidence(output_directory, source_directory, preflight_direc
 			compact.get("implementationSha256"), compact.get("schemaSha256")):
 		raise ExtractionError("historical provenance is not associated with the preserved compact manifest")
 	_verify_historical_provenance(provenance, repository_root)
-	if file_sha256(_schema_path()) != compact.get("schemaSha256"):
-		raise ExtractionError("current read-only extraction schema differs from the historically accepted schema")
+	if _validate_schema() != compact.get("schemaSha256"):
+		raise ExtractionError("current read-only extraction schema differs from the accepted historical identity")
 	for required_name in ("extraction_manifest.v1.json", "extraction_report.v1.json"):
 		_reject_symlink_components(root / required_name)
 	manifest = _read_json_object(root / "extraction_manifest.v1.json")
@@ -2002,7 +2037,7 @@ def _verify_c03_agreement_evidence(output_directory, original_output, source_dir
 	if (manifest.get("schema"), manifest.get("schemaVersion")) != (
 		C03_AGREEMENT_SCHEMA, C03_AGREEMENT_SCHEMA_VERSION):
 		raise ExtractionError("C03 agreement manifest schema or version is not recognized")
-	if file_sha256(_c03_schema_path()) != manifest.get("schemaSha256") or schema_digest != manifest.get("schemaSha256"):
+	if schema_digest != manifest.get("schemaSha256"):
 		raise ExtractionError("C03 agreement schema digest differs from its manifest")
 	identity_basis = {key: value for key, value in manifest.items()
 		if key not in ("agreementExtractionIdentity", "report")}

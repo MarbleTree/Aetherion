@@ -4,6 +4,7 @@ import gzip
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -623,6 +624,7 @@ class DerivedIntegrityTests(unittest.TestCase):
 			encoding="utf-8"))["outputFiles"]
 		with patch.object(extraction.artifacts, "REPOSITORY_ROOT", root), \
 				patch.object(extraction, "_schema_path", return_value=schema_path), \
+				patch.object(extraction, "_validate_schema", return_value=extraction.file_sha256(schema_path)), \
 				patch.object(extraction, "_historical_provenance_path", return_value=provenance_path), \
 				patch.object(extraction, "_verify_historical_provenance"), \
 				patch.object(extraction, "validate_inputs", return_value=(inventory, ledger, extraction.LEDGER_SHA256)), \
@@ -647,6 +649,95 @@ class DerivedIntegrityTests(unittest.TestCase):
 			self._run_full_verification_fixture("inventory")
 		with self.assertRaisesRegex(extraction.ExtractionError, "extraction report"):
 			self._run_full_verification_fixture("report")
+
+
+class SchemaCheckoutIntegrityTests(unittest.TestCase):
+	def setUp(self):
+		self.scratch = Path(tempfile.mkdtemp(prefix="extraction-schema-checkout-", dir=SCRIPT_DIR))
+		self.evidence_root = SCRIPT_DIR.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1"
+
+	def tearDown(self):
+		shutil.rmtree(self.scratch, ignore_errors=True)
+
+	def test_historical_crlf_identities_and_committed_lf_checkouts_are_valid(self):
+		provenance = extraction._read_json_object(extraction._historical_provenance_path())
+		extraction._verify_historical_provenance(provenance, extraction.artifacts.REPOSITORY_ROOT)
+		self.assertEqual(extraction.HISTORICAL_SCHEMA_SHA256, extraction._validate_schema())
+		self.assertEqual(extraction.C03_ACCEPTED_SCHEMA_SHA256, extraction._validate_c03_schema())
+		for path in (extraction._schema_path(), extraction._c03_schema_path()):
+			content = path.read_bytes()
+			self.assertIn(b"\n", content)
+			self.assertNotIn(b"\r", content)
+
+	def test_historical_schema_digest_mismatch_is_rejected_for_d01_and_d11(self):
+		provenance = extraction._read_json_object(extraction._historical_provenance_path())
+		provenance["schemaSha256"] = "0" * 64
+		with self.assertRaisesRegex(extraction.ExtractionError, "historical schema checkout digest"):
+			extraction._verify_historical_provenance(provenance, extraction.artifacts.REPOSITORY_ROOT)
+		provenance = extraction._read_json_object(extraction._historical_provenance_path())
+		provenance["schemaSource"]["gitBlobObjectId"] = "0" * 40
+		with self.assertRaisesRegex(extraction.ExtractionError, "historical extraction schema provenance"):
+			extraction._verify_historical_provenance(provenance, extraction.artifacts.REPOSITORY_ROOT)
+		with patch.object(extraction, "C03_ACCEPTED_SCHEMA_SHA256", "0" * 64):
+			with self.assertRaisesRegex(extraction.ExtractionError, "historical C03 agreement schema digest"):
+				extraction._validate_c03_schema()
+
+	def test_incorrect_committed_schema_identity_is_rejected_for_d01_and_d11(self):
+		with patch.object(extraction, "HISTORICAL_SCHEMA_BLOB", "0" * 40):
+			with self.assertRaisesRegex(extraction.ExtractionError, "Git object identity"):
+				extraction._validate_schema()
+		with patch.object(extraction, "C03_SCHEMA_BLOB", "0" * 40):
+			with self.assertRaisesRegex(extraction.ExtractionError, "Git object identity"):
+				extraction._validate_c03_schema()
+
+	def test_modified_or_unexpected_working_tree_bytes_are_rejected_for_both_schemas(self):
+		for name, path_getter, validator in (
+			("d01", extraction._schema_path, extraction._validate_schema),
+			("d11", extraction._c03_schema_path, extraction._validate_c03_schema),
+		):
+			original_path = path_getter()
+			original_bytes = original_path.read_bytes()
+			for variant, modified_bytes in (
+				("modified", original_bytes + b"\n"),
+				("unexpected-crlf", original_bytes.replace(b"\n", b"\r\n")),
+			):
+				modified_path = self.scratch / f"{name}-{variant}.json"
+				modified_path.write_bytes(modified_bytes)
+				with patch.object(extraction, "_schema_path" if name == "d01" else "_c03_schema_path",
+						return_value=modified_path):
+					with self.assertRaisesRegex(extraction.ExtractionError, "working-tree bytes"):
+						validator()
+
+	def test_fresh_checkouts_honor_lf_policy_with_autocrlf_on_and_off(self):
+		source = self.scratch / "source"
+		script_destination = source / "Aetherion" / "scripts"
+		evidence_destination = source / "Aetherion" / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1"
+		script_destination.mkdir(parents=True)
+		evidence_destination.mkdir(parents=True)
+		shutil.copy2(extraction.artifacts.REPOSITORY_ROOT / ".gitattributes", source / ".gitattributes")
+		for script in SCRIPT_DIR.glob("*.py"):
+			shutil.copy2(script, script_destination / script.name)
+		for schema_name in ("derived_extraction_schema.v1.json", "c03_agreement_schema.v1.json"):
+			shutil.copy2(self.evidence_root / schema_name, evidence_destination / schema_name)
+		subprocess.run(["git", "init", str(source)], check=True, capture_output=True)
+		subprocess.run(["git", "-C", str(source), "add", "."], check=True, capture_output=True)
+		subprocess.run(["git", "-C", str(source), "-c", "user.name=Schema Test",
+			"-c", "user.email=schema-test@example.invalid", "commit", "-m", "schema fixture"],
+			check=True, capture_output=True)
+		for autocrlf in ("true", "false"):
+			checkout = self.scratch / ("checkout-" + autocrlf)
+			subprocess.run(["git", "-c", f"core.autocrlf={autocrlf}", "clone", "--local",
+				"--no-hardlinks", "--config", f"core.autocrlf={autocrlf}", str(source), str(checkout)],
+				check=True, capture_output=True)
+			validation = (
+				"import sys; from pathlib import Path; "
+				"sys.path.insert(0, str(Path('Aetherion') / 'scripts')); "
+				"import a2_1_2_2a_3_3_extraction as e; "
+				"print(e._validate_schema()); print(e._validate_c03_schema())")
+			result = subprocess.run([sys.executable, "-B", "-c", validation], cwd=checkout,
+				check=True, capture_output=True, text=True)
+			self.assertEqual([extraction.HISTORICAL_SCHEMA_SHA256,
+				extraction.C03_ACCEPTED_SCHEMA_SHA256], result.stdout.splitlines())
 
 
 class C03CommittedVerificationTests(unittest.TestCase):
