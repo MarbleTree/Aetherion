@@ -1,0 +1,88 @@
+{
+  "schema": "aetherion.a2.long-history-c03-agreement-committed-report.v1",
+  "schemaVersion": 1,
+  "status": "complete C03 agreement extension verified; stop for architectural review",
+  "agreementExtractionIdentity": "aetherion.a2.long-history-c03-agreement-extraction.v1:a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d",
+  "compactManifest": "c03_agreement_manifest_summary.v1.json",
+  "externalManifest": {
+    "sha256": "d0076adcfe862a5b10766b0ed58a5141abce78a0ec67fbc82352287f4061e667",
+    "bytes": 214055
+  },
+  "externalReport": {
+    "sha256": "cd935ec866eb905fb78d2ea46269e7f867828796ecc63244f8f9035829b91173",
+    "bytes": 2638
+  },
+  "preservation": {
+    "originalExtractionIdentity": "aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118",
+    "originalDerivedCsvBytes": 1509068518,
+    "originalDerivedCsvRows": 2617590,
+    "originalManifestReverifiedReadOnly": true
+  },
+  "reconciledInventory": {
+    "experiments": 45,
+    "origins": 1035,
+    "rowsPerOrigin": 96,
+    "expectedD06Rows": 99360,
+    "D06RowsReconciled": 99360,
+    "D11Rows": 99360,
+    "pairSpecificSupplementaryRows": 49680,
+    "matrixWidePrimaryAll16Rows": 49680
+  },
+  "supportAndMetricStatuses": {
+    "realizedSupportState": {
+      "Available": 60720,
+      "UnavailableDueToExpectedSupport": 38640
+    },
+    "metricStatus": {
+      "Available": 60720,
+      "Unavailable": 38640
+    },
+    "metricStatusByRole": {
+      "matrix-wide-primary-all-16": {
+        "Available": 28080,
+        "Unavailable": 21600
+      },
+      "pair-specific-supplementary": {
+        "Available": 32640,
+        "Unavailable": 17040
+      }
+    }
+  },
+  "predicateCounts": {
+    "pointDenominatorPerPredicate": 4962960,
+    "endpoint": {"EstablishedTrue": 4962960, "EstablishedFalse": 0, "Unestablished": 0, "zeroPointUnavailableRows": 38640},
+    "orderedStencil": {"EstablishedTrue": 4962960, "EstablishedFalse": 0, "Unestablished": 0, "zeroPointUnavailableRows": 38640},
+    "localTransformationContext": {"EstablishedTrue": 4962960, "EstablishedFalse": 0, "Unestablished": 0, "zeroPointUnavailableRows": 38640},
+    "numerical": {"EstablishedTrue": 4962960, "EstablishedFalse": 0, "Unestablished": 0, "zeroPointUnavailableRows": 38640},
+    "denominatorSemantics": "Each predicate uses its own exact pointEvidenceCount denominator; zero-point unavailable rows are row-level status categories, not false point predicates."
+  },
+  "verification": {
+    "readOnly": true,
+    "verificationSchema": "aetherion.a2.long-history-c03-agreement-verification.v1",
+    "selectedExperiments": 45,
+    "datasetCount": 1,
+    "elapsedSeconds": 48.204713,
+    "D06RowsReconciled": 99360
+  },
+  "resources": {
+    "C03DerivationElapsedSeconds": 470.742351,
+    "originalIntegrityVerificationSecondsDuringDerivation": 27.423468,
+    "segmentLoads": 1080,
+    "candidateSegmentLoads": 1035,
+    "commonSegmentLoads": 45,
+    "compressedSegmentBytesRead": 3123191211,
+    "expandedSegmentBytesRead": 40666042433,
+    "jsonParseSeconds": 348.923853,
+    "decompressionSeconds": 56.311778,
+    "maximumCandidateTreesRetained": 1,
+    "peakObservedWorkingSetBytes": 229888000,
+    "D11DatasetBytes": 73246551,
+    "publishedOutputBytes": 73463244,
+    "temporaryStorageBytes": 73463244
+  },
+  "limitations": [
+    "Measurements are observations, not guaranteed memory or elapsed-time bounds.",
+    "No independently verified backup was available; no backup copy was made.",
+    "The extension is descriptive extraction of accepted production predicates, not a scientific conclusion."
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "schema": "aetherion.a2.long-history-extraction-historical-provenance.v1",
+  "schemaVersion": 1,
+  "originalExtractionIdentity": "aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118",
+  "implementationSha256": "d265ed1c228f67c8230a18421b8b6afcd5817d4cd9259b6c7e731de1d7331936",
+  "historicalImplementationSource": {
+    "revision": "98fdc93b187a489a23415518b2f1ce8c0189bae1",
+    "path": "Aetherion/scripts/a2_1_2_2a_3_3_extraction.py",
+    "gitBlobObjectId": "4a86f562adcd97c20c329b9731c55ee0dd3ffef7",
+    "checkoutLineEndings": "CRLF",
+    "committedCheckoutSha256": "5feeb49b8426e58c00d8d075db0f5a588b3a3cb2e1bef7be3c4cb4e1ef3ac97e",
+    "historicalWorkingTreeDelta": {
+      "kind": "append-one-trailing-horizontal-tab-before-line-ending",
+      "uniqueLine": "raise ExtractionError(\"requested experiment is missing, duplicated, or not independently verified\")",
+      "reconstructedSha256": "d265ed1c228f67c8230a18421b8b6afcd5817d4cd9259b6c7e731de1d7331936"
+    }
+  },
+  "schemaSha256": "a35005f56431cc023d350c25f95388647e9bb5a0d0a2dae159ac704efafdb742",
+  "schemaSource": {
+    "revision": "98fdc93b187a489a23415518b2f1ce8c0189bae1",
+    "path": "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP1/derived_extraction_schema.v1.json",
+    "gitBlobObjectId": "578385d649733dfb760e482dbaef41224a1590de",
+    "checkoutLineEndings": "CRLF"
+  },
+  "provenanceBoundary": "This file adds historical source verification metadata without rewriting the original full or compact extraction manifest. Verification provenance is separate from original extraction identity."
+}

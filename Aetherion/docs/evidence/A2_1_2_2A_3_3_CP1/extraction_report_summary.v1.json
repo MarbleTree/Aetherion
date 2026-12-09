@@ -1,0 +1,69 @@
+{
+  "schema": "aetherion.a2.long-history-scientific-extraction-committed-report.v1",
+  "schemaVersion": 1,
+  "status": "extraction completed; stop for architectural review",
+  "startingMainRevision": "2f52db6fb046a7274a68dd4938ca7ac69b5743d6",
+  "extractionIdentity": "aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118",
+  "compactManifest": "derived_extraction_manifest.v1.json",
+  "externalReport": {
+    "sha256": "f206c720aa57987c8f91b463469844691cbf9b57987f6a3c4d78cad0f0409454",
+    "bytes": 4379
+  },
+  "acceptedInput": {
+    "ledgerSha256": "611874c814793b7181b23648441c90d03c57d95a03bceb4b5e639ae40febab04",
+    "studyIdentity": "66e634c14a1a52f5efe729baf667e12491360d764df4f74b27eb6c4e256673b9",
+    "cp2CompletionReportSha256": "4f0c303dc7d595b444e55850c01f7990b937e880a447075a8ed5da6770b4f20d",
+    "frozenInventorySha256": "b359f5fda3c78f8ab23e128f55710ecc643613c60490cfa6d104ca4198e0a0e7",
+    "all45ManifestAndIndependentReportBindings": "verified read-only; semantic study verification inherited, not repeated",
+    "sourceSegmentDigests": "all 1,125 descriptors validated while extraction read their segments"
+  },
+  "reconciledCounts": {
+    "experiments": 45,
+    "scheduledOrigins": 1035,
+    "configurationSlots": 16560,
+    "eligibleConfigurations": 12165,
+    "attemptedConfigurations": 12165,
+    "successfulConfigurations": 12165,
+    "ineligibleConfigurations": 4395,
+    "failedConfigurations": 0,
+    "aggregateRecords": 84240,
+    "aggregateOriginAssociations": 1937520
+  },
+  "datasetRows": {
+    "D01": 45,
+    "D02": 16560,
+    "D03": 194640,
+    "D04": 49680,
+    "D05": 173880,
+    "D06": 99360,
+    "D07": 58995,
+    "D07C": 2565,
+    "D08": 84240,
+    "D08A": 1937520,
+    "D10": 105,
+    "total": 2617590
+  },
+  "resources": {
+    "elapsedSecondsIncludingInputValidation": 495.067531,
+    "inputValidationSeconds": 17.568462,
+    "segmentLoads": 1125,
+    "compressedSegmentBytesRead": 3137739015,
+    "expandedSegmentBytesRead": 41022458517,
+    "maximumSimultaneouslyRetainedCandidateTrees": 1,
+    "peakObservedWorkingSetBytes": 228671488,
+    "derivedDatasetBytes": 1509068518,
+    "decompressionSeconds": 56.990844,
+    "jsonParseSeconds": 349.628486
+  },
+  "cp2ComparisonSeconds": {
+    "numericalExecution": 662.61,
+    "independentVerification": 30496.91
+  },
+  "backupStatus": "No independently verified backup was available. No backup, cleanup, migration, or modification of accepted evidence occurred. The extraction output is not a backup; product-owner approval is required before creating a copy on another storage device.",
+  "limitations": [
+    "Extraction is read-only and derives datasets; it makes no scientific conclusions.",
+    "Observed process memory and elapsed time are not guarantees.",
+    "The accepted full semantic preflight rerun for all 45 requests remains a historical limitation; its existing integrity bindings were verified.",
+    "No independent backup was verified."
+  ]
+}

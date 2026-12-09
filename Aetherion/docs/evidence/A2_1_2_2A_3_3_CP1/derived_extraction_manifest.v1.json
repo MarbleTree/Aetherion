@@ -1,0 +1,34 @@
+{
+  "schema": "aetherion.a2.long-history-scientific-extraction-compact-manifest.v1",
+  "schemaVersion": 1,
+  "extractionIdentity": "aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118",
+  "implementationSha256": "d265ed1c228f67c8230a18421b8b6afcd5817d4cd9259b6c7e731de1d7331936",
+  "schemaSha256": "a35005f56431cc023d350c25f95388647e9bb5a0d0a2dae159ac704efafdb742",
+  "acceptedInput": {
+    "ledgerSha256": "611874c814793b7181b23648441c90d03c57d95a03bceb4b5e639ae40febab04",
+    "studyIdentity": "66e634c14a1a52f5efe729baf667e12491360d764df4f74b27eb6c4e256673b9",
+    "experimentCount": 45,
+    "inputManifestInventorySha256": "34ffb5c70ce6861927c6c7b44179e639abfa3670a61f55ac5550f29a476fef58",
+    "inputSegmentDescriptorCount": 1125,
+    "fullExternalManifestSha256": "47f74a01c524b078885971bc5ba08bafca926a97024bc39b5d3b8e217deaa13b",
+    "fullExternalManifestBytes": 215092
+  },
+  "outputs": [
+    {"path":"D01_experiment_inventory.csv","sha256":"d1452c6abc68aef45dcd7a0ff6c14fc9a9a039db8caf74f716df1a1be58eeeee","bytes":51254,"rowCount":45},
+    {"path":"D02_origin_configuration_inventory.csv","sha256":"1b89f075a8f6620d129cc4929ed0b5dfd55c3b3524099afb3e95a9402dacf46a","bytes":5479067,"rowCount":16560},
+    {"path":"D03_descriptive_metric_observations.csv","sha256":"bfd2334b154f5185a935d9b54553b45f561f5d953f774c2dda75b7348cef5eb6","bytes":508078984,"rowCount":194640},
+    {"path":"D04_transformation_comparisons.csv","sha256":"bc80eb58519df450a0b81c7b88b04f8ea386331e1e22da86ed5eaead615077d0","bytes":139612955,"rowCount":49680},
+    {"path":"D05_training_window_comparisons.csv","sha256":"7db575647c2320c939adbe8f0312fcf2d0bb131384510fec92c79a2376a0a870","bytes":147352081,"rowCount":173880},
+    {"path":"D06_common_coordinate_comparisons.csv","sha256":"808aab437557efa34df0643f4db41a7f9413647afc141e8ca2fc506e03187a9a","bytes":132205682,"rowCount":99360},
+    {"path":"D07_population_membership.csv","sha256":"8309af8d693ed4f7c464efca862722c28435ccd9de409aa93f9fd1378ed55461","bytes":20857006,"rowCount":58995},
+    {"path":"D07_population_coverage.csv","sha256":"765cedbd546650bfcea87f4b7d5e3a2512fffd14ece1e6b7b5532ccf98ebb190","bytes":184984,"rowCount":2565},
+    {"path":"D08_aggregate_evidence.csv","sha256":"45047a81bf9d90213a5f202695c7e793780bb22a7253ee03ac4f0bec6b5e35ed","bytes":198464358,"rowCount":84240},
+    {"path":"D08_aggregate_origin_associations.csv","sha256":"f9a3aa534f007cb8c0a2e02d3914b2cd68ca77e61aeb93a4e91788e9f35caa3e","bytes":356763307,"rowCount":1937520},
+    {"path":"D10_frozen_event_annotations.csv","sha256":"4d497852b3bb197fd367108285aec45544070dbdd29ae8650948c3a4109c8651","bytes":18840,"rowCount":105}
+  ],
+  "fullExternalReport": {
+    "path": "extraction_report.v1.json",
+    "sha256": "f206c720aa57987c8f91b463469844691cbf9b57987f6a3c4d78cad0f0409454",
+    "bytes": 4379
+  }
+}

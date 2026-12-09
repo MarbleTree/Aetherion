@@ -1,0 +1,78 @@
+{
+  "schema": "aetherion.a2.long-history-c03-agreement-sample.v1",
+  "schemaVersion": 1,
+  "agreementExtractionIdentity": "aetherion.a2.long-history-c03-agreement-extraction.v1:a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d",
+  "dataset": "D11_c03_agreement_predicates.csv",
+  "sampleSelection": "One populated all-16 matrix-wide primary record for each controlled representative variant; records retain their accepted source identities and are not a study-wide summary.",
+  "records": [
+    {
+      "fixtureId": "L01",
+      "variantId": "baseline",
+      "scheduleOrdinal": 10,
+      "referenceWindow": "W02",
+      "alternateWindow": "W01",
+      "transformationIdentifier": "E01",
+      "comparisonDomain": "Levels",
+      "supportRole": "matrix-wide-primary-all-16",
+      "expectedSupportIdentity": "aetherion.a2.window-common-support.v1:6bc0847a04806c83ab05a9cee41fac1b47345f693ed49f979ee7d9e266e8a524",
+      "realizedSupportIdentity": "aetherion.a2.window-realized-support.v1:2abdad97c7771a035167cd651c1d413c20c7308beb7929e417334301d5ba2c83",
+      "supportState": "Available",
+      "metricStatus": "Available",
+      "expectedSupportCount": 63,
+      "realizedSupportCount": 63,
+      "pointEvidenceCount": 63,
+      "predicates": {
+        "endpoint": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63},
+        "orderedStencil": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63},
+        "localTransformationContext": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63},
+        "numerical": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63}
+      }
+    },
+    {
+      "fixtureId": "L07",
+      "variantId": "compressed-d180",
+      "scheduleOrdinal": 10,
+      "referenceWindow": "W02",
+      "alternateWindow": "W01",
+      "transformationIdentifier": "E01",
+      "comparisonDomain": "Levels",
+      "supportRole": "matrix-wide-primary-all-16",
+      "expectedSupportIdentity": "aetherion.a2.window-common-support.v1:67709dbe3092d4fa9d23104abeca3dc0031789633ec58164a3e25bcc583eb6ce",
+      "realizedSupportIdentity": "aetherion.a2.window-realized-support.v1:b8012fdc11b657d7feb33befd0fe1a3dad1d0401da822fbd2cf675294de79ac2",
+      "supportState": "Available",
+      "metricStatus": "Available",
+      "expectedSupportCount": 63,
+      "realizedSupportCount": 63,
+      "pointEvidenceCount": 63,
+      "predicates": {
+        "endpoint": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63},
+        "orderedStencil": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63},
+        "localTransformationContext": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63},
+        "numerical": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63}
+      }
+    },
+    {
+      "fixtureId": "L12",
+      "variantId": "delayed-d249",
+      "scheduleOrdinal": 10,
+      "referenceWindow": "W02",
+      "alternateWindow": "W01",
+      "transformationIdentifier": "E01",
+      "comparisonDomain": "Levels",
+      "supportRole": "matrix-wide-primary-all-16",
+      "expectedSupportIdentity": "aetherion.a2.window-common-support.v1:7535edea6a0f84052bfcd43137e7482e241aebe7cce6589df92ffef72f74f381",
+      "realizedSupportIdentity": "aetherion.a2.window-realized-support.v1:765868068ac51344647c68938c249a53267bee7e900ef9ff32623f8f4e16d6fc",
+      "supportState": "Available",
+      "metricStatus": "Available",
+      "expectedSupportCount": 63,
+      "realizedSupportCount": 63,
+      "pointEvidenceCount": 63,
+      "predicates": {
+        "endpoint": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63},
+        "orderedStencil": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63},
+        "localTransformationContext": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63},
+        "numerical": {"true": 63, "false": 0, "unestablished": 0, "denominator": 63}
+      }
+    }
+  ]
+}
