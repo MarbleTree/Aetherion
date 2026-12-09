@@ -37,6 +37,7 @@ class MathematicalControlTests(unittest.TestCase):
 				expected = abs(math.sin(width * omega / 2) / (width * math.sin(omega / 2)))
 				self.assertAlmostEqual(expected, gain)
 				self.assertAlmostEqual(-omega * (width - 1) / 2, phase)
+		self.assertEqual({"E01": 1, "E02": 2, "E03": 3, "E04": 5}, analysis.TRANSFORM_WIDTHS)
 
 	def test_theoretical_controls_cover_l05_and_both_l06_components(self):
 		rows = analysis._theoretical_control_table()

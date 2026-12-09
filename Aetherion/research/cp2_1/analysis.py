@@ -39,6 +39,7 @@ FIXTURES = tuple(f"L{i:02}" for i in range(1, 7))
 VARIANTS = ("baseline", "compressed-d180", "delayed-d249")
 WINDOWS = ("W01", "W02", "W03", "W04")
 TRANSFORMS = ("E01", "E02", "E03", "E04")
+TRANSFORM_WIDTHS = {"E01": 1, "E02": 2, "E03": 3, "E04": 5}
 TERMINAL_CANDIDATE = 22
 NULL = r"\N"
 METRIC_MEAN = "aetherion.descriptive.signal.mean.v1"
@@ -698,7 +699,7 @@ def _make_expectation_checks(levels: list[dict], residuals: list[dict], differen
 					residual = [float(row["value"]) for row in sorted(residual_series,
 						key=lambda row: int(row["localPointIndex"]))]
 					end_ordinal = int(transformed_rows[-1]["scheduledSessionOrdinal"])
-					width = int(transform[-1]) if transform != "E01" else 1
+					width = TRANSFORM_WIDTHS[transform]
 					complete = _contiguous_tail(ordered_raw, width)
 					if transform == "E01":
 						expected = raw[-1]
