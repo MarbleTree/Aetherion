@@ -895,6 +895,24 @@ def _scheduled_series(rows: list[dict], key_fields: tuple[str, ...], x_key: str,
 	return [indexed.get(x) for x in full_x]
 
 
+def _variant_event_markers(fixture: str, variant: str, annotations: list[dict],
+						   date_to_ordinal: dict[str, int]) -> list[tuple[int, str, str]]:
+	styles = {
+		"missing-scheduled-observation": ("D180 missing scheduled observation", "--"),
+		"delayed-availability": ("D249 delayed availability", "-."),
+	}
+	markers = []
+	for row in annotations:
+		if (row["fixtureId"], row["variantId"]) != (fixture, variant) or row["eventType"] not in styles:
+			continue
+		ordinal = int(row["scheduledEventOrdinal"])
+		if date_to_ordinal.get(row["eventDate"]) != ordinal:
+			raise ValueError(f"D10 event date/ordinal mismatch for {fixture}/{variant} at {ordinal}")
+		label, linestyle = styles[row["eventType"]]
+		markers.append((ordinal, label, linestyle))
+	return sorted(markers)
+
+
 def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordinal: dict[str, int]) -> list[dict]:
 	import matplotlib
 	matplotlib.use("Agg")
@@ -902,6 +920,15 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 	from matplotlib.lines import Line2D
 
 	charts = []
+	event_annotations = tables["D10_selected_annotations.csv"]
+	event_handles = [Line2D([0], [0], color="#444444", linestyle="--", linewidth=0.8,
+							label="D180 missing scheduled observation"),
+				 Line2D([0], [0], color="#444444", linestyle="-.", linewidth=0.8,
+							label="D249 delayed availability")]
+	def draw_variant_events(ax, fixture: str, variant: str) -> None:
+		for ordinal, _, linestyle in _variant_event_markers(fixture, variant, event_annotations, date_to_ordinal):
+			ax.axvline(ordinal, color="#444444", linestyle=linestyle, linewidth=0.8, alpha=0.75)
+
 	def record(filename: str, source_tables: list[str], figure) -> None:
 		path = output_dir / filename
 		figure.savefig(path, dpi=150, bbox_inches="tight", metadata={"Software": "CP2.1 research-only"})
@@ -944,6 +971,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 			for (window, transform), date in warmups.items():
 				if date not in (NULL, ""):
 					ax.axvline(date_to_ordinal[date], color=WINDOW_COLORS[window], linestyle=":", linewidth=0.45, alpha=0.25)
+			draw_variant_events(ax, fixture, variant)
 			ax.set_title(f"{fixture} / {variant}", fontsize=9)
 			ax.grid(True, alpha=0.2)
 			if j == 0:
@@ -955,12 +983,11 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 	fig.legend(handles=window_handles + transform_handles, loc="upper center", ncol=8, title="Window color / transformation line style")
 	boundary_handles = [Line2D([0], [0], color="black", linewidth=0.8, label="Fitting start"),
 						Line2D([0], [0], color="black", linestyle=":", linewidth=0.8, label="External warm-up start"),
-						Line2D([0], [0], color="#444444", linestyle="--", linewidth=0.8,
-							   label="D180 omission / D249 delayed admission")]
+						*event_handles]
 	fig.legend(handles=boundary_handles, loc="upper right", ncol=1, title="Vertical boundaries")
 	fig.suptitle("Terminal-origin fitting inputs and transformed levels; solid vertical=fit start, dotted vertical=external warm-up start", y=1.01)
 	fig.tight_layout(rect=(0, 0, 1, 0.985))
-	record("waveform_levels.png", ["waveform_levels.csv"], fig)
+	record("waveform_levels.png", ["waveform_levels.csv", "D10_selected_annotations.csv"], fig)
 
 	fig, axes = plt.subplots(6, 3, figsize=(18, 22), sharex=True)
 	for i, fixture in enumerate(FIXTURES):
@@ -976,15 +1003,16 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 						ax.plot([int(r["scheduledSessionOrdinal"]) for r in series], [float(r["value"]) for r in series],
 								color=WINDOW_COLORS[window], linestyle=TRANSFORM_STYLES[transform], linewidth=0.7)
 			ax.axhline(0, color="black", linewidth=0.5)
+			draw_variant_events(ax, fixture, variant)
 			ax.set_title(f"{fixture} / {variant}", fontsize=9)
 			ax.grid(True, alpha=0.2)
-			if j == 0: ax.set_ylabel("Residual (source units)")
+			if j == 0: ax.set_ylabel("Residual (USD/normalized-adjusted-close)")
 			if i == 5: ax.set_xlabel("Scheduled-session ordinal")
 	fig.suptitle("Endpoint-aligned residuals (D09); gaps remain unavailable", y=1.005)
-	fig.legend(handles=window_handles + transform_handles, loc="upper center", ncol=8,
+	fig.legend(handles=window_handles + transform_handles + event_handles, loc="upper center", ncol=10,
 			   title="Window color / transformation line style")
 	fig.tight_layout(rect=(0, 0, 1, 0.985))
-	record("waveform_residuals.png", ["waveform_residuals.csv"], fig)
+	record("waveform_residuals.png", ["waveform_residuals.csv", "D10_selected_annotations.csv"], fig)
 
 	for domain, filename in (("FirstDifferences", "first_differences.png"),
 							 ("SecondDifferences", "second_differences.png")):
@@ -1004,15 +1032,16 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 									[float(r["value"]) for r in series], color=WINDOW_COLORS[window],
 									linestyle=TRANSFORM_STYLES[transform], linewidth=0.65)
 				ax.axhline(0, color="black", linewidth=0.5)
+				draw_variant_events(ax, fixture, variant)
 				ax.set_title(f"{fixture} / {variant}", fontsize=9)
 				ax.grid(True, alpha=0.2)
-				if j == 0: ax.set_ylabel("Difference (source units)")
+				if j == 0: ax.set_ylabel("Difference (USD/normalized-adjusted-close)")
 				if i == 5: ax.set_xlabel("Scheduled-session ordinal")
 		fig.suptitle(f"{domain} (D09 selective evidence); gaps remain unavailable", y=1.005)
-		fig.legend(handles=window_handles + transform_handles, loc="upper center", ncol=8,
+		fig.legend(handles=window_handles + transform_handles + event_handles, loc="upper center", ncol=10,
 				   title="Window color / transformation line style")
 		fig.tight_layout(rect=(0, 0, 1, 0.985))
-		record(filename, ["waveform_differences.csv"], fig)
+		record(filename, ["waveform_differences.csv", "D10_selected_annotations.csv"], fig)
 
 	d03 = tables["D03_selected_metrics.csv"]
 	metric_axes = ((METRIC_MEAN, "Mean (USD/normalized-adjusted-close)"),
@@ -1084,7 +1113,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 		ax.axhline(0, color="black", linewidth=0.5)
 		ax.set_title(f"{fixture} / baseline / population SD", fontsize=9)
 		ax.grid(True, alpha=0.2)
-		ax.set_ylabel("W-alt minus W02 (source units)")
+		ax.set_ylabel("W-alt minus W02 (USD/normalized-adjusted-close)")
 		if i == 5: ax.set_xlabel("Scheduled candidate index")
 	window_handles_c02 = [Line2D([0], [0], color=alternate_colors[w], label=f"alternate {w}; ref W02")
 						  for w in ("W01", "W03", "W04")]
@@ -1115,7 +1144,7 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 			ax.axhline(0, color="black", linewidth=0.5)
 			ax.set_title(f"{fixture} / {role}; E01", fontsize=8)
 			ax.grid(True, alpha=0.2)
-			if j == 0: ax.set_ylabel("Mean signed common-coordinate difference (source units)")
+			if j == 0: ax.set_ylabel("Mean signed common-coordinate difference (USD/normalized-adjusted-close)")
 			if i == 5: ax.set_xlabel("Scheduled candidate index")
 	fig.legend(handles=window_handles_c02 + [Line2D([0], [0], color="black", linestyle=domain_styles[d], label=d)
 											for d in DOMAIN_ORDER], loc="upper center", ncol=7)

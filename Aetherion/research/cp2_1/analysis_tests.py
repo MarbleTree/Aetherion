@@ -58,6 +58,22 @@ class MathematicalControlTests(unittest.TestCase):
 
 
 class EvidenceHandlingTests(unittest.TestCase):
+	def test_d09_chart_event_markers_follow_d10_variant_and_session_mapping(self):
+		annotations = [
+			{"fixtureId": "L04", "variantId": "compressed-d180", "eventType": "missing-scheduled-observation",
+			 "scheduledEventOrdinal": "180", "eventDate": "2022-09-21"},
+			{"fixtureId": "L04", "variantId": "delayed-d249", "eventType": "delayed-availability",
+			 "scheduledEventOrdinal": "249", "eventDate": "2022-12-29"},
+		]
+		date_to_ordinal = {"2022-09-21": 180, "2022-12-29": 249}
+		self.assertEqual([(180, "D180 missing scheduled observation", "--")],
+						 analysis._variant_event_markers("L04", "compressed-d180", annotations, date_to_ordinal))
+		self.assertEqual([(249, "D249 delayed availability", "-.")],
+						 analysis._variant_event_markers("L04", "delayed-d249", annotations, date_to_ordinal))
+		self.assertEqual([], analysis._variant_event_markers("L04", "baseline", annotations, date_to_ordinal))
+		with self.assertRaisesRegex(ValueError, "date/ordinal mismatch"):
+			analysis._variant_event_markers("L04", "compressed-d180", annotations, {"2022-09-21": 179})
+
 	def test_schema_provenance_binds_historical_hash_and_committed_bytes_separately(self):
 		compact = {"schemaSha256": analysis.extraction.HISTORICAL_SCHEMA_SHA256}
 		d11_summary = {"schemaIdentity": {
