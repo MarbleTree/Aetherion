@@ -1305,9 +1305,12 @@ def _publish_staging_directory(staging: Path, output: Path) -> None:
 def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, ledger: Path,
 				 source_fixtures: Path, output: Path, compact_manifest_path: Path,
 				 d11_summary_path: Path, committed_schema_path: Path, d11_schema_path: Path,
-				 original_verification_seconds: float, d11_verification_seconds: float) -> dict:
+				 original_verification_seconds: float, d11_verification_seconds: float,
+				 report_copy_path: Path) -> dict:
 	if output.exists():
 		raise ValueError(f"analysis output destination already exists: {output}")
+	if report_copy_path.exists():
+		raise ValueError(f"scientific report destination already exists: {report_copy_path}")
 	implementation = _clean_git_provenance()
 	tooling = _implementation_inventory()
 	input_started = time.perf_counter()
@@ -1434,19 +1437,31 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 					   report_summary, tables, charts, checks, {})
 		report_digest, report_bytes = sha256_file(staging / "A2_1_2_2A_3_3_CP2_1_MATHEMATICAL_CONTROL_SIGNALS.md")
 		provenance["report"].update({"sha256": report_digest, "bytes": report_bytes,
-									 "scientificReportAssociation": analysis_identity})
+									 "scientificReportAssociation": analysis_identity,
+									 "copyRelativePath": report_copy_path.relative_to(REPO_ROOT).as_posix(),
+									 "copySha256": report_digest, "copyBytes": report_bytes})
 		manifest_path = staging / "analysis_manifest.v1.json"
 		manifest_path.write_text(json.dumps(provenance, ensure_ascii=False, sort_keys=True,
 											indent=2, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
 		# Re-read all staged output bindings before the atomic directory publication.
-		verify_analysis_output(staging)
+		verify_analysis_output(staging, verify_external_report=False)
 		_publish_staging_directory(staging, output)
+		copy_published = False
+		try:
+			_atomic_write_bytes(report_copy_path, (output / provenance["report"]["path"]).read_bytes())
+			copy_published = True
+			verify_analysis_output(output)
+		except Exception:
+			if not copy_published and output.exists():
+				shutil.rmtree(output)
+			raise
 		return {"analysisIdentity": analysis_identity, "publishedOutput": str(output),
 				"tableCount": len(table_files), "chartCount": len(charts),
 				"tableBytes": provenance["resourceObservations"]["tableBytes"],
 				"chartBytes": provenance["resourceObservations"]["chartBytes"],
 				"manifestBytes": (output / "analysis_manifest.v1.json").stat().st_size,
-				"reportSha256": report_digest, "d09QueryCalls": d09_diagnostics["queryCalls"],
+				"reportSha256": report_digest, "scientificReportCopy": str(report_copy_path),
+				"d09QueryCalls": d09_diagnostics["queryCalls"],
 				"analysisElapsedSeconds": analysis_elapsed, "chartGenerationElapsedSeconds": chart_elapsed}
 	except Exception:
 		if staging.exists():
