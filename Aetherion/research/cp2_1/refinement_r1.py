@@ -568,11 +568,11 @@ def _render_report(path: Path, identity: str, verification: dict, checks: list[d
 		raise ValueError(f"R1 waveform check inventory/status counts differ from the accepted D09 point inventory: {counts}")
 	lines = [
 		"# Aetherion A2.1.2.2a.3.3 CP2.1 R1 — Mathematical Control Investigation Refinement", "",
-		f"**R1 refinement identity:** `{identity}`  ",
-		f"**Original CP2.1 analysis identity (preserved):** `{ORIGINAL_ANALYSIS_IDENTITY}`  ",
-		f"**Starting CP2.1 implementation revision:** `{source_revision['revision']}`  ",
-		f"**Predeclared expectations revision:** `{EXPECTATIONS_REVISION}`  ",
-		f"**Accepted D01–D10 identity:** `{ORIGINAL_IDENTITY}`  ",
+		f"**R1 refinement identity:** `{identity}`<br>",
+		f"**Original CP2.1 analysis identity (preserved):** `{ORIGINAL_ANALYSIS_IDENTITY}`<br>",
+		f"**Starting CP2.1 implementation revision:** `{source_revision['revision']}`<br>",
+		f"**Predeclared expectations revision:** `{EXPECTATIONS_REVISION}`<br>",
+		f"**Accepted D01–D10 identity:** `{ORIGINAL_IDENTITY}`<br>",
 		f"**Accepted D11 identity:** `{D11_IDENTITY}`", "",
 		"This is a separately versioned descriptive refinement over the accepted CP1 evidence. It does not replace the original CP2.1 report, manifest, tables, charts, or inputs. No production numerical execution, evidence regeneration, forecasting, or selection was performed.", "",
 		"## Input integrity and scope", "",
