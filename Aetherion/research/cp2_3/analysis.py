@@ -923,7 +923,7 @@ def _render_charts(tables: dict[str, list[dict]], staging: Path) -> list[dict]:
 			ax.plot(x, [float(row["sourceValue"]) for row in rows], color="black", linewidth=.8, label="total source")
 			for component, color in (("trend", "#1f77b4"), ("periodic", "#ff7f0e"), ("irregular", "#2ca02c"),
 									 ("event150", "#d62728"), ("event163", "#9467bd")):
-				vals = [float(row[f"{component}Component"]) for row in rows]
+				vals = [float(row[component]) for row in rows]
 				if any(value != 0 for value in vals):
 					ax.plot(x, vals, color=color, linewidth=.75, label=component)
 			ax.set_title(f"{fixture} / {variant}", fontsize=8)
