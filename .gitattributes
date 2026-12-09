@@ -8,6 +8,25 @@
 /Aetherion/docs/evidence/**/*.raw -text
 /Aetherion/docs/A2_1_2_2A_3_3_CP2_1_MATHEMATICAL_CONTROL_SIGNALS.md text eol=lf
 /Aetherion/docs/A2_1_2_2A_3_3_CP2_2_TRANSIENT_AND_PERSISTENT_LOCAL_DYNAMICS.md text eol=lf
+# Preserve manifest-bound CP2.2 R1 report bytes.
+/Aetherion/docs/A2_1_2_2A_3_3_CP2_2_R1_REFINEMENT.md text eol=lf
+# Preserve manifest-bound CP2.1 R1 report bytes.
+/Aetherion/docs/A2_1_2_2A_3_3_CP2_1_R1_MATHEMATICAL_CONTROL_SIGNALS.md text eol=lf
+
+# Preserve accepted research implementation byte representations.
+/Aetherion/research/cp2_1/analysis.py text eol=crlf
+/Aetherion/research/cp2_1/analysis_tests.py text eol=crlf
+/Aetherion/research/cp2_1/analysis_schema.v1.json text eol=crlf
+/Aetherion/research/cp2_1/requirements.txt text eol=crlf
+/Aetherion/research/cp2_1/refinement_r1.py text eol=crlf
+/Aetherion/research/cp2_1/refinement_r1_tests.py text eol=crlf
+/Aetherion/research/cp2_1/refinement_r1_schema.v1.json text eol=crlf
+/Aetherion/research/cp2_2/analysis.py text eol=crlf
+/Aetherion/research/cp2_2/analysis_tests.py text eol=crlf
+/Aetherion/research/cp2_2/analysis_schema.v1.json text eol=crlf
+/Aetherion/research/cp2_2/refinement_r1.py text eol=crlf
+/Aetherion/research/cp2_2/refinement_r1_tests.py text eol=crlf
+/Aetherion/research/cp2_2/refinement_r1_schema.v1.json text eol=crlf
 
 # Frozen source and preflight bundles are themselves checksum-bound byte inventories.
 /Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures/** -text !eol
