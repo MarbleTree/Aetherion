@@ -649,5 +649,184 @@ class DerivedIntegrityTests(unittest.TestCase):
 			self._run_full_verification_fixture("report")
 
 
+class C03CommittedVerificationTests(unittest.TestCase):
+	def setUp(self):
+		self.scratch = Path(tempfile.mkdtemp(prefix="extraction-c03-accepted-", dir=SCRIPT_DIR))
+		self.evidence_root = SCRIPT_DIR.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1"
+
+	def tearDown(self):
+		shutil.rmtree(self.scratch, ignore_errors=True)
+
+	def _binding_fixture(self):
+		compact_summary = json.loads((self.evidence_root / "c03_agreement_manifest_summary.v1.json").read_text(
+			encoding="utf-8"))
+		report_summary = json.loads((self.evidence_root / "c03_agreement_report_summary.v1.json").read_text(
+			encoding="utf-8"))
+		original_compact = json.loads((self.evidence_root / "derived_extraction_manifest.v1.json").read_text(
+			encoding="utf-8"))
+		selected = [(f"L{family:02}", variant) for family in range(1, 16)
+			for variant in ("baseline", "compressed-d180", "delayed-d249")]
+		manifest = {
+			"agreementExtractionIdentity": extraction.C03_ACCEPTED_COMPLETE_IDENTITY,
+			"originalExtractionIdentity": extraction.C03_ACCEPTED_ORIGINAL_IDENTITY,
+			"originalExternalManifestSha256": original_compact["acceptedInput"]["fullExternalManifestSha256"],
+			"acceptedLedgerSha256": extraction.LEDGER_SHA256,
+			"acceptedStudyIdentity": compact_summary["acceptedInput"]["studyIdentity"],
+			"derivationImplementationSha256": extraction.C03_ACCEPTED_DERIVATION_SHA256,
+			"schemaSha256": extraction.C03_ACCEPTED_SCHEMA_SHA256,
+			"selectedExperiments": [list(item) for item in selected],
+			"inputManifestInventory": [],
+			"outputFiles": copy.deepcopy(compact_summary["outputFiles"]),
+		}
+		manifest["report"] = copy.deepcopy(compact_summary["externalReport"])
+		report = {
+			"schema": "aetherion.a2.long-history-c03-agreement-extraction-report.v1",
+			"schemaVersion": 1,
+			"agreementExtractionIdentity": extraction.C03_ACCEPTED_COMPLETE_IDENTITY,
+			"selectedExperiments": [list(item) for item in selected],
+			"rowCount": extraction.C03_ACCEPTED_ROWS,
+			"datasetBytes": extraction.C03_ACCEPTED_DATASET_BYTES,
+			"acceptedD06RowsReconciled": extraction.C03_ACCEPTED_ROWS,
+		}
+		output_entry = copy.deepcopy(compact_summary["outputFiles"][0])
+		original_inventory = original_compact["acceptedInput"]
+		return {
+			"manifest": manifest,
+			"report": report,
+			"output_entry": output_entry,
+			"compact_summary": compact_summary,
+			"report_summary": report_summary,
+			"external_manifest_sha256": extraction.C03_ACCEPTED_MANIFEST_SHA256,
+			"external_manifest_bytes": extraction.C03_ACCEPTED_MANIFEST_BYTES,
+			"external_report_sha256": extraction.C03_ACCEPTED_REPORT_SHA256,
+			"external_report_bytes": extraction.C03_ACCEPTED_REPORT_BYTES,
+			"selected": selected,
+			"accepted_order": selected,
+			"schema_digest": extraction.C03_ACCEPTED_SCHEMA_SHA256,
+			"input_manifest_inventory_sha256": original_inventory["inputManifestInventorySha256"],
+			"input_segment_count": original_inventory["inputSegmentDescriptorCount"],
+			"expected_rows": extraction.C03_ACCEPTED_ROWS,
+			"original_compact": original_compact,
+		}
+
+	def _validate(self, fixture):
+		return extraction._validate_c03_accepted_complete_binding(**fixture)
+
+	def test_committed_complete_manifest_and_report_binding_passes(self):
+		self._validate(self._binding_fixture())
+
+	def test_unrecognized_committed_manifest_summary_version_is_rejected(self):
+		fixture = self._binding_fixture()
+		fixture["compact_summary"]["schemaVersion"] = 2
+		with self.assertRaisesRegex(extraction.ExtractionError, "manifest summary schema or version"):
+			self._validate(fixture)
+
+	def test_internally_consistent_but_nonaccepted_identity_is_rejected(self):
+		fixture = self._binding_fixture()
+		manifest = fixture["manifest"]
+		manifest["derivationImplementationSha256"] = "f" * 64
+		basis = {key: value for key, value in manifest.items()
+			if key not in ("agreementExtractionIdentity", "report")}
+		manifest["agreementExtractionIdentity"] = extraction.C03_AGREEMENT_SCHEMA + ":" + extraction.sha256_bytes(
+			extraction.canonical_json(basis).encode("utf-8"))
+		fixture["report"]["agreementExtractionIdentity"] = manifest["agreementExtractionIdentity"]
+		self.assertEqual(manifest["agreementExtractionIdentity"],
+			extraction.C03_AGREEMENT_SCHEMA + ":" + extraction.sha256_bytes(
+				extraction.canonical_json(basis).encode("utf-8")))
+		with self.assertRaisesRegex(extraction.ExtractionError, "accepted complete extraction"):
+			self._validate(fixture)
+
+	def test_external_manifest_digest_must_match_committed_summary(self):
+		fixture = self._binding_fixture()
+		fixture["external_manifest_sha256"] = "0" * 64
+		with self.assertRaisesRegex(extraction.ExtractionError, "external C03 manifest digest"):
+			self._validate(fixture)
+
+	def test_external_report_digest_must_match_committed_summary(self):
+		fixture = self._binding_fixture()
+		fixture["external_report_sha256"] = "0" * 64
+		with self.assertRaisesRegex(extraction.ExtractionError, "external C03 report digest"):
+			self._validate(fixture)
+
+	def test_dataset_digest_association_must_match_committed_summary(self):
+		fixture = self._binding_fixture()
+		fixture["output_entry"]["sha256"] = "0" * 64
+		with self.assertRaisesRegex(extraction.ExtractionError, "dataset digest, size, or row count"):
+			self._validate(fixture)
+
+	def test_historical_derivation_provenance_must_match_without_current_digest_equality(self):
+		fixture = self._binding_fixture()
+		fixture["manifest"]["derivationImplementationSha256"] = "0" * 64
+		with self.assertRaisesRegex(extraction.ExtractionError, "historical derivation or schema provenance"):
+			self._validate(fixture)
+		self.assertNotEqual(extraction.C03_ACCEPTED_DERIVATION_SHA256, extraction._implementation_digest())
+
+	def test_complete_verification_rejects_incomplete_experiment_inventory(self):
+		fixture = self._binding_fixture()
+		fixture["selected"] = fixture["selected"][:-1]
+		with self.assertRaisesRegex(extraction.ExtractionError, "complete experiment inventory"):
+			self._validate(fixture)
+
+	def test_representative_output_requires_explicit_internal_consistency_mode(self):
+		output = self.scratch / "representative"
+		output.mkdir()
+		dataset_path = output / extraction.C03_AGREEMENT_DATASET
+		with dataset_path.open("w", encoding="utf-8", newline="") as stream:
+			csv.writer(stream, lineterminator="\n").writerow(extraction.C03_AGREEMENT_COLUMNS)
+		input_inventory = [{"fixtureId": "L01", "variantId": "baseline", "segments": []}]
+		inventory = {"experiments": [{"fixtureId": "L01", "variantId": "baseline", "candidateCount": 0}]}
+		ledger = SimpleNamespace(data={"studyIdentity": "66e634c14a1a52f5efe729baf667e12491360d764df4f74b27eb6c4e256673b9"})
+		original_compact = json.loads((self.evidence_root / "derived_extraction_manifest.v1.json").read_text(
+			encoding="utf-8"))
+		selected = [["L01", "baseline"]]
+		report = {
+			"schema": "aetherion.a2.long-history-c03-agreement-extraction-report.v1",
+			"schemaVersion": 1,
+			"agreementExtractionIdentity": "pending",
+			"selectedExperiments": selected,
+			"rowCount": 0,
+			"datasetBytes": dataset_path.stat().st_size,
+			"acceptedD06RowsReconciled": 0,
+		}
+		manifest = {
+			"schema": extraction.C03_AGREEMENT_SCHEMA,
+			"schemaVersion": extraction.C03_AGREEMENT_SCHEMA_VERSION,
+			"originalExtractionIdentity": extraction.C03_ACCEPTED_ORIGINAL_IDENTITY,
+			"originalExternalManifestSha256": original_compact["acceptedInput"]["fullExternalManifestSha256"],
+			"acceptedLedgerSha256": extraction.LEDGER_SHA256,
+			"acceptedStudyIdentity": ledger.data["studyIdentity"],
+			"derivationImplementationSha256": "representative-derivation",
+			"schemaSha256": extraction._validate_c03_schema(),
+			"selectedExperiments": selected,
+			"inputManifestInventory": input_inventory,
+			"extractionParameters": {},
+			"outputFiles": [{"path": extraction.C03_AGREEMENT_DATASET,
+				"sha256": extraction.file_sha256(dataset_path), "bytes": dataset_path.stat().st_size, "rowCount": 0}],
+		}
+		manifest["agreementExtractionIdentity"] = extraction.C03_AGREEMENT_SCHEMA + ":" + extraction.sha256_bytes(
+			extraction.canonical_json(manifest).encode("utf-8"))
+		report["agreementExtractionIdentity"] = manifest["agreementExtractionIdentity"]
+		report_path = output / "c03_agreement_report.v1.json"
+		report_path.write_text(extraction.canonical_json(report) + "\n", encoding="utf-8")
+		manifest["report"] = {"path": report_path.name, "sha256": extraction.file_sha256(report_path),
+			"bytes": report_path.stat().st_size}
+		(output / "c03_agreement_manifest.v1.json").write_text(
+			extraction.canonical_json(manifest) + "\n", encoding="utf-8")
+		args = (output, self.scratch / "original", self.scratch, self.scratch,
+			self.scratch, self.scratch / "ledger.json")
+		with patch.object(extraction, "_verify_derived_evidence",
+				return_value={"verifiedExtractionIdentity": extraction.C03_ACCEPTED_ORIGINAL_IDENTITY}), \
+			patch.object(extraction, "validate_inputs", return_value=(inventory, ledger, extraction.LEDGER_SHA256)), \
+			patch.object(extraction, "_manifest_inventory", return_value=input_inventory), \
+			patch.object(extraction, "_reconcile_c03_with_d06", return_value=0):
+			with self.assertRaisesRegex(extraction.ExtractionError, "accepted complete extraction"):
+				extraction._verify_c03_agreement_evidence(*args)
+			result = extraction._verify_c03_agreement_evidence(*args,
+				verification_mode="internal-consistency")
+		self.assertFalse(result["acceptedComplete"])
+		self.assertEqual("internal-consistency", result["verificationMode"])
+		self.assertEqual(1, result["selectedExperimentCount"])
+
+
 if __name__ == "__main__":
 	unittest.main()

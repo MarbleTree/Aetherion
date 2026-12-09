@@ -113,6 +113,26 @@ DATASET_FILES = {
 C03_AGREEMENT_SCHEMA = "aetherion.a2.long-history-c03-agreement-extraction.v1"
 C03_AGREEMENT_SCHEMA_VERSION = 1
 C03_AGREEMENT_DATASET = "D11_c03_agreement_predicates.csv"
+C03_COMMITTED_MANIFEST_SCHEMA = "aetherion.a2.long-history-c03-agreement-committed-manifest.v1"
+C03_COMMITTED_REPORT_SCHEMA = "aetherion.a2.long-history-c03-agreement-committed-report.v1"
+C03_ACCEPTED_COMPLETE_IDENTITY = (
+	"aetherion.a2.long-history-c03-agreement-extraction.v1:"
+	"a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d")
+C03_ACCEPTED_ORIGINAL_IDENTITY = (
+	"aetherion.a2.long-history-scientific-extraction.v1:"
+	"99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118")
+C03_ACCEPTED_MANIFEST_SHA256 = "d0076adcfe862a5b10766b0ed58a5141abce78a0ec67fbc82352287f4061e667"
+C03_ACCEPTED_MANIFEST_BYTES = 214055
+C03_ACCEPTED_REPORT_SHA256 = "cd935ec866eb905fb78d2ea46269e7f867828796ecc63244f8f9035829b91173"
+C03_ACCEPTED_REPORT_BYTES = 2638
+C03_ACCEPTED_DERIVATION_SHA256 = "7c784bff27b2893403b39258f082cb79575cc748ba9a3cb046b6acc1a1dac572"
+C03_ACCEPTED_SCHEMA_SHA256 = "b533a7ccfe820feea8a37017dcbb854c9c0b537ab6f60b15736fabcb05169959"
+C03_ACCEPTED_SELECTED_EXPERIMENTS_SHA256 = "03183a72f49d4f2a29604c65cb5e9f516a0d957a7821abd69a74232e6ed080a6"
+C03_ACCEPTED_INPUT_MANIFESTS_SHA256 = "34ffb5c70ce6861927c6c7b44179e639abfa3670a61f55ac5550f29a476fef58"
+C03_ACCEPTED_INPUT_SEGMENT_COUNT = 1125
+C03_ACCEPTED_DATASET_SHA256 = "97a10a08acc3e78e4da57e0637049de6c23aeb5afd6294f3cc747071ba7a1265"
+C03_ACCEPTED_DATASET_BYTES = 73246551
+C03_ACCEPTED_ROWS = 99360
 C03_AGREEMENT_COLUMNS = (
 	"fixtureId", "variantId", "manifestIdentity", "scheduleOrdinal", "sessionDate",
 	"sourceSegmentName", "sourceSegmentSha256", "referenceWindow", "alternateWindow",
@@ -1275,6 +1295,14 @@ def _c03_schema_path():
 	return Path(__file__).parent.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1" / "c03_agreement_schema.v1.json"
 
 
+def _c03_committed_manifest_summary_path():
+	return Path(__file__).parent.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1" / "c03_agreement_manifest_summary.v1.json"
+
+
+def _c03_committed_report_summary_path():
+	return Path(__file__).parent.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1" / "c03_agreement_report_summary.v1.json"
+
+
 def _validate_schema():
 	path = _schema_path()
 	try:
@@ -1814,8 +1842,142 @@ def _derive_c03_agreement_evidence(output_directory, original_output, source_dir
 		"resources": result["report"]["resources"]}
 
 
+def _validate_c03_accepted_complete_binding(manifest, report, output_entry,
+		compact_summary, report_summary, external_manifest_sha256, external_manifest_bytes,
+		external_report_sha256, external_report_bytes, selected, accepted_order,
+		schema_digest, input_manifest_inventory_sha256, input_segment_count,
+		expected_rows, original_compact):
+	if (compact_summary.get("schema"), compact_summary.get("schemaVersion")) != (
+		C03_COMMITTED_MANIFEST_SCHEMA, 1):
+		raise ExtractionError("committed C03 manifest summary schema or version is not recognized")
+	if (report_summary.get("schema"), report_summary.get("schemaVersion")) != (
+		C03_COMMITTED_REPORT_SCHEMA, 1):
+		raise ExtractionError("committed C03 report summary schema or version is not recognized")
+	if compact_summary.get("agreementExtractionIdentity") != C03_ACCEPTED_COMPLETE_IDENTITY:
+		raise ExtractionError("committed C03 manifest summary does not name the accepted complete identity")
+	if manifest.get("agreementExtractionIdentity") != C03_ACCEPTED_COMPLETE_IDENTITY:
+		raise ExtractionError("C03 output identity is not the accepted complete extraction")
+	if (manifest.get("originalExtractionIdentity"), manifest.get("originalExternalManifestSha256")) != (
+		C03_ACCEPTED_ORIGINAL_IDENTITY,
+		original_compact.get("acceptedInput", {}).get("fullExternalManifestSha256")):
+		raise ExtractionError("C03 output does not match the accepted original extraction identity")
+	if (manifest.get("derivationImplementationSha256"), manifest.get("schemaSha256")) != (
+		C03_ACCEPTED_DERIVATION_SHA256, C03_ACCEPTED_SCHEMA_SHA256):
+		raise ExtractionError("C03 historical derivation or schema provenance differs from the accepted binding")
+	if schema_digest != C03_ACCEPTED_SCHEMA_SHA256:
+		raise ExtractionError("current C03 schema digest differs from the accepted binding")
+	if (external_manifest_sha256, external_manifest_bytes) != (
+		C03_ACCEPTED_MANIFEST_SHA256, C03_ACCEPTED_MANIFEST_BYTES):
+		raise ExtractionError("external C03 manifest digest or byte size differs from the accepted binding")
+	if compact_summary.get("externalManifest") != {
+		"path": "c03_agreement_manifest.v1.json",
+		"sha256": C03_ACCEPTED_MANIFEST_SHA256,
+		"bytes": C03_ACCEPTED_MANIFEST_BYTES,
+	}:
+		raise ExtractionError("committed C03 manifest summary external manifest binding differs")
+	if (external_report_sha256, external_report_bytes) != (
+		C03_ACCEPTED_REPORT_SHA256, C03_ACCEPTED_REPORT_BYTES):
+		raise ExtractionError("external C03 report digest or byte size differs from the accepted binding")
+	if compact_summary.get("externalReport") != {
+		"path": "c03_agreement_report.v1.json",
+		"sha256": C03_ACCEPTED_REPORT_SHA256,
+		"bytes": C03_ACCEPTED_REPORT_BYTES,
+	}:
+		raise ExtractionError("committed C03 manifest summary external report binding differs")
+	if compact_summary.get("schemaIdentity") != {
+		"schema": C03_AGREEMENT_SCHEMA,
+		"schemaSha256": C03_ACCEPTED_SCHEMA_SHA256,
+		"schemaFile": "c03_agreement_schema.v1.json",
+	}:
+		raise ExtractionError("committed C03 manifest summary schema digest binding differs")
+	if compact_summary.get("originalCp1Extraction") != {
+		"identity": C03_ACCEPTED_ORIGINAL_IDENTITY,
+		"externalManifestSha256": original_compact.get("acceptedInput", {}).get("fullExternalManifestSha256"),
+	}:
+		raise ExtractionError("committed C03 manifest summary original extraction binding differs")
+	accepted_input = compact_summary.get("acceptedInput", {})
+	if not isinstance(accepted_input, dict):
+		raise ExtractionError("committed C03 manifest summary accepted input inventory is malformed")
+	selected_digest = sha256_bytes(canonical_json([list(item) for item in selected]).encode("utf-8"))
+	if (accepted_input.get("ledgerSha256"), accepted_input.get("studyIdentity"),
+			accepted_input.get("experimentCount"), accepted_input.get("inputManifestInventorySha256"),
+			accepted_input.get("inputSegmentDescriptorCount"),
+			accepted_input.get("selectedExperimentInventorySha256")) != (
+		LEDGER_SHA256, "66e634c14a1a52f5efe729baf667e12491360d764df4f74b27eb6c4e256673b9",
+		45, C03_ACCEPTED_INPUT_MANIFESTS_SHA256, C03_ACCEPTED_INPUT_SEGMENT_COUNT,
+		C03_ACCEPTED_SELECTED_EXPERIMENTS_SHA256):
+		raise ExtractionError("committed C03 manifest summary accepted input inventory differs")
+	if (selected != accepted_order or len(selected) != 45
+			or selected_digest != C03_ACCEPTED_SELECTED_EXPERIMENTS_SHA256):
+		raise ExtractionError("C03 output does not contain the accepted complete experiment inventory")
+	if (input_manifest_inventory_sha256, input_segment_count) != (
+		C03_ACCEPTED_INPUT_MANIFESTS_SHA256, C03_ACCEPTED_INPUT_SEGMENT_COUNT):
+		raise ExtractionError("C03 output accepted manifest or segment inventory differs")
+	if (manifest.get("acceptedLedgerSha256"), manifest.get("acceptedStudyIdentity")) != (
+		LEDGER_SHA256, accepted_input["studyIdentity"]):
+		raise ExtractionError("C03 output accepted ledger or study identity differs")
+	if output_entry != {
+		"path": C03_AGREEMENT_DATASET,
+		"sha256": C03_ACCEPTED_DATASET_SHA256,
+		"bytes": C03_ACCEPTED_DATASET_BYTES,
+		"rowCount": C03_ACCEPTED_ROWS,
+	}:
+		raise ExtractionError("C03 output dataset digest, size, or row count differs from the accepted binding")
+	if compact_summary.get("outputFiles") != [output_entry]:
+		raise ExtractionError("committed C03 manifest summary dataset association differs")
+	if expected_rows != C03_ACCEPTED_ROWS:
+		raise ExtractionError("C03 output structural row count differs from the accepted complete inventory")
+	if report.get("selectedExperiments") != [list(item) for item in selected]:
+		raise ExtractionError("C03 report selected experiment inventory differs from its manifest")
+	if (report.get("rowCount"), report.get("datasetBytes"), report.get("acceptedD06RowsReconciled")) != (
+		C03_ACCEPTED_ROWS, C03_ACCEPTED_DATASET_BYTES, C03_ACCEPTED_ROWS):
+		raise ExtractionError("C03 report counts differ from the accepted complete inventory")
+	if report_summary.get("agreementExtractionIdentity") != C03_ACCEPTED_COMPLETE_IDENTITY:
+		raise ExtractionError("committed C03 report summary identity differs from the accepted binding")
+	if report_summary.get("compactManifest") != "c03_agreement_manifest_summary.v1.json":
+		raise ExtractionError("committed C03 report summary compact manifest association differs")
+	if report_summary.get("externalManifest") != {
+		"sha256": compact_summary["externalManifest"]["sha256"],
+		"bytes": compact_summary["externalManifest"]["bytes"],
+	}:
+		raise ExtractionError("committed C03 report summary manifest digest association differs")
+	if report_summary.get("externalReport") != {
+		"sha256": compact_summary["externalReport"]["sha256"],
+		"bytes": compact_summary["externalReport"]["bytes"],
+	}:
+		raise ExtractionError("committed C03 report summary report digest association differs")
+	if report_summary.get("preservation") != {
+		"originalExtractionIdentity": C03_ACCEPTED_ORIGINAL_IDENTITY,
+		"originalDerivedCsvBytes": 1509068518,
+		"originalDerivedCsvRows": 2617590,
+		"originalManifestReverifiedReadOnly": True,
+	}:
+		raise ExtractionError("committed C03 report summary original extraction preservation binding differs")
+	if report_summary.get("reconciledInventory") != {
+		"experiments": 45,
+		"origins": 1035,
+		"rowsPerOrigin": 96,
+		"expectedD06Rows": C03_ACCEPTED_ROWS,
+		"D06RowsReconciled": C03_ACCEPTED_ROWS,
+		"D11Rows": C03_ACCEPTED_ROWS,
+		"pairSpecificSupplementaryRows": 49680,
+		"matrixWidePrimaryAll16Rows": 49680,
+	}:
+		raise ExtractionError("committed C03 report summary complete inventory differs")
+	verification_summary = report_summary.get("verification", {})
+	if not isinstance(verification_summary, dict):
+		raise ExtractionError("committed C03 report summary verification inventory is malformed")
+	if (verification_summary.get("verificationSchema"), verification_summary.get("readOnly"),
+			verification_summary.get("selectedExperiments"), verification_summary.get("datasetCount"),
+			verification_summary.get("D06RowsReconciled")) != (
+		"aetherion.a2.long-history-c03-agreement-verification.v1", True, 45, 1, C03_ACCEPTED_ROWS):
+		raise ExtractionError("committed C03 report summary verification inventory differs")
+
+
 def _verify_c03_agreement_evidence(output_directory, original_output, source_directory,
-		preflight_directory, artifact_root, ledger_path):
+		preflight_directory, artifact_root, ledger_path, verification_mode="accepted-complete"):
+	if verification_mode not in ("accepted-complete", "internal-consistency"):
+		raise ExtractionError("C03 verification mode must be accepted-complete or internal-consistency")
 	started = time.perf_counter()
 	original = _verify_derived_evidence(original_output, source_directory, preflight_directory,
 		artifact_root, ledger_path)
@@ -1869,11 +2031,18 @@ def _verify_c03_agreement_evidence(output_directory, original_output, source_dir
 	if report.get("schema") != "aetherion.a2.long-history-c03-agreement-extraction-report.v1" or (
 			report.get("schemaVersion"), report.get("agreementExtractionIdentity")) != (1, identity):
 		raise ExtractionError("C03 agreement report is not associated with its manifest")
+	if report.get("selectedExperiments") != [list(item) for item in selected]:
+		raise ExtractionError("C03 report selected experiment inventory differs from its manifest")
 	report_reference = manifest.get("report", {})
 	report_path = root / "c03_agreement_report.v1.json"
+	external_report_sha256 = file_sha256(report_path)
+	external_report_bytes = report_path.stat().st_size
 	if (report_reference.get("path"), report_reference.get("sha256"), report_reference.get("bytes")) != (
-		"c03_agreement_report.v1.json", file_sha256(report_path), report_path.stat().st_size):
+		"c03_agreement_report.v1.json", external_report_sha256, external_report_bytes):
 		raise ExtractionError("C03 agreement report digest or byte size differs from its manifest")
+	manifest_path = root / "c03_agreement_manifest.v1.json"
+	external_manifest_sha256 = file_sha256(manifest_path)
+	external_manifest_bytes = manifest_path.stat().st_size
 	outputs = manifest.get("outputFiles")
 	if (not isinstance(outputs, list) or len(outputs) != 1 or not isinstance(outputs[0], dict)
 			or outputs[0].get("path") != C03_AGREEMENT_DATASET):
@@ -1881,6 +2050,19 @@ def _verify_c03_agreement_evidence(output_directory, original_output, source_dir
 	output_entry = outputs[0]
 	if set(output_entry) != {"path", "sha256", "bytes", "rowCount"}:
 		raise ExtractionError("C03 agreement output inventory entry is malformed")
+	expected_rows = sum(item["candidateCount"] * 96 for item in inventory["experiments"]
+		if (item["fixtureId"], item["variantId"]) in selected_set)
+	if verification_mode == "accepted-complete":
+		for summary_path in (_c03_committed_manifest_summary_path(), _c03_committed_report_summary_path()):
+			_reject_symlink_components(summary_path)
+		compact_summary = _read_json_object(_c03_committed_manifest_summary_path())
+		report_summary = _read_json_object(_c03_committed_report_summary_path())
+		input_inventory_digest = sha256_bytes(canonical_json(input_manifests).encode("utf-8"))
+		segment_descriptor_count = sum(len(item["segments"]) for item in input_manifests)
+		_validate_c03_accepted_complete_binding(manifest, report, output_entry,
+			compact_summary, report_summary, external_manifest_sha256, external_manifest_bytes,
+			external_report_sha256, external_report_bytes, selected, accepted_order, schema_digest,
+			input_inventory_digest, segment_descriptor_count, expected_rows, compact)
 	dataset_path = root / C03_AGREEMENT_DATASET
 	resolved = dataset_path.resolve(strict=True)
 	try:
@@ -1906,14 +2088,18 @@ def _verify_c03_agreement_evidence(output_directory, original_output, source_dir
 		raise ExtractionError("C03 agreement dataset is not a valid UTF-8 CSV file") from error
 	if logical_rows != output_entry.get("rowCount") or report.get("rowCount") != logical_rows:
 		raise ExtractionError("C03 agreement logical row count differs from its manifest or report")
-	expected_rows = sum(item["candidateCount"] * 96 for item in inventory["experiments"]
-		if (item["fixtureId"], item["variantId"]) in selected_set)
 	if logical_rows != expected_rows or report.get("acceptedD06RowsReconciled") != expected_rows:
 		raise ExtractionError("C03 agreement row count differs from the accepted 96-row-per-origin inventory")
+	if report.get("datasetBytes") != output_entry["bytes"]:
+		raise ExtractionError("C03 agreement report dataset byte size differs from its manifest")
 	reconciled = _reconcile_c03_with_d06(original_output, resolved, selected_set, expected_rows)
 	return {
 		"verificationSchema": "aetherion.a2.long-history-c03-agreement-verification.v1",
+		"verificationMode": verification_mode,
+		"acceptedComplete": verification_mode == "accepted-complete",
 		"agreementExtractionIdentity": identity,
+		"derivationImplementationSha256": manifest["derivationImplementationSha256"],
+		"verificationImplementationSha256": _implementation_digest(),
 		"originalExtractionIdentity": original["verifiedExtractionIdentity"],
 		"selectedExperimentCount": len(selected),
 		"rowCount": logical_rows,
@@ -1925,9 +2111,9 @@ def _verify_c03_agreement_evidence(output_directory, original_output, source_dir
 
 
 def verify_c03_agreement_evidence(output_directory, original_output, source_directory,
-		preflight_directory, artifact_root, ledger_path):
+		preflight_directory, artifact_root, ledger_path, verification_mode="accepted-complete"):
 	return _verify_c03_agreement_evidence(output_directory, original_output, source_directory,
-		preflight_directory, artifact_root, ledger_path)
+		preflight_directory, artifact_root, ledger_path, verification_mode)
 
 
 def extract_study(source_directory, preflight_directory, artifact_root, ledger_path, output_directory,
@@ -2291,13 +2477,15 @@ def main(argv=None):
 	derive_parser.add_argument("--output", type=Path, required=True)
 	derive_parser.add_argument("--experiment", action="append", help="optional FixtureId:variant selector; repeatable")
 	verify_c03_parser = subparsers.add_parser("verify-c03-agreement",
-		help="read-only verify a C03 agreement extension and reconcile it to D06")
+		help="read-only verify C03 evidence; accepted-complete is the default binding")
 	verify_c03_parser.add_argument("--source", type=Path, required=True)
 	verify_c03_parser.add_argument("--preflight", type=Path, required=True)
 	verify_c03_parser.add_argument("--artifact-root", type=Path, required=True)
 	verify_c03_parser.add_argument("--ledger", type=Path, required=True)
 	verify_c03_parser.add_argument("--original-output", type=Path, required=True)
 	verify_c03_parser.add_argument("--output", type=Path, required=True)
+	verify_c03_parser.add_argument("--verification-mode", choices=("accepted-complete", "internal-consistency"),
+		default="accepted-complete")
 	query_parser = subparsers.add_parser("query", help="select bounded evidence directly from accepted segments")
 	query_parser.add_argument("--artifact-root", type=Path, required=True)
 	query_parser.add_argument("--ledger", type=Path, required=True)
@@ -2329,7 +2517,7 @@ def main(argv=None):
 				args.source, args.preflight, args.artifact_root, args.ledger, args.experiment)
 		elif args.command == "verify-c03-agreement":
 			result = verify_c03_agreement_evidence(args.output, args.original_output,
-				args.source, args.preflight, args.artifact_root, args.ledger)
+				args.source, args.preflight, args.artifact_root, args.ledger, args.verification_mode)
 		else:
 			result = query_evidence(args.artifact_root, args.ledger, args.fixture, args.variant,
 				args.mode, args.origin, args.window, args.transformation, args.domain,
