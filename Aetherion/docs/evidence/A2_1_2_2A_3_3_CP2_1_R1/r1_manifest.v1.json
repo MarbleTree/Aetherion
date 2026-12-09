@@ -1,0 +1,158 @@
+{
+  "acceptedInputs": {
+    "d11ExtractionIdentity": "aetherion.a2.long-history-c03-agreement-extraction.v1:a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d",
+    "originalAnalysisPackageIdentity": "aetherion.a2.long-history-cp2-1-analysis.v1:0af4b0e013bbde31874d991dd4f9bce946305237d22c6bc98eb19ad045835c98",
+    "originalExtractionIdentity": "aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118",
+    "predeclaredExpectationsRevision": "94416d7a7553eb8722f7d4618ba59904045f47c4",
+    "sourceCalendarBytes": 5687,
+    "sourceCalendarSha256": "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6"
+  },
+  "charts": [
+    {
+      "bytes": 361208,
+      "environmentDependent": true,
+      "path": "r1_c01_roughness_ratios.png",
+      "sha256": "8cb3e5d3db7fd3eb7767b1164a221978e77cbb3eef628831125c3cbf8c876189",
+      "sourceTables": [
+        "r1_C01_population_associations.csv.gz"
+      ]
+    },
+    {
+      "bytes": 335202,
+      "environmentDependent": true,
+      "path": "r1_c01_direction_agreement.png",
+      "sha256": "595191fdba04111d31870e32b2b1382ddcaf5e578df303767ef839c5c02e002b",
+      "sourceTables": [
+        "r1_C01_population_associations.csv.gz"
+      ]
+    }
+  ],
+  "implementation": {
+    "branch": "draft/A2.1.2.2a.3.3-CP2.1",
+    "inventory": [
+      {
+        "bytes": 58234,
+        "path": "Aetherion/research/cp2_1/refinement_r1.py",
+        "sha256": "f86b6f1a6eb8d2907b9cbe1ff2ac449f6186d19cde77cfdc094c0f842bc6aaaa"
+      },
+      {
+        "bytes": 111003,
+        "path": "Aetherion/research/cp2_1/analysis.py",
+        "sha256": "5d6d0936281f6acdb8d84b919edc8f92e6a5c89812679628e8fe130de0dae818"
+      },
+      {
+        "bytes": 13532,
+        "path": "Aetherion/research/cp2_1/refinement_r1_tests.py",
+        "sha256": "4536f1b4b868bb35e95730cbfbc07d6b35cb1bca80d05ae782db6fc52ef213e9"
+      },
+      {
+        "bytes": 3132,
+        "path": "Aetherion/research/cp2_1/refinement_r1_schema.v1.json",
+        "sha256": "229913932f25071c89e12024168498e64d285cf3341b2fa72775193059913ab5"
+      }
+    ],
+    "revision": "f882b1a3d0bf30324900fc911884bb202ad2b3c9",
+    "workingTree": "clean"
+  },
+  "originalAnalysisIdentity": "aetherion.a2.long-history-cp2-1-analysis.v1:0af4b0e013bbde31874d991dd4f9bce946305237d22c6bc98eb19ad045835c98",
+  "r1Schema": {
+    "bytes": 3132,
+    "path": "refinement_r1_schema.v1.json",
+    "sha256": "229913932f25071c89e12024168498e64d285cf3341b2fa72775193059913ab5"
+  },
+  "refinementIdentity": "aetherion.a2.long-history-cp2-1-refinement.v1:1b5de3c934c663904521445609d9308206979f6400e63398a02e1a365002991e",
+  "report": {
+    "bytes": 18105,
+    "copyBytes": 18105,
+    "copyRelativePath": "Aetherion/docs/A2_1_2_2A_3_3_CP2_1_R1_MATHEMATICAL_CONTROL_SIGNALS.md",
+    "copySha256": "10e42dc167b144ed271fc588d3349c94a833792583c289e931836bc310736810",
+    "path": "r1_report.md",
+    "sha256": "10e42dc167b144ed271fc588d3349c94a833792583c289e931836bc310736810"
+  },
+  "resources": {
+    "analysisElapsedSeconds": 90.42925780000223,
+    "peakMemory": {
+      "measurement": "Windows PSAPI",
+      "observedWorkingSetBytes": 2559287296,
+      "peakObservedWorkingSetBytes": 2580115456
+    }
+  },
+  "schema": "aetherion.a2.long-history-cp2-1-refinement-manifest.v1",
+  "schemaVersion": 1,
+  "scientificChecks": {
+    "consistent": 273000,
+    "evaluated": 273000,
+    "expected": 273000,
+    "notApplicable": 0,
+    "periodicSourcePointChecks": 3070,
+    "periodicSourcePointConsistent": 3070,
+    "pointCheckCount": 273000,
+    "qualified": 91160,
+    "unavailable": 0,
+    "unexpected": 0
+  },
+  "tables": [
+    {
+      "bytes": 22247272,
+      "contentBytes": 1267779066,
+      "contentSha256": "d57d8d0b4a258c360ab3ded658024d86f54bdfafd0bbe02a2d45189b68b0c81d",
+      "path": "r1_analytical_verification.csv.gz",
+      "rowCount": 273000,
+      "sha256": "d073e71f98f552c61b5f31283cffa4718fab535c0bc60347f1651793f373ca8b"
+    },
+    {
+      "bytes": 605,
+      "contentBytes": 12693,
+      "contentSha256": "f606b215cbfa35b2fe9d68ac4ca84e8dbfa3573af5a1c45cb271212b96691493",
+      "path": "r1_analytical_summary.csv.gz",
+      "rowCount": 72,
+      "sha256": "d079e6c59231b2b82baf5dcbe9b645a0330bc1bfbeb94f75f16b73882053fe53"
+    },
+    {
+      "bytes": 43763,
+      "contentBytes": 887369,
+      "contentSha256": "3e742af6a68ffc774127808a35458431ac6d2e9a2e30ed46960563ebdc34ef17",
+      "path": "r1_periodic_source_rounding.csv.gz",
+      "rowCount": 3070,
+      "sha256": "10d8331d995b657e5323295f1de2cf5e99a7e3f84e756eda9c2dc662606e8566"
+    },
+    {
+      "bytes": 3362948,
+      "contentBytes": 130222726,
+      "contentSha256": "1f9dc7b6e1038b3cf02932cc363f4662cc01efee773a6b4a271e445edbde1d51",
+      "path": "r1_C01_population_associations.csv.gz",
+      "rowCount": 39744,
+      "sha256": "6dbe43c89c2c5b04f567547d4713ada113e049f1f814d98b1b8b406388804fe9"
+    },
+    {
+      "bytes": 13747,
+      "contentBytes": 526638,
+      "contentSha256": "3af8aa871ab45ca7ff02514dd830cc20411cc69afd2f76b4e05fbe64485a9155",
+      "path": "r1_C01_terminal_population_reconciliation.csv.gz",
+      "rowCount": 144,
+      "sha256": "8da0a9ff086adb1024cade9c280765d3bbbc71be990fcf376ebfb689d0b66e9d"
+    },
+    {
+      "bytes": 915,
+      "contentBytes": 2974,
+      "contentSha256": "99db9b0d628e5e652b5310aa3218f9e1d4a0e260c0ef621e2471ac55e7a58aba",
+      "path": "r1_C01_terminal_primary_membership.csv.gz",
+      "rowCount": 6,
+      "sha256": "af2c5e0f78b21578767378fbac30f11629fa91255f8b00d67772ebd33b189644"
+    }
+  ],
+  "verification": {
+    "acceptedD06RowsReconciled": 99360,
+    "d01DatasetBytes": 1509068518,
+    "d01DatasetCount": 11,
+    "d01DatasetRows": 2617590,
+    "d01ExperimentCount": 45,
+    "d01Identity": "aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118",
+    "d01VerificationImplementationSha256": "ac8201068ed042b0f00c39eee230a796bc2571feda6816df0b6978c82123f8dc",
+    "d11AcceptedComplete": true,
+    "d11Identity": "aetherion.a2.long-history-c03-agreement-extraction.v1:a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d",
+    "d11RowCount": 99360,
+    "d11VerificationImplementationSha256": "ac8201068ed042b0f00c39eee230a796bc2571feda6816df0b6978c82123f8dc",
+    "selectedDerivedRecordCount": 2716950
+  }
+}
