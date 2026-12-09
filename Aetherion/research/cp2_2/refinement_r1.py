@@ -974,7 +974,7 @@ def _manifest_identity(manifest: dict) -> str:
 def _write_report(path: Path, identity: str, gate: dict, transient: list[dict], l09: list[dict],
 				  transient_waveforms: list[dict], transient_w01: list[dict],
 				  c02: list[dict], source_rows: list[dict],
-				  tables: list[dict], charts: list[dict],
+				  coordinate_mapping_verification: dict, tables: list[dict], charts: list[dict],
 				  resources: dict) -> None:
 	count = Counter(row["disposition"] for row in transient)
 	transient_lines = ["| Fixture | Variant | Event s | Amplitude | SMA | W02 origin (schedule/session) | Disposition | Waveform rows |",
@@ -1024,6 +1024,14 @@ def _write_report(path: Path, identity: str, gate: dict, transient: list[dict], 
 		if turning_displacement else "no complete local support")
 	peak_range = (f"{min(peak_displacement):.9g}…{max(peak_displacement):.9g} source-value"
 		if peak_displacement else "no complete local support")
+	turning_results = []
+	for transform in cp2.TRANSFORMS:
+		observations = sorted({(int(row["observedTurningCoordinate"]), int(row["plateauStart"]),
+			int(row["plateauEnd"]), int(row["turningCoordinateDisplacement"]), float(row["peakLevelDisplacement"]))
+			for row in turning_available if row["transformationIdentifier"] == transform})
+		for coordinate, plateau_start, plateau_end, displacement, peak_delta in observations:
+			turning_results.append(f"{transform}: s={coordinate}, plateau {plateau_start}–{plateau_end}, "
+				f"Δs={displacement}, Δpeak={peak_delta:.9g} source-value")
 	chart_lines = [f"- `{row['path']}` — source tables: {', '.join('`'+name+'`' for name in row['sourceTables'])}." for row in charts]
 	lines = [
 		"# Aetherion A2.1.2.2a.3.3 CP2.2 R1 — Scientific Selection and Metadata Refinement", "",
@@ -1050,9 +1058,10 @@ def _write_report(path: Path, identity: str, gate: dict, transient: list[dict], 
 		"Turning coordinate and displacement are reported in scheduled-session-coordinate units. Transformed peak level and peak-level displacement are separately identified in source-value units. The corrected table retains support coordinates, operand mappings, origin, window, transformation, and explicit status.", "",
 		f"Corrected L09 status counts over selected actual origins/configurations: `{_json(dict(sorted(turning_counts.items())))}`.", "",
 		f"With complete local support, turning-coordinate displacement spans {turning_range} scheduled-session coordinates and peak-level displacement spans {peak_range}; unavailable and not-applicable rows are excluded.", "",
+		f"Supported turning/plateau/level-displacement values: {'; '.join(turning_results) if turning_results else 'none'}.", "",
 		"## F4 — Cutoff-aware eligible-observation coordinates", "",
 		"Root cause: the historical event-source table assigned eligible coordinates from a compressed-D180 ordinal shortcut regardless of the observation's actual admission at the chosen cutoff. R1 builds the eligible coordinate from the zero-based position in the complete ordered source-observation sequence admitted at each origin cutoff. Scheduled coordinate, physical source row, availability, and realized eligible coordinate remain separate; unavailable observations receive no eligible coordinate. Missing D180 and delayed-unavailable D249 are distinct statuses.", "",
-		"At delayed origin s=251, scheduled coordinate 250 maps to eligible coordinate 249, coordinate 251 maps to 250, and D249 remains unavailable. At the first qualifying later cutoff, admitted D249 maps to eligible 249 and following observations shift to 250/251. Baseline identity and compressed-D180 removal are also verified. This is targeted coordinate mapping only; comprehensive missing/delayed characterization remains CP2.4.", "",
+		f"At delayed origin s=251, scheduled coordinate 250 maps to eligible coordinate 249, coordinate 251 maps to 250, and D249 remains unavailable. At the first qualifying later actual origin s={coordinate_mapping_verification['delayedPostAdmissionOrigin']}, admitted D249 maps to eligible 249 and following observations map to 250/251. Baseline identity and compressed-D180 removal are also verified. This is targeted coordinate mapping only; comprehensive missing/delayed characterization remains CP2.4.", "",
 		"## Regression and provenance", "",
 		"The R1 tables use accepted D05 and selective accepted D09 evidence only. The original expectations were not changed; the refined selection policy was committed before newly selected outcome review. Manifest inputs bind original CP2.2, accepted CP1 identities, CP2.1/CP2.1 R1 dependencies, frozen expectation revision, policy revision, committed implementation digests, selected origins, table digests/row counts, chart digests/source associations, and this report. PNG byte encoding is environment-dependent; deterministic table content is separately hashed.", "",
 		"### Charts", "", *chart_lines, "",
@@ -1179,7 +1188,7 @@ def _build_r1(original_cp2_1: Path, original_cp2_1_r1: Path, original_cp2_2: Pat
 		identity = R1_IDENTITY_SCHEMA + ":" + hashlib.sha256(_json(identity_material).encode("utf-8")).hexdigest()
 		report = staging / REPORT_FILENAME
 		_write_report(report, identity, gate, transient_summary, turning, transient_w02, transient_w01, c02_summaries, event_sources,
-			table_records, charts, resources)
+			coordinate_mapping_verification, table_records, charts, resources)
 		report_digest, report_bytes = cp2.sha256_file(report)
 		manifest = {"schema": R1_SCHEMA, "schemaVersion": 1, "refinementIdentity": identity,
 			"identityMaterial": identity_material, "originalAnalysisIdentity": ORIGINAL_ANALYSIS_IDENTITY,
