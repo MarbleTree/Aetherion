@@ -54,7 +54,7 @@ DOMAIN_UNITS = {
 }
 REPORT_FILENAME = "A2_1_2_2A_3_3_CP2_2_R1_REFINEMENT.md"
 INHERITED_PYTHON_TEST_COUNT = 109
-R1_FOCUSED_TEST_COUNT = 17
+R1_FOCUSED_TEST_COUNT = 18
 TABLE_NAMES = (
 	"r1_transient_event_response.csv.gz",
 	"r1_transient_response_waveforms.csv.gz",
@@ -466,7 +466,8 @@ def _source_row_disposition(source: dict | None, coordinate: int, variant: str,
 	return "Available", str(eligible_map[ordinal]), format(source["value"], ".17g")
 
 
-def _event_source_waveforms(data: dict, history: list[dict], origins_by_key: dict) -> list[dict]:
+def _event_source_waveforms(data: dict, history: list[dict], origins_by_key: dict,
+						   ordered_origins_by_key: dict) -> list[dict]:
 	annotations = [r for r in data["D10"] if r.get("scheduledEventOrdinal") not in (None, "", NULL)]
 	sources, result = data["sources"], []
 	history_groups = defaultdict(list)
@@ -484,7 +485,7 @@ def _event_source_waveforms(data: dict, history: list[dict], origins_by_key: dic
 				if origin_key not in {r["scheduleOrdinal"] for r in selected_origins}:
 					selected_origins.append(origins_by_key[key][origin_key])
 		else:
-			all_origins = origins_by_key[key]
+			all_origins = ordered_origins_by_key[key]
 			terminal = all_origins[-1]
 			selected_origins.append(terminal)
 			if kind == "missing-scheduled-observation":
@@ -1072,7 +1073,7 @@ def _build_r1(original_cp2_1: Path, original_cp2_1_r1: Path, original_cp2_2: Pat
 		REPO_ROOT / "Aetherion" / "docs" / "A2_1_2_2A_3_3_CP2_2_TRANSIENT_AND_PERSISTENT_LOCAL_DYNAMICS.md")
 	analysis_started = time.perf_counter()
 	data = _load_selected_inputs(original_output, source_fixtures)
-	origins_by_key, configs_by_origin, _ = _origin_maps(data["D02"])
+	origin_rows_by_key, configs_by_origin, ordered_origins_by_key = _origin_maps(data["D02"])
 	d01_by_key = {(row["fixtureId"], row["variantId"]): row["manifestIdentity"] for row in data["D01"]}
 	history = _read_gzip(original_cp2_2 / "event_source_waveforms.csv.gz")
 	cache, diagnostics = {}, {"queryCalls": 0, "segmentReads": 0}
@@ -1083,17 +1084,17 @@ def _build_r1(original_cp2_1: Path, original_cp2_1_r1: Path, original_cp2_2: Pat
 	cp2.extraction.segmented._read_segment = counted_reader
 	try:
 		transient_w02, transient_summary, transient_candidates = _select_transient_profiles(
-			data["D10"], data, origins_by_key, configs_by_origin, artifact_root, ledger, cache, diagnostics, "W02", "principal")
+			data["D10"], data, ordered_origins_by_key, configs_by_origin, artifact_root, ledger, cache, diagnostics, "W02", "principal")
 		w01_events = [row for row in data["D10"] if row["fixtureId"] == "L15" and row["eventType"] == "transient-shock" and
 			row["scheduledEventOrdinal"] == "80"]
 		transient_w01, w01_summary, w01_candidates = _select_transient_profiles(
-			w01_events, data, origins_by_key, configs_by_origin, artifact_root, ledger, cache, diagnostics, "W01", "supplementary")
+			w01_events, data, ordered_origins_by_key, configs_by_origin, artifact_root, ledger, cache, diagnostics, "W01", "supplementary")
 		selected_old_origins = _read_gzip(original_cp2_2 / "selected_d09_origins.csv.gz")
-		turning = _l09_turning_rows(data, origins_by_key, configs_by_origin, selected_old_origins,
+		turning = _l09_turning_rows(data, origin_rows_by_key, configs_by_origin, selected_old_origins,
 			artifact_root, ledger, cache, diagnostics)
 	finally:
 		cp2.extraction.segmented._read_segment = original_reader
-	event_sources = _event_source_waveforms(data, history, origins_by_key)
+	event_sources = _event_source_waveforms(data, history, origin_rows_by_key, ordered_origins_by_key)
 	transient_inventory = _validate_transient_inventory(transient_summary, transient_w02)
 	coordinate_mapping_verification = _validate_event_source_mappings(event_sources)
 	c02_summaries = _c02_unit_summaries(data["D05"])

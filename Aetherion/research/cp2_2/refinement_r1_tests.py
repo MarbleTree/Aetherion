@@ -116,6 +116,15 @@ class CP2PointTwoR1Tests(unittest.TestCase):
 		self.assertEqual(len([row for row in profiles if row["transformationIdentifier"] == "E01"]), 16)
 		self.assertEqual(len(summaries), 4)
 
+	def test_origin_maps_expose_schedule_lookup_and_sorted_actual_origin_sequence(self):
+		rows = [{"fixtureId": "L15", "variantId": "baseline", "scheduleOrdinal": schedule,
+			"scheduledSessionOrdinal": session, "sessionDate": str(session), "originCutoffUtc": "2022-04-02T00:00:00Z",
+			"windowIdentifier": "W02", "transformationIdentifier": "E01"}
+			for schedule, session in (("1", "81"), ("0", "79"))]
+		origin_by_schedule, _, ordered = r1._origin_maps(rows)
+		self.assertEqual(origin_by_schedule[("L15", "baseline")]["0"]["scheduledSessionOrdinal"], "79")
+		self.assertEqual([row["scheduleOrdinal"] for row in ordered[("L15", "baseline")]], ["0", "1"])
+
 	def test_missing_transient_source_creates_explicit_unavailable_profiles(self):
 		event = {"fixtureId": "L15", "variantId": "baseline", "eventType": "transient-shock",
 			"scheduledEventOrdinal": "80", "eventDate": "2022-04-01", "eventMagnitude": "30",
@@ -272,7 +281,9 @@ class CP2PointTwoR1Tests(unittest.TestCase):
 			"scheduledEventOrdinal": "249", "eventDate": "2023-01-03", "eventMagnitude": cp2.NULL,
 			"eventMagnitudeUnit": cp2.NULL, "availableAtUtc": "2023-01-03T23:00:00Z"}],
 			"sources": {("L07", "delayed-d249"): sources}, "dates": [str(i) for i in range(260)]}
-		rows = r1._event_source_waveforms(data, [], {("L07", "delayed-d249"): origins})
+		origin_by_schedule = {origin["scheduleOrdinal"]: origin for origin in origins}
+		rows = r1._event_source_waveforms(data, [], {("L07", "delayed-d249"): origin_by_schedule},
+			{("L07", "delayed-d249"): origins})
 		before = {(row["analysisSessionOrdinal"], row["scheduledCoordinate"]): row for row in rows
 			if row["analysisSessionOrdinal"] == "251"}
 		after = {(row["analysisSessionOrdinal"], row["scheduledCoordinate"]): row for row in rows
