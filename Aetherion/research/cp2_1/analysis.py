@@ -843,7 +843,7 @@ def _raw_fitting_series(level_index: dict, fixture: str, variant: str, window: s
 
 
 def _direction_contingency_count_label(row: dict | None) -> str:
-	if row is None or row.get("directionContingencyJson") in (None, "", NULL):
+	if row is None or row.get("viewStatus") == "Unavailable" or row.get("directionContingencyJson") in (None, "", NULL):
 		return "NA"
 	counts = json.loads(row["directionContingencyJson"])
 	if not counts:
@@ -851,6 +851,45 @@ def _direction_contingency_count_label(row: dict | None) -> str:
 	if len(counts) != 9 or any(not isinstance(value, int) or value < 0 for value in counts):
 		raise ValueError("C01 direction contingency is not a nonnegative 3-by-3 count matrix")
 	return f"{counts[0] + counts[4] + counts[8]}/{sum(counts)}"
+
+
+def _c01_population_view(d04_rows: list[dict], d07_rows: list[dict], role: str) -> list[dict]:
+	if role not in ("complete-fourway-primary", "pair-specific-supplementary"):
+		raise ValueError(f"unsupported C01 population role: {role}")
+	membership = {}
+	for row in d07_rows:
+		key = (row["fixtureId"], row["variantId"], row["scheduleOrdinal"], row["populationKey"])
+		if key in membership:
+			raise ValueError(f"duplicate D07 population membership for C01 association: {key}")
+		membership[key] = row
+	selected = []
+	for row in d04_rows:
+		if row.get("populationRole") != "pair-specific-supplementary":
+			raise ValueError("accepted D04 C01 pair record has an unexpected source population role")
+		primary_key = row.get("sharedPrimaryPopulationKey")
+		primary = membership.get((row["fixtureId"], row["variantId"], row["scheduleOrdinal"], primary_key))
+		if primary is None:
+			raise ValueError("D04 shared C01 primary key has no accepted D07 membership")
+		if primary.get("supportRole") != "complete-fourway-primary":
+			raise ValueError("D04 shared C01 key is associated with an unexpected D07 support role")
+		view = dict(row)
+		view["sourcePopulationRole"] = row["populationRole"]
+		view["populationRole"] = role
+		view["viewPopulationKey"] = primary_key if role == "complete-fourway-primary" else row["populationKey"]
+		view["primaryMembershipExpected"] = primary["expectedEligible"]
+		view["primaryMembershipRealized"] = primary["realizedMember"]
+		view["primaryMembershipState"] = primary["realizedState"]
+		view["primaryExpectedPopulationIdentity"] = primary["expectedPopulationIdentity"]
+		view["primaryRealizedPopulationIdentity"] = primary["realizedPopulationIdentity"]
+		view["primaryD07SourceRow"] = primary.get("_sourceRowNumber", NULL)
+		primary_member = (primary.get("expectedEligible") == "true" and
+			primary.get("realizedMember") == "true" and primary.get("realizedState") == "Succeeded")
+		view["viewValueJson"] = row["valueJson"] if role != "complete-fourway-primary" or primary_member else NULL
+		view["viewStatus"] = row["status"] if role != "complete-fourway-primary" or primary_member else "Unavailable"
+		view["viewExpectedCount"] = row["expectedCount"] if role != "complete-fourway-primary" or primary_member else NULL
+		view["viewRealizedCount"] = row["realizedCount"] if role != "complete-fourway-primary" or primary_member else NULL
+		selected.append(view)
+	return selected
 
 
 def _check_row(fixture: str, window: str, transform: str, quantity: str, expected: object,
@@ -1070,20 +1109,25 @@ def _render_charts(tables: dict[str, list[dict]], output_dir: Path, date_to_ordi
 	record("metric_trajectories.png", ["D03_selected_metrics.csv"], fig)
 
 	d04 = tables["D04_C01_transformations.csv"]
+	d07 = tables["D07_selected_membership.csv"]
+	d04_by_role = {role: _c01_population_view(d04, d07, role)
+		for role in ("complete-fourway-primary", "pair-specific-supplementary")}
 	for metric, filename, ylabel in ((METRIC_C01_RATIO, "c01_roughness_ratios.png", "Roughness ratio"),
 									 (METRIC_C01_DIRECTION, "c01_direction_agreement.png", "Direction agreement fraction")):
 		fig, axes = plt.subplots(6, 2, figsize=(14, 19), sharex=True, sharey="row")
 		for i, fixture in enumerate(FIXTURES):
 			for j, role in enumerate(("complete-fourway-primary", "pair-specific-supplementary")):
 				ax = axes[i, j]
+				role_rows = d04_by_role[role]
 				for window in WINDOWS:
 					for transform in TRANSFORMS[1:]:
-						series = [r for r in d04 if r["fixtureId"] == fixture and r["variantId"] == "baseline"
+						series = [r for r in role_rows if r["fixtureId"] == fixture and r["variantId"] == "baseline"
 								  and r["windowIdentifier"] == window and r["transformationIdentifier"] == transform
 								  and r["populationRole"] == role and r["metricIdentifier"] == metric]
 						series.sort(key=lambda r: int(r["scheduleOrdinal"]))
 						if series:
-							ax.plot([int(r["scheduleOrdinal"]) for r in series], [_series_value(r) for r in series],
+							ax.plot([int(r["scheduleOrdinal"]) for r in series],
+									[_series_value(r, "viewValueJson", "viewStatus") for r in series],
 									color=WINDOW_COLORS[window], linestyle=TRANSFORM_STYLES[transform], linewidth=0.8)
 				ax.set_title(f"{fixture} / {role}", fontsize=8)
 				ax.grid(True, alpha=0.2)
@@ -1258,8 +1302,12 @@ def _render_report(path: Path, summary: dict, tables: dict[str, list[dict]], cha
 		text = "NA" if value is None else f"{value:.9g}"
 		return f"{text} [{row.get(status_key, 'Unavailable')}]"
 	d04 = tables["D04_C01_transformations.csv"]
+	d07 = tables["D07_selected_membership.csv"]
+	d04_by_role = {role: _c01_population_view(d04, d07, role)
+		for role in ("complete-fourway-primary", "pair-specific-supplementary")}
 	c01_lines = []
 	for role in ("complete-fourway-primary", "pair-specific-supplementary"):
+		role_rows = d04_by_role[role]
 		c01_lines.extend([f"### Baseline W02 — {role}", "",
 			"| Fixture | SMA | Roughness ratio (status; realized/expected support) | Roughness reduction (status) | Direction agreement (status; matching/total pairs) | Direction contingency (row-major 3×3) | Net-change difference (status) |",
 			"|---|---|---|---|---|---|---|"])
@@ -1267,16 +1315,16 @@ def _render_report(path: Path, summary: dict, tables: dict[str, list[dict]], cha
 			for transform in TRANSFORMS[1:]:
 				common = {"fixtureId": fixture, "variantId": "baseline", "scheduleOrdinal": str(TERMINAL_CANDIDATE),
 					"windowIdentifier": "W02", "transformationIdentifier": transform, "populationRole": role}
-				ratio = find_row(d04, **common, metricIdentifier=METRIC_C01_RATIO)
-				reduction = find_row(d04, **common, metricIdentifier=METRIC_C01_REDUCTION)
-				direction = find_row(d04, **common, metricIdentifier=METRIC_C01_DIRECTION)
-				net_change = find_row(d04, **common, metricIdentifier=METRIC_C01_NET_CHANGE)
-				ratio_nd = f"{ratio['realizedCount']}/{ratio['expectedCount']}" if ratio else "NA"
+				ratio = find_row(role_rows, **common, metricIdentifier=METRIC_C01_RATIO)
+				reduction = find_row(role_rows, **common, metricIdentifier=METRIC_C01_REDUCTION)
+				direction = find_row(role_rows, **common, metricIdentifier=METRIC_C01_DIRECTION)
+				net_change = find_row(role_rows, **common, metricIdentifier=METRIC_C01_NET_CHANGE)
+				ratio_nd = f"{ratio['viewRealizedCount']}/{ratio['viewExpectedCount']}" if ratio and ratio["viewRealizedCount"] != NULL else "NA"
 				direction_nd = _direction_contingency_count_label(direction)
-				contingency = direction["directionContingencyJson"] if direction else NULL
-				c01_lines.append(f"| {fixture} | {transform} | {displayed(ratio, 'valueJson', 'status')}; {ratio_nd} | "
-					f"{displayed(reduction, 'valueJson', 'status')} | {displayed(direction, 'valueJson', 'status')}; {direction_nd} | "
-					f"`{contingency}` | {displayed(net_change, 'valueJson', 'status')} |")
+				contingency = direction["directionContingencyJson"] if direction and direction["viewStatus"] != "Unavailable" else NULL
+				c01_lines.append(f"| {fixture} | {transform} | {displayed(ratio, 'viewValueJson', 'viewStatus')}; {ratio_nd} | "
+					f"{displayed(reduction, 'viewValueJson', 'viewStatus')} | {displayed(direction, 'viewValueJson', 'viewStatus')}; {direction_nd} | "
+					f"`{contingency}` | {displayed(net_change, 'viewValueJson', 'viewStatus')} |")
 		c01_lines.append("")
 	d05 = tables["D05_C02_windows.csv"]
 	c02_lines = ["| Fixture | Alternate | W02 reference (value/status; n; start) | Alternate (value/status; n; start) | Signed alternate−W02 (value/status; unit) |",

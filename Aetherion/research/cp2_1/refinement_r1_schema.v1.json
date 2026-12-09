@@ -1,0 +1,33 @@
+{
+  "schema": "aetherion.a2.long-history-cp2-1-refinement-manifest.v1",
+  "schemaVersion": 1,
+  "description": "Separately versioned CP2.1 terminal waveform verification and corrected C01 population views over accepted evidence.",
+  "tables": {
+    "r1_analytical_verification.csv.gz": "Point-level terminal D09 analytical checks with complete source operands, derivative stencils, statuses, unchanged numerical tolerance, and separate periodic source-representation bounds.",
+    "r1_analytical_summary.csv.gz": "Expected, evaluated, consistent, qualified, not-applicable, unavailable, and unexpected counts by fixture, variant, and waveform domain.",
+    "r1_periodic_source_rounding.csv.gz": "Periodic frozen-source values compared with the predeclared ideal components under a separate six-decimal quantization and binary64 arithmetic bound.",
+    "r1_C01_population_associations.csv.gz": "D04 C01 pair records projected into separate primary and supplementary presentation roles through accepted D07 membership, retaining source rows and support identities.",
+    "r1_C01_terminal_population_reconciliation.csv.gz": "Terminal baseline W02 C01 metric, support, D04 source, and D07 primary-membership associations.",
+    "r1_C01_terminal_primary_membership.csv.gz": "Terminal baseline W02 complete-fourway expected/realized D07 population identities, membership and D07C coverage counts."
+  },
+  "chartConventions": {
+    "c01PrimaryAssociation": "D04 sharedPrimaryPopulationKey must join the same experiment and scheduled origin's D07 complete-fourway-primary membership.",
+    "c01NonmemberValues": "Unavailable primary membership is represented as a plotting gap; pair-specific supplementary values never backfill it.",
+    "undefinedValues": "Preserve source metric status; never impute undefined ratios or reductions.",
+    "scheduledAxes": "Scheduled candidate indices; source waveform support uses authoritative scheduled-session ordinals and physical source rows."
+  },
+  "scientificContracts": {
+    "originalAnalysisIdentity": "aetherion.a2.long-history-cp2-1-analysis.v1:0af4b0e013bbde31874d991dd4f9bce946305237d22c6bc98eb19ad045835c98",
+    "predeclaredExpectationsRevision": "94416d7a7553eb8722f7d4618ba59904045f47c4",
+    "acceptedAbsoluteTolerance": 1e-10,
+    "acceptedRelativeTolerance": 1e-11,
+    "periodicSourceQuantizationBound": 5e-7,
+    "periodicBinary64Guard": 1e-12,
+    "pointLevelScope": "Selected terminal scheduled origin only; not all historical origins."
+  },
+  "identity": {
+    "deterministicRefinementIdentityExcludes": ["PNG bytes", "report bytes", "resource observations", "volatile timestamps"],
+    "manifestBinds": ["original CP2.1 analysis identity", "accepted extraction identities", "predeclared expectation revision", "implementation and schema digests", "deterministic table bytes", "chart source-table associations", "report digest", "accepted verification result"]
+  },
+  "tableEncoding": "RFC 1952 gzip containing UTF-8 LF-terminated CSV; contentSha256/contentBytes bind decoded deterministic CSV, while sha256/bytes bind the compressed artifact."
+}
