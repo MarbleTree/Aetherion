@@ -121,6 +121,11 @@ class EvidenceHandlingTests(unittest.TestCase):
 		with self.assertRaisesRegex(ValueError, "D02 origin/configuration inventory is incomplete"):
 			analysis._validate_origin_configuration_inventory(rows[:-1], ("L01", "baseline"))
 
+	def test_expectation_controls_reuse_untransformed_fitting_series(self):
+		level_index = {("L01", "baseline", "W01", "E01", "original-fitting"): [{"value": "100"}]}
+		self.assertEqual([{"value": "100"}],
+					 analysis._raw_fitting_series(level_index, "L01", "baseline", "W01"))
+
 	def test_defined_zero_is_not_undefined_or_unavailable(self):
 		self.assertEqual(0.0, analysis.accepted_float('{"value":"0","bits":"0000000000000000"}', "Defined"))
 		self.assertIsNone(analysis.accepted_float('{"value":"0","bits":"0000000000000000"}', "Undefined"))

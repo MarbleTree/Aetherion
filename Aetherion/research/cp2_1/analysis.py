@@ -683,7 +683,7 @@ def _make_expectation_checks(levels: list[dict], residuals: list[dict], differen
 			for window in WINDOWS:
 				for transform in TRANSFORMS:
 					key = (fixture, variant, window, transform)
-					raw_rows = level_index[(*key, "original-fitting")]
+					raw_rows = _raw_fitting_series(level_index, fixture, variant, window)
 					transformed_rows = level_index[(*key, "transformed-level")]
 					residual_series = residual_index[key]
 					if not raw_rows or not transformed_rows or not residual_series:
@@ -760,6 +760,10 @@ def _contiguous_tail(ordered_rows: list[dict], width: int) -> bool:
 	tail = ordered_rows[-width:]
 	return all(int(tail[index]["scheduledSessionOrdinal"]) + 1 ==
 		int(tail[index + 1]["scheduledSessionOrdinal"]) for index in range(len(tail) - 1))
+
+
+def _raw_fitting_series(level_index: dict, fixture: str, variant: str, window: str) -> list[dict]:
+	return level_index[(fixture, variant, window, "E01", "original-fitting")]
 
 
 def _check_row(fixture: str, window: str, transform: str, quantity: str, expected: object,
