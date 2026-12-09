@@ -390,7 +390,7 @@ def _d06_key(row: dict) -> tuple:
 
 
 def _reconcile_inventory(d01: list[dict], d02: list[dict], d04: list[dict], d06: list[dict],
-						 d07: list[dict], d08: list[dict], d08a_count: int,
+						 d07: list[dict], d07c: list[dict], d08: list[dict], d08a_count: int,
 						 d11: list[dict]) -> tuple[list[dict], list[dict], dict]:
 	expected_keys = {(fixture, variant) for fixture in FIXTURES for variant in VARIANTS}
 	if {(r["fixtureId"], r["variantId"]) for r in d01} != expected_keys or len(d01) != 15:
@@ -452,6 +452,11 @@ def _reconcile_inventory(d01: list[dict], d02: list[dict], d04: list[dict], d06:
 		raise ValueError(f"selected CP2.2 inventory differs from the predeclared totals: {totals}, D08A={d08a_count}")
 	if len(d04) != 16560 or len(d06) != 33120 or len(d11) != 33120:
 		raise ValueError("selected C01/C03/D11 rows differ from expected source structure")
+	if len(d07) != 19665 or len(d07c) != 855:
+		raise ValueError("selected C01 membership/coverage rows differ from expected source structure")
+	if any(sum((r["fixtureId"], r["variantId"]) == key for r in d07) != 1311 or
+		   sum((r["fixtureId"], r["variantId"]) == key for r in d07c) != 57 for key in expected_keys):
+		raise ValueError("selected C01 membership/coverage does not reconcile per experiment")
 	if {_d06_key(r) for r in d06} != {_d11_key(r) for r in d11}:
 		raise ValueError("selected D11 evidence does not reconcile one-for-one with D06")
 	return scope, origins, totals
@@ -1564,10 +1569,10 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 	if len(d08a_rows) != EXPECTED_TOTALS["aggregateOriginAssociations"]:
 		raise ValueError("selected accepted D08A associations do not reconcile")
 	scope, origins, totals = _reconcile_inventory(loaded["D01"], loaded["D02"], loaded["D04"], loaded["D06"],
-		loaded["D07"], loaded["D08"], len(d08a_rows), d11)
+		loaded["D07"], loaded["D07C"], loaded["D08"], len(d08a_rows), d11)
 	dates, date_to_ordinal = _date_map(source_fixtures)
 	sources = _load_sources(source_fixtures, loaded["D01"], date_to_ordinal)
-	if len(loaded["D03"]) != 64875 or len(loaded["D05"]) != 57960:
+	if len(loaded["D03"]) != 64880 or len(loaded["D05"]) != 57960:
 		raise ValueError("selected D03/D05 accepted observation inventory differs from expected scope")
 	c01 = []
 	for role in ("complete-fourway-primary", "pair-specific-supplementary"):
