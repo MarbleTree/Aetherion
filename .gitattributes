@@ -7,6 +7,7 @@
 /Aetherion/docs/evidence/**/*.gz binary
 /Aetherion/docs/evidence/**/*.raw -text
 /Aetherion/docs/A2_1_2_2A_3_3_CP2_1_MATHEMATICAL_CONTROL_SIGNALS.md text eol=lf
+/Aetherion/docs/A2_1_2_2A_3_3_CP2_2_TRANSIENT_AND_PERSISTENT_LOCAL_DYNAMICS.md text eol=lf
 
 # Frozen source and preflight bundles are themselves checksum-bound byte inventories.
 /Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures/** -text !eol

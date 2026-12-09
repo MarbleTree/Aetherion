@@ -1,0 +1,27 @@
+{
+  "schema": "aetherion.a2.long-history-cp2-2-refinement.v1",
+  "schemaVersion": 1,
+  "originalAnalysisIdentity": "aetherion.a2.long-history-cp2-2-local-dynamics.v1:251c584b7d514a948a2e56cdabf406d6f3215d37c345dd871c29fec590100364",
+  "startingRevision": "81bd501d9b5b33d8888dc78538c8585a078743ba",
+  "startingWorkingTree": "clean",
+  "refinedPolicy": "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_2/R1_REFINED_RESEARCH_POLICY_V1.md",
+  "inventory": {
+    "transientEvents": 5,
+    "sourceVariants": 3,
+    "transformations": 4,
+    "principalTransientCells": 60,
+    "transientDomains": ["Levels", "EndpointAlignedResiduals", "FirstDifferences", "SecondDifferences"]
+  },
+  "measurements": {
+    "transientSelection": "earliest actual scheduled origin with admitted event, eligible successful W02 configuration, and complete D09 support",
+    "eventResponseCoordinates": "event-relative coordinates -1 through SMA width + 1 inclusive",
+    "turningRule": "earliest exact maximum, full plateau, local pre/post support, no interpolation",
+    "turningSupport": "all bracket coordinates, source operands, and accepted transformation context",
+    "turningCoordinateUnit": "scheduled-session-coordinate",
+    "signalLevelUnit": "accepted signal-value unit",
+    "eligibleCoordinate": "zero-based position in complete ordered observations admitted at origin cutoff",
+    "c02SummaryUnit": "consistent unit from defined accepted D05 metric evidence; unavailable row metadata preserved"
+  },
+  "statuses": ["evaluated", "qualified", "unavailable", "not-applicable"],
+  "publication": "Historical CP2.2 outputs remain immutable; R1 deterministic tables, charts, report, and manifest publish atomically to a new versioned directory."
+}
