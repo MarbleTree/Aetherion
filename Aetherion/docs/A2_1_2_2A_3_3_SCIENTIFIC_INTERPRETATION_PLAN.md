@@ -107,6 +107,8 @@ The [CP2.2 report](A2_1_2_2A_3_3_CP2_2_TRANSIENT_AND_PERSISTENT_LOCAL_DYNAMICS.m
 
 ## CP2.2 R1 — Scientific selection and metadata refinement (draft for review)
 
+F5 closed the verifier's manifest-identity reconciliation defect without changing the accepted R1 package or derivation provenance. See the [supplemental F5 manifest-integrity closure](A2_1_2_2A_3_3_CP2_2_R1_F5_MANIFEST_INTEGRITY_CLOSURE.md) for root cause, verifier revision, pinned-identity verification, artifact digests, and regression results. The original manifest-bound R1 report remains unchanged.
+
 R1 continued on the existing draft branch from clean starting revision `81bd501d9b5b33d8888dc78538c8585a078743ba`. Its research-selection policy was committed at `642376d99fbd70aba4c0504b1ac02e49bb18ea8d` before new outcomes were inspected; the clean implementation revision is `dc01d8254a1d8dc4c46889c4556ceb2cb51dcc84`. R1 identity is `aetherion.a2.long-history-cp2-2-refinement.v1:39b4b2b13da8852c8a2a12faecf9850ffebc2f7795be9e27093a7c8ca9a9d195`. It is separate from and preserves historical CP2.2 identity `aetherion.a2.long-history-cp2-2-local-dynamics.v1:251c584b7d514a948a2e56cdabf406d6f3215d37c345dd871c29fec590100364` and its report, manifest, 25 tables, 12 charts and 2,893,122 waveform checks.
 
 Read-only accepted-input verification passed unchanged: 45 experiments, 2,617,590 D01–D10 records, accepted-complete D11 with 99,360 rows/associations, and 2,716,950 combined derived records. CP2.1 and CP2.1 R1 packages verified independently. No accepted evidence was regenerated.
