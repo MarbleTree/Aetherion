@@ -654,6 +654,33 @@ def _make_control_table(d03: list[dict]) -> list[dict]:
 									   r["metricIdentifier"]))
 
 
+def _make_origin_range_table(d03: list[dict]) -> list[dict]:
+	metrics = (METRIC_MEAN, METRIC_SD, METRIC_RMS_D1, METRIC_RMS_D2, METRIC_NET_CHANGE)
+	rows = []
+	for fixture in FIXTURES:
+		for variant in VARIANTS:
+			for metric in metrics:
+				observations = [row for row in d03 if (row["fixtureId"], row["variantId"], row["windowIdentifier"],
+					row["transformationIdentifier"], row["metricIdentifier"]) ==
+					(fixture, variant, "W02", "E01", metric)]
+				if (len(observations) != 23 or {int(row["scheduleOrdinal"]) for row in observations} != set(range(23))):
+					raise ValueError(f"D03 all-origin metric inventory is incomplete for {fixture}/{variant}/{metric}")
+				statuses = Counter(row["status"] for row in observations)
+				values = [value for row in observations
+					if (value := accepted_float(row["valueJson"], row["status"])) is not None]
+				ordered = sorted(observations, key=lambda row: int(row["scheduleOrdinal"]))
+				rows.append({"fixtureId": fixture, "variantId": variant, "windowIdentifier": "W02",
+					"transformationIdentifier": "E01", "metricIdentifier": metric,
+					"minimumValue": repr(min(values)) if values else NULL,
+					"maximumValue": repr(max(values)) if values else NULL,
+					"unit": observations[0]["unit"], "validOriginCount": str(len(values)),
+					"scheduledOriginCount": str(len(observations)), "statusCountsJson": canonical_json(dict(sorted(statuses.items()))),
+					"sourceScheduleOrdinals": ";".join(row["scheduleOrdinal"] for row in ordered),
+					"sourceRowNumbers": ";".join(row["_sourceRowNumber"] for row in ordered),
+					"sourceDataset": "D03", "sourceExtractionIdentity": EXPECTED_ORIGINAL_IDENTITY})
+	return rows
+
+
 def _theoretical_control_table() -> list[dict]:
 	rows = []
 	for fixture, component, period, amplitude in (
@@ -782,6 +809,17 @@ def _contiguous_tail(ordered_rows: list[dict], width: int) -> bool:
 
 def _raw_fitting_series(level_index: dict, fixture: str, variant: str, window: str) -> list[dict]:
 	return level_index[(fixture, variant, window, "E01", "original-fitting")]
+
+
+def _direction_contingency_count_label(row: dict | None) -> str:
+	if row is None or row.get("directionContingencyJson") in (None, "", NULL):
+		return "NA"
+	counts = json.loads(row["directionContingencyJson"])
+	if not counts:
+		return "NA"
+	if len(counts) != 9 or any(not isinstance(value, int) or value < 0 for value in counts):
+		raise ValueError("C01 direction contingency is not a nonnegative 3-by-3 count matrix")
+	return f"{counts[0] + counts[4] + counts[8]}/{sum(counts)}"
 
 
 def _check_row(fixture: str, window: str, transform: str, quantity: str, expected: object,
@@ -1163,7 +1201,7 @@ def _render_report(path: Path, summary: dict, tables: dict[str, list[dict]], cha
 	c01_lines = []
 	for role in ("complete-fourway-primary", "pair-specific-supplementary"):
 		c01_lines.extend([f"### Baseline W02 — {role}", "",
-			"| Fixture | SMA | Roughness ratio (status; n/d) | Roughness reduction (status) | Direction agreement (status; n/d) | Direction contingency (row-major 3×3) | Net-change difference (status) |",
+			"| Fixture | SMA | Roughness ratio (status; realized/expected support) | Roughness reduction (status) | Direction agreement (status; matching/total pairs) | Direction contingency (row-major 3×3) | Net-change difference (status) |",
 			"|---|---|---|---|---|---|---|"])
 		for fixture in FIXTURES:
 			for transform in TRANSFORMS[1:]:
@@ -1173,8 +1211,8 @@ def _render_report(path: Path, summary: dict, tables: dict[str, list[dict]], cha
 				reduction = find_row(d04, **common, metricIdentifier=METRIC_C01_REDUCTION)
 				direction = find_row(d04, **common, metricIdentifier=METRIC_C01_DIRECTION)
 				net_change = find_row(d04, **common, metricIdentifier=METRIC_C01_NET_CHANGE)
-				ratio_nd = f"{ratio['numeratorJson']}/{ratio['denominatorJson']}" if ratio else "NA"
-				direction_nd = f"{direction['numeratorJson']}/{direction['denominatorJson']}" if direction else "NA"
+				ratio_nd = f"{ratio['realizedCount']}/{ratio['expectedCount']}" if ratio else "NA"
+				direction_nd = _direction_contingency_count_label(direction)
 				contingency = direction["directionContingencyJson"] if direction else NULL
 				c01_lines.append(f"| {fixture} | {transform} | {displayed(ratio, 'valueJson', 'status')}; {ratio_nd} | "
 					f"{displayed(reduction, 'valueJson', 'status')} | {displayed(direction, 'valueJson', 'status')}; {direction_nd} | "
@@ -1232,6 +1270,16 @@ def _render_report(path: Path, summary: dict, tables: dict[str, list[dict]], cha
 		theoretical_lines.append(f"| {row['fixtureId']} {row['component']} | {row['periodObservations']} | "
 			f"{row['smaWidthObservations']} | {float(row['idealAmplitudeGain']):.9g} | "
 			f"{float(row['idealOutputAmplitude']):.9g} | {row['phaseRadians']} | {row['phaseDelayObservations']} |")
+	origin_range_lines = ["| Fixture | Variant | W02/E01 metric | Minimum–maximum | Valid origins/scheduled | Status counts |",
+		"|---|---|---|---|---:|---|"]
+	metric_labels = {METRIC_MEAN: "Mean", METRIC_SD: "Population SD", METRIC_RMS_D1: "RMS first difference",
+		METRIC_RMS_D2: "RMS second difference", METRIC_NET_CHANGE: "Net change"}
+	for row in tables["D03_all_origin_ranges.csv"]:
+		valid_values = row["minimumValue"] != NULL and row["maximumValue"] != NULL
+		range_text = (f"{float(row['minimumValue']):.9g}–{float(row['maximumValue']):.9g} {row['unit']}"
+			if valid_values else f"NA [{row['unit']}]")
+		origin_range_lines.append(f"| {row['fixtureId']} | {row['variantId']} | {metric_labels[row['metricIdentifier']]} | "
+			f"{range_text} | {row['validOriginCount']}/{row['scheduledOriginCount']} | `{row['statusCountsJson']}` |")
 	lines = [
 		"# Aetherion A2.1.2.2a.3.3 CP2.1 — Mathematical Control Signals",
 		"",
@@ -1324,6 +1372,10 @@ def _render_report(path: Path, summary: dict, tables: dict[str, list[dict]], cha
 	lines[idx:idx] = ["### Ideal periodic and alternating controls", "",
 		"The next table is the predeclared ideal response, not an observed production result. L05 uses a rounded period-20 component; L06 combines rounded period-18 and period-7 components. The accepted full-window lengths span 3.15/6.3/12.6 period-20 cycles and 3.5/7/14 period-18 plus 9/18/36 period-7 cycles for W01/W02/W03.",
 		"", *theoretical_lines, ""]
+	idx = lines.index("## Quantitative observations: baseline terminal W02 controls")
+	lines[idx:idx] = ["## All-origin source-variant ranges", "",
+		"The following W02/E01 ranges use each of the 23 scheduled origins separately for every fixture and source variant. Each range is descriptive across overlapping, dependent origins—not a sampling interval or inferential estimate. Undefined/unavailable statuses remain explicit; variants are not pooled. The accepted scalar values are in `D03_selected_metrics.csv.gz`, while `D03_all_origin_ranges.csv.gz` binds each range to the exact 23 D03 source rows.",
+		"", *origin_range_lines, ""]
 	idx = lines.index("## C02 full-window sensitivity")
 	lines[idx:idx] = ["", *c01_lines]
 	idx = lines.index("## C03 common-coordinate sensitivity and D11 agreement")
@@ -1414,6 +1466,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 	d11_summary_rows = _aggregate_d11(d11_rows)
 	theoretical_control_rows = _theoretical_control_table()
 	control_rows = _make_control_table(original_tables["D03"])
+	origin_range_rows = _make_origin_range_table(original_tables["D03"])
 	checks = _make_expectation_checks(query_tables["waveform_levels.csv"],
 		query_tables["waveform_residuals.csv"], query_tables["waveform_differences.csv"], date_to_ordinal)
 	analysis_elapsed = time.perf_counter() - analysis_started
@@ -1434,6 +1487,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		"C03_D11_agreement_predicate_counts.csv": d11_summary_rows,
 
 		"baseline_terminal_controls.csv": control_rows,
+		"D03_all_origin_ranges.csv": origin_range_rows,
 		"analytical_theoretical_controls.csv": theoretical_control_rows,
 		"analytical_expectation_checks.csv": checks,
 		**query_tables,

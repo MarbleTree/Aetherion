@@ -127,6 +127,40 @@ class EvidenceHandlingTests(unittest.TestCase):
 		self.assertEqual([{"value": "100"}],
 					 analysis._raw_fitting_series(level_index, "L01", "baseline", "W01"))
 
+	def test_direction_contingency_reports_exact_matching_and_total_counts(self):
+		self.assertEqual("113/125", analysis._direction_contingency_count_label(
+			{"directionContingencyJson": "[59,6,0,0,0,0,0,6,54]"}))
+		self.assertEqual("NA", analysis._direction_contingency_count_label(
+			{"directionContingencyJson": "[]"}))
+		with self.assertRaisesRegex(ValueError, "3-by-3 count matrix"):
+			analysis._direction_contingency_count_label({"directionContingencyJson": "[1,2]"})
+
+	def test_d03_origin_ranges_use_all_origins_and_keep_status_and_source_rows(self):
+		metrics = (analysis.METRIC_MEAN, analysis.METRIC_SD, analysis.METRIC_RMS_D1,
+			analysis.METRIC_RMS_D2, analysis.METRIC_NET_CHANGE)
+		rows = []
+		for fixture, variant in analysis._selected_keys():
+			for metric in metrics:
+				for ordinal in range(23):
+					undefined = (fixture, variant, metric, ordinal) == (
+						"L01", "baseline", analysis.METRIC_MEAN, 22)
+					rows.append({"fixtureId": fixture, "variantId": variant, "windowIdentifier": "W02",
+						"transformationIdentifier": "E01", "metricIdentifier": metric,
+						"scheduleOrdinal": str(ordinal), "valueJson": r"\N" if undefined else
+							json.dumps({"value": str(ordinal)}), "status": "Undefined" if undefined else "Available",
+						"unit": "source unit", "_sourceRowNumber": str(ordinal + 1)})
+		summary = analysis._make_origin_range_table(rows)
+		self.assertEqual(90, len(summary))
+		selected = next(row for row in summary if row["fixtureId"] == "L01" and
+			row["variantId"] == "baseline" and row["metricIdentifier"] == analysis.METRIC_MEAN)
+		self.assertEqual(("0.0", "21.0", "22", "23"),
+					 (selected["minimumValue"], selected["maximumValue"], selected["validOriginCount"],
+					  selected["scheduledOriginCount"]))
+		self.assertEqual({"Available": 22, "Undefined": 1}, json.loads(selected["statusCountsJson"]))
+		self.assertEqual(23, len(selected["sourceRowNumbers"].split(";")))
+		with self.assertRaisesRegex(ValueError, "D03 all-origin metric inventory is incomplete"):
+			analysis._make_origin_range_table(rows[:-1])
+
 	def test_defined_zero_is_not_undefined_or_unavailable(self):
 		self.assertEqual(0.0, analysis.accepted_float('{"value":"0","bits":"0000000000000000"}', "Defined"))
 		self.assertIsNone(analysis.accepted_float('{"value":"0","bits":"0000000000000000"}', "Undefined"))
