@@ -1,4 +1,3 @@
-import hashlib
 import json
 import tempfile
 import unittest
@@ -50,6 +49,85 @@ class CP2PointTwoR1Tests(unittest.TestCase):
 					"eligibleObservationCoordinate": eligible,
 					"status": "delayed-unavailable-at-origin-cutoff" if eligible == cp2.NULL else "Available"})
 		return rows
+
+	def _write_synthetic_manifest(self, root):
+		summaries, waveforms = self._synthetic_transient_inventory()
+		table_data = {name: [{"value": "1"}] for name in r1.TABLE_NAMES}
+		table_data["r1_transient_event_response.csv.gz"] = summaries
+		table_data["r1_transient_response_waveforms.csv.gz"] = waveforms
+		table_data["r1_event_source_waveforms.csv.gz"] = self._synthetic_event_sources()
+		tables = r1._table_inventory(root, table_data)
+		charts = []
+		for index, (name, sources) in enumerate(r1.CHART_SOURCE_ASSOCIATIONS):
+			path = root / name
+			path.write_bytes(f"png-{index}".encode("ascii"))
+			digest, size = cp2.sha256_file(path)
+			charts.append({"path": name, "sha256": digest, "bytes": size, "sourceTables": list(sources)})
+		report_path = root / r1.REPORT_FILENAME
+		report_path.write_text("accepted report\n", encoding="utf-8")
+		report_digest, report_size = cp2.sha256_file(report_path)
+		schema = r1.CP2_RESEARCH_DIR / "refinement_r1_schema.v1.json"
+		schema_digest, schema_size = cp2.sha256_file(schema)
+		accepted_gate = {"d01ExperimentCount": 45, "d01DerivedRecordCount": 2617590,
+			"d11AcceptedComplete": True, "d11RowCount": 99360,
+			"d11D06AssociationsReconciled": 99360, "d01Identity": cp2.ORIGINAL_IDENTITY,
+			"d11Identity": cp2.D11_IDENTITY}
+		accepted_inputs = {"originalExtractionIdentity": cp2.ORIGINAL_IDENTITY,
+			"d11ExtractionIdentity": cp2.D11_IDENTITY,
+			"cp2_1AnalysisIdentity": r1.CP2_1_ANALYSIS_IDENTITY,
+			"cp2_1R1Identity": r1.CP2_1_R1_IDENTITY,
+			"cp2_1PackageManifestSha256": "a" * 64,
+			"cp2_1R1ManifestSha256": "b" * 64,
+			"originalCP2_2ManifestSha256": "c" * 64,
+			"acceptedEvidenceGate": accepted_gate}
+		policy = {"path": r1.R1_EXPECTATIONS_PATH, "revision": r1.R1_EXPECTATIONS_REVISION,
+			"window": "W02", "originOrder": "earliest actual scheduled origin per event/variant/transformation",
+			"requiredRelativeCoordinates": "-1 through m+1 inclusive", "requiredDomains": list(r1.DOMAINS),
+			"supplementaryView": "L15 s=80 W01 separately labeled"}
+		implementation = {"branch": "draft/A2.1.2.2a.3.3-CP2.2", "revision": "d" * 40,
+			"workingTree": "clean", "predeclaredPolicyRevision": r1.R1_EXPECTATIONS_REVISION,
+			"files": [{"path": name, "sha256": "e" * 64, "bytes": 100} for name in r1.IMPLEMENTATION_PATHS],
+			"pythonVersion": "test", "platform": "test"}
+		selection = {"transientEventTransformationCellCount": 60,
+			"transientDispositionCounts": {"evaluated": 60}, "selectedD09OriginCount": 58,
+			"l09SelectedOriginCount": 37,
+			"coordinateMappingPolicy": "cutoff-admitted complete ordered source observations indexed from zero",
+			"coordinateMappingVerification": {"baselineIdentityRows": 1, "compressedMappedRows": 1,
+				"delayedPreAdmissionOrigin": "251", "delayedPostAdmissionOrigin": "252"}}
+		material = {"schema": r1.R1_SCHEMA, "schemaVersion": 1,
+			"startingRevision": r1.R1_STARTING_REVISION, "startingWorkingTree": "clean",
+			"r1Schema": {"path": schema.name, "sha256": schema_digest, "bytes": schema_size},
+			"originalCP2_2AnalysisIdentity": r1.ORIGINAL_ANALYSIS_IDENTITY,
+			"acceptedInputs": accepted_inputs, "frozenExpectationsRevision": cp2.EXPECTATIONS_REVISION,
+			"refinedSelectionPolicy": policy, "implementation": implementation, "selection": selection,
+			"tables": tables,
+			"chartAssociations": [{"path": chart["path"], "sourceTables": chart["sourceTables"]} for chart in charts],
+			"plottingDependencyVersions": {"matplotlib": "test"},
+			"deterministicTablesVersusPng": "table content is deterministic; PNG byte encoding is environment-dependent"}
+		manifest = {"schema": r1.R1_SCHEMA, "schemaVersion": 1,
+			"refinementIdentity": "", "identityMaterial": material,
+			"originalAnalysisIdentity": r1.ORIGINAL_ANALYSIS_IDENTITY,
+			"originalCP2_2AnalysisPackage": {"identity": r1.ORIGINAL_ANALYSIS_IDENTITY,
+				"manifestSha256": accepted_inputs["originalCP2_2ManifestSha256"],
+				"preserved": True, "historicalWaveformCheckCount": 2893122},
+			"acceptedInputs": accepted_inputs,
+			"acceptedEvidenceVerification": {
+				"d01": {"experimentCount": 45, "datasetRows": 2617590,
+					"verifiedExtractionIdentity": cp2.ORIGINAL_IDENTITY},
+				"d11": {"acceptedComplete": True, "rowCount": 99360,
+					"acceptedD06RowsReconciled": 99360, "agreementExtractionIdentity": cp2.D11_IDENTITY}},
+			"cp2_1AnalysisIdentity": r1.CP2_1_ANALYSIS_IDENTITY,
+			"cp2_1R1Identity": r1.CP2_1_R1_IDENTITY,
+			"expectations": {"path": r1.EXPECTED_FROZEN_EXPECTATIONS_PATH,
+				"revision": cp2.EXPECTATIONS_REVISION},
+			"refinedSelectionPolicy": policy, "implementation": implementation, "selection": selection,
+			"r1Schema": material["r1Schema"], "tables": tables, "charts": charts,
+			"report": {"path": report_path.name, "sha256": report_digest, "bytes": report_size,
+				"copyRelativePath": "Aetherion/docs/" + r1.REPORT_FILENAME,
+				"copySha256": report_digest, "copyBytes": report_size}, "resources": {}}
+		manifest["refinementIdentity"] = r1._manifest_identity(manifest)
+		(root / "r1_manifest.v1.json").write_text(json.dumps(manifest), encoding="utf-8")
+		return json.loads(json.dumps(manifest))
 
 	def _event_checks(self, event, transform="E01", omit=None):
 		width = cp2.WIDTHS[transform]
@@ -173,7 +251,7 @@ class CP2PointTwoR1Tests(unittest.TestCase):
 				self.assertEqual(result, {"verified": True})
 				self.assertEqual((output / r1.REPORT_FILENAME).read_bytes(), b"complete report")
 				self.assertEqual(report_copy.read_bytes(), b"complete report")
-				verify.assert_called_once_with(output, report_copy)
+				verify.assert_called_once_with(output, report_copy, expected_identity=None)
 
 	def test_publication_failure_removes_partial_output_and_report_copy(self):
 		with tempfile.TemporaryDirectory() as temp_dir:
@@ -390,65 +468,111 @@ class CP2PointTwoR1Tests(unittest.TestCase):
 		self.assertEqual(one["contentBytes"], two["contentBytes"])
 		self.assertEqual(one["rowCount"], 2)
 
-	def test_r1_manifest_verifies_chart_associations_and_rejects_modified_input(self):
+	def test_r1_manifest_verifies_internal_consistency_and_rejects_modified_chart(self):
 		with tempfile.TemporaryDirectory() as temporary:
 			root = Path(temporary)
-			summaries, waveforms = self._synthetic_transient_inventory()
-			table_data = {name: [{"value": "1"}] for name in r1.TABLE_NAMES}
-			table_data["r1_transient_event_response.csv.gz"] = summaries
-			table_data["r1_transient_response_waveforms.csv.gz"] = waveforms
-			table_data["r1_event_source_waveforms.csv.gz"] = self._synthetic_event_sources()
-			tables = r1._table_inventory(root, table_data)
-			charts = []
-			for index in range(5):
-				name = f"chart-{index}.png"
-				path = root / name
-				path.write_bytes(f"png-{index}".encode("ascii"))
-				digest, size = cp2.sha256_file(path)
-				charts.append({"path": name, "sha256": digest, "bytes": size,
-				"sourceTables": (["r1_c02_unit_summaries.csv.gz", "acceptedInput:D05_training_window_comparisons.csv"]
-					if index == 4 else [r1.TABLE_NAMES[0]])})
-			report_path = root / r1.REPORT_FILENAME
-			report_path.write_text("accepted report\n", encoding="utf-8")
-			report_digest, report_size = cp2.sha256_file(report_path)
-			schema = r1.CP2_RESEARCH_DIR / "refinement_r1_schema.v1.json"
-			schema_digest, schema_size = cp2.sha256_file(schema)
-			accepted_inputs = {"originalExtractionIdentity": cp2.ORIGINAL_IDENTITY,
-				"d11ExtractionIdentity": cp2.D11_IDENTITY,
-				"cp2_1AnalysisIdentity": r1.CP2_1_ANALYSIS_IDENTITY,
-				"cp2_1R1Identity": r1.CP2_1_R1_IDENTITY,
-				"originalCP2_2ManifestSha256": "b" * 64}
-			material = {"fixture": "valid deterministic test manifest",
-				"startingRevision": r1.R1_STARTING_REVISION, "startingWorkingTree": "clean",
-				"acceptedInputs": accepted_inputs,
-				"frozenExpectationsRevision": cp2.EXPECTATIONS_REVISION,
-				"refinedSelectionPolicy": {"revision": r1.R1_EXPECTATIONS_REVISION}}
-			manifest = {"schema": r1.R1_SCHEMA, "schemaVersion": 1,
-				"refinementIdentity": r1.R1_IDENTITY_SCHEMA + ":" + hashlib.sha256(
-					r1._json(material).encode("utf-8")).hexdigest(),
-				"identityMaterial": material, "originalAnalysisIdentity": r1.ORIGINAL_ANALYSIS_IDENTITY,
-				"originalCP2_2AnalysisPackage": {"preserved": True},
-				"acceptedInputs": accepted_inputs,
-				"cp2_1AnalysisIdentity": r1.CP2_1_ANALYSIS_IDENTITY,
-				"cp2_1R1Identity": r1.CP2_1_R1_IDENTITY,
-				"expectations": {"revision": cp2.EXPECTATIONS_REVISION},
-				"refinedSelectionPolicy": {"revision": r1.R1_EXPECTATIONS_REVISION},
-				"selection": {"transientEventTransformationCellCount": 60,
-					"transientDispositionCounts": {"evaluated": 60}},
-				"acceptedEvidenceVerification": {
-					"d01": {"experimentCount": 45, "datasetRows": 2617590,
-						"verifiedExtractionIdentity": cp2.ORIGINAL_IDENTITY},
-					"d11": {"acceptedComplete": True, "rowCount": 99360,
-						"agreementExtractionIdentity": cp2.D11_IDENTITY}},
-				"r1Schema": {"path": schema.name, "sha256": schema_digest, "bytes": schema_size},
-				"tables": tables, "charts": charts,
-				"report": {"path": report_path.name, "sha256": report_digest, "bytes": report_size}}
-			(root / "r1_manifest.v1.json").write_text(json.dumps(manifest), encoding="utf-8")
-			verified = r1.verify_r1_output(root)
+			manifest = self._write_synthetic_manifest(root)
+			verified = r1.verify_r1_output(root, expected_identity=None)
 			self.assertEqual(verified["tableCount"], len(r1.TABLE_NAMES))
-			self.assertEqual(verified["chartCount"], 5)
-			(root / charts[0]["path"]).write_bytes(b"modified")
+			self.assertEqual(verified["chartCount"], len(r1.CHART_SOURCE_ASSOCIATIONS))
+			self.assertEqual(verified["identityVerification"], "internal-consistency")
+			(root / manifest["charts"][0]["path"]).write_bytes(b"modified")
 			with self.assertRaisesRegex(ValueError, "chart digest mismatch"):
+				r1.verify_r1_output(root, expected_identity=None)
+
+	def test_modified_table_with_updated_top_digests_but_unchanged_identity_material_is_rejected(self):
+		with tempfile.TemporaryDirectory() as temporary:
+			root = Path(temporary)
+			manifest = self._write_synthetic_manifest(root)
+			accepted_identity = manifest["refinementIdentity"]
+			name = "r1_transient_selection_candidates.csv.gz"
+			replacement = root / "replacement"
+			replacement.mkdir()
+			updated_record = r1._table_inventory(replacement, {name: [{"value": "modified"}]})[0]
+			(root / name).write_bytes((replacement / name).read_bytes())
+			manifest["tables"] = [updated_record if row["path"] == name else row for row in manifest["tables"]]
+			self.assertEqual(manifest["refinementIdentity"], accepted_identity)
+			self.assertEqual(next(row for row in manifest["tables"] if row["path"] == name), updated_record)
+			self.assertNotEqual(manifest["tables"], manifest["identityMaterial"]["tables"])
+			(root / "r1_manifest.v1.json").write_text(json.dumps(manifest), encoding="utf-8")
+			with self.assertRaisesRegex(ValueError, "ordered table records differ"):
+				r1.verify_r1_output(root, expected_identity=None)
+
+	def test_divergent_table_metadata_between_identity_and_manifest_is_rejected(self):
+		with tempfile.TemporaryDirectory() as temporary:
+			root = Path(temporary)
+			manifest = self._write_synthetic_manifest(root)
+			manifest["tables"][0]["rowCount"] += 1
+			(root / "r1_manifest.v1.json").write_text(json.dumps(manifest), encoding="utf-8")
+			with self.assertRaisesRegex(ValueError, "ordered table records differ"):
+				r1.verify_r1_output(root, expected_identity=None)
+
+	def test_inconsistent_chart_source_association_is_rejected(self):
+		with tempfile.TemporaryDirectory() as temporary:
+			root = Path(temporary)
+			manifest = self._write_synthetic_manifest(root)
+			manifest["charts"][0]["sourceTables"] = [r1.TABLE_NAMES[0]]
+			(root / "r1_manifest.v1.json").write_text(json.dumps(manifest), encoding="utf-8")
+			with self.assertRaisesRegex(ValueError, "chart path, digest, or source association"):
+				r1.verify_r1_output(root, expected_identity=None)
+
+	def test_inconsistent_selection_or_implementation_provenance_is_rejected(self):
+		for field in ("selection", "implementation", "schema", "policy", "dependencies", "evidence-gate"):
+			with self.subTest(field=field), tempfile.TemporaryDirectory() as temporary:
+				root = Path(temporary)
+				manifest = self._write_synthetic_manifest(root)
+				if field == "selection":
+					manifest[field]["selectedD09OriginCount"] += 1
+					error = "selection inventory differs"
+				elif field == "implementation":
+					manifest[field]["revision"] = "f" * 40
+					error = "implementation provenance differs"
+				elif field == "schema":
+					manifest["r1Schema"]["sha256"] = "f" * 64
+					error = "schema association differs"
+				elif field == "policy":
+					manifest["refinedSelectionPolicy"]["window"] = "W01"
+					error = "refined selection policy differs"
+				elif field == "dependencies":
+					manifest["acceptedInputs"]["cp2_1R1Identity"] = "unexpected"
+					error = "accepted dependencies differ"
+				else:
+					manifest["acceptedEvidenceVerification"]["d11"]["acceptedComplete"] = False
+					error = "accepted-evidence records differ"
+				(root / "r1_manifest.v1.json").write_text(json.dumps(manifest), encoding="utf-8")
+				with self.assertRaisesRegex(ValueError, error):
+					r1.verify_r1_output(root, expected_identity=None)
+
+	def test_duplicate_or_missing_table_and_chart_inventory_entries_are_rejected(self):
+		mutations = (
+			("duplicate-table", lambda manifest: manifest["tables"].__setitem__(-1, manifest["tables"][0])),
+			("missing-table", lambda manifest: manifest["tables"].pop()),
+			("duplicate-chart", lambda manifest: manifest["charts"].__setitem__(-1, manifest["charts"][0])),
+			("missing-chart", lambda manifest: manifest["charts"].pop()),
+			("duplicate-implementation-file", lambda manifest: (
+				manifest["identityMaterial"]["implementation"]["files"].__setitem__(-1,
+					manifest["identityMaterial"]["implementation"]["files"][0]),
+				manifest["implementation"].__setitem__("files",
+					manifest["identityMaterial"]["implementation"]["files"]))),
+			("missing-implementation-file", lambda manifest: (
+				manifest["identityMaterial"]["implementation"]["files"].pop(),
+				manifest["implementation"].__setitem__("files",
+					manifest["identityMaterial"]["implementation"]["files"]))),
+		)
+		for label, mutate in mutations:
+			with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+				root = Path(temporary)
+				manifest = self._write_synthetic_manifest(root)
+				mutate(manifest)
+				(root / "r1_manifest.v1.json").write_text(json.dumps(manifest), encoding="utf-8")
+				with self.assertRaises(ValueError):
+					r1.verify_r1_output(root, expected_identity=None)
+
+	def test_unexpected_identity_is_not_accepted_as_the_committed_r1_package(self):
+		with tempfile.TemporaryDirectory() as temporary:
+			root = Path(temporary)
+			self._write_synthetic_manifest(root)
+			with self.assertRaisesRegex(ValueError, "accepted-package identity mismatch"):
 				r1.verify_r1_output(root)
 
 

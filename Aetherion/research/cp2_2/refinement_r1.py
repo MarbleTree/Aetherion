@@ -39,6 +39,9 @@ R1_IDENTITY_SCHEMA = "aetherion.a2.long-history-cp2-2-refinement.v1"
 R1_EXPECTATIONS_PATH = "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_2/R1_REFINED_RESEARCH_POLICY_V1.md"
 R1_EXPECTATIONS_REVISION = "642376d99fbd70aba4c0504b1ac02e49bb18ea8d"
 R1_STARTING_REVISION = "81bd501d9b5b33d8888dc78538c8585a078743ba"
+ACCEPTED_R1_IDENTITY = (
+	"aetherion.a2.long-history-cp2-2-refinement.v1:"
+	"39b4b2b13da8852c8a2a12faecf9850ffebc2f7795be9e27093a7c8ca9a9d195")
 ORIGINAL_ANALYSIS_IDENTITY = (
 	"aetherion.a2.long-history-cp2-2-local-dynamics.v1:"
 	"251c584b7d514a948a2e56cdabf406d6f3215d37c345dd871c29fec590100364")
@@ -53,6 +56,7 @@ DOMAIN_UNITS = {
 	"SecondDifferences": "source-value / observation^2",
 }
 REPORT_FILENAME = "A2_1_2_2A_3_3_CP2_2_R1_REFINEMENT.md"
+EXPECTED_REPORT_COPY_PATH = "Aetherion/docs/" + REPORT_FILENAME
 INHERITED_PYTHON_TEST_COUNT = 109
 R1_FOCUSED_TEST_COUNT = 22
 TABLE_NAMES = (
@@ -64,6 +68,25 @@ TABLE_NAMES = (
 	"r1_c02_unit_summaries.csv.gz",
 	"r1_l09_turning_points.csv.gz",
 )
+CHART_SOURCE_ASSOCIATIONS = (
+	("r1_transient_baseline.png", ("r1_transient_event_response.csv.gz", "r1_transient_response_waveforms.csv.gz")),
+	("r1_transient_compressed-d180.png", ("r1_transient_event_response.csv.gz", "r1_transient_response_waveforms.csv.gz")),
+	("r1_transient_delayed-d249.png", ("r1_transient_event_response.csv.gz", "r1_transient_response_waveforms.csv.gz")),
+	("r1_event_coordinate_mappings.png", ("r1_event_source_waveforms.csv.gz",)),
+	("r1_c02_unit_corrected.png", ("r1_c02_unit_summaries.csv.gz", "acceptedInput:D05_training_window_comparisons.csv")),
+)
+IMPLEMENTATION_PATHS = (
+	"Aetherion/research/cp2_2/refinement_r1.py",
+	"Aetherion/research/cp2_2/refinement_r1_schema.v1.json",
+	"Aetherion/research/cp2_2/refinement_r1_tests.py",
+)
+IDENTITY_MATERIAL_KEYS = frozenset((
+	"schema", "schemaVersion", "startingRevision", "startingWorkingTree", "r1Schema",
+	"originalCP2_2AnalysisIdentity", "acceptedInputs", "frozenExpectationsRevision",
+	"refinedSelectionPolicy", "implementation", "selection", "tables", "chartAssociations",
+	"plottingDependencyVersions", "deterministicTablesVersusPng"))
+TABLE_RECORD_KEYS = frozenset(("path", "sha256", "bytes", "contentSha256", "contentBytes", "rowCount"))
+EXPECTED_FROZEN_EXPECTATIONS_PATH = "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_2/PREDECLARED_EXPECTATIONS_V1.md"
 
 
 def _json(value: object) -> str:
@@ -966,8 +989,148 @@ def _implementation_inventory() -> list[dict]:
 	return [dict(item) for item in _git_provenance()["files"]]
 
 
+def _is_sha256(value: object) -> bool:
+	return isinstance(value, str) and len(value) == 64 and all(char in "0123456789abcdef" for char in value)
+
+
+def _require_keys(record: object, expected: set[str] | frozenset[str], label: str) -> dict:
+	if not isinstance(record, dict) or set(record) != set(expected):
+		raise ValueError(f"CP2.2 R1 {label} fields are missing, duplicated, or unexpected")
+	return record
+
+
 def _manifest_identity(manifest: dict) -> str:
-	material = json.loads(_json(manifest["identityMaterial"]))
+	if not isinstance(manifest, dict):
+		raise ValueError("CP2.2 R1 manifest must be a JSON object")
+	material = _require_keys(manifest.get("identityMaterial"), IDENTITY_MATERIAL_KEYS, "identity material")
+	if material["schema"] != manifest.get("schema") or material["schemaVersion"] != manifest.get("schemaVersion"):
+		raise ValueError("CP2.2 R1 schema metadata differs from identity material")
+	if material["r1Schema"] != manifest.get("r1Schema"):
+		raise ValueError("CP2.2 R1 schema association differs from identity material")
+	schema_record = _require_keys(material["r1Schema"], {"path", "sha256", "bytes"}, "schema association")
+	if schema_record["path"] != "refinement_r1_schema.v1.json" or not _is_sha256(schema_record["sha256"]) or \
+	   type(schema_record["bytes"]) is not int or schema_record["bytes"] <= 0:
+		raise ValueError("CP2.2 R1 schema association is invalid")
+	if material["originalCP2_2AnalysisIdentity"] != manifest.get("originalAnalysisIdentity"):
+		raise ValueError("CP2.2 R1 original analysis identity differs from identity material")
+	accepted_inputs = _require_keys(material["acceptedInputs"], {
+		"originalExtractionIdentity", "d11ExtractionIdentity", "cp2_1AnalysisIdentity", "cp2_1R1Identity",
+		"cp2_1PackageManifestSha256", "cp2_1R1ManifestSha256", "originalCP2_2ManifestSha256",
+		"acceptedEvidenceGate"}, "accepted-input identity")
+	if manifest.get("acceptedInputs") != accepted_inputs:
+		raise ValueError("CP2.2 R1 accepted dependencies differ from identity material")
+	if (accepted_inputs["originalExtractionIdentity"], accepted_inputs["d11ExtractionIdentity"],
+		accepted_inputs["cp2_1AnalysisIdentity"], accepted_inputs["cp2_1R1Identity"]) != (
+		cp2.ORIGINAL_IDENTITY, cp2.D11_IDENTITY, CP2_1_ANALYSIS_IDENTITY, CP2_1_R1_IDENTITY):
+		raise ValueError("CP2.2 R1 accepted dependency identities differ")
+	for key in ("cp2_1PackageManifestSha256", "cp2_1R1ManifestSha256", "originalCP2_2ManifestSha256"):
+		if not _is_sha256(accepted_inputs[key]):
+			raise ValueError(f"CP2.2 R1 accepted dependency manifest digest is invalid: {key}")
+	accepted_gate = _require_keys(accepted_inputs["acceptedEvidenceGate"], {
+		"d01ExperimentCount", "d01DerivedRecordCount", "d11AcceptedComplete", "d11RowCount",
+		"d11D06AssociationsReconciled", "d01Identity", "d11Identity"}, "accepted evidence identity")
+	accepted_verification = manifest.get("acceptedEvidenceVerification")
+	if not isinstance(accepted_verification, dict):
+		raise ValueError("CP2.2 R1 accepted-evidence verification is missing")
+	d01, d11 = accepted_verification.get("d01"), accepted_verification.get("d11")
+	if not isinstance(d01, dict) or not isinstance(d11, dict):
+		raise ValueError("CP2.2 R1 accepted-evidence verification records are incomplete")
+	observed_gate = {
+		"d01ExperimentCount": d01.get("experimentCount"), "d01DerivedRecordCount": d01.get("datasetRows"),
+		"d11AcceptedComplete": d11.get("acceptedComplete"), "d11RowCount": d11.get("rowCount"),
+		"d11D06AssociationsReconciled": d11.get("acceptedD06RowsReconciled"),
+		"d01Identity": d01.get("verifiedExtractionIdentity"),
+		"d11Identity": d11.get("agreementExtractionIdentity")}
+	if accepted_gate != observed_gate:
+		raise ValueError("CP2.2 R1 accepted-evidence records differ from identity material")
+	if manifest.get("cp2_1AnalysisIdentity") != accepted_inputs["cp2_1AnalysisIdentity"] or \
+	   manifest.get("cp2_1R1Identity") != accepted_inputs["cp2_1R1Identity"]:
+		raise ValueError("CP2.2 R1 CP2.1 dependency associations differ from identity material")
+	original_package = _require_keys(manifest.get("originalCP2_2AnalysisPackage"), {
+		"identity", "manifestSha256", "preserved", "historicalWaveformCheckCount"}, "original CP2.2 package")
+	if (original_package["identity"], original_package["manifestSha256"], original_package["preserved"],
+		original_package["historicalWaveformCheckCount"]) != (
+		material["originalCP2_2AnalysisIdentity"], accepted_inputs["originalCP2_2ManifestSha256"], True, 2893122):
+		raise ValueError("CP2.2 R1 historical package association differs from identity material")
+	report = _require_keys(manifest.get("report"), {
+		"path", "sha256", "bytes", "copyRelativePath", "copySha256", "copyBytes"}, "report association")
+	if report["path"] != REPORT_FILENAME or report["copyRelativePath"] != EXPECTED_REPORT_COPY_PATH or \
+	   report["sha256"] != report["copySha256"] or report["bytes"] != report["copyBytes"] or \
+	   not _is_sha256(report["sha256"]) or type(report["bytes"]) is not int or report["bytes"] <= 0:
+		raise ValueError("CP2.2 R1 report association is inconsistent")
+	if material["startingRevision"] != R1_STARTING_REVISION or material["startingWorkingTree"] != "clean":
+		raise ValueError("CP2.2 R1 starting provenance differs from identity material")
+	if material["frozenExpectationsRevision"] != cp2.EXPECTATIONS_REVISION or \
+	   manifest.get("expectations") != {"path": EXPECTED_FROZEN_EXPECTATIONS_PATH,
+		"revision": cp2.EXPECTATIONS_REVISION}:
+		raise ValueError("CP2.2 R1 frozen-expectations association differs from identity material")
+	policy = _require_keys(material["refinedSelectionPolicy"], {
+		"path", "revision", "window", "originOrder", "requiredRelativeCoordinates", "requiredDomains",
+		"supplementaryView"}, "refined selection policy")
+	if policy["path"] != R1_EXPECTATIONS_PATH or policy["revision"] != R1_EXPECTATIONS_REVISION or \
+	   manifest.get("refinedSelectionPolicy") != policy:
+		raise ValueError("CP2.2 R1 refined selection policy differs from identity material")
+	implementation = _require_keys(material["implementation"], {
+		"branch", "revision", "workingTree", "predeclaredPolicyRevision", "files", "pythonVersion", "platform"},
+		"implementation provenance")
+	if manifest.get("implementation") != implementation or implementation["branch"] != "draft/A2.1.2.2a.3.3-CP2.2" or \
+	   implementation["workingTree"] != "clean" or implementation["predeclaredPolicyRevision"] != R1_EXPECTATIONS_REVISION or \
+	   not isinstance(implementation["revision"], str) or len(implementation["revision"]) != 40 or \
+	   any(char not in "0123456789abcdef" for char in implementation["revision"]):
+		raise ValueError("CP2.2 R1 implementation provenance differs from identity material")
+	implementation_files = implementation["files"]
+	if not isinstance(implementation_files, list) or [item.get("path") for item in implementation_files
+		if isinstance(item, dict)] != list(IMPLEMENTATION_PATHS) or len(implementation_files) != len(IMPLEMENTATION_PATHS):
+		raise ValueError("CP2.2 R1 implementation file inventory is missing, duplicated, or out of order")
+	for item in implementation_files:
+		item = _require_keys(item, {"path", "sha256", "bytes"}, "implementation file")
+		if not _is_sha256(item["sha256"]) or type(item["bytes"]) is not int or item["bytes"] <= 0:
+			raise ValueError("CP2.2 R1 implementation file digest or length is invalid")
+	selection = _require_keys(material["selection"], {
+		"transientEventTransformationCellCount", "transientDispositionCounts", "selectedD09OriginCount",
+		"l09SelectedOriginCount", "coordinateMappingPolicy", "coordinateMappingVerification"}, "selection inventory")
+	if manifest.get("selection") != selection:
+		raise ValueError("CP2.2 R1 selection inventory differs from identity material")
+	coordinate_verification = _require_keys(selection["coordinateMappingVerification"], {
+		"baselineIdentityRows", "compressedMappedRows", "delayedPreAdmissionOrigin", "delayedPostAdmissionOrigin"},
+		"coordinate mapping verification")
+	if (selection["transientEventTransformationCellCount"] != 60 or
+		type(selection["selectedD09OriginCount"]) is not int or type(selection["l09SelectedOriginCount"]) is not int or
+		type(coordinate_verification["baselineIdentityRows"]) is not int or
+		type(coordinate_verification["compressedMappedRows"]) is not int or
+		coordinate_verification["delayedPreAdmissionOrigin"] != "251" or
+		not isinstance(coordinate_verification["delayedPostAdmissionOrigin"], str)):
+		raise ValueError("CP2.2 R1 selection inventory values are invalid")
+	dispositions = selection["transientDispositionCounts"]
+	if not isinstance(dispositions, dict) or not dispositions or any(
+		status not in {"evaluated", "qualified", "unavailable", "not-applicable"} or type(count) is not int or count < 0
+		for status, count in dispositions.items()) or sum(dispositions.values()) != 60:
+		raise ValueError("CP2.2 R1 transient disposition inventory is invalid")
+	table_records = material["tables"]
+	if not isinstance(table_records, list) or manifest.get("tables") != table_records or \
+	   [record.get("path") for record in table_records if isinstance(record, dict)] != sorted(TABLE_NAMES) or \
+	   len(table_records) != len(TABLE_NAMES):
+		raise ValueError("CP2.2 R1 ordered table records differ from identity material or schema")
+	for record in table_records:
+		record = _require_keys(record, TABLE_RECORD_KEYS, "table record")
+		if not _is_sha256(record["sha256"]) or not _is_sha256(record["contentSha256"]) or any(
+			type(record[field]) is not int or record[field] < 0 for field in ("bytes", "contentBytes", "rowCount")):
+			raise ValueError(f"CP2.2 R1 table record metadata is invalid: {record['path']}")
+	chart_records = manifest.get("charts")
+	if not isinstance(chart_records, list) or len(chart_records) != len(CHART_SOURCE_ASSOCIATIONS):
+		raise ValueError("CP2.2 R1 chart inventory is missing or duplicated")
+	chart_associations = []
+	for chart, (expected_path, expected_sources) in zip(chart_records, CHART_SOURCE_ASSOCIATIONS):
+		chart = _require_keys(chart, {"path", "sha256", "bytes", "sourceTables"}, "chart record")
+		if chart["path"] != expected_path or chart["sourceTables"] != list(expected_sources) or \
+		   not _is_sha256(chart["sha256"]) or type(chart["bytes"]) is not int or chart["bytes"] <= 0:
+			raise ValueError("CP2.2 R1 chart path, digest, or source association is inconsistent")
+		chart_associations.append({"path": chart["path"], "sourceTables": chart["sourceTables"]})
+	if material["chartAssociations"] != chart_associations:
+		raise ValueError("CP2.2 R1 chart source associations differ from identity material")
+	if not isinstance(material["plottingDependencyVersions"], dict) or not material["plottingDependencyVersions"] or \
+	   material["deterministicTablesVersusPng"] != "table content is deterministic; PNG byte encoding is environment-dependent":
+		raise ValueError("CP2.2 R1 deterministic-table/PNG identity boundary is invalid")
 	return R1_IDENTITY_SCHEMA + ":" + hashlib.sha256(_json(material).encode("utf-8")).hexdigest()
 
 
@@ -1075,7 +1238,7 @@ def _publish_r1_output(staging: Path, output: Path, report_copy: Path) -> dict:
 	os.replace(staging, output)
 	try:
 		cp2._atomic_write(report_copy, (output / REPORT_FILENAME).read_bytes())
-		return verify_r1_output(output, report_copy)
+		return verify_r1_output(output, report_copy, expected_identity=None)
 	except BaseException:
 		if report_copy.exists():
 			report_copy.unlink()
@@ -1210,7 +1373,7 @@ def _build_r1(original_cp2_1: Path, original_cp2_1_r1: Path, original_cp2_2: Pat
 			"resources": resources}
 		(staging / "r1_manifest.v1.json").write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True,
 			indent=2, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
-		verify_r1_output(staging)
+		verify_r1_output(staging, expected_identity=None)
 		if output.exists():
 			raise ValueError("R1 output destination appeared during staging")
 		_publish_r1_output(staging, output, report_copy)
@@ -1224,10 +1387,16 @@ def _build_r1(original_cp2_1: Path, original_cp2_1_r1: Path, original_cp2_2: Pat
 		raise
 
 
-def verify_r1_output(directory: Path, report_copy: Path | None = None) -> dict:
+def verify_r1_output(directory: Path, report_copy: Path | None = None,
+				 expected_identity: str | None = ACCEPTED_R1_IDENTITY) -> dict:
 	manifest = _read_json(directory / "r1_manifest.v1.json")
 	if manifest.get("schema") != R1_SCHEMA or manifest.get("schemaVersion") != 1:
 		raise ValueError("CP2.2 R1 manifest schema/version mismatch")
+	identity = _manifest_identity(manifest)
+	if manifest.get("refinementIdentity") != identity:
+		raise ValueError("CP2.2 R1 refinement identity does not match reconciled manifest content")
+	if expected_identity is not None and identity != expected_identity:
+		raise ValueError("CP2.2 R1 accepted-package identity mismatch")
 	material = manifest.get("identityMaterial", {})
 	if material.get("startingRevision") != R1_STARTING_REVISION or material.get("startingWorkingTree") != "clean":
 		raise ValueError("CP2.2 R1 starting revision/working-tree provenance differs")
@@ -1303,11 +1472,10 @@ def verify_r1_output(directory: Path, report_copy: Path | None = None) -> dict:
 		raise ValueError("CP2.2 R1 report digest mismatch")
 	if report_copy is not None and cp2.sha256_file(report_copy) != (report.get("copySha256"), report.get("copyBytes")):
 		raise ValueError("CP2.2 R1 report-copy digest mismatch")
-	if _manifest_identity(manifest) != manifest.get("refinementIdentity"):
-		raise ValueError("CP2.2 R1 refinement identity mismatch")
 	return {"refinementIdentity": manifest["refinementIdentity"], "tableCount": len(table_names),
 		"chartCount": len(manifest["charts"]), "acceptedComplete": accepted["d11"]["acceptedComplete"],
-		"transientCellCount": manifest.get("selection", {}).get("transientEventTransformationCellCount")}
+		"transientCellCount": manifest.get("selection", {}).get("transientEventTransformationCellCount"),
+		"identityVerification": "accepted-package" if expected_identity is not None else "internal-consistency"}
 
 
 def main(argv: list[str] | None = None) -> int:
