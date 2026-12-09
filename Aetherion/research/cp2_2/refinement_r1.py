@@ -54,7 +54,7 @@ DOMAIN_UNITS = {
 }
 REPORT_FILENAME = "A2_1_2_2A_3_3_CP2_2_R1_REFINEMENT.md"
 INHERITED_PYTHON_TEST_COUNT = 109
-R1_FOCUSED_TEST_COUNT = 18
+R1_FOCUSED_TEST_COUNT = 19
 TABLE_NAMES = (
 	"r1_transient_event_response.csv.gz",
 	"r1_transient_response_waveforms.csv.gz",
@@ -817,7 +817,7 @@ def _l09_turning_rows(data: dict, origins_by_key: dict, configs_by_origin: dict,
 def _render_transient_chart(rows: list[dict], variant: str, path: Path) -> dict:
 	colors = {"E01": "#1f77b4", "E02": "#ff7f0e", "E03": "#2ca02c", "E04": "#d62728"}
 	events = sorted({(row["fixtureId"], row["eventOrdinal"], row["eventDate"], row["eventAmplitude"])
-		for row in rows if row["variantId"] == variant and row["supportRole"] == "R1-W02-principal"},
+		for row in rows if row["variantId"] == variant and row["supportRole"] == "R1-eligible-W02-complete-event-response"},
 		key=lambda key: (key[0], int(key[1])))
 	if len(events) != 5:
 		raise ValueError(f"transient chart event inventory is incomplete for {variant}: {len(events)}")
@@ -828,7 +828,7 @@ def _render_transient_chart(rows: list[dict], variant: str, path: Path) -> dict:
 			for transform in cp2.TRANSFORMS:
 				series = [r for r in rows if r["variantId"] == variant and r["fixtureId"] == fixture and
 					r["eventOrdinal"] == event_ordinal and r["domain"] == domain and
-					r["transformationIdentifier"] == transform and r["supportRole"] == "R1-W02-principal"]
+				r["transformationIdentifier"] == transform and r["supportRole"] == "R1-eligible-W02-complete-event-response"]
 				series.sort(key=lambda r: int(r["eventRelativeCoordinate"]))
 				actual = [_float_or_none(r["actualEventContribution"]) for r in series]
 				ideal = [_float_or_none(r["expectedEventContribution"]) for r in series]

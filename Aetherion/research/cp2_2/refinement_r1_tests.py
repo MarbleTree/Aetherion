@@ -125,6 +125,25 @@ class CP2PointTwoR1Tests(unittest.TestCase):
 		self.assertEqual(origin_by_schedule[("L15", "baseline")]["0"]["scheduledSessionOrdinal"], "79")
 		self.assertEqual([row["scheduleOrdinal"] for row in ordered[("L15", "baseline")]], ["0", "1"])
 
+	def test_transient_chart_uses_complete_response_profile_support_role(self):
+		rows = []
+		for fixture, events in cp2.FROZEN_EVENTS.items():
+			for ordinal, date, event_type, amplitude, _, _ in events:
+				if event_type != "transient-shock":
+					continue
+				for transform in cp2.TRANSFORMS:
+					for domain in r1.DOMAINS:
+						rows.append({"fixtureId": fixture, "variantId": "baseline", "eventOrdinal": str(ordinal),
+							"eventDate": date, "eventAmplitude": amplitude, "supportRole": "R1-eligible-W02-complete-event-response",
+							"domain": domain, "transformationIdentifier": transform, "eventRelativeCoordinate": "0",
+							"actualEventContribution": "0", "expectedEventContribution": "0"})
+		with tempfile.TemporaryDirectory() as temp_dir:
+			path = Path(temp_dir) / "transient.png"
+			chart = r1._render_transient_chart(rows, "baseline", path)
+			self.assertTrue(path.is_file())
+			self.assertEqual(chart["sourceTables"], ["r1_transient_event_response.csv.gz",
+				"r1_transient_response_waveforms.csv.gz"])
+
 	def test_missing_transient_source_creates_explicit_unavailable_profiles(self):
 		event = {"fixtureId": "L15", "variantId": "baseline", "eventType": "transient-shock",
 			"scheduledEventOrdinal": "80", "eventDate": "2022-04-01", "eventMagnitude": "30",
