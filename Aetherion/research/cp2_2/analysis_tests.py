@@ -41,6 +41,12 @@ class CP2PointOneTwoTests(unittest.TestCase):
 						"scheduledEventOrdinal": "110", "availableAtUtc": "2022-01-01T22:00:00+00:00"}]
 		selected = cp2.select_event_origins(origins, annotations)
 		self.assertEqual(selected[("L07", "baseline")], {2, 3, 4})
+		terminal_case = [{"fixtureId": "L09", "variantId": "baseline", "scheduleOrdinal": str(i),
+			"scheduledSessionOrdinal": str(value)} for i, value in enumerate((146, 167, 398, 511))]
+		turning_event = [{"fixtureId": "L09", "variantId": "baseline", "eventType": "slope-reversal",
+			"scheduledEventOrdinal": "150", "availableAtUtc": "2022-01-01T22:00:00+00:00"}]
+		selection = cp2._event_selection_by_annotation(terminal_case, turning_event)
+		self.assertIn(3, selection[(('L09', 'baseline'), 'slope-reversal', '150')])
 
 	def test_frozen_event_annotations_are_exact_and_variant_scoped(self):
 		rows = []
@@ -74,6 +80,27 @@ class CP2PointOneTwoTests(unittest.TestCase):
 		self.assertTrue(cp2.retained_in_window(150, 400, None))
 		self.assertEqual(150 + 5 - 1, 154)
 		self.assertEqual(150 + 5, 155)
+
+	def test_event_boundary_brackets_use_actual_origins_and_keep_availability_separate(self):
+		context = []
+		for schedule, session in enumerate((146, 167, 209, 230)):
+			available = session >= 150
+			retained = available and session < 213
+			context.append({"fixtureId": "L08", "variantId": "baseline",
+				"eventType": "persistent-level-shift", "eventOrdinal": "150", "eventDate": "2022-08-09",
+				"eventAvailableUtc": "2022-08-09T22:00:00+00:00", "analysisScheduleOrdinal": str(schedule),
+				"analysisSessionOrdinal": str(session), "eventAvailableAtCutoff": str(available).lower(),
+				"eventInFittingWindow": str(retained).lower(), "windowIdentifier": "W01",
+				"transformationIdentifier": "E01", "D10SourceRow": "7"})
+		bracket = cp2._event_boundary_brackets(context)[0]
+		self.assertEqual(bracket["fittingExitCoordinate"], "213")
+		self.assertEqual(bracket["exitBeforeSessionOrdinal"], "209")
+		self.assertEqual(bracket["exitBeforeRetained"], "true")
+		self.assertEqual(bracket["exitAfterSessionOrdinal"], "230")
+		self.assertEqual(bracket["exitAfterRetained"], "false")
+		self.assertEqual(bracket["firstAvailableSessionOrdinal"], "167")
+		self.assertEqual(bracket["lastUnavailableSessionOrdinal"], "146")
+		self.assertEqual(bracket["originDenominator"], "4")
 
 	def test_compressed_gap_is_not_treated_as_contiguous_derivative_context(self):
 		self.assertEqual(cp2.source_coordinate(179, "compressed-d180"), (181, 179))

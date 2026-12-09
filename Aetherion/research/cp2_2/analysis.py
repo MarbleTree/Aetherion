@@ -656,7 +656,11 @@ def _event_selection_by_annotation(origins: list[dict], annotations: list[dict])
 			if after:
 				selected[(key, event["eventType"], str(event_coordinate))].add(after[0][0])
 	for key, schedule in by_experiment.items():
-		selected[(key, "terminal-origin", "")].add(max(int(r["scheduleOrdinal"]) for r in schedule))
+		terminal = max(int(r["scheduleOrdinal"]) for r in schedule)
+		selected[(key, "terminal-origin", "")].add(terminal)
+		for event in annotations:
+			if (event["fixtureId"], event["variantId"]) == key and event.get("scheduledEventOrdinal") not in (None, "", NULL):
+				selected[(key, event["eventType"], str(event["scheduledEventOrdinal"]))].add(terminal)
 	return dict(selected)
 
 
@@ -966,6 +970,7 @@ def _event_context_rows(d02: list[dict], annotations: list[dict], sources: dict,
 				result.append({"fixtureId": key[0], "variantId": key[1], "eventType": event["eventType"],
 					"eventOrdinal": str(event_ordinal), "eventDate": event["eventDate"],
 					"eventMagnitude": event["eventMagnitude"], "eventMagnitudeUnit": event["eventMagnitudeUnit"],
+					"eventAvailableUtc": event.get("availableAtUtc", NULL),
 					"D10SourceRow": event.get("_sourceRowNumber", NULL),
 					"analysisScheduleOrdinal": str(schedule_ordinal),
 					"analysisSessionOrdinal": origin["scheduledSessionOrdinal"], "analysisSessionDate": origin["sessionDate"],
@@ -988,6 +993,63 @@ def _event_context_rows(d02: list[dict], annotations: list[dict], sources: dict,
 					"eligibleObservationCountAtCutoff": str(len(available_ordinals)),
 					"D02SourceRows": ";".join(r["_sourceRowNumber"] for r in origin_config_rows),
 					"sourceExtractionIdentity": ORIGINAL_IDENTITY})
+	return result
+
+
+def _event_boundary_brackets(event_context: list[dict]) -> list[dict]:
+	groups = defaultdict(list)
+	for row in event_context:
+		groups[(row["fixtureId"], row["variantId"], row["eventType"], row["eventOrdinal"],
+			row["windowIdentifier"], row["transformationIdentifier"])].append(row)
+	result = []
+	for key, rows in sorted(groups.items()):
+		rows.sort(key=lambda row: int(row["analysisScheduleOrdinal"]))
+		fixture, variant, event_type, event_ordinal, window, transform = key
+		event_coordinate = int(event_ordinal)
+		available = [row for row in rows if row["eventAvailableAtCutoff"] == "true"]
+		unavailable = [row for row in rows if row["eventAvailableAtCutoff"] == "false"]
+		first_available = available[0] if available else None
+		last_unavailable = unavailable[-1] if unavailable else None
+		retained = [row for row in rows if row["eventInFittingWindow"] == "true"]
+		first_retained = retained[0] if retained else None
+		last_retained = retained[-1] if retained else None
+		length = WINDOW_LENGTHS[window]
+		boundary = (event_coordinate + length if length is not None and
+			event_type not in ("missing-scheduled-observation", "delayed-availability") else None)
+		before = [row for row in rows if boundary is not None and int(row["analysisSessionOrdinal"]) < boundary]
+		after = [row for row in rows if boundary is not None and int(row["analysisSessionOrdinal"]) >= boundary]
+		before_row = before[-1] if before else None
+		after_row = after[0] if after else None
+		if event_type in ("missing-scheduled-observation", "delayed-availability"):
+			status = "availability-only"
+		elif length is None:
+			status = "expanding-no-exit"
+		else:
+			status = ("bracketed" if before_row and after_row else
+				"partially-bracketed" if before_row or after_row else "unbracketed")
+		result.append({"fixtureId": fixture, "variantId": variant, "eventType": event_type,
+			"eventOrdinal": event_ordinal, "eventDate": rows[0]["eventDate"],
+			"eventRelativeCoordinate": "0", "eventAvailableUtc": rows[0].get("eventAvailableUtc", NULL),
+			"windowIdentifier": window, "transformationIdentifier": transform,
+			"fittingExitCoordinate": str(boundary) if boundary is not None else NULL,
+			"fittingExitBoundaryDomain": "scheduled-session-coordinate" if boundary is not None else NULL,
+			"exitBeforeScheduleOrdinal": before_row["analysisScheduleOrdinal"] if before_row else NULL,
+			"exitBeforeSessionOrdinal": before_row["analysisSessionOrdinal"] if before_row else NULL,
+			"exitBeforeRetained": before_row["eventInFittingWindow"] if before_row else NULL,
+			"exitAfterScheduleOrdinal": after_row["analysisScheduleOrdinal"] if after_row else NULL,
+			"exitAfterSessionOrdinal": after_row["analysisSessionOrdinal"] if after_row else NULL,
+			"exitAfterRetained": after_row["eventInFittingWindow"] if after_row else NULL,
+			"firstAvailableScheduleOrdinal": first_available["analysisScheduleOrdinal"] if first_available else NULL,
+			"firstAvailableSessionOrdinal": first_available["analysisSessionOrdinal"] if first_available else NULL,
+			"lastUnavailableScheduleOrdinal": last_unavailable["analysisScheduleOrdinal"] if last_unavailable else NULL,
+			"lastUnavailableSessionOrdinal": last_unavailable["analysisSessionOrdinal"] if last_unavailable else NULL,
+			"firstFittingRetentionScheduleOrdinal": first_retained["analysisScheduleOrdinal"] if first_retained else NULL,
+			"firstFittingRetentionSessionOrdinal": first_retained["analysisSessionOrdinal"] if first_retained else NULL,
+			"lastFittingRetentionScheduleOrdinal": last_retained["analysisScheduleOrdinal"] if last_retained else NULL,
+			"lastFittingRetentionSessionOrdinal": last_retained["analysisSessionOrdinal"] if last_retained else NULL,
+			"originDenominator": str(len(rows)), "status": status,
+			"supportRole": "actual-scheduled-origin-bracket", "D10SourceRow": rows[0].get("D10SourceRow", NULL),
+			"sourceExtractionIdentity": ORIGINAL_IDENTITY})
 	return result
 
 
@@ -1380,20 +1442,180 @@ def _table_inventory(directory: Path, filenames: list[str]) -> list[dict]:
 
 def _write_report(path: Path, identity: str, totals: dict, integrity: dict,
 				  checks: list[dict], charts: list[dict], resources: dict,
-				  ranges: list[dict], unexpected: int) -> None:
+				  tables: dict[str, list[dict]], unexpected: int) -> None:
+	ranges = tables["all_origin_metric_ranges.csv.gz"]
 	family_lines = []
 	for fixture in FIXTURES:
-		signals = [r for r in ranges if r["fixtureId"] == fixture and r["variantId"] == "baseline" and
-				   r["windowIdentifier"] == "W02" and r["transformationIdentifier"] == "E01" and
-				   r["metricIdentifier"] == "aetherion.descriptive.signal.standard-deviation.population.v1"]
-		by_metric = {r["metricIdentifier"]: r for r in signals}
-		family_lines.append(f"- **{fixture}** — accepted baseline W02/E01 population-SD observations across all scheduled origins: " +
-			(f"{signals[0]['minimumAcrossDefinedOrigins']}–{signals[0]['maximumAcrossDefinedOrigins']} "
-			 f"({signals[0]['definedOriginCount']}/{signals[0]['scheduledOriginRows']} defined origin records)." if signals else
-			 "no defined baseline W02/E01 population-SD observations; status coverage remains in the tables."))
+		for variant in VARIANTS:
+			signal = next((r for r in ranges if r["fixtureId"] == fixture and r["variantId"] == variant and
+				r["windowIdentifier"] == "W02" and r["transformationIdentifier"] == "E01" and
+				r["metricIdentifier"] == "aetherion.descriptive.signal.standard-deviation.population.v1"), None)
+			if signal:
+				family_lines.append(f"| {fixture} | {variant} | {signal['meanAcrossDefinedOrigins']} | "
+					f"{signal['minimumAcrossDefinedOrigins']}–{signal['maximumAcrossDefinedOrigins']} | "
+					f"{signal['definedOriginCount']}/{signal['denominator']} ({signal['coverage']}) | "
+					f"{signal['unit']} | `{signal['statusCountsJson']}` |")
+			else:
+				family_lines.append(f"| {fixture} | {variant} | NA | NA | 0/23 (0) | population-standard-deviation | Unavailable |")
+	family_lines.insert(0, "| Fixture | Variant | Mean across defined origins | Min–max | Defined / scheduled (coverage) | Unit | Status counts |")
+	family_lines.insert(1, "|---|---|---:|---:|---:|---|---|")
 	check_table = "\n".join(f"| {r['domain']} | {r['expectedChecks']} | {r['evaluatedChecks']} | {r['directlyConsistent']} | {r['qualifiedConsistent']} | {r['notApplicable']} | {r['unavailable']} | {r['unexpected']} |"
 		for r in checks)
 	chart_lines = "\n".join(f"- `{c['path']}` — source: {', '.join(c['sourceTables'])}." for c in charts)
+	def number(value: str | None) -> str:
+		parsed = _float_json(value)
+		return "NA" if parsed is None else format(parsed, ".9g")
+	transient_lines = ["| Fixture | Variant | Event (date; amplitude) | Width | Event-coordinate transformed contribution (actual / ideal) | Residual at event (actual / ideal) | Δ1 / Δ2 at event (actual / ideal) | Recovery at s+m | Support/status |",
+		"|---|---|---|---:|---:|---:|---|---|---|"]
+	transient = tables["transient_response_profile.csv.gz"]
+	for fixture in ("L07", "L15"):
+		for variant in VARIANTS:
+			events = sorted({(r["eventOrdinal"], r["eventType"]) for r in transient
+				if r["fixtureId"] == fixture and r["variantId"] == variant}, key=lambda item: int(item[0]))
+			for event_ordinal, event_type in events:
+				event_rows = [r for r in transient if r["fixtureId"] == fixture and r["variantId"] == variant and
+					r["eventOrdinal"] == event_ordinal and r["eventType"] == event_type]
+				for transform, width in WIDTHS.items():
+					profile = [r for r in event_rows if r["transformationIdentifier"] == transform]
+					def at(domain: str, relative: int) -> dict | None:
+						return next((r for r in profile if r["domain"] == domain and
+							r["eventRelativeCoordinate"] == str(relative)), None)
+					level, residual = at("Levels", 0), at("EndpointAlignedResiduals", 0)
+					first, second, recovery = at("FirstDifferences", 0), at("SecondDifferences", 0), at("Levels", width)
+					if not level:
+						continue
+					event_date = next((r.get("eventDate", NULL) for r in tables["event_source_waveforms.csv.gz"]
+						if r["fixtureId"] == fixture and r["variantId"] == variant and r["eventOrdinal"] == event_ordinal), NULL)
+					magnitude = level["eventAmplitude"]
+					transient_lines.append(f"| {fixture} | {variant} | s={event_ordinal} ({event_date}; A={magnitude}) | {width} | "
+						f"{number(level['actualEventContribution'])} / {number(level['idealEventContribution'])} | "
+						f"{number(residual['actualEventContribution']) if residual else 'NA'} / {number(residual['idealEventContribution']) if residual else 'NA'} | "
+						f"{number(first['actualEventContribution']) if first else 'NA'} / {number(first['idealEventContribution']) if first else 'NA'}; "
+						f"{number(second['actualEventContribution']) if second else 'NA'} / {number(second['idealEventContribution']) if second else 'NA'} | "
+						f"{number(recovery['actualEventContribution']) if recovery else 'NA'} | "
+						f"{level['supportNumerator']}/{level['supportDenominator']}; {level['status']} |")
+	step_lines = ["| Variant | Width | Transition levels at s…s+m−1 (actual event contributions) | Residual at s (actual / ideal) | Local completion | Support/status |",
+		"|---|---:|---|---:|---|---|"]
+	step = tables["persistent_step_profile.csv.gz"]
+	for variant in VARIANTS:
+		for transform, width in WIDTHS.items():
+			profile = [r for r in step if r["variantId"] == variant and r["transformationIdentifier"] == transform]
+			levels = sorted((r for r in profile if r["domain"] == "Levels" and
+				r["eventRelativeCoordinate"].lstrip("-").isdigit()), key=lambda r: int(r["eventRelativeCoordinate"]))
+			levels = [r for r in levels if 0 <= int(r["eventRelativeCoordinate"]) < width]
+			residual = next((r for r in profile if r["domain"] == "EndpointAlignedResiduals" and
+				r["eventRelativeCoordinate"] == "0"), None)
+			if not levels:
+				continue
+			coords = ", ".join(number(r["actualEventContribution"]) for r in levels)
+			step_lines.append(f"| {variant} | {width} | {coords} | "
+				f"{number(residual['actualEventContribution']) if residual else 'NA'} / "
+				f"{number(residual['idealEventContribution']) if residual else 'NA'} | "
+				f"s={int(levels[0]['eventOrdinal']) + width - 1}; response ends s+m−1 | "
+				f"{levels[0]['supportNumerator']}/{levels[0]['supportDenominator']}; {levels[0]['status']} |")
+	turning_lines = ["| Variant | Window | SMA | Observed turning / plateau | Expected turning / plateau | Coordinate displacement | Peak displacement | Support/status |",
+		"|---|---|---|---|---|---:|---:|---|"]
+	terminal_turning = [r for r in tables["L09_turning_points.csv.gz"] if r["analysisScheduleOrdinal"] == "22"]
+	for row in sorted(terminal_turning, key=lambda r: (VARIANTS.index(r["variantId"]), WINDOWS.index(r["windowIdentifier"]), TRANSFORMS.index(r["transformationIdentifier"]))):
+		turning_lines.append(f"| {row['variantId']} | {row['windowIdentifier']} | {row['transformationIdentifier']} | "
+			f"{row['observedTurningCoordinate']} ({row['plateauStart']}–{row['plateauEnd']}) | "
+			f"{row['expectedTurningCoordinate']}–{row['expectedPlateauEnd']} | {row['turningCoordinateDisplacement']} | "
+			f"{row['peakLevelDisplacement']} | {row['supportNumerator']}/{row['supportDenominator']}; {row['status']} |")
+	retention_lines = ["| Fixture | Variant | Event | Window | Exact exit coordinate | Actual origin before (retained) | Actual origin at/after (retained) | Retention range (scheduled origin/session) | Status; denominator |",
+		"|---|---|---|---|---:|---|---|---|---|"]
+	brackets = tables["event_boundary_brackets.csv.gz"]
+	for row in brackets:
+		if row["fixtureId"] not in ("L08", "L14") or row["transformationIdentifier"] != "E01":
+			continue
+		retention_lines.append(f"| {row['fixtureId']} | {row['variantId']} | {row['eventType']} s={row['eventOrdinal']} | {row['windowIdentifier']} | "
+			f"{row['fittingExitCoordinate']} | {row['exitBeforeScheduleOrdinal']} / {row['exitBeforeSessionOrdinal']} ({row['exitBeforeRetained']}) | "
+			f"{row['exitAfterScheduleOrdinal']} / {row['exitAfterSessionOrdinal']} ({row['exitAfterRetained']}) | "
+			f"{row['firstFittingRetentionScheduleOrdinal']}/{row['firstFittingRetentionSessionOrdinal']}–"
+			f"{row['lastFittingRetentionScheduleOrdinal']}/{row['lastFittingRetentionSessionOrdinal']} | "
+			f"{row['status']}; {row['originDenominator']}/{row['originDenominator']} origins |")
+	delayed_lines = ["| Fixture | Variant | Availability time | Last excluded origin/session | First included origin/session | Origin denominator |",
+		"|---|---|---|---|---|---:|"]
+	for row in brackets:
+		if row["variantId"] != "delayed-d249" or row["eventType"] != "delayed-availability" or \
+			row["windowIdentifier"] != "W02" or row["transformationIdentifier"] != "E01":
+			continue
+		delayed_lines.append(f"| {row['fixtureId']} | {row['variantId']} | {row['eventAvailableUtc']} | "
+			f"{row['lastUnavailableScheduleOrdinal']}/{row['lastUnavailableSessionOrdinal']} | "
+			f"{row['firstAvailableScheduleOrdinal']}/{row['firstAvailableSessionOrdinal']} | {row['originDenominator']} |")
+	metric = "aetherion.descriptive.signal.standard-deviation.population.v1"
+	c02_lines = ["| Fixture | Variant | Alternate − W02 | Min…max defined signed difference | Defined / 23 | Unit | Status counts |",
+		"|---|---|---|---:|---:|---|---|"]
+	for fixture in FIXTURES:
+		for variant in VARIANTS:
+			for alternate in ("W01", "W03", "W04"):
+				group = [r for r in tables["C02_training_window_comparisons.csv.gz"] if r["fixtureId"] == fixture and
+					r["variantId"] == variant and r["transformationIdentifier"] == "E01" and
+					r["metricIdentifier"] == metric and r["referenceWindow"] == "W02" and r["alternateWindow"] == alternate]
+				defined = [v for v in (_float_json(r["signedDifferenceJson"]) for r in group)
+					if v is not None]
+				unit = group[0]["unit"] if group else "population-standard-deviation"
+				statuses = Counter(r["differenceStatus"] for r in group)
+				span = f"{min(defined):.9g}…{max(defined):.9g}" if defined else "NA"
+				c02_lines.append(f"| {fixture} | {variant} | {alternate} − W02 | {span} | {len(defined)}/{len(group)} | "
+					f"{unit} | `{canonical_json(dict(sorted(statuses.items())))}` |")
+	c01_status_lines = []
+	c01 = tables["C01_population_associations.csv.gz"]
+	for role in ("complete-fourway-primary", "pair-specific-supplementary"):
+		group = [r for r in c01 if r["populationRole"] == role]
+		statuses = Counter(r["viewStatus"] for r in group)
+		c01_status_lines.append(f"| {role} | {len(group)} | `{canonical_json(dict(sorted(statuses.items())))}` |")
+	c01_example_lines = ["| Role | SMA | Ratio | Reduction | Direction agreement / pairs | Direction contingency (row-major 3×3) | Net-change difference |",
+		"|---|---|---|---|---|---|---|"]
+	for role in ("complete-fourway-primary", "pair-specific-supplementary"):
+		for transform in TRANSFORMS[1:]:
+			base = {"fixtureId": "L07", "variantId": "baseline", "scheduleOrdinal": "22",
+				"windowIdentifier": "W02", "transformationIdentifier": transform, "populationRole": role}
+			def c01_value(metric_id: str) -> dict | None:
+				return next((r for r in c01 if all(r.get(k) == v for k, v in base.items()) and
+					r["metricIdentifier"] == metric_id), None)
+			ratio = c01_value(cp21.METRIC_C01_RATIO)
+			reduction = c01_value(cp21.METRIC_C01_REDUCTION)
+			direction = c01_value(cp21.METRIC_C01_DIRECTION)
+			net = c01_value(cp21.METRIC_C01_NET_CHANGE)
+			def label(row: dict | None) -> str:
+				if row is None:
+					return "NA [Unavailable]"
+				return f"{number(row.get('viewValueJson'))} [{row.get('viewStatus')}]"
+			pairs = cp21._direction_contingency_count_label(direction)
+			contingency = direction.get("directionContingencyJson", NULL) if direction else NULL
+			denominator = f"{direction['viewRealizedCount']}/{direction['viewExpectedCount']}" if direction and direction.get("viewRealizedCount") not in (None, NULL) else pairs
+			c01_example_lines.append(f"| {role} | {transform} | {label(ratio)} | {label(reduction)} | "
+				f"{label(direction)}; {denominator} | `{contingency}` | {label(net)} |")
+	c03_lines = ["| Variant | Domain | Support role | Signed mean difference (status; point evidence / realized support) | Unit |",
+		"|---|---|---|---|---|"]
+	for variant in VARIANTS:
+		for domain in ("Levels", "EndpointAlignedResiduals", "FirstDifferences", "SecondDifferences"):
+			for role in ("matrix-wide-primary-all-16", "pair-specific-supplementary"):
+				row = next((r for r in tables["D06_C03_common_coordinates.csv.gz"] if r["fixtureId"] == "L07" and
+					r["variantId"] == variant and r["scheduleOrdinal"] == "22" and r["referenceWindow"] == "W02" and
+					r["alternateWindow"] == "W01" and r["transformationIdentifier"] == "E01" and
+					r["domain"] == domain and r["supportRole"] == role), None)
+				if row is None:
+					c03_lines.append(f"| {variant} | {domain} | {role} | NA | NA |")
+					continue
+				item = json.loads(row["signedDifferenceSummaryJson"])
+				value = item.get("value")
+				if isinstance(value, dict):
+					value = value.get("value")
+				label = number(canonical_json(value)) if value is not None else "NA"
+				c03_lines.append(f"| {variant} | {domain} | {role} | {label} [{row['status']}; "
+					f"{row['pointEvidenceCount']}/{row['realizedSupportCount']}] | {row['unit']} |")
+	d11_lines = ["| Variant | Support role | Predicate | True | False | Unestablished | Unavailable | Not applicable | Failure | Exact denominator |",
+		"|---|---|---|---:|---:|---:|---:|---:|---:|---:|"]
+	for variant in VARIANTS:
+		for row in tables["D11_agreement_summary.csv.gz"]:
+			if (row["fixtureId"], row["variantId"], row["scheduleOrdinal"], row["referenceWindow"],
+				row["alternateWindow"], row["transformationIdentifier"], row["comparisonDomain"]) != (
+				"L07", variant, "22", "W02", "W01", "E01", "Levels"):
+				continue
+			d11_lines.append(f"| {variant} | {row['supportRole']} | {row['predicate']} | {row['establishedTrue']} | "
+				f"{row['establishedFalse']} | {row['unestablished']} | {row['unavailableRows']} | "
+				f"{row['notApplicableRows']} | {row['failureRows']} | {row['denominator']} |")
 	path.write_text(f"""# Aetherion A2.1.2.2a.3.3 CP2.2 — Transient and Persistent Local Dynamics
 
 **Analysis identity:** `{identity}`
@@ -1414,15 +1636,41 @@ The predeclared expectations were committed before inspecting outcomes. All quan
 
 ## Family-specific descriptive findings
 
+All accepted D03 scalar metrics are summarized for every fixture, variant, window and transformation in `all_origin_metric_ranges.csv.gz`; it retains exact metric/unit, defined-origin denominator, coverage, support range, and status counts. The following is the explicitly scoped W02/E01 population-SD trajectory summary (the 23 scheduled origins overlap and are dependent; these ranges are not inferential intervals):
+
 {chr(10).join(family_lines)}
 
-These cross-origin ranges describe overlapping, dependent scheduled origins and are not inferential intervals. Detailed event-relative observations are in `event_origin_context.csv.gz`; accepted per-origin metric rows, statuses and supports are in `all_origin_metric_values.csv.gz` and `all_origin_metric_ranges.csv.gz`.
+**L07 — transient disturbances.** D10 fixes +40 at scheduled s=150 (2022-08-09), −30 at s=160 (2022-08-23), and +25 at s=320 (2023-04-14). Under contiguous isolated-event support the transformed contribution is A/m on the m positions s…s+m−1 and returns to zero at s+m; endpoint residual is the source impulse minus that transformed response. The table gives accepted event-relative transformed contribution, residual, first/second differences at s, and recovery at s+m for every event and variant, with each row's support and status. Because the first two shocks are 10 scheduled sessions apart and the widest SMA is five, their local SMA response intervals do not overlap; both can nevertheless remain in a full fitting window after local recovery. Profile calculations use W02's event-nearest available origin and compare actual D09 outputs with the frozen isolated-impulse equation; the full selected-origin checks separately expose overlap, support and representation qualifications.
 
-- **L07 transient disturbances:** event amplitudes and dates are fixed by D10 (+40 at s=150/2022-08-09, -30 at s=160/2022-08-23, +25 at s=320/2023-04-14). Each accepted waveform is evaluated against frozen source operands; the ideal isolated-impulse SMA response is `A/m` for m endpoints, while actual missing/support boundaries are qualified. The two early events remain separate in the event-relative records.
-- **L08 persistent shift:** D10 fixes a +8 step at s=150/2022-08-09 (120 to 128). The analytical SMA transition and residual decay use actual source operands; transformation completion and retention of pre-shift fitting history are reported separately.
-- **L09 trend reversal:** the source slope changes +0.25 to -0.25 per scheduled ordinal at s=150/2022-08-09. Turning-point measurement uses the predeclared earliest exact maximum with plateau endpoints; no interpolation or predictive interpretation is used. See `L09_turning_points.csv.gz` for displacement and support states.
-- **L14 trend plus shift:** the frozen +0.05 trend and +6 step at s=210/2022-11-02 are decomposed linearly into trend lag and shift response in `L14_trend_shift_decomposition.csv.gz`; residuals are not classified wholesale as noise.
-- **L15 separated transients:** D10 fixes +30 at s=80/2022-04-28 and -20 at s=300/2023-03-15. The impulses are separated in local response but may remain in full-window historical support after local response recovery.
+**L08 — persistent level shift.** The frozen source is 120 before s=150, then 128 (A=+8; 2022-08-09). For contiguous trailing width m, at relative endpoint n the shift contribution is `8*clamp(n+1, 0, m)/m`; the response reaches +8 at s+m−1, while pre-shift source observations may still be retained in a training window. The table reports every intermediate transformed shift contribution and event-coordinate residual for all variants and widths. The persistent response is not an impulse: after local completion the transformed level remains shifted, while the shift component of the endpoint residual decays to zero.
+
+| Variant | Width | Transition levels at s…s+m−1 (actual event contributions) | Residual at s (actual / ideal) | Local completion | Support/status |
+|---|---:|---|---:|---|---|
+{chr(10).join(step_lines[2:])}
+
+**L09 — trend reversal.** The frozen source slope changes from +0.25 to −0.25 per scheduled session at s=150 (2022-08-09). For width m, the expected turning coordinate/plateau follows the predeclared exact-maximum rule on the SMA of this piecewise-linear source. The rule selects the earliest exact maximum and records the full plateau; ties are not interpolated, and an unavailable or incomplete stencil is not assigned a turning point. The table reports all selected terminal origins (schedule ordinal 22), windows, transformations and variants, including support denominator and peak-level displacement. These are descriptive transformed turning coordinates, not a production detector or forecast.
+
+{chr(10).join(turning_lines)}
+
+**L14 — linear trend plus persistent shift.** The source is `120 + 0.05*s + 6*I(s≥210)` at event s=210 (2022-11-02). Linearity separates the ordinary trend lag, `−0.05*(m−1)/2`, from the shift contribution `6*clamp(n+1,0,m)/m`. The trend-related residual is `+0.05*(m−1)/2`; the separate shift residual is 6 minus the shift contribution after the event. The shift transition ends at s+m−1; the fitting history retains pre-shift values until its own boundary. Every selected L14 transformed level and endpoint residual is decomposed by source component in `L14_trend_shift_decomposition.csv.gz`, with actual frozen operands, coordinate, support, unit and identity. The total residual is deliberately not called noise.
+
+**L15 — separated transient events.** D10 fixes +30 at s=80 (2022-04-28) and −20 at s=300 (2023-03-15). The local event response and recovery use the same signed A/m impulse rule as L07, with each shock analyzed individually. Their 220-session separation exceeds the widest five-session SMA response; nonetheless, the first shock can remain in longer fitting windows when the later event occurs, so local response completion does not imply loss from full-window descriptive statistics.
+
+### Event-relative coordinates, retention, and historical memory
+
+`event_origin_context.csv.gz` distinguishes scheduled-session event coordinate, eligible-observation coordinate, scheduled analysis origin, event-relative origin distance, actual availability by origin cutoff, fitting membership, external warmup membership, transformation-operand membership, and first/second derivative stencils. `event_boundary_brackets.csv.gz` supplies exact analytical exit coordinates and the nearest actual scheduled origins on either side, with retention state and 23-origin denominator; no missing origin is interpolated. The exact rolling-window exit is s+N in the scheduled-session domain, whereas local SMA response ends at s+m−1. W04 is expanding and has no finite exit.
+
+| Fixture | Variant | Event | Window | Exact exit coordinate | Actual origin before (retained) | Actual origin at/after (retained) | Retention range (scheduled origin/session) | Status; denominator |
+|---|---|---|---:|---:|---|---|---|---|
+{chr(10).join(retention_lines[2:])}
+
+The D249 availability qualification is separately represented from event retention: the delayed observation is unavailable to origin cutoffs before its frozen availability time, then available at the first qualifying actual origin. Missing D180 has no source observation and therefore no event-source value at any origin. The table reports D249 exclusion/inclusion brackets for each fixture; D180 and every derivative-context discontinuity remain explicit in the event-context and waveform tables.
+
+| Fixture | Variant | Availability time | Last excluded origin/session | First included origin/session | Origin denominator |
+|---|---|---|---|---|---:|
+{chr(10).join(delayed_lines[2:])}
+
+Retention is not a metric effect: a retained source row establishes window membership only. The accepted full-window metric trajectories and per-origin C02 rows are required to assess measured influence. In particular, completion of an event's local SMA response does not imply its removal from W02/W03/W04 full-window statistics; conversely, presence in a window does not establish that each metric changes.
 
 ## Analytical verification
 
@@ -1436,11 +1684,27 @@ Unexpected waveform checks: **{unexpected}**. An unexpected result is reported a
 
 ## C01, C02, C03, and D11
 
-C01 uses the corrected CP2.1 R1 D04-to-D07 primary association. The complete-fourway primary and pair-specific supplementary results remain separate; matched support, exact statuses, direction and roughness fields are preserved in `C01_population_associations.csv.gz`. Roughness reduction is descriptive and is not a signal-quality claim.
+C01 reuses the corrected CP2.1 R1 D04-to-D07 association. The complete-fourway primary and pair-specific supplementary populations remain separate. The complete selected table preserves matched support, roughness ratios/reductions, net-change differences, direction agreement, 3×3 contingencies, undefined/unavailable statuses, membership, and coverage. Overall role-specific status counts use the explicit 16,560-row denominator for each role; an additional terminal L07/baseline/W02 example retains all fields and exact counts. Roughness reduction is descriptive, not evidence of superior signal quality.
 
-C02 compares accepted full-window values against W02, retaining reference/alternate values, signed differences, units, support counts, fitting boundaries and status in `C02_training_window_comparisons.csv.gz`. It is not a common-coordinate estimand. Event retention is distinguished from measured metric influence.
+| C01 population role | Rows / denominator | View-status counts |
+|---|---:|---|
+{chr(10).join(c01_status_lines)}
 
-C03 retains pair-specific and all-16 primary support as separate rows in `D06_C03_common_coordinates.csv.gz`. `D11_selected_agreement.csv.gz` and `D11_agreement_summary.csv.gz` keep endpoint, stencil, exact context and numerical predicates separate with exact denominators; unavailable, not-applicable, unestablished and failure counts are not false results. Numerical agreement does not imply context agreement.
+| Role | SMA | Ratio | Reduction | Direction agreement / pairs | Direction contingency (row-major 3×3) | Net-change difference |
+|---|---|---|---|---|---|---|
+{chr(10).join(c01_example_lines[2:])}
+
+C02 is a full-window comparison, not a common-coordinate estimand. The source table retains reference and alternate value/status, signed difference, units, support counts and fitting boundaries for every selected origin. Below, W02-referenced E01 population-SD differences are summarized as min/max of defined signed differences across the 23 scheduled origins; each row reports defined/23 coverage and status counts. This descriptive range does not treat the overlapping origins as independent observations.
+
+{chr(10).join(c02_lines)}
+
+C03 investigates common-coordinate levels, endpoint-aligned residuals, and first/second differences. Pair-specific and all-16 matrix-wide primary support are kept distinct. The following terminal L07/W02-vs-W01/E01 values are examples, not pooled across supports; each record includes its own status, point evidence/realized-support denominator, and unit. All-origin C03 rows retain unavailable gaps and exact pair/primary support associations.
+
+{chr(10).join(c03_lines)}
+
+D11 uses the same scoped terminal L07 comparison and reports the four independent agreement predicates. Established true, established false, unestablished, unavailable, not-applicable and failure remain distinct; each predicate retains its exact denominator. The table is not pooled across support identities. Numerical agreement does not imply context agreement.
+
+{chr(10).join(d11_lines)}
 
 ## Charts and source associations
 
@@ -1644,6 +1908,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 	turning = _turning_rows(waveform_checks)
 	transient_profile = _transient_response_profile(waveform_checks, event_source_waveforms)
 	step_profile = _step_response_profile(waveform_checks, event_source_waveforms)
+	event_brackets = _event_boundary_brackets(event_context)
 	profile_unexpected = sum(row["status"] == "unexpected" for row in transient_profile)
 	step_unexpected = sum(row["status"] == "unexpected" for row in step_profile)
 	check_summary = _summary_checks(waveform_checks)
@@ -1672,6 +1937,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		"D11_selected_agreement.csv.gz": d11,
 		"D11_agreement_summary.csv.gz": d11_summaries,
 		"event_origin_context.csv.gz": event_context,
+		"event_boundary_brackets.csv.gz": event_brackets,
 		"selected_d09_origins.csv.gz": selected_origin_rows,
 		"analytical_waveform_checks.csv.gz": waveform_checks,
 		"analytical_check_summary.csv.gz": check_summary,
@@ -1726,7 +1992,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 			"resources": resources}
 		identity = f"{IDENTITY_SCHEMA}:{hashlib.sha256(canonical_json(identity_material).encode('utf-8')).hexdigest()}"
 		report_path = staging / "A2_1_2_2A_3_3_CP2_2_TRANSIENT_AND_PERSISTENT_LOCAL_DYNAMICS.md"
-		_write_report(report_path, identity, totals, input_verification, check_summary, charts, resources, ranges, unexpected)
+		_write_report(report_path, identity, totals, input_verification, check_summary, charts, resources, tables, unexpected)
 		report_digest, report_bytes = sha256_file(report_path)
 		manifest = {**identity_material, "identityMaterial": identity_material, "analysisIdentity": identity,
 			"report": {"path": report_path.name, "sha256": report_digest, "bytes": report_bytes,
