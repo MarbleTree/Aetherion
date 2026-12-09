@@ -448,7 +448,7 @@ def _validate_annotations(rows: list[dict], dates: list[str]) -> list[dict]:
 							  "frozen delayed-d249 source definition"))
 			if fixture == "L12":
 				for ordinal, magnitude in ((150, "12"), (163, "-8")):
-					expected.add((fixture, variant, "transient-shock", str(ordinal), dates[ordinal], magnitude,
+					expected.add((fixture, variant, "additive-shock", str(ordinal), dates[ordinal], magnitude,
 								  "source-value", "frozen fixture formula"))
 	for row in rows:
 		if row.get("eventType") == "signal-family":

@@ -40,6 +40,33 @@ class CP2ThreeAnalysisTests(unittest.TestCase):
 		self.assertEqual(cp23.source_mapping(249, "delayed-d249"), (251, 249))
 		self.assertEqual(cp23.source_mapping(249, "baseline"), (251, 249))
 
+	def test_frozen_event_annotations_match_accepted_d10_event_types(self):
+		dates = [f"date-{ordinal}" for ordinal in range(300)]
+		rows = []
+		for fixture in cp23.FIXTURES:
+			for variant in cp23.VARIANTS:
+				if variant == "compressed-d180":
+					rows.append({"fixtureId": fixture, "variantId": variant,
+						"eventType": "missing-scheduled-observation", "scheduledEventOrdinal": "180",
+						"eventDate": dates[180], "eventMagnitude": cp23.NULL,
+						"eventMagnitudeUnit": cp23.NULL,
+						"annotationSource": "frozen compressed-d180 variant definition"})
+				if variant == "delayed-d249":
+					rows.append({"fixtureId": fixture, "variantId": variant,
+						"eventType": "delayed-availability", "scheduledEventOrdinal": "249",
+						"eventDate": dates[249], "eventMagnitude": cp23.NULL,
+						"eventMagnitudeUnit": cp23.NULL,
+						"annotationSource": "frozen delayed-d249 source definition"})
+				if fixture == "L12":
+					for ordinal, magnitude in ((150, "12"), (163, "-8")):
+						rows.append({"fixtureId": fixture, "variantId": variant,
+							"eventType": "additive-shock", "scheduledEventOrdinal": str(ordinal),
+							"eventDate": dates[ordinal], "eventMagnitude": magnitude,
+							"eventMagnitudeUnit": "source-value", "annotationSource": "frozen fixture formula"})
+		validated = cp23._validate_annotations(rows, dates)
+		self.assertEqual(len(validated), 14)
+		self.assertEqual(sum(row["eventType"] == "additive-shock" for row in validated), 6)
+
 	def test_ideal_periodic_response_has_declared_delay_and_identity(self):
 		rows = cp23._periodic_reference_rows()
 		by_key = {(row["fixtureId"], row["transformationIdentifier"]): row for row in rows}
