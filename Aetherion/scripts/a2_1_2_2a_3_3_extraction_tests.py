@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 import weakref
 from unittest.mock import patch
@@ -215,6 +216,437 @@ class ScientificExtractionTests(unittest.TestCase):
 			extraction._visit_candidate_segments(self.bundle, manifest, self.diagnostics, visit)
 		self.assertEqual([0, 1, 2], visited)
 		self.assertIsNone(references[-1]())
+
+	def test_c03_agreement_predicates_are_independent_and_denominators_are_exact(self):
+		preflight = copy.deepcopy(self.preflight)
+		execution = copy.deepcopy(self.execution)
+		comparison = execution["c03Comparisons"][0]
+		domain = next(item for item in comparison["domains"] if item["points"])
+		point = domain["points"][0]
+		point["authoritativeEndpointMatch"] = "EstablishedFalse"
+		point["completeOrderedStencilMatch"] = "Unestablished"
+		point["localTransformationContextMatch"] = "EstablishedFalse"
+		point["numericalAgreement"] = "EstablishedTrue"
+		rows = extraction._c03_agreement_rows(self.manifest, preflight, execution, 0,
+			self.manifest["segments"][1], "baseline")
+		row = next(item for item in rows if item["expectedSupportIdentity"] == domain["expectedIdentity"]
+			and item["realizedSupportIdentity"] == domain["realizedIdentity"])
+		denominator = len(domain["points"])
+		self.assertEqual(96, len(rows))
+		self.assertEqual(denominator, row["pointEvidenceCount"])
+		self.assertEqual(denominator, row["endpointDenominator"])
+		self.assertEqual(1, row["endpointFalseCount"])
+		self.assertEqual(denominator - 1, row["endpointTrueCount"])
+		self.assertEqual(1, row["stencilUnestablishedCount"])
+		self.assertEqual(1, row["contextFalseCount"])
+		self.assertEqual(denominator, row["numericalTrueCount"])
+		self.assertEqual(denominator, row["numericalDenominator"])
+		self.assertNotEqual(row["contextFalseCount"], row["numericalFalseCount"])
+
+	def test_c03_defined_empty_and_unavailable_support_statuses_remain_distinct(self):
+		for realized_state, metric_state, reason, count_field in (
+				("DefinedEmpty", "MathematicallyUndefined", "undefined.empty-common-support", "NotApplicable"),
+				("UnavailableDueToExpectedSupport", "Unavailable", "expected_support_unavailable", "Unavailable")):
+			preflight = copy.deepcopy(self.preflight)
+			execution = copy.deepcopy(self.execution)
+			comparison = execution["c03Comparisons"][0]
+			domain = comparison["domains"][0]
+			expected = extraction._unique_identity_record(preflight["expectedSupports"],
+				"expectedSupportIdentity", domain["expectedIdentity"], "expected")
+			realized = extraction._unique_identity_record(execution["realizedSupports"],
+				"identity", domain["realizedIdentity"], "realized")
+			expected["orderedKeys"] = []
+			expected["expectedState"] = "DefinedEmpty" if realized_state == "DefinedEmpty" else "Unavailable"
+			expected["unavailableReasonCode"] = reason if realized_state != "DefinedEmpty" else None
+			realized["points"] = []
+			realized["state"] = realized_state
+			realized["unavailableReasonCode"] = reason if realized_state != "DefinedEmpty" else None
+			domain["points"] = []
+			domain["expectedCount"] = 0
+			domain["metric"]["expectedCount"] = 0
+			domain["metric"]["realizedCount"] = 0
+			domain["metric"]["state"] = metric_state
+			domain["metric"]["reasonCode"] = reason
+			rows = extraction._c03_agreement_rows(self.manifest, preflight, execution, 0,
+				self.manifest["segments"][1], "baseline")
+			row = next(item for item in rows if item["expectedSupportIdentity"] == domain["expectedIdentity"]
+				and item["realizedSupportIdentity"] == domain["realizedIdentity"])
+			self.assertEqual(realized_state, row["realizedSupportState"])
+			self.assertEqual(metric_state, row["metricStatus"])
+			self.assertEqual(reason, row["metricReason"])
+			self.assertEqual(0, row["endpointDenominator"])
+			self.assertEqual(1, row["endpoint" + count_field + "Count"])
+			self.assertEqual(1, row["numerical" + count_field + "Count"])
+
+	def test_c03_pair_and_matrix_roles_and_serialized_rows_are_deterministic(self):
+		rows = extraction._c03_agreement_rows(self.manifest, self.preflight, self.execution, 0,
+			self.manifest["segments"][1], "baseline")
+		self.assertEqual({"pair-specific-supplementary", "matrix-wide-primary-all-16"},
+			{row["supportRole"] for row in rows})
+		self.assertEqual({False, True}, {row["primary"] for row in rows})
+		outputs = []
+		for name in ("agreement-first", "agreement-second"):
+			path = self.scratch / name
+			with path.open("w", encoding="utf-8", newline="") as stream:
+				writer = csv.writer(stream, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+				writer.writerow(extraction.C03_AGREEMENT_COLUMNS)
+				for row in rows:
+					extraction._write_row(writer, extraction.C03_AGREEMENT_COLUMNS, row)
+			outputs.append(path.read_bytes())
+		self.assertEqual(outputs[0], outputs[1])
+
+	def test_selective_query_rejects_invalid_identifiers_and_event_bounds(self):
+		manifest = copy.deepcopy(self.manifest)
+		valid = ("common-coordinate-operands", 0, "W01", "E01", "Levels", None, None, None)
+		with self.assertRaisesRegex(extraction.ExtractionError, "unknown training-window"):
+			extraction._validate_query_parameters(valid[0], valid[1], manifest, self.common,
+				"W99", valid[3], valid[4], None, None, None)
+		with self.assertRaisesRegex(extraction.ExtractionError, "unknown transformation"):
+			extraction._validate_query_parameters(valid[0], valid[1], manifest, self.common,
+				valid[2], "E99", valid[4], None, None, None)
+		with self.assertRaisesRegex(extraction.ExtractionError, "unknown C03 comparison domain"):
+			extraction._validate_query_parameters(valid[0], valid[1], manifest, self.common,
+				valid[2], valid[3], "unknown", None, None, None)
+		with self.assertRaisesRegex(extraction.ExtractionError, "alternate window"):
+			extraction._validate_query_parameters(valid[0], valid[1], manifest, self.common,
+				"W02", valid[3], valid[4], None, None, None)
+		with self.assertRaisesRegex(extraction.ExtractionError, "origin schedule ordinal"):
+			extraction._validate_query_parameters("original-fitting", 23, manifest, self.common,
+				None, None, None, None, None, None)
+		sessions = [{"ordinal": index, "sessionDate": f"session-{index}"} for index in range(517)]
+		common = {"fixture": {"variant": "delayed-d249"}, "source": {"scheduledSessions": sessions, "observations": [
+			{"sessionDate": "session-249", "availableAtUtc": "2024-01-01T00:00:00Z"}]}}
+		event_manifest = {"fixture": {"id": "L12"}, "candidates": manifest["candidates"]}
+		extraction._validate_query_parameters("event-origins", None, event_manifest, common,
+			None, None, None, 249, -249, 267)
+		with self.assertRaisesRegex(extraction.ExtractionError, "frozen event annotation"):
+			extraction._validate_query_parameters("event-origins", None, event_manifest, common,
+				None, None, None, 248, None, None)
+		with self.assertRaisesRegex(extraction.ExtractionError, "outside the frozen schedule"):
+			extraction._validate_query_parameters("event-origins", None, event_manifest, common,
+				None, None, None, 249, None, 268)
+		with self.assertRaisesRegex(extraction.ExtractionError, "start exceeds"):
+			extraction._validate_query_parameters("event-origins", None, event_manifest, common,
+				None, None, None, 249, 1, 0)
+
+	def test_c03_query_keeps_populated_support_state_and_point_predicates(self):
+		config = self.preflight["configurations"][0]["configuration"]
+		result = extraction._select_signal_evidence("common-coordinate-operands", config,
+			self.preflight["configurations"][0], self.execution, "W01", "E01", "Levels",
+			self.execution, self.preflight)
+		self.assertTrue(result)
+		self.assertEqual({"Available"}, {item["supportEvidence"]["realized"]["state"] for item in result})
+		self.assertTrue(all(item["points"] for item in result))
+
+	def test_c03_query_keeps_valid_unavailable_and_defined_empty_states(self):
+		for realized_state, metric_state, reason in (
+				("UnavailableDueToExpectedSupport", "Unavailable", "expected_support_unavailable"),
+				("DefinedEmpty", "MathematicallyUndefined", "undefined.empty-common-support")):
+			preflight = copy.deepcopy(self.preflight)
+			execution = copy.deepcopy(self.execution)
+			for comparison in execution["c03Comparisons"]:
+				if comparison["alternateWindow"] != "W01" or comparison["transformation"] != "E01":
+					continue
+				for domain in comparison["domains"]:
+					if domain["domain"] != "Levels":
+						continue
+					expected = extraction._unique_identity_record(preflight["expectedSupports"],
+						"expectedSupportIdentity", domain["expectedIdentity"], "expected")
+					realized = extraction._unique_identity_record(execution["realizedSupports"],
+						"identity", domain["realizedIdentity"], "realized")
+					expected["orderedKeys"] = []
+					expected["expectedState"] = "Unavailable" if metric_state == "Unavailable" else "DefinedEmpty"
+					expected["unavailableReasonCode"] = reason if metric_state == "Unavailable" else None
+					realized["points"] = []
+					realized["state"] = realized_state
+					realized["unavailableReasonCode"] = reason if metric_state == "Unavailable" else None
+					domain["points"] = []
+					domain["expectedCount"] = 0
+					domain["metric"]["expectedCount"] = 0
+					domain["metric"]["realizedCount"] = 0
+					domain["metric"]["state"] = metric_state
+					domain["metric"]["reasonCode"] = reason
+			config = preflight["configurations"][0]["configuration"]
+			result = extraction._select_signal_evidence("common-coordinate-operands", config,
+				preflight["configurations"][0], execution, "W01", "E01", "Levels", execution, preflight)
+			self.assertEqual({realized_state},
+				{item["supportEvidence"]["realized"]["state"] for item in result})
+			self.assertEqual({metric_state}, {item["metric"]["state"] for item in result})
+			self.assertEqual({reason}, {item["metric"]["reasonCode"] for item in result})
+			self.assertTrue(all(not item["points"] for item in result))
+
+
+class DerivedIntegrityTests(unittest.TestCase):
+	def setUp(self):
+		self.scratch = Path(tempfile.mkdtemp(prefix="extraction-r1-integrity-", dir=SCRIPT_DIR))
+
+	def tearDown(self):
+		shutil.rmtree(self.scratch, ignore_errors=True)
+
+	def _dataset_fixture(self, name):
+		root = self.scratch / name
+		root.mkdir()
+		entries = []
+		counts = {}
+		sizes = {}
+		for dataset, filename in extraction.DATASET_FILES.items():
+			path = root / filename
+			with path.open("w", encoding="utf-8", newline="") as stream:
+				csv.writer(stream, lineterminator="\n").writerow(extraction.DATASET_COLUMNS[dataset])
+			entries.append({"path": filename, "sha256": extraction.file_sha256(path),
+				"bytes": path.stat().st_size, "rowCount": 0})
+			counts[filename] = 0
+			sizes[filename] = path.stat().st_size
+		(root / "extraction_manifest.v1.json").write_text("{}\n", encoding="utf-8")
+		(root / "extraction_report.v1.json").write_text("{}\n", encoding="utf-8")
+		return root, {"outputFiles": entries}, {
+			"datasetRowCounts": counts, "resourceObservations": {"derivedDatasetSizes": sizes}}
+
+	def test_dataset_integrity_uses_logical_csv_records_and_accepts_a_valid_inventory(self):
+		root, manifest, report = self._dataset_fixture("valid")
+		filename = extraction.DATASET_FILES["D01"]
+		path = root / filename
+		with path.open("a", encoding="utf-8", newline="") as stream:
+			writer = csv.writer(stream, lineterminator="\n")
+			row = [""] * len(extraction.DATASET_COLUMNS["D01"])
+			row[0] = "L01\nembedded"
+			writer.writerow(row)
+		entry = manifest["outputFiles"][0]
+		entry["sha256"] = extraction.file_sha256(path)
+		entry["bytes"] = path.stat().st_size
+		entry["rowCount"] = 1
+		report["datasetRowCounts"][filename] = 1
+		report["resourceObservations"]["derivedDatasetSizes"][filename] = path.stat().st_size
+		verified = extraction._validate_dataset_directory(root, manifest, report)
+		self.assertEqual(11, len(verified))
+		self.assertEqual(1, next(item["rowCount"] for item in verified if item["path"] == filename))
+
+	def test_dataset_integrity_rejects_modified_missing_unexpected_and_invalid_path_entries(self):
+		root, manifest, report = self._dataset_fixture("modified")
+		path = root / extraction.DATASET_FILES["D01"]
+		data = path.read_bytes()
+		path.write_bytes(data[:-2] + b"X\n")
+		with self.assertRaisesRegex(extraction.ExtractionError, "SHA-256"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+		root, manifest, report = self._dataset_fixture("missing")
+		(root / extraction.DATASET_FILES["D01"]).unlink()
+		with self.assertRaisesRegex(extraction.ExtractionError, "missing or unexpected"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+		root, manifest, report = self._dataset_fixture("unexpected")
+		(root / "unexpected.csv").write_text("x\n", encoding="utf-8")
+		with self.assertRaisesRegex(extraction.ExtractionError, "missing or unexpected"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+		root, manifest, report = self._dataset_fixture("path")
+		manifest["outputFiles"][0]["path"] = "..\\D01_experiment_inventory.csv"
+		with self.assertRaisesRegex(extraction.ExtractionError, "filenames"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+		root, manifest, report = self._dataset_fixture("unexpected-inventory")
+		manifest["outputFiles"][-1]["path"] = "unexpected.csv"
+		with self.assertRaisesRegex(extraction.ExtractionError, "filenames"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+	def test_dataset_integrity_rejects_wrong_digest_size_count_header_and_duplicate_entry(self):
+		root, manifest, report = self._dataset_fixture("digest")
+		manifest["outputFiles"][0]["sha256"] = "0" * 64
+		with self.assertRaisesRegex(extraction.ExtractionError, "SHA-256"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+		root, manifest, report = self._dataset_fixture("size")
+		manifest["outputFiles"][0]["bytes"] += 1
+		with self.assertRaisesRegex(extraction.ExtractionError, "byte size"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+		root, manifest, report = self._dataset_fixture("count")
+		filename = manifest["outputFiles"][0]["path"]
+		manifest["outputFiles"][0]["rowCount"] = 1
+		report["datasetRowCounts"][filename] = 1
+		with self.assertRaisesRegex(extraction.ExtractionError, "logical CSV record count"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+		root, manifest, report = self._dataset_fixture("header")
+		filename = manifest["outputFiles"][0]["path"]
+		path = root / filename
+		path.write_text("wrong,header\n", encoding="utf-8", newline="")
+		manifest["outputFiles"][0]["sha256"] = extraction.file_sha256(path)
+		manifest["outputFiles"][0]["bytes"] = path.stat().st_size
+		report["resourceObservations"]["derivedDatasetSizes"][filename] = path.stat().st_size
+		with self.assertRaisesRegex(extraction.ExtractionError, "CSV header"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+		root, manifest, report = self._dataset_fixture("duplicate")
+		manifest["outputFiles"].append(dict(manifest["outputFiles"][0]))
+		with self.assertRaisesRegex(extraction.ExtractionError, "missing or duplicate"):
+			extraction._validate_dataset_directory(root, manifest, report)
+
+	def test_output_path_rejects_symlink_or_junction_ancestors(self):
+		path = self.scratch / "outside.csv"
+		original = Path.is_symlink
+		def marked_symlink(candidate):
+			return candidate == path or original(candidate)
+		with patch.object(Path, "is_symlink", marked_symlink):
+			with self.assertRaisesRegex(extraction.ExtractionError, "symlink or junction"):
+				extraction._reject_symlink_components(path)
+
+	def test_historical_extractor_provenance_is_valid_with_a_newer_verifier(self):
+		provenance_path = SCRIPT_DIR.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1" / "historical_extraction_provenance.v1.json"
+		provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+		compact_path = SCRIPT_DIR.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1" / "derived_extraction_manifest.v1.json"
+		compact = json.loads(compact_path.read_text(encoding="utf-8"))
+		self.assertNotEqual(compact["implementationSha256"], extraction._implementation_digest())
+		self.assertEqual(compact["extractionIdentity"], provenance["originalExtractionIdentity"])
+		extraction._verify_historical_provenance(provenance, extraction.artifacts.REPOSITORY_ROOT)
+
+	def _full_verification_fixture(self, tamper=None):
+		root = self.scratch / ("full-" + (tamper or "valid"))
+		root.mkdir()
+		compact_path = root / "compact.json"
+		provenance_path = root / "historical-provenance.json"
+		output = root / "complete"
+		output.mkdir()
+		ledger_path = root / "ledger.json"
+		ledger_path.write_text("{}\n", encoding="utf-8")
+		schema_path = root / "schema.json"
+		schema_path.write_text("{}\n", encoding="utf-8")
+		keys = [(f"L{family:02}", variant) for family in range(1, 16)
+			for variant in ("baseline", "compressed-d180", "delayed-d249")]
+		inventory = {"experiments": [{"fixtureId": key[0], "variantId": key[1]} for key in keys]}
+		ledger_data = {"studyIdentity": "accepted-study"}
+		ledger = SimpleNamespace(data=ledger_data)
+		input_inventory = [{"fixtureId": key[0], "variantId": key[1],
+			"segments": [{"sha256": "a" * 64}]} for key in keys]
+		output_files = [{"path": filename, "sha256": "0" * 64, "bytes": 0, "rowCount": 0}
+			for filename in extraction.DATASET_FILES.values()]
+		manifest = {
+			"schema": extraction.SCHEMA, "schemaVersion": extraction.SCHEMA_VERSION,
+			"implementationSha256": "historical-implementation",
+			"schemaSha256": extraction.file_sha256(schema_path),
+			"acceptedLedgerSha256": extraction.LEDGER_SHA256,
+			"acceptedStudyIdentity": "accepted-study",
+			"inputManifestInventory": input_inventory,
+			"extractionParameters": {"experimentOrder": [list(key) for key in keys]},
+			"outputFiles": output_files, "selectiveAccess": {},
+		}
+		report = {
+			"schema": "aetherion.a2.long-history-scientific-extraction-report.v1",
+			"schemaVersion": 1,
+			"selectedExperiments": [list(key) for key in keys],
+			"reconciledCounts": extraction.EXPECTED_TOTALS,
+			"fullStudyExpectedCounts": extraction.EXPECTED_TOTALS,
+			"datasetRowCounts": {filename: 0 for filename in extraction.DATASET_FILES.values()},
+			"resourceObservations": {"derivedDatasetSizes": {filename: 0
+				for filename in extraction.DATASET_FILES.values()}},
+		}
+		manifest["extractionIdentity"] = extraction.SCHEMA + ":" + extraction.sha256_bytes(
+			extraction.canonical_json({key: value for key, value in manifest.items()
+				if key not in ("extractionIdentity", "selectiveAccess")}).encode("utf-8"))
+		report["extractionIdentity"] = manifest["extractionIdentity"]
+		manifest_path = output / "extraction_manifest.v1.json"
+		report_path = output / "extraction_report.v1.json"
+		manifest_path.write_text(extraction.canonical_json(manifest) + "\n", encoding="utf-8")
+		report_path.write_text(extraction.canonical_json(report) + "\n", encoding="utf-8")
+		compact = {
+			"schema": "aetherion.a2.long-history-scientific-extraction-compact-manifest.v1",
+			"schemaVersion": 1, "extractionIdentity": manifest["extractionIdentity"],
+			"implementationSha256": "historical-implementation", "schemaSha256": extraction.file_sha256(schema_path),
+			"acceptedInput": {"ledgerSha256": extraction.LEDGER_SHA256,
+				"studyIdentity": "accepted-study", "experimentCount": 45,
+				"inputManifestInventorySha256": extraction.sha256_bytes(
+					extraction.canonical_json(input_inventory).encode("utf-8")),
+				"inputSegmentDescriptorCount": 45,
+				"fullExternalManifestSha256": extraction.file_sha256(manifest_path),
+				"fullExternalManifestBytes": manifest_path.stat().st_size},
+			"outputs": output_files,
+			"fullExternalReport": {"path": "extraction_report.v1.json",
+				"sha256": extraction.file_sha256(report_path), "bytes": report_path.stat().st_size},
+		}
+		compact_path.write_text(extraction.canonical_json(compact) + "\n", encoding="utf-8")
+		if tamper == "identity":
+			manifest["extractionIdentity"] = "invalid"
+			manifest_path.write_text(extraction.canonical_json(manifest) + "\n", encoding="utf-8")
+		elif tamper == "study":
+			manifest["acceptedStudyIdentity"] = "wrong-study"
+			manifest["extractionIdentity"] = extraction.SCHEMA + ":" + extraction.sha256_bytes(
+				extraction.canonical_json({key: value for key, value in manifest.items()
+					if key not in ("extractionIdentity", "selectiveAccess")}).encode("utf-8"))
+			report["extractionIdentity"] = manifest["extractionIdentity"]
+			manifest_path.write_text(extraction.canonical_json(manifest) + "\n", encoding="utf-8")
+			report_path.write_text(extraction.canonical_json(report) + "\n", encoding="utf-8")
+			compact["extractionIdentity"] = manifest["extractionIdentity"]
+			compact["acceptedInput"]["fullExternalManifestSha256"] = extraction.file_sha256(manifest_path)
+			compact["acceptedInput"]["fullExternalManifestBytes"] = manifest_path.stat().st_size
+			compact["fullExternalReport"]["sha256"] = extraction.file_sha256(report_path)
+			compact["fullExternalReport"]["bytes"] = report_path.stat().st_size
+			compact_path.write_text(extraction.canonical_json(compact) + "\n", encoding="utf-8")
+		elif tamper == "inventory":
+			manifest["inputManifestInventory"][0]["manifestIdentity"] = "unexpected"
+			manifest["extractionIdentity"] = extraction.SCHEMA + ":" + extraction.sha256_bytes(
+				extraction.canonical_json({key: value for key, value in manifest.items()
+					if key not in ("extractionIdentity", "selectiveAccess")}).encode("utf-8"))
+			report["extractionIdentity"] = manifest["extractionIdentity"]
+			manifest_path.write_text(extraction.canonical_json(manifest) + "\n", encoding="utf-8")
+			report_path.write_text(extraction.canonical_json(report) + "\n", encoding="utf-8")
+			compact["extractionIdentity"] = manifest["extractionIdentity"]
+			compact["acceptedInput"]["fullExternalManifestSha256"] = extraction.file_sha256(manifest_path)
+			compact["acceptedInput"]["fullExternalManifestBytes"] = manifest_path.stat().st_size
+			compact["fullExternalReport"]["sha256"] = extraction.file_sha256(report_path)
+			compact["fullExternalReport"]["bytes"] = report_path.stat().st_size
+			compact_path.write_text(extraction.canonical_json(compact) + "\n", encoding="utf-8")
+		elif tamper == "report":
+			report["extractionIdentity"] = "wrong-extraction"
+			report_path.write_text(extraction.canonical_json(report) + "\n", encoding="utf-8")
+			compact["fullExternalReport"]["sha256"] = extraction.file_sha256(report_path)
+			compact["fullExternalReport"]["bytes"] = report_path.stat().st_size
+			compact_path.write_text(extraction.canonical_json(compact) + "\n", encoding="utf-8")
+		provenance = {
+			"schema": "aetherion.a2.long-history-extraction-historical-provenance.v1",
+			"schemaVersion": 1, "originalExtractionIdentity": compact["extractionIdentity"],
+			"implementationSha256": compact["implementationSha256"],
+			"schemaSha256": compact["schemaSha256"],
+		}
+		provenance_path.write_text(extraction.canonical_json(provenance) + "\n", encoding="utf-8")
+		return (root, output, ledger_path, schema_path, compact_path, provenance_path,
+			inventory, ledger, input_inventory)
+
+	def _run_full_verification_fixture(self, tamper=None):
+		(root, output, ledger_path, schema_path, compact_path, provenance_path, inventory, ledger,
+			input_inventory) = self._full_verification_fixture(tamper)
+		real_file_sha256 = extraction.file_sha256
+		def file_sha256(path):
+			if Path(path).resolve() == ledger_path.resolve():
+				return extraction.LEDGER_SHA256
+			return real_file_sha256(path)
+		verified_files = json.loads((output / "extraction_manifest.v1.json").read_text(
+			encoding="utf-8"))["outputFiles"]
+		with patch.object(extraction.artifacts, "REPOSITORY_ROOT", root), \
+				patch.object(extraction, "_schema_path", return_value=schema_path), \
+				patch.object(extraction, "_historical_provenance_path", return_value=provenance_path), \
+				patch.object(extraction, "_verify_historical_provenance"), \
+				patch.object(extraction, "validate_inputs", return_value=(inventory, ledger, extraction.LEDGER_SHA256)), \
+				patch.object(extraction, "_manifest_inventory", return_value=input_inventory), \
+				patch.object(extraction, "_validate_dataset_directory", return_value=verified_files), \
+				patch.object(extraction, "file_sha256", side_effect=file_sha256):
+			return extraction.verify_derived_evidence(output, root, root, root, ledger_path, compact_path)
+
+	def test_valid_full_manifest_verification_and_canonical_identity_rejection(self):
+		result = self._run_full_verification_fixture()
+		self.assertEqual(extraction.EXPECTED_TOTALS["experiments"], result["experimentCount"])
+		self.assertEqual(11, result["datasetCount"])
+		with self.assertRaisesRegex(extraction.ExtractionError, "canonical identity"):
+			self._run_full_verification_fixture("identity")
+
+	def test_full_manifest_verification_rejects_wrong_accepted_study_association(self):
+		with self.assertRaisesRegex(extraction.ExtractionError, "accepted study identity association"):
+			self._run_full_verification_fixture("study")
+
+	def test_full_manifest_verification_rejects_wrong_input_inventory_and_report_binding(self):
+		with self.assertRaisesRegex(extraction.ExtractionError, "input manifest inventory"):
+			self._run_full_verification_fixture("inventory")
+		with self.assertRaisesRegex(extraction.ExtractionError, "extraction report"):
+			self._run_full_verification_fixture("report")
 
 
 if __name__ == "__main__":

@@ -2,9 +2,13 @@
 
 **Disposition:** implementation and extraction are complete on `draft/A2.1.2.2a.3.3-CP1`; stop for architectural review. This draft is not merged and does not begin CP2. It prepares reusable scientific evidence and makes no scientific conclusions.
 
+**R1 refinement:** adds read-only integrity verification, a separate C03 agreement extension, and strict D09 selector validation. The accepted D01–D10 files, original full/compact extraction identities, and reports are preserved; R1 does not interpret scientific results.
+
 ## Baseline, scope, and preservation
 
 The draft started from clean `main` revision `2f52db6fb046a7274a68dd4938ca7ac69b5743d6`. The accepted CP2 study remains the sole production evidence input. Its authoritative ledger is `D:\Aetherion-Cp1Artifacts\study\cp2_study_ledger.v1.json`, SHA-256 `611874c814793b7181b23648441c90d03c57d95a03bceb4b5e639ae40febab04`; accepted study identity is `66e634c14a1a52f5efe729baf667e12491360d764df4f74b27eb6c4e256673b9`. The accepted complete inventory is SHA-256 `b359f5fda3c78f8ab23e128f55710ecc643613c60490cfa6d104ca4198e0a0e7`; the CP2 completion report is SHA-256 `4f0c303dc7d595b444e55850c01f7990b937e880a447075a8ed5da6770b4f20d`.
+
+R1 continued from clean draft-branch revision `98fdc93b187a489a23415518b2f1ce8c0189bae1`; the R1 implementation remains on that existing branch.
 
 All 45 completion records and their manifest/report bindings were checked read-only through the accepted ledger/artifact verification path. The full extraction then read the accepted common, origin, and aggregate segments using the existing segmented readers, checking each exact segment digest. This is artifact/identity validation, not a rerun of the full independent semantic science-verification campaign. The previous all-45 semantic preflight rerun limitation remains explicit in the accepted CP2 record and is not represented as completed here.
 
@@ -35,11 +39,61 @@ The authoritative versioned column definitions and status/role rules are in [der
 | D09 | selective `query` interface | Bounded access to original fitting, external warm-up, transformed levels, residuals, first/second differences, source mappings, evaluation/availability coordinates, derivative stencils, C03 operands, and transformation context. |
 | D10 | `D10_frozen_event_annotations.csv` | Deterministic annotations from frozen fixture formulas/variant definitions, kept separate from numerical results; no outcome-derived labels. |
 
+R1 adds a separate versioned D11 schema at [c03_agreement_schema.v1.json](evidence/A2_1_2_2A_3_3_CP1/c03_agreement_schema.v1.json). It does not rewrite D06 or the original extraction schema. D11 has one row per accepted C03 comparison/domain/support-role/origin record (96 per origin). It carries support identities, roles, expected/realized status and reason, metric status/reason, support and point counts, and per-predicate true/false/unestablished/unavailable/not-applicable/failure counts. For populated evidence, each predicate's true + false + unestablished count equals its exact point-evidence denominator. With zero points, denominator is zero and one row-level category records unavailable support, defined-empty/undefined support, or calculation failure; these categories are not point predicates. Predicate values are counted from accepted C03 point evidence and are not inferred from signed differences, support counts, context equality, or numerical equality.
+
 ## Provenance and derived identities
 
 The derived identity schema is `aetherion.a2.long-history-scientific-extraction.v1`; complete extraction identity is `aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118`. The full external manifest is 215,092 bytes, SHA-256 `47f74a01c524b078885971bc5ba08bafca926a97024bc39b5d3b8e217deaa13b`. It binds implementation and schema digests, the accepted ledger/study identities, exact 45-entry input-manifest inventory digest `34ffb5c70ce6861927c6c7b44179e639abfa3670a61f55ac5550f29a476fef58`, all 1,125 segment descriptors, extraction selection/parameters, deterministic output order, output digests/sizes, and row counts. The complete input manifest inventory is separately available from the accepted committed CP2 inventory and per-experiment artifact/report bindings; no workstation path is required to resolve those identities.
+The original manifest's historical extractor digest is preserved separately from the current verifier digest. The new [historical provenance record](evidence/A2_1_2_2A_3_3_CP1/historical_extraction_provenance.v1.json) pins the original implementation to committed revision `98fdc93b187a489a23415518b2f1ce8c0189bae1` and its Git blob; the recorded CRLF checkout plus the documented one-tab historical working-tree delta reconstructs original implementation SHA-256 `d265ed1c228f67c8230a18421b8b6afcd5817d4cd9259b6c7e731de1d7331936`. The original full and compact manifests are not rewritten. Verification provenance is returned separately and is not included in the original extraction identity.
 
 The full external report is SHA-256 `f206c720aa57987c8f91b463469844691cbf9b57987f6a3c4d78cad0f0409454`, 4,379 bytes. Full output CSVs total 1,509,068,518 bytes. The compact manifest lists each of the 11 output CSVs with its SHA-256, byte size, and rows. Committed schema/sample/report files are intentionally compact; the 1.5 GB data are not committed.
+
+## R1 verification, C03 extension, and selector results
+
+The read-only `verify` command checks the recognized manifest schema/version, reconstructs the canonical extraction identity, validates the historical extractor/schema provenance, accepted ledger/study and exact 45-manifest inventory, compact/full manifest and report bindings, exact 11-file dataset inventory, contained paths, SHA-256 and byte sizes, CSV header/order, and logical CSV record counts using streaming hashing/CSV traversal. The full manifest is checked against the committed compact manifest; no datasets are rewritten. The current verification implementation digest is recorded separately from the historical extraction implementation. Verification of the preserved complete output returned the original identity unchanged, 11 CSVs, 2,617,590 logical rows and 1,509,068,518 bytes; the final run completed in 28.275475 s with 55,459,840-byte observed peak working set and verifier SHA-256 `3d8e5c8a373bb6bba4cbc1c562722c98d733c672dbce5b24a7b55073a417ca38`. Its accepted ledger/study identity and all 45 input manifest/report bindings passed.
+
+The separate D11 extension is summarized by [its committed compact manifest](evidence/A2_1_2_2A_3_3_CP1/c03_agreement_manifest_summary.v1.json), [report summary](evidence/A2_1_2_2A_3_3_CP1/c03_agreement_report_summary.v1.json), and bounded [representative sample](evidence/A2_1_2_2A_3_3_CP1/c03_agreement_sample.v1.json). Complete extension identity is `aetherion.a2.long-history-c03-agreement-extraction.v1:a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d`; its derivation implementation SHA-256 is `7c784bff27b2893403b39258f082cb79575cc748ba9a3cb046b6acc1a1dac572`. The external manifest is 214,055 bytes (SHA-256 `d0076adcfe862a5b10766b0ed58a5141abce78a0ec67fbc82352287f4061e667`); the external report is 2,638 bytes (SHA-256 `cd935ec866eb905fb78d2ea46269e7f867828796ecc63244f8f9035829b91173`). D11 is 99,360 rows / 73,246,551 bytes (SHA-256 `97a10a08acc3e78e4da57e0637049de6c23aeb5afd6294f3cc747071ba7a1265`). Its 99,360 rows reconcile one-for-one and in order to the complete accepted D06 structural inventory: 49,680 pair-specific supplementary and 49,680 all-16 matrix-wide primary rows. It binds the original CP1 extraction identity, ledger/study identities, 45 accepted manifests and their segment descriptors, derivation digest, schema digest, output digest/size/count, and deterministic order. The original D01–D10 tables, identities, full/compact manifests, and reports are preserved unchanged.
+
+The controlled representative derivation passed first: L01/baseline, L07/compressed-D180, L12/delayed-D249; 6,624 rows reconciled to D06, identity `aetherion.a2.long-history-c03-agreement-extraction.v1:3eab9cfa5beaff59b1e12a5abd6ccfb24ad392a274fbf80dd7bdcb7d6f07876d`. The complete 45-experiment derivation then passed and its output verifier read-only reconciled all 99,360 D06 rows. Commands use configurable locations and a new, non-existing output destination:
+
+```powershell
+$Query = 'Aetherion\scripts\a2_1_2_2a_3_3_extraction.py'
+$Source = 'Aetherion\docs\evidence\A2_1_2_2A_3_1_source_fixtures'
+$Preflight = 'Aetherion\docs\evidence\A2_1_2_2A_3_1_preflight'
+$ArtifactRoot = 'D:\Aetherion-Cp1Artifacts'
+$Ledger = Join-Path $ArtifactRoot 'study\cp2_study_ledger.v1.json'
+$OriginalOutput = 'D:\Aetherion-Cp1Derived\complete'
+$CompleteD11 = 'D:\Aetherion-Cp1Derived\c03-agreement-complete'
+
+python -B $Query verify --source $Source --preflight $Preflight `
+  --artifact-root $ArtifactRoot --ledger $Ledger --output $OriginalOutput `
+  --compact-manifest 'Aetherion\docs\evidence\A2_1_2_2A_3_3_CP1\derived_extraction_manifest.v1.json'
+
+# Representative stage; publish to a new destination, then verify.
+python -B $Query derive-c03-agreement --source $Source --preflight $Preflight `
+  --artifact-root $ArtifactRoot --ledger $Ledger --original-output $OriginalOutput `
+  --output 'D:\Aetherion-Cp1Derived\c03-agreement-representative' `
+  --experiment L01:baseline --experiment L07:compressed-d180 --experiment L12:delayed-d249
+python -B $Query verify-c03-agreement --source $Source --preflight $Preflight `
+  --artifact-root $ArtifactRoot --ledger $Ledger --original-output $OriginalOutput `
+  --output 'D:\Aetherion-Cp1Derived\c03-agreement-representative'
+
+# Complete stage, run only after representative reconciliation passes.
+python -B $Query derive-c03-agreement --source $Source --preflight $Preflight `
+  --artifact-root $ArtifactRoot --ledger $Ledger --original-output $OriginalOutput `
+  --output $CompleteD11
+python -B $Query verify-c03-agreement --source $Source --preflight $Preflight `
+  --artifact-root $ArtifactRoot --ledger $Ledger --original-output $OriginalOutput `
+  --output $CompleteD11
+```
+
+The complete extension used 1,080 segment reads (1,035 origin plus 45 common), retained at most one candidate tree, read 3,123,191,211 compressed / 40,666,042,433 expanded bytes, and observed 470.742351 s derivation elapsed, 229,888,000-byte peak working set, and 73,463,244 bytes staged/published. JSON parsing/decompression were 348.923853 / 56.311778 s. The final separate complete extension verification took 48.204713 s including the original extraction integrity verification; all 45 experiments, output digest/schema/logical row count, and D06 row associations passed. These measurements do not establish guaranteed process-memory bounds. The representative stage used 72 segment reads, one retained candidate tree, 224,243,712-byte observed peak working set, and 31.713402 s derivation elapsed; its separate read-only verification reconciled all 6,624 rows.
+
+D11 has 60,720 populated/available rows and 38,640 rows with unavailable expected support; each support role has 49,680 rows. For each accepted predicate, populated evidence uses its point count as denominator, summing to 4,962,960 points per predicate; zero-point unavailable categories are separate and do not count as false point outcomes. D11 copies/counts endpoint, ordered stencil, exact local transformation-context, and numerical predicate evidence independently. It neither derives a predicate from another nor reinterprets signed differences. The committed summary is an inventory of extracted evidence, not a scientific conclusion.
+
+Query validation accepts only windows W01–W04, transformations E01–E04, domains `Levels`, `EndpointAlignedResiduals`, `FirstDifferences`, `SecondDifferences`, in-range zero-based schedule ordinals, frozen D10 event ordinals, and ordered event-relative bounds within the selected schedule. W02 is rejected as a C03 alternate; only W01/W03/W04 are valid alternates. Invalid selectors raise explicit errors rather than returning successful empty comparisons. Valid unavailable, defined-empty, and populated evidence remain distinct with their accepted state/reason. Manual checks retrieved valid unavailable origin 0 and populated origin 22; invalid domain/W02 alternate selectors were rejected.
+
+The focused extraction suite passed 25/25 tests (including preservation of the original 11). Reused-reader suites passed: segmented evidence 13/13, artifacts 19/19, and study ledger 26/26. These cover digest/path/row/header/inventory rejection, historical provenance, all four predicate counters and denominators, role separation, query guards, and preservation of zero/undefined/unavailable states. The accepted 667-test C# Release and TensorSpace results remain inherited; no C# build, TensorSpace verification, numerical execution, or full independent semantic science-verification campaign was run for R1.
 
 ## Reproduction and selective retrieval
 
@@ -134,6 +188,8 @@ python -B $Query query @Common --fixture L01 --variant baseline --mode transform
 python -B $Query query @Common --fixture L07 --variant compressed-d180 `
   --mode common-coordinate-operands --origin 22 --window W01 --transformation E01 --domain Levels
 ```
+
+R1 selector validation accepts windows W01–W04, transformations E01–E04, C03 domains `Levels`, `EndpointAlignedResiduals`, `FirstDifferences`, and `SecondDifferences`, and zero-based origin ordinals in the selected manifest. C03 alternate windows are W01/W03/W04 only; W02 is the reference and is rejected as an alternate. Event ordinals must match the selected experiment's frozen D10 annotation. Event-relative bounds must be integers within the selected frozen scheduled-session calendar and ordered start-to-end. Invalid selectors raise an explicit error; valid unavailable and defined-empty comparisons remain results with their accepted state/reason and are distinguishable from populated evidence. C03 query records additionally expose expected and realized support identities, keys, roles, states, reasons, and counts.
 
 Event-relative retrieval returned L07/D150 offsets −25/−4/+17, L07/missing-D180 offsets −13/+8, and L12/D249 offsets −19/+2/+23. The frozen annotation records the L07 missing scheduled observation at 2022-09-21 and L12 delayed observation at 2022-12-29 with accepted availability `2023-01-03T23:00:00.0000000+00:00`. These are fixture annotations, not outcome classifications.
 

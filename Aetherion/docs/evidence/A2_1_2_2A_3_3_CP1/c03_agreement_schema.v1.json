@@ -1,0 +1,60 @@
+{
+  "schema": "aetherion.a2.long-history-c03-agreement-extraction.v1",
+  "schemaVersion": 1,
+  "dataset": {
+    "id": "D11",
+    "file": "D11_c03_agreement_predicates.csv",
+    "format": "UTF-8 CSV with deterministic LF record endings and invariant null representation \\N",
+    "rowGrain": "one accepted C03 comparison-domain-support-role record per experiment and scheduled origin",
+    "expectedRowsPerOrigin": 96,
+    "columns": [
+      "fixtureId", "variantId", "manifestIdentity", "scheduleOrdinal", "sessionDate",
+      "sourceSegmentName", "sourceSegmentSha256", "referenceWindow", "alternateWindow",
+      "transformationIdentifier", "comparisonDomain", "supportRole", "primary", "populationKey",
+      "expectedSupportIdentity", "realizedSupportIdentity", "expectedSupportKey", "expectedSupportRole",
+      "expectedSupportState", "expectedSupportReason", "realizedSupportKey", "realizedSupportRole",
+      "realizedSupportState", "realizedSupportReason", "metricStatus", "metricReason",
+      "expectedSupportCount", "realizedSupportCount", "pointEvidenceCount",
+      "endpointTrueCount", "endpointFalseCount", "endpointUnestablishedCount",
+      "endpointUnavailableCount", "endpointNotApplicableCount", "endpointFailureCount", "endpointDenominator",
+      "stencilTrueCount", "stencilFalseCount", "stencilUnestablishedCount",
+      "stencilUnavailableCount", "stencilNotApplicableCount", "stencilFailureCount", "stencilDenominator",
+      "contextTrueCount", "contextFalseCount", "contextUnestablishedCount",
+      "contextUnavailableCount", "contextNotApplicableCount", "contextFailureCount", "contextDenominator",
+      "numericalTrueCount", "numericalFalseCount", "numericalUnestablishedCount",
+      "numericalUnavailableCount", "numericalNotApplicableCount", "numericalFailureCount", "numericalDenominator"
+    ],
+    "agreements": {
+      "endpoint": "authoritativeEndpointMatch",
+      "orderedStencil": "completeOrderedStencilMatch",
+      "localTransformationContext": "localTransformationContextMatch",
+      "numerical": "numericalAgreement",
+      "populatedSupport": "Counts preserve each accepted point predicate independently; for each predicate True + False + Unestablished equals the exact pointEvidenceCount denominator.",
+      "zeroPointSupport": "Denominator is zero. Exactly one row-level category is counted per predicate: unavailable, not-applicable for defined-empty/undefined support, or failure for calculation failure. These categories are not point predicates.",
+      "interpretation": "Predicates are copied from accepted C03 point evidence and counted; no agreement is inferred from differences, support counts, numerical equality, or context identity."
+    },
+    "supportRoles": {
+      "pair-specific-supplementary": "The accepted C03 pair-specific comparison against reference W02.",
+      "matrix-wide-primary-all-16": "The accepted all-16 common-support matrix comparison; kept distinct from pair-specific supplementary support."
+    },
+    "statuses": {
+      "support": ["Available", "DefinedEmpty", "UnavailableDueToExpectedSupport", "UnavailableDueToConfigurationFailure"],
+      "metric": ["Available", "MathematicallyUndefined", "Unavailable", "CalculationFailure"],
+      "predicate": ["EstablishedTrue", "EstablishedFalse", "Unestablished"]
+    }
+  },
+  "identity": {
+    "schema": "aetherion.a2.long-history-c03-agreement-extraction.v1",
+    "version": 1,
+    "basis": [
+      "original CP1 extraction identity and external manifest digest",
+      "accepted ledger and study identities",
+      "selected accepted manifest and source-segment inventory",
+      "derivation implementation SHA-256",
+      "this schema SHA-256",
+      "ordered selected experiment inventory and extraction parameters",
+      "D11 output path, SHA-256, byte size, logical row count"
+    ],
+    "excludes": ["machine-specific paths", "volatile timestamps", "resource observations", "verification provenance"]
+  }
+}

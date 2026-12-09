@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -108,6 +109,41 @@ DATASET_FILES = {
 	"D08A": "D08_aggregate_origin_associations.csv",
 	"D10": "D10_frozen_event_annotations.csv",
 }
+
+C03_AGREEMENT_SCHEMA = "aetherion.a2.long-history-c03-agreement-extraction.v1"
+C03_AGREEMENT_SCHEMA_VERSION = 1
+C03_AGREEMENT_DATASET = "D11_c03_agreement_predicates.csv"
+C03_AGREEMENT_COLUMNS = (
+	"fixtureId", "variantId", "manifestIdentity", "scheduleOrdinal", "sessionDate",
+	"sourceSegmentName", "sourceSegmentSha256", "referenceWindow", "alternateWindow",
+	"transformationIdentifier", "comparisonDomain", "supportRole", "primary", "populationKey",
+	"expectedSupportIdentity", "realizedSupportIdentity", "expectedSupportKey", "expectedSupportRole",
+	"expectedSupportState", "expectedSupportReason", "realizedSupportKey", "realizedSupportRole",
+	"realizedSupportState", "realizedSupportReason", "metricStatus", "metricReason",
+	"expectedSupportCount", "realizedSupportCount", "pointEvidenceCount",
+	"endpointTrueCount", "endpointFalseCount", "endpointUnestablishedCount",
+	"endpointUnavailableCount", "endpointNotApplicableCount", "endpointFailureCount", "endpointDenominator",
+	"stencilTrueCount", "stencilFalseCount", "stencilUnestablishedCount",
+	"stencilUnavailableCount", "stencilNotApplicableCount", "stencilFailureCount", "stencilDenominator",
+	"contextTrueCount", "contextFalseCount", "contextUnestablishedCount",
+	"contextUnavailableCount", "contextNotApplicableCount", "contextFailureCount", "contextDenominator",
+	"numericalTrueCount", "numericalFalseCount", "numericalUnestablishedCount",
+	"numericalUnavailableCount", "numericalNotApplicableCount", "numericalFailureCount", "numericalDenominator",
+)
+C03_PREDICATES = {
+	"endpoint": "authoritativeEndpointMatch",
+	"stencil": "completeOrderedStencilMatch",
+	"context": "localTransformationContextMatch",
+	"numerical": "numericalAgreement",
+}
+WINDOW_IDS = ("W01", "W02", "W03", "W04")
+TRANSFORMATION_IDS = ("E01", "E02", "E03", "E04")
+C03_DOMAINS = ("Levels", "EndpointAlignedResiduals", "FirstDifferences", "SecondDifferences")
+HISTORICAL_EXTRACTION_REVISION = "98fdc93b187a489a23415518b2f1ce8c0189bae1"
+HISTORICAL_EXTRACTION_PATH = "Aetherion/scripts/a2_1_2_2a_3_3_extraction.py"
+HISTORICAL_EXTRACTION_BLOB = "4a86f562adcd97c20c329b9731c55ee0dd3ffef7"
+HISTORICAL_SCHEMA_PATH = "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP1/derived_extraction_schema.v1.json"
+HISTORICAL_SCHEMA_BLOB = "578385d649733dfb760e482dbaef41224a1590de"
 
 FAMILY_DEFINITIONS = {
 	"L01": "constant",
@@ -485,6 +521,117 @@ def _d02_rows(fixture_id, variant_id, ordinal, session_date, cutoff, preflight, 
 		"realizedSupportCount": len(fit.get("fittingMappings", [])) + len(warm.get("mappings", [])),
 		}
 		rows.append(row)
+	return rows
+
+
+def _unique_identity_record(records, identity_field, identity, description):
+	matches = [item for item in records if item.get(identity_field) == identity]
+	if len(matches) != 1:
+		raise ExtractionError(description + " identity is missing or duplicated")
+	return matches[0]
+
+
+def _c03_agreement_rows(manifest, preflight, execution, ordinal, segment_descriptor, variant_id):
+	rows = []
+	for comparison in execution["c03Comparisons"]:
+		role = "Complete16Matrix" if comparison["primary"] else "C03Pair"
+		for domain in comparison["domains"]:
+			metric = domain["metric"]
+			expected = _unique_identity_record(preflight["expectedSupports"],
+				"expectedSupportIdentity", domain.get("expectedIdentity"), "expected C03 support")
+			realized = _unique_identity_record(execution["realizedSupports"],
+				"identity", domain.get("realizedIdentity"), "realized C03 support")
+			if (expected.get("domain"), expected.get("role")) != (domain["domain"], role):
+				raise ExtractionError("C03 expected support is associated with a different domain or role")
+			if (realized.get("expectedSupportIdentity"), realized.get("expectedDomain"), realized.get("expectedRole")) != (
+					domain.get("expectedIdentity"), domain["domain"], role):
+				raise ExtractionError("C03 realized support is associated with a different expected identity, domain, or role")
+			points = domain.get("points")
+			if not isinstance(points, list) or not isinstance(realized.get("points"), list):
+				raise ExtractionError("C03 point evidence is not a list")
+			realized_state = realized.get("state")
+			domain_keys = [point.get("authoritativeKey") for point in points]
+			realized_keys = [point.get("authoritativeKey") for point in realized["points"]]
+			expected_keys = [item.get("authoritativeKey") for item in expected.get("orderedKeys", [])]
+			if (len(points) != metric.get("realizedCount") or len(points) != len(realized["points"])
+					or domain_keys != realized_keys
+					or (realized_state == "Available" and domain_keys != expected_keys)):
+				raise ExtractionError("C03 point/support keys or realized counts differ from accepted associations")
+			expected_count = domain.get("expectedCount")
+			if (type(expected_count) is not int or expected_count != metric.get("expectedCount")
+					or expected_count != len(expected.get("orderedKeys", []))):
+				raise ExtractionError("C03 expected support count differs from accepted support identities")
+			metric_state = metric.get("state")
+			if realized_state == "Available":
+				if metric_state != "Available" or not points:
+					raise ExtractionError("available C03 support lacks populated accepted metric evidence")
+			elif realized_state == "DefinedEmpty":
+				if metric_state != "MathematicallyUndefined" or points or metric.get("reasonCode") != "undefined.empty-common-support":
+					raise ExtractionError("defined-empty C03 support lost its accepted undefined status or reason")
+			elif realized_state in ("UnavailableDueToExpectedSupport", "UnavailableDueToConfigurationFailure"):
+				if metric_state != "Unavailable" or points:
+					raise ExtractionError("unavailable C03 support lost its accepted status or empty point inventory")
+			elif realized_state not in ("CalculationFailure",):
+				raise ExtractionError("C03 realized support state is not recognized")
+			if metric_state not in ("Available", "MathematicallyUndefined", "Unavailable", "CalculationFailure"):
+				raise ExtractionError("C03 metric state is not recognized")
+			predicate_counts = {}
+			for prefix, field in C03_PREDICATES.items():
+				counts = {"True": 0, "False": 0, "Unestablished": 0,
+					"Unavailable": 0, "NotApplicable": 0, "Failure": 0}
+				if points:
+					for point in points:
+						state = point.get(field)
+						if state not in ("EstablishedTrue", "EstablishedFalse", "Unestablished"):
+							raise ExtractionError("C03 point has an unknown agreement predicate state: " + field)
+						counts[state.removeprefix("Established")] += 1
+				else:
+					if metric_state == "Unavailable" or realized_state in (
+							"UnavailableDueToExpectedSupport", "UnavailableDueToConfigurationFailure"):
+						counts["Unavailable"] = 1
+					elif metric_state == "MathematicallyUndefined" or realized_state == "DefinedEmpty":
+						counts["NotApplicable"] = 1
+					elif metric_state == "CalculationFailure" or realized_state == "CalculationFailure":
+						counts["Failure"] = 1
+					else:
+						raise ExtractionError("C03 predicate has no points and no accepted unavailable/undefined state")
+				predicate_counts[prefix] = counts
+			row = {
+				"fixtureId": manifest["fixture"]["id"],
+				"variantId": variant_id,
+				"manifestIdentity": manifest["manifestIdentity"],
+				"scheduleOrdinal": ordinal,
+				"sessionDate": execution["origin"]["sessionDate"],
+				"sourceSegmentName": segment_descriptor["name"],
+				"sourceSegmentSha256": segment_descriptor["sha256"],
+				"referenceWindow": "W02",
+				"alternateWindow": comparison["alternateWindow"],
+				"transformationIdentifier": comparison["transformation"],
+				"comparisonDomain": domain["domain"],
+				"supportRole": "matrix-wide-primary-all-16" if comparison["primary"] else "pair-specific-supplementary",
+				"primary": comparison["primary"],
+				"populationKey": comparison["populationKey"],
+				"expectedSupportIdentity": domain["expectedIdentity"],
+				"realizedSupportIdentity": domain["realizedIdentity"],
+				"expectedSupportKey": expected["supportKey"],
+				"expectedSupportRole": expected["role"],
+				"expectedSupportState": expected["expectedState"],
+				"expectedSupportReason": expected.get("unavailableReasonCode"),
+				"realizedSupportKey": realized["expectedSupportKey"],
+				"realizedSupportRole": realized["expectedRole"],
+				"realizedSupportState": realized_state,
+				"realizedSupportReason": realized.get("unavailableReasonCode"),
+				"metricStatus": metric_state,
+				"metricReason": metric.get("reasonCode"),
+				"expectedSupportCount": expected_count,
+				"realizedSupportCount": metric["realizedCount"],
+				"pointEvidenceCount": len(points),
+			}
+			for prefix, counts in predicate_counts.items():
+				for name, count in counts.items():
+					row[prefix + name + "Count"] = count
+				row[prefix + "Denominator"] = len(points)
+			rows.append(row)
 	return rows
 
 
@@ -1120,6 +1267,14 @@ def _schema_path():
 	return Path(__file__).parent.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1" / "derived_extraction_schema.v1.json"
 
 
+def _historical_provenance_path():
+	return Path(__file__).parent.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1" / "historical_extraction_provenance.v1.json"
+
+
+def _c03_schema_path():
+	return Path(__file__).parent.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1" / "c03_agreement_schema.v1.json"
+
+
 def _validate_schema():
 	path = _schema_path()
 	try:
@@ -1139,8 +1294,108 @@ def _validate_schema():
 	return file_sha256(path)
 
 
+def _validate_c03_schema():
+	path = _c03_schema_path()
+	document = _read_json_object(path)
+	if (document.get("schema"), document.get("schemaVersion")) != (
+		C03_AGREEMENT_SCHEMA, C03_AGREEMENT_SCHEMA_VERSION):
+		raise ExtractionError("C03 agreement schema identifier or version differs from the implementation")
+	dataset = document.get("dataset", {})
+	if dataset.get("file") != C03_AGREEMENT_DATASET or dataset.get("columns") != list(C03_AGREEMENT_COLUMNS):
+		raise ExtractionError("C03 agreement schema columns or dataset filename differ from the implementation")
+	return file_sha256(path)
+
+
 def _implementation_digest():
 	return file_sha256(Path(__file__))
+
+
+def _reject_symlink_components(path):
+	absolute = Path(os.path.abspath(os.fspath(path)))
+	current = Path(absolute.anchor)
+	for component in absolute.parts[1:]:
+		current = current / component
+		is_junction = getattr(current, "is_junction", lambda: False)()
+		if current.is_symlink() or is_junction:
+			raise ExtractionError("symlink or junction path is not accepted: " + str(current))
+
+
+def _read_json_object(path):
+	def reject_duplicate_keys(pairs):
+		result = {}
+		for key, value in pairs:
+			if key in result:
+				raise ExtractionError("JSON object contains a duplicate key: " + key)
+			result[key] = value
+		return result
+
+	try:
+		with Path(path).open("r", encoding="utf-8", newline="") as stream:
+			value = json.load(stream, object_pairs_hook=reject_duplicate_keys)
+	except (OSError, UnicodeError, json.JSONDecodeError) as error:
+		raise ExtractionError("required JSON evidence is missing or invalid: " + str(path)) from error
+	if not isinstance(value, dict):
+		raise ExtractionError("required JSON evidence must be an object: " + str(path))
+	return value
+
+
+def _git_output(repo_root, *arguments):
+	try:
+		return subprocess.check_output(["git", "-C", str(repo_root), *arguments], stderr=subprocess.PIPE)
+	except (OSError, subprocess.CalledProcessError) as error:
+		raise ExtractionError("historical extraction provenance cannot be read from Git") from error
+
+
+def _verify_historical_provenance(provenance, repository_root):
+	implementation = provenance.get("historicalImplementationSource")
+	schema = provenance.get("schemaSource")
+	if not isinstance(implementation, dict) or not isinstance(schema, dict):
+		raise ExtractionError("compact manifest lacks historical implementation or schema provenance")
+	if (implementation.get("revision"), implementation.get("path"), implementation.get("gitBlobObjectId")) != (
+			HISTORICAL_EXTRACTION_REVISION, HISTORICAL_EXTRACTION_PATH, HISTORICAL_EXTRACTION_BLOB):
+		raise ExtractionError("historical extractor provenance differs from the accepted committed revision")
+	if implementation.get("checkoutLineEndings") != "CRLF":
+		raise ExtractionError("historical extractor checkout line-ending provenance is invalid")
+	blob = _git_output(repository_root, "cat-file", "blob",
+		f"{HISTORICAL_EXTRACTION_REVISION}:{HISTORICAL_EXTRACTION_PATH}")
+	object_id = _git_output(repository_root, "rev-parse",
+		f"{HISTORICAL_EXTRACTION_REVISION}:{HISTORICAL_EXTRACTION_PATH}").decode("ascii").strip()
+	if object_id != HISTORICAL_EXTRACTION_BLOB or b"\r" in blob:
+		raise ExtractionError("historical extractor Git blob identity or line endings are invalid")
+	checkout = blob.replace(b"\n", b"\r\n")
+	checkout_sha = sha256_bytes(checkout)
+	if checkout_sha != implementation.get("committedCheckoutSha256"):
+		raise ExtractionError("historical extractor committed checkout digest differs")
+	delta = implementation.get("historicalWorkingTreeDelta")
+	if not isinstance(delta, dict) or delta.get("kind") != "append-one-trailing-horizontal-tab-before-line-ending":
+		raise ExtractionError("historical extractor working-tree delta description is invalid")
+	anchor = delta.get("uniqueLine")
+	if not isinstance(anchor, str):
+		raise ExtractionError("historical extractor working-tree delta anchor is invalid")
+	anchor_bytes = anchor.encode("utf-8")
+	lines = checkout.splitlines(keepends=True)
+	matching = [index for index, line in enumerate(lines)
+		if line.endswith(b"\r\n") and line[:-2].lstrip(b"\t ") == anchor_bytes]
+	if len(matching) != 1:
+		raise ExtractionError("historical extractor delta anchor is missing or ambiguous")
+	index = matching[0]
+	lines[index] = lines[index][:-2] + b"\t\r\n"
+	reconstructed_sha = sha256_bytes(b"".join(lines))
+	if reconstructed_sha != delta.get("reconstructedSha256") or reconstructed_sha != provenance.get("implementationSha256"):
+		raise ExtractionError("historical extractor digest cannot be reconstructed from its committed source")
+	if (schema.get("revision"), schema.get("path"), schema.get("gitBlobObjectId")) != (
+			HISTORICAL_EXTRACTION_REVISION, HISTORICAL_SCHEMA_PATH, HISTORICAL_SCHEMA_BLOB):
+		raise ExtractionError("historical extraction schema provenance differs from the accepted committed revision")
+	if schema.get("checkoutLineEndings") != "CRLF":
+		raise ExtractionError("historical schema checkout line-ending provenance is invalid")
+	schema_blob = _git_output(repository_root, "cat-file", "blob",
+		f"{HISTORICAL_EXTRACTION_REVISION}:{HISTORICAL_SCHEMA_PATH}")
+	schema_object_id = _git_output(repository_root, "rev-parse",
+		f"{HISTORICAL_EXTRACTION_REVISION}:{HISTORICAL_SCHEMA_PATH}").decode("ascii").strip()
+	if schema_object_id != HISTORICAL_SCHEMA_BLOB or b"\r" in schema_blob:
+		raise ExtractionError("historical schema Git blob identity or line endings are invalid")
+	if sha256_bytes(schema_blob.replace(b"\n", b"\r\n")) != provenance.get("schemaSha256"):
+		raise ExtractionError("historical schema checkout digest differs from the compact manifest")
 
 
 def _selected_experiments(inventory, ledger, filters):
@@ -1154,6 +1409,525 @@ def _selected_experiments(inventory, ledger, filters):
 			requested.add(tuple(parts))
 		return [key for key in all_keys if key in requested]
 	return all_keys
+
+
+def _validate_dataset_directory(root, manifest, report, resources=None):
+	expected_files = [DATASET_FILES[dataset] for dataset in DATASET_COLUMNS]
+	if not isinstance(manifest.get("outputFiles"), list):
+		raise ExtractionError("extraction manifest output inventory is missing")
+	entries = manifest["outputFiles"]
+	if len(entries) != len(expected_files):
+		raise ExtractionError("extraction manifest dataset inventory has missing or duplicate entries")
+	if any(not isinstance(item, dict) for item in entries):
+		raise ExtractionError("extraction manifest dataset entry is malformed")
+	names = [item.get("path") for item in entries]
+	if names != expected_files:
+		raise ExtractionError("extraction manifest dataset filenames, ordering, or inventory differs")
+	expected_directory_entries = set(expected_files) | {"extraction_manifest.v1.json", "extraction_report.v1.json"}
+	try:
+		actual_directory_entries = {item.name for item in root.iterdir()}
+	except OSError as error:
+		raise ExtractionError("derived output directory cannot be enumerated") from error
+	if actual_directory_entries != expected_directory_entries:
+		raise ExtractionError("derived output directory contains missing or unexpected entries")
+	report_counts = report.get("datasetRowCounts")
+	resource_sizes = report.get("resourceObservations", {}).get("derivedDatasetSizes")
+	if not isinstance(report_counts, dict) or not isinstance(resource_sizes, dict):
+		raise ExtractionError("extraction report lacks its dataset count or byte-size inventory")
+	if set(report_counts) != set(expected_files) or set(resource_sizes) != set(expected_files):
+		raise ExtractionError("extraction report dataset inventory differs from the accepted schema")
+	verified = []
+	for dataset, filename in zip(entries, expected_files):
+		if set(dataset) != {"path", "sha256", "bytes", "rowCount"}:
+			raise ExtractionError("extraction manifest dataset entry has missing or unexpected fields")
+		if (not isinstance(dataset["sha256"], str) or len(dataset["sha256"]) != 64
+				or any(character not in "0123456789abcdef" for character in dataset["sha256"])):
+			raise ExtractionError("extraction manifest contains an invalid dataset SHA-256")
+		if type(dataset["bytes"]) is not int or dataset["bytes"] < 0:
+			raise ExtractionError("extraction manifest contains an invalid dataset byte size")
+		if type(dataset["rowCount"]) is not int or dataset["rowCount"] < 0:
+			raise ExtractionError("extraction manifest contains an invalid logical row count")
+		path = root / filename
+		_reject_symlink_components(path)
+		try:
+			resolved = path.resolve(strict=True)
+			resolved.relative_to(root.resolve(strict=True))
+		except (OSError, ValueError) as error:
+			raise ExtractionError("derived dataset path escapes its output directory or is missing") from error
+		if not resolved.is_file():
+			raise ExtractionError("derived dataset path is not a regular file")
+		byte_size = resolved.stat().st_size
+		if byte_size != dataset["bytes"] or byte_size != resource_sizes[filename]:
+			raise ExtractionError("derived dataset byte size differs from its manifest or report")
+		if file_sha256(resolved) != dataset["sha256"]:
+			raise ExtractionError("derived dataset SHA-256 differs from its manifest")
+		logical_rows = 0
+		try:
+			with resolved.open("r", encoding="utf-8", newline="") as stream:
+				reader = csv.reader(stream, strict=True)
+				header = next(reader, None)
+				if header != list(DATASET_COLUMNS[next(key for key, value in DATASET_FILES.items() if value == filename)]):
+					raise ExtractionError("derived dataset CSV header or column order differs from its schema")
+				for row in reader:
+					if len(row) != len(header):
+						raise ExtractionError("derived dataset contains a CSV record with an invalid column count")
+					logical_rows += 1
+		except (OSError, UnicodeError, csv.Error) as error:
+			raise ExtractionError("derived dataset is not a valid UTF-8 CSV file") from error
+		if logical_rows != dataset["rowCount"] or report_counts[filename] != dataset["rowCount"]:
+			raise ExtractionError("derived dataset logical CSV record count differs from its manifest or report")
+		verified.append({"path": filename, "sha256": dataset["sha256"],
+			"bytes": byte_size, "rowCount": logical_rows})
+		if resources is not None:
+			resources["peakObservedWorkingSetBytes"] = max(filter(None,
+				(resources.get("peakObservedWorkingSetBytes"), _memory_bytes())), default=None)
+	return verified
+
+
+def _verify_derived_evidence(output_directory, source_directory, preflight_directory,
+		artifact_root, ledger_path, compact_manifest_path=None):
+	started = time.perf_counter()
+	resources = {"peakObservedWorkingSetBytes": _memory_bytes()}
+	root = Path(output_directory).expanduser()
+	_reject_symlink_components(root)
+	try:
+		root = root.resolve(strict=True)
+	except OSError as error:
+		raise ExtractionError("derived extraction output directory is missing") from error
+	if not root.is_dir():
+		raise ExtractionError("derived extraction output path is not a directory")
+	repository_root = Path(artifacts.REPOSITORY_ROOT).resolve()
+	project_root = Path(__file__).parent.parent.resolve()
+	compact_path = Path(compact_manifest_path) if compact_manifest_path is not None else (
+		project_root / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1" / "derived_extraction_manifest.v1.json")
+	_reject_symlink_components(compact_path)
+	compact_path = compact_path.resolve(strict=True)
+	compact = _read_json_object(compact_path)
+	if (compact.get("schema"), compact.get("schemaVersion")) != (
+		"aetherion.a2.long-history-scientific-extraction-compact-manifest.v1", 1):
+		raise ExtractionError("compact extraction manifest schema or version is not recognized")
+	provenance_path = _historical_provenance_path()
+	_reject_symlink_components(provenance_path)
+	provenance = _read_json_object(provenance_path)
+	if (provenance.get("schema"), provenance.get("schemaVersion")) != (
+		"aetherion.a2.long-history-extraction-historical-provenance.v1", 1):
+		raise ExtractionError("historical extraction provenance schema or version is not recognized")
+	if (provenance.get("originalExtractionIdentity"), provenance.get("implementationSha256"),
+			provenance.get("schemaSha256")) != (compact.get("extractionIdentity"),
+			compact.get("implementationSha256"), compact.get("schemaSha256")):
+		raise ExtractionError("historical provenance is not associated with the preserved compact manifest")
+	_verify_historical_provenance(provenance, repository_root)
+	if file_sha256(_schema_path()) != compact.get("schemaSha256"):
+		raise ExtractionError("current read-only extraction schema differs from the historically accepted schema")
+	for required_name in ("extraction_manifest.v1.json", "extraction_report.v1.json"):
+		_reject_symlink_components(root / required_name)
+	manifest = _read_json_object(root / "extraction_manifest.v1.json")
+	report = _read_json_object(root / "extraction_report.v1.json")
+	if (manifest.get("schema"), manifest.get("schemaVersion")) != (SCHEMA, SCHEMA_VERSION):
+		raise ExtractionError("extraction manifest schema or version is not recognized")
+	if (manifest.get("implementationSha256"), manifest.get("schemaSha256")) != (
+			compact.get("implementationSha256"), compact.get("schemaSha256")):
+		raise ExtractionError("extraction implementation or schema provenance differs from the compact manifest")
+	identity_basis = {key: value for key, value in manifest.items()
+		if key not in ("extractionIdentity", "selectiveAccess")}
+	expected_identity = SCHEMA + ":" + sha256_bytes(canonical_json(identity_basis).encode("utf-8"))
+	if manifest.get("extractionIdentity") != expected_identity:
+		raise ExtractionError("extraction identity does not match the canonical identity basis")
+	if manifest.get("extractionIdentity") != compact.get("extractionIdentity"):
+		raise ExtractionError("extraction identity differs from the committed compact manifest")
+	if (report.get("schema"), report.get("schemaVersion"), report.get("extractionIdentity")) != (
+		"aetherion.a2.long-history-scientific-extraction-report.v1", 1, expected_identity):
+		raise ExtractionError("extraction report is not associated with the verified extraction manifest")
+	ledger_hash = file_sha256(ledger_path)
+	if ledger_hash != LEDGER_SHA256 or manifest.get("acceptedLedgerSha256") != ledger_hash:
+		raise ExtractionError("accepted study ledger identity differs from the extraction manifest")
+	inventory, ledger, validated_ledger_hash = validate_inputs(
+		source_directory, preflight_directory, artifact_root, ledger_path)
+	resources["peakObservedWorkingSetBytes"] = max(filter(None,
+		(resources["peakObservedWorkingSetBytes"], _memory_bytes())), default=None)
+	if validated_ledger_hash != ledger_hash:
+		raise ExtractionError("validated study ledger digest changed during verification")
+	accepted_inventory = _manifest_inventory(inventory, ledger, artifact_root,
+		{(item["fixtureId"], item["variantId"]) for item in inventory["experiments"]})
+	if manifest.get("inputManifestInventory") != accepted_inventory:
+		raise ExtractionError("extraction input manifest inventory differs from accepted artifact manifests")
+	inventory_digest = sha256_bytes(canonical_json(accepted_inventory).encode("utf-8"))
+	segment_count = sum(len(item["segments"]) for item in accepted_inventory)
+	compact_input = compact.get("acceptedInput", {})
+	if (manifest.get("acceptedStudyIdentity") != ledger.data.get("studyIdentity")
+			or compact_input.get("ledgerSha256") != ledger_hash
+			or compact_input.get("studyIdentity") != ledger.data.get("studyIdentity")):
+		raise ExtractionError("extraction accepted study identity association differs")
+	if (compact_input.get("experimentCount") != len(accepted_inventory)
+			or compact_input.get("inputManifestInventorySha256") != inventory_digest
+			or compact_input.get("inputSegmentDescriptorCount") != segment_count):
+		raise ExtractionError("compact input manifest inventory association differs")
+	parameters = manifest.get("extractionParameters", {})
+	expected_order = [[item["fixtureId"], item["variantId"]] for item in inventory["experiments"]]
+	if parameters.get("experimentOrder") != expected_order:
+		raise ExtractionError("extraction experiment order differs from the accepted study inventory")
+	if report.get("selectedExperiments") != expected_order or report.get("reconciledCounts") != EXPECTED_TOTALS:
+		raise ExtractionError("extraction report inventory or accepted study counts differ")
+	if report.get("fullStudyExpectedCounts") != EXPECTED_TOTALS:
+		raise ExtractionError("extraction report does not bind the complete accepted study totals")
+	full_manifest_path = root / "extraction_manifest.v1.json"
+	full_report_path = root / "extraction_report.v1.json"
+	if file_sha256(full_manifest_path) != compact_input.get("fullExternalManifestSha256"):
+		raise ExtractionError("full external extraction manifest digest differs from the compact manifest")
+	if full_manifest_path.stat().st_size != compact_input.get("fullExternalManifestBytes"):
+		raise ExtractionError("full external extraction manifest byte size differs from the compact manifest")
+	compact_report = compact.get("fullExternalReport", {})
+	if (compact_report.get("path"), compact_report.get("sha256"), compact_report.get("bytes")) != (
+		"extraction_report.v1.json", file_sha256(full_report_path), full_report_path.stat().st_size):
+		raise ExtractionError("full external extraction report differs from the committed compact manifest")
+	compact_outputs = compact.get("outputs")
+	if manifest.get("outputFiles") != compact_outputs:
+		raise ExtractionError("full external dataset inventory differs from the committed compact manifest")
+	verified_files = _validate_dataset_directory(root, manifest, report, resources)
+	resources["peakObservedWorkingSetBytes"] = max(filter(None,
+		(resources["peakObservedWorkingSetBytes"], _memory_bytes())), default=None)
+	return {
+		"verificationSchema": "aetherion.a2.long-history-scientific-extraction-verification.v1",
+		"verificationSchemaVersion": 1,
+		"verificationImplementationSha256": _implementation_digest(),
+		"verifiedExtractionIdentity": expected_identity,
+		"acceptedStudyIdentity": ledger.data["studyIdentity"],
+		"acceptedLedgerSha256": ledger_hash,
+		"experimentCount": len(accepted_inventory),
+		"inputManifestCount": len(accepted_inventory),
+		"inputSegmentDescriptorCount": segment_count,
+		"datasetCount": len(verified_files),
+		"datasetRows": sum(item["rowCount"] for item in verified_files),
+		"datasetBytes": sum(item["bytes"] for item in verified_files),
+		"datasets": verified_files,
+		"peakObservedWorkingSetBytes": resources["peakObservedWorkingSetBytes"],
+		"elapsedSeconds": round(time.perf_counter() - started, 6),
+		"readOnly": True,
+	}
+
+
+def verify_derived_evidence(output_directory, source_directory, preflight_directory,
+		artifact_root, ledger_path, compact_manifest_path=None):
+	return _verify_derived_evidence(output_directory, source_directory, preflight_directory,
+		artifact_root, ledger_path, compact_manifest_path)
+
+
+def _c03_output_columns_equal(d06_row, agreement_row):
+	fields = (
+		("fixtureId", "fixtureId"), ("variantId", "variantId"),
+		("scheduleOrdinal", "scheduleOrdinal"), ("sessionDate", "sessionDate"),
+		("referenceWindow", "referenceWindow"), ("alternateWindow", "alternateWindow"),
+		("transformationIdentifier", "transformationIdentifier"), ("domain", "comparisonDomain"),
+		("supportRole", "supportRole"), ("primary", "primary"), ("populationKey", "populationKey"),
+		("expectedSupportIdentity", "expectedSupportIdentity"),
+		("realizedSupportIdentity", "realizedSupportIdentity"),
+		("expectedSupportCount", "expectedSupportCount"),
+		("realizedSupportCount", "realizedSupportCount"), ("pointEvidenceCount", "pointEvidenceCount"),
+	)
+	return all(d06_row[left] == agreement_row[right] for left, right in fields)
+
+
+def _reconcile_c03_with_d06(original_output, agreement_csv, selected_keys, expected_rows):
+	d06_path = Path(original_output) / DATASET_FILES["D06"]
+	_reject_symlink_components(d06_path)
+	try:
+		with d06_path.open("r", encoding="utf-8", newline="") as d06_stream, Path(agreement_csv).open(
+				"r", encoding="utf-8", newline="") as agreement_stream:
+			d06_reader = csv.DictReader(d06_stream, strict=True)
+			agreement_reader = csv.DictReader(agreement_stream, strict=True)
+			if d06_reader.fieldnames != list(DATASET_COLUMNS["D06"]):
+				raise ExtractionError("accepted D06 CSV header differs from the original extraction schema")
+			if agreement_reader.fieldnames != list(C03_AGREEMENT_COLUMNS):
+				raise ExtractionError("C03 agreement CSV header differs from its versioned schema")
+			matched = 0
+			for d06_row in d06_reader:
+				if (d06_row["fixtureId"], d06_row["variantId"]) not in selected_keys:
+					continue
+				agreement_row = next(agreement_reader, None)
+				if agreement_row is None or not _c03_output_columns_equal(d06_row, agreement_row):
+					raise ExtractionError("C03 agreement row does not reconcile to its accepted D06 support record")
+				matched += 1
+			extra = next(agreement_reader, None)
+	except (OSError, UnicodeError, csv.Error, KeyError) as error:
+		raise ExtractionError("C03 agreement or accepted D06 CSV cannot be reconciled") from error
+	if matched != expected_rows or extra is not None:
+		raise ExtractionError("C03 agreement row count differs from the accepted D06 structural inventory")
+	return matched
+
+
+def _derive_c03_agreement_evidence(output_directory, original_output, source_directory,
+		preflight_directory, artifact_root, ledger_path, experiment_filters=None):
+	verification = _verify_derived_evidence(original_output, source_directory, preflight_directory,
+		artifact_root, ledger_path)
+	original_verification_seconds = verification["elapsedSeconds"]
+	compact_path = (Path(__file__).parent.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1"
+		/ "derived_extraction_manifest.v1.json")
+	compact = _read_json_object(compact_path)
+	schema_digest = _validate_c03_schema()
+	input_inventory, ledger, ledger_sha = validate_inputs(
+		source_directory, preflight_directory, artifact_root, ledger_path)
+	selected = _selected_experiments(input_inventory, ledger, experiment_filters or [])
+	if not selected:
+		raise ExtractionError("C03 agreement extraction requires at least one accepted experiment")
+	selected_set = set(selected)
+	input_manifests = _manifest_inventory(input_inventory, ledger, artifact_root, selected_set)
+	manifest_by_key = {(item["fixtureId"], item["variantId"]): item for item in input_inventory["experiments"]}
+	ledger_by_key = {(item["fixtureId"], item["variantId"]): item for item in ledger.data["experiments"]}
+	expected_rows = sum(manifest_by_key[key]["candidateCount"] * 96 for key in selected)
+	resources = {
+		"originalIntegrityVerificationSeconds": round(original_verification_seconds, 6),
+		"elapsedSeconds": 0.0, "segmentLoads": 0, "candidateSegmentLoads": 0,
+		"maximumCandidateTreesRetained": 0, "peakObservedWorkingSetBytes": _memory_bytes(),
+		"expectedRows": expected_rows,
+	}
+	reader_diagnostics = ReadDiagnostics()
+	started = time.perf_counter()
+	staged_stream = []
+
+	def build(stage):
+		agreement_path = stage / C03_AGREEMENT_DATASET
+		stream = agreement_path.open("w", encoding="utf-8", newline="")
+		staged_stream.append(stream)
+		writer = csv.writer(stream, lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+		writer.writerow(C03_AGREEMENT_COLUMNS)
+		observed_rows = 0
+		candidate_loads = 0
+		for key in selected:
+			entry = manifest_by_key[key]
+			completion = ledger_by_key[key]["completion"]
+			bundle = Path(artifact_root) / "bundles" / completion["manifestIdentity"].split(":", 1)[1]
+			manifest = segmented._read_manifest(bundle / segmented.MANIFEST_FILE)
+			segmented._validate_manifest_shape(manifest)
+			segmented._expected_segment_files(bundle, manifest["segments"])
+			if (manifest["manifestIdentity"] != completion["manifestIdentity"]
+					or manifest["fixture"]["id"] != key[0]):
+				raise ExtractionError("C03 agreement input manifest differs from its accepted experiment association")
+			common = segmented._read_segment(bundle / manifest["segments"][0]["name"],
+				manifest["segments"][0], reader_diagnostics)
+			if common["fixture"].get("variant") != key[1]:
+				raise ExtractionError("C03 agreement common evidence differs from its frozen variant")
+			del common
+			resources["peakObservedWorkingSetBytes"] = max(filter(None,
+				(resources["peakObservedWorkingSetBytes"], _memory_bytes())), default=None)
+
+			def visit(ordinal, candidate_meta, segment):
+				nonlocal observed_rows, candidate_loads
+				resources["maximumCandidateTreesRetained"] = max(resources["maximumCandidateTreesRetained"], 1)
+				preflight, execution = _check_candidate(manifest, ordinal, segment)
+				rows = _c03_agreement_rows(manifest, preflight, execution, ordinal,
+					manifest["segments"][ordinal + 1], key[1])
+				if len(rows) != 96 or candidate_meta.get("sessionDate") != execution["origin"]["sessionDate"]:
+					raise ExtractionError("C03 agreement origin/domain/role inventory differs from the accepted 96-row structure")
+				for row in rows:
+					_write_row(writer, C03_AGREEMENT_COLUMNS, row)
+				observed_rows += len(rows)
+				candidate_loads += 1
+				resources["peakObservedWorkingSetBytes"] = max(filter(None,
+					(resources["peakObservedWorkingSetBytes"], _memory_bytes())), default=None)
+
+			_visit_candidate_segments(bundle, manifest, reader_diagnostics, visit)
+		stream.close()
+		if observed_rows != expected_rows:
+			raise ExtractionError("C03 agreement output rows differ from accepted experiment/origin structural inventory")
+		reconciled = _reconcile_c03_with_d06(original_output, agreement_path, selected_set, expected_rows)
+		file_record = {"path": C03_AGREEMENT_DATASET, "sha256": file_sha256(agreement_path),
+			"bytes": agreement_path.stat().st_size, "rowCount": observed_rows}
+		identity_basis = {
+			"schema": C03_AGREEMENT_SCHEMA,
+			"schemaVersion": C03_AGREEMENT_SCHEMA_VERSION,
+			"originalExtractionIdentity": compact["extractionIdentity"],
+			"originalExternalManifestSha256": compact["acceptedInput"]["fullExternalManifestSha256"],
+			"acceptedLedgerSha256": ledger_sha,
+			"acceptedStudyIdentity": ledger.data["studyIdentity"],
+			"inputManifestInventory": input_manifests,
+			"selectedExperiments": [list(key) for key in selected],
+			"derivationImplementationSha256": _implementation_digest(),
+			"schemaSha256": schema_digest,
+			"extractionParameters": {
+				"experimentOrder": "accepted study inventory order",
+				"candidateTraversal": "one ordered origin segment at a time",
+				"comparisonTraversal": "accepted comparison order then accepted domain order",
+				"predicateAggregation": "count accepted point predicate enums without recomputation",
+				"roleSeparation": "pair-specific supplementary and all-16 matrix-wide primary remain distinct",
+			},
+			"outputFiles": [file_record],
+		}
+		agreement_identity = C03_AGREEMENT_SCHEMA + ":" + sha256_bytes(
+			canonical_json(identity_basis).encode("utf-8"))
+		resources["elapsedSeconds"] = round(time.perf_counter() - started, 6)
+		resources["segmentLoads"] = reader_diagnostics.segment_loads
+		resources["candidateSegmentLoads"] = candidate_loads
+		resources["compressedSegmentBytesRead"] = reader_diagnostics.compressed_bytes
+		resources["expandedSegmentBytesRead"] = reader_diagnostics.expanded_bytes
+		resources["decompressionSeconds"] = round(reader_diagnostics.decompression_seconds, 6)
+		resources["jsonParseSeconds"] = round(reader_diagnostics.json_seconds, 6)
+		resources["maximumCandidateTreesRetained"] = max(resources["maximumCandidateTreesRetained"], 1)
+		report = {
+			"schema": "aetherion.a2.long-history-c03-agreement-extraction-report.v1",
+			"schemaVersion": 1,
+			"agreementExtractionIdentity": agreement_identity,
+			"selectedExperiments": [list(key) for key in selected],
+			"rowCount": observed_rows,
+			"acceptedD06RowsReconciled": reconciled,
+			"datasetBytes": file_record["bytes"],
+			"resources": resources,
+			"segmentLoadCountsByName": dict(sorted(reader_diagnostics.names.items())),
+			"readOnlyWithRespectToAcceptedEvidence": True,
+		}
+		_write_json(stage / "c03_agreement_report.v1.json", report)
+		manifest_document = {**identity_basis,
+			"agreementExtractionIdentity": agreement_identity,
+			"report": {"path": "c03_agreement_report.v1.json",
+				"sha256": file_sha256(stage / "c03_agreement_report.v1.json"),
+				"bytes": (stage / "c03_agreement_report.v1.json").stat().st_size}}
+		_write_json(stage / "c03_agreement_manifest.v1.json", manifest_document)
+		storage_size_stabilized = False
+		for _ in range(10):
+			resources["publishedOutputBytes"] = _stage_bytes(stage)
+			resources["temporaryStorageBytes"] = resources["publishedOutputBytes"]
+			_write_json(stage / "c03_agreement_report.v1.json", report)
+			manifest_document["report"] = {"path": "c03_agreement_report.v1.json",
+				"sha256": file_sha256(stage / "c03_agreement_report.v1.json"),
+				"bytes": (stage / "c03_agreement_report.v1.json").stat().st_size}
+			_write_json(stage / "c03_agreement_manifest.v1.json", manifest_document)
+			current_size = _stage_bytes(stage)
+			if current_size == resources["temporaryStorageBytes"]:
+				storage_size_stabilized = True
+				break
+		if not storage_size_stabilized:
+			raise ExtractionError("C03 agreement resource-report storage size did not stabilize")
+		return {"agreementExtractionIdentity": agreement_identity,
+			"manifest": manifest_document, "report": report}
+
+	def cleanup():
+		for stream in staged_stream:
+			if not stream.closed:
+				stream.close()
+
+	output = Path(output_directory).expanduser()
+	_reject_symlink_components(output)
+	result = _publish_transaction(output, build, (
+		artifacts.REPOSITORY_ROOT, artifact_root, source_directory, preflight_directory, original_output), cleanup)
+	return {"agreementExtractionIdentity": result["agreementExtractionIdentity"],
+		"publishedOutput": str(output), "rowCount": result["report"]["rowCount"],
+		"datasetBytes": result["report"]["datasetBytes"],
+		"resources": result["report"]["resources"]}
+
+
+def _verify_c03_agreement_evidence(output_directory, original_output, source_directory,
+		preflight_directory, artifact_root, ledger_path):
+	started = time.perf_counter()
+	original = _verify_derived_evidence(original_output, source_directory, preflight_directory,
+		artifact_root, ledger_path)
+	compact_path = (Path(__file__).parent.parent / "docs" / "evidence" / "A2_1_2_2A_3_3_CP1"
+		/ "derived_extraction_manifest.v1.json")
+	compact = _read_json_object(compact_path)
+	schema_digest = _validate_c03_schema()
+	inventory, ledger, ledger_sha = validate_inputs(source_directory, preflight_directory, artifact_root, ledger_path)
+	root = Path(output_directory).expanduser()
+	_reject_symlink_components(root)
+	try:
+		root = root.resolve(strict=True)
+	except OSError as error:
+		raise ExtractionError("C03 agreement output directory is missing") from error
+	expected_entries = {C03_AGREEMENT_DATASET, "c03_agreement_manifest.v1.json", "c03_agreement_report.v1.json"}
+	if not root.is_dir() or {item.name for item in root.iterdir()} != expected_entries:
+		raise ExtractionError("C03 agreement output directory inventory is missing or unexpected")
+	for name in expected_entries:
+		_reject_symlink_components(root / name)
+	manifest = _read_json_object(root / "c03_agreement_manifest.v1.json")
+	report = _read_json_object(root / "c03_agreement_report.v1.json")
+	if (manifest.get("schema"), manifest.get("schemaVersion")) != (
+		C03_AGREEMENT_SCHEMA, C03_AGREEMENT_SCHEMA_VERSION):
+		raise ExtractionError("C03 agreement manifest schema or version is not recognized")
+	if file_sha256(_c03_schema_path()) != manifest.get("schemaSha256") or schema_digest != manifest.get("schemaSha256"):
+		raise ExtractionError("C03 agreement schema digest differs from its manifest")
+	identity_basis = {key: value for key, value in manifest.items()
+		if key not in ("agreementExtractionIdentity", "report")}
+	identity = C03_AGREEMENT_SCHEMA + ":" + sha256_bytes(canonical_json(identity_basis).encode("utf-8"))
+	if manifest.get("agreementExtractionIdentity") != identity:
+		raise ExtractionError("C03 agreement identity does not match its canonical identity basis")
+	if (manifest.get("originalExtractionIdentity"), manifest.get("originalExternalManifestSha256")) != (
+		compact.get("extractionIdentity"), compact.get("acceptedInput", {}).get("fullExternalManifestSha256")):
+		raise ExtractionError("C03 agreement output is not bound to the accepted CP1 extraction")
+	if (manifest.get("acceptedLedgerSha256"), manifest.get("acceptedStudyIdentity")) != (
+		ledger_sha, ledger.data.get("studyIdentity")):
+		raise ExtractionError("C03 agreement output is not bound to the accepted study ledger")
+	selected_experiments = manifest.get("selectedExperiments")
+	if not isinstance(selected_experiments, list) or not selected_experiments:
+		raise ExtractionError("C03 agreement selected experiment inventory is invalid")
+	selected = [tuple(item) for item in selected_experiments if isinstance(item, list) and len(item) == 2]
+	if len(selected) != len(selected_experiments) or len(set(selected)) != len(selected):
+		raise ExtractionError("C03 agreement selected experiment inventory contains invalid or duplicate keys")
+	accepted_order = [(item["fixtureId"], item["variantId"]) for item in inventory["experiments"]]
+	if selected != [key for key in accepted_order if key in set(selected)]:
+		raise ExtractionError("C03 agreement selected experiments are not in accepted inventory order")
+	selected_set = set(selected)
+	input_manifests = _manifest_inventory(inventory, ledger, artifact_root, selected_set)
+	if manifest.get("inputManifestInventory") != input_manifests:
+		raise ExtractionError("C03 agreement production manifest or segment inventory differs from accepted evidence")
+	if report.get("schema") != "aetherion.a2.long-history-c03-agreement-extraction-report.v1" or (
+			report.get("schemaVersion"), report.get("agreementExtractionIdentity")) != (1, identity):
+		raise ExtractionError("C03 agreement report is not associated with its manifest")
+	report_reference = manifest.get("report", {})
+	report_path = root / "c03_agreement_report.v1.json"
+	if (report_reference.get("path"), report_reference.get("sha256"), report_reference.get("bytes")) != (
+		"c03_agreement_report.v1.json", file_sha256(report_path), report_path.stat().st_size):
+		raise ExtractionError("C03 agreement report digest or byte size differs from its manifest")
+	outputs = manifest.get("outputFiles")
+	if (not isinstance(outputs, list) or len(outputs) != 1 or not isinstance(outputs[0], dict)
+			or outputs[0].get("path") != C03_AGREEMENT_DATASET):
+		raise ExtractionError("C03 agreement dataset inventory is missing, duplicated, or unexpected")
+	output_entry = outputs[0]
+	if set(output_entry) != {"path", "sha256", "bytes", "rowCount"}:
+		raise ExtractionError("C03 agreement output inventory entry is malformed")
+	dataset_path = root / C03_AGREEMENT_DATASET
+	resolved = dataset_path.resolve(strict=True)
+	try:
+		resolved.relative_to(root)
+	except ValueError as error:
+		raise ExtractionError("C03 agreement dataset path escapes its output directory") from error
+	if not resolved.is_file() or resolved.stat().st_size != output_entry.get("bytes"):
+		raise ExtractionError("C03 agreement dataset byte size or file type differs")
+	if file_sha256(resolved) != output_entry.get("sha256"):
+		raise ExtractionError("C03 agreement dataset digest differs from its manifest")
+	logical_rows = 0
+	try:
+		with resolved.open("r", encoding="utf-8", newline="") as stream:
+			reader = csv.reader(stream, strict=True)
+			header = next(reader, None)
+			if header != list(C03_AGREEMENT_COLUMNS):
+				raise ExtractionError("C03 agreement CSV header or column order differs from its schema")
+			for row in reader:
+				if len(row) != len(header):
+					raise ExtractionError("C03 agreement CSV record has an invalid column count")
+				logical_rows += 1
+	except (OSError, UnicodeError, csv.Error) as error:
+		raise ExtractionError("C03 agreement dataset is not a valid UTF-8 CSV file") from error
+	if logical_rows != output_entry.get("rowCount") or report.get("rowCount") != logical_rows:
+		raise ExtractionError("C03 agreement logical row count differs from its manifest or report")
+	expected_rows = sum(item["candidateCount"] * 96 for item in inventory["experiments"]
+		if (item["fixtureId"], item["variantId"]) in selected_set)
+	if logical_rows != expected_rows or report.get("acceptedD06RowsReconciled") != expected_rows:
+		raise ExtractionError("C03 agreement row count differs from the accepted 96-row-per-origin inventory")
+	reconciled = _reconcile_c03_with_d06(original_output, resolved, selected_set, expected_rows)
+	return {
+		"verificationSchema": "aetherion.a2.long-history-c03-agreement-verification.v1",
+		"agreementExtractionIdentity": identity,
+		"originalExtractionIdentity": original["verifiedExtractionIdentity"],
+		"selectedExperimentCount": len(selected),
+		"rowCount": logical_rows,
+		"datasetBytes": output_entry["bytes"],
+		"acceptedD06RowsReconciled": reconciled,
+		"elapsedSeconds": round(time.perf_counter() - started, 6),
+		"readOnly": True,
+	}
+
+
+def verify_c03_agreement_evidence(output_directory, original_output, source_directory,
+		preflight_directory, artifact_root, ledger_path):
+	return _verify_c03_agreement_evidence(output_directory, original_output, source_directory,
+		preflight_directory, artifact_root, ledger_path)
 
 
 def extract_study(source_directory, preflight_directory, artifact_root, ledger_path, output_directory,
@@ -1343,7 +2117,7 @@ def _event_relative_origins(candidates, scheduled_sessions, event_ordinal, relat
 
 
 def _select_signal_evidence(mode, config, expected, actual, window, transformation, domain,
-		comparison_execution=None):
+		comparison_execution=None, preflight_candidate=None):
 	fitting = expected.get("fittingSupport") or {}
 	warmup = expected.get("warmupSupport") or {}
 	transform = actual.get("transformation") or {}
@@ -1384,11 +2158,72 @@ def _select_signal_evidence(mode, config, expected, actual, window, transformati
 			for comparison_domain in comparison.get("domains", []):
 				if domain is not None and comparison_domain.get("domain") != domain:
 					continue
-				comparisons.append({"alternateWindow": comparison["alternateWindow"],
+				result = {"alternateWindow": comparison["alternateWindow"],
 					"transformation": comparison["transformation"], "primary": comparison["primary"],
-					"populationKey": comparison["populationKey"], **comparison_domain})
+					"populationKey": comparison["populationKey"], **comparison_domain}
+				if preflight_candidate is not None:
+					expected_support = _unique_identity_record(preflight_candidate["expectedSupports"],
+						"expectedSupportIdentity", comparison_domain.get("expectedIdentity"), "expected C03 support")
+					realized_support = _unique_identity_record(comparison_source["realizedSupports"],
+						"identity", comparison_domain.get("realizedIdentity"), "realized C03 support")
+					result["supportEvidence"] = {
+						"expected": {"identity": expected_support["expectedSupportIdentity"],
+							"key": expected_support["supportKey"], "role": expected_support["role"],
+							"state": expected_support["expectedState"],
+							"reason": expected_support.get("unavailableReasonCode"),
+							"count": len(expected_support.get("orderedKeys", []))},
+						"realized": {"identity": realized_support["identity"],
+							"key": realized_support["expectedSupportKey"], "role": realized_support["expectedRole"],
+							"state": realized_support["state"],
+							"reason": realized_support.get("unavailableReasonCode"),
+							"count": len(realized_support.get("points", []))},
+					}
+				comparisons.append(result)
 		return comparisons
 	raise ExtractionError("unsupported selective evidence mode")
+
+
+def _validate_query_parameters(mode, origin, manifest, common, window, transformation, domain,
+		event_ordinal, relative_start, relative_end):
+	series_modes = ("original-fitting", "external-warmup", "transformed-levels", "residuals",
+		"first-differences", "second-differences", "source-mappings",
+		"common-coordinate-operands", "transformation-context")
+	if mode == "event-origins":
+		if origin is not None or window is not None or transformation is not None or domain is not None:
+			raise ExtractionError("invalid query: event-origin selectors cannot include origin or signal selectors")
+		if type(event_ordinal) is not int:
+			raise ExtractionError("invalid query: event-origins requires an integer event ordinal")
+		annotations = _family_annotations(manifest["fixture"]["id"], common["fixture"]["variant"], common)
+		if event_ordinal not in {item["scheduledEventOrdinal"] for item in annotations}:
+			raise ExtractionError("invalid query: event ordinal is not a frozen event annotation")
+		last_session = len(common["source"]["scheduledSessions"]) - 1
+		minimum_offset = -event_ordinal
+		maximum_offset = last_session - event_ordinal
+		for bound in (relative_start, relative_end):
+			if bound is not None and (type(bound) is not int or not minimum_offset <= bound <= maximum_offset):
+				raise ExtractionError("invalid query: event-relative bound is outside the frozen schedule")
+		if relative_start is not None and relative_end is not None and relative_start > relative_end:
+			raise ExtractionError("invalid query: event-relative start exceeds event-relative end")
+		return
+	if mode not in series_modes:
+		raise ExtractionError("invalid query: unsupported evidence mode")
+	if event_ordinal is not None or relative_start is not None or relative_end is not None:
+		raise ExtractionError("invalid query: event selectors are only valid for event-origins mode")
+	if type(origin) is not int or not 0 <= origin < len(manifest["candidates"]):
+		raise ExtractionError("invalid query: origin schedule ordinal is outside the accepted manifest")
+	if window is not None and window not in WINDOW_IDS:
+		raise ExtractionError("invalid query: unknown training-window identifier")
+	if transformation is not None and transformation not in TRANSFORMATION_IDS:
+		raise ExtractionError("invalid query: unknown transformation identifier")
+	if mode == "common-coordinate-operands":
+		if window not in ("W01", "W03", "W04"):
+			raise ExtractionError("invalid query: C03 alternate window must be W01, W03, or W04; W02 is the reference")
+		if transformation not in TRANSFORMATION_IDS:
+			raise ExtractionError("invalid query: C03 requires an accepted transformation identifier")
+		if domain not in C03_DOMAINS:
+			raise ExtractionError("invalid query: unknown C03 comparison domain")
+	elif domain is not None:
+		raise ExtractionError("invalid query: comparison domain is only valid for common-coordinate evidence")
 
 
 def query_evidence(artifact_root, ledger_path, fixture_id, variant_id, mode, origin=None,
@@ -1396,22 +2231,14 @@ def query_evidence(artifact_root, ledger_path, fixture_id, variant_id, mode, ori
 		relative_start=None, relative_end=None):
 	entry, bundle, manifest, common, diagnostics = _load_query_input(
 		artifact_root, ledger_path, fixture_id, variant_id)
+	_validate_query_parameters(mode, origin, manifest, common, window, transformation, domain,
+		event_ordinal, relative_start, relative_end)
 	if mode == "event-origins":
-		if event_ordinal is None:
-			raise ExtractionError("event-origins requires --event-ordinal")
 		selected = _event_relative_origins(manifest["candidates"], common["source"]["scheduledSessions"],
 			event_ordinal, relative_start, relative_end)
 		return {"fixtureId": fixture_id, "variantId": variant_id,
 			"manifestIdentity": manifest["manifestIdentity"], "eventOrdinal": event_ordinal,
 			"originSequence": selected}
-	if origin is None or not 0 <= origin < len(manifest["candidates"]):
-		raise ExtractionError("query requires an in-range origin schedule ordinal")
-	if mode not in ("original-fitting", "external-warmup", "transformed-levels", "residuals",
-			"first-differences", "second-differences", "source-mappings",
-			"common-coordinate-operands", "transformation-context"):
-		raise ExtractionError("unsupported selective evidence mode")
-	if mode == "common-coordinate-operands" and (window is None or transformation is None or domain is None):
-		raise ExtractionError("common-coordinate queries require one alternate window, transformation, and domain")
 	descriptor = manifest["segments"][origin + 1]
 	segment = segmented._read_segment(bundle / descriptor["name"], descriptor, diagnostics)
 	preflight, execution = _check_candidate(manifest, origin, segment)
@@ -1423,7 +2250,8 @@ def query_evidence(artifact_root, ledger_path, fixture_id, variant_id, mode, ori
 		if transformation is not None and config["experimentIdentifier"] != transformation:
 			continue
 		value = _select_signal_evidence(mode, config, expected, actual, window, transformation, domain,
-			execution if mode == "common-coordinate-operands" else None)
+			execution if mode == "common-coordinate-operands" else None,
+			preflight if mode == "common-coordinate-operands" else None)
 		configurations.append({"configurationIndex": config_index,
 			"windowIdentifier": config["windowIdentifier"],
 			"transformationIdentifier": config["experimentIdentifier"], "evidence": value})
@@ -1445,6 +2273,31 @@ def main(argv=None):
 	extract_parser.add_argument("--ledger", type=Path, required=True)
 	extract_parser.add_argument("--output", type=Path, required=True)
 	extract_parser.add_argument("--experiment", action="append", help="optional FixtureId:variant selector; repeatable")
+	verify_parser = subparsers.add_parser("verify", help="read-only verify a previously published extraction")
+	for option in (verify_parser,):
+		option.add_argument("--source", type=Path, required=True)
+		option.add_argument("--preflight", type=Path, required=True)
+		option.add_argument("--artifact-root", type=Path, required=True)
+		option.add_argument("--ledger", type=Path, required=True)
+		option.add_argument("--output", type=Path, required=True)
+		option.add_argument("--compact-manifest", type=Path)
+	derive_parser = subparsers.add_parser("derive-c03-agreement",
+		help="derive separate C03 predicate summaries from accepted segmented evidence")
+	derive_parser.add_argument("--source", type=Path, required=True)
+	derive_parser.add_argument("--preflight", type=Path, required=True)
+	derive_parser.add_argument("--artifact-root", type=Path, required=True)
+	derive_parser.add_argument("--ledger", type=Path, required=True)
+	derive_parser.add_argument("--original-output", type=Path, required=True)
+	derive_parser.add_argument("--output", type=Path, required=True)
+	derive_parser.add_argument("--experiment", action="append", help="optional FixtureId:variant selector; repeatable")
+	verify_c03_parser = subparsers.add_parser("verify-c03-agreement",
+		help="read-only verify a C03 agreement extension and reconcile it to D06")
+	verify_c03_parser.add_argument("--source", type=Path, required=True)
+	verify_c03_parser.add_argument("--preflight", type=Path, required=True)
+	verify_c03_parser.add_argument("--artifact-root", type=Path, required=True)
+	verify_c03_parser.add_argument("--ledger", type=Path, required=True)
+	verify_c03_parser.add_argument("--original-output", type=Path, required=True)
+	verify_c03_parser.add_argument("--output", type=Path, required=True)
 	query_parser = subparsers.add_parser("query", help="select bounded evidence directly from accepted segments")
 	query_parser.add_argument("--artifact-root", type=Path, required=True)
 	query_parser.add_argument("--ledger", type=Path, required=True)
@@ -1465,10 +2318,18 @@ def main(argv=None):
 		if args.command == "extract":
 			result = extract_study(args.source, args.preflight, args.artifact_root, args.ledger,
 				args.output, args.experiment)
-			print(json.dumps({"extractionIdentity": result["extractionIdentity"],
+			result = {"extractionIdentity": result["extractionIdentity"],
 				"publishedOutput": str(args.output), "rowCounts": result["report"]["datasetRowCounts"],
-				"resources": result["report"]["resourceObservations"]}, ensure_ascii=False,
-				sort_keys=True, indent=2))
+				"resources": result["report"]["resourceObservations"]}
+		elif args.command == "verify":
+			result = verify_derived_evidence(args.output, args.source, args.preflight,
+				args.artifact_root, args.ledger, args.compact_manifest)
+		elif args.command == "derive-c03-agreement":
+			result = _derive_c03_agreement_evidence(args.output, args.original_output,
+				args.source, args.preflight, args.artifact_root, args.ledger, args.experiment)
+		elif args.command == "verify-c03-agreement":
+			result = verify_c03_agreement_evidence(args.output, args.original_output,
+				args.source, args.preflight, args.artifact_root, args.ledger)
 		else:
 			result = query_evidence(args.artifact_root, args.ledger, args.fixture, args.variant,
 				args.mode, args.origin, args.window, args.transformation, args.domain,
