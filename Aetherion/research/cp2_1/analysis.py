@@ -1468,6 +1468,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 	input_verification["elapsedSeconds"] = time.perf_counter() - input_started
 	compact = _read_json(compact_manifest_path)
 	d11_summary = _read_json(d11_summary_path)
+	analysis_started = time.perf_counter()
 	selected = _selected_keys()
 	original_tables = {}
 	for dataset_id in ("D01", "D02", "D03", "D04", "D05", "D06", "D07", "D07C", "D08", "D10"):
@@ -1491,7 +1492,6 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		source_digest, _ = sha256_file(source_path)
 		if source_digest != row["sourceChecksumSha256"]:
 			raise ValueError(f"selected frozen fixture source digest differs from D01 for {row['fixtureId']}/{row['variantId']}")
-	analysis_started = time.perf_counter()
 	query_tables, d09_diagnostics = _query_d09(artifact_root, ledger, original_tables["D01"],
 		original_tables["D02"], date_to_ordinal)
 	d11_summary_rows = _aggregate_d11(d11_rows)
