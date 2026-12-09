@@ -102,6 +102,22 @@ class CP2PointOneTwoTests(unittest.TestCase):
 		self.assertEqual(bracket["lastUnavailableSessionOrdinal"], "146")
 		self.assertEqual(bracket["originDenominator"], "4")
 
+	def test_all_origin_metric_ranges_include_ineligible_origins_in_coverage(self):
+		d02 = [{"fixtureId": "L07", "variantId": "baseline", "windowIdentifier": "W02",
+			"transformationIdentifier": "E01", "scheduleOrdinal": str(ordinal),
+			"eligibilityStatus": "Ineligible" if ordinal == 22 else "Eligible",
+			"executionStatus": "NotAttemptedPreflightExcluded" if ordinal == 22 else "Succeeded"}
+			for ordinal in range(23)]
+		d03 = [{"fixtureId": "L07", "variantId": "baseline", "windowIdentifier": "W02",
+			"transformationIdentifier": "E01", "metricIdentifier": "population-sd", "unit": "source-value",
+			"scheduleOrdinal": str(ordinal), "valueJson": json.dumps(float(ordinal)),
+			"status": "Available", "realizedCount": "126"} for ordinal in range(22)]
+		result = cp2._origin_ranges(d03, d02)[0]
+		self.assertEqual(result["scheduledOriginRows"], "23")
+		self.assertEqual(result["definedOriginCount"], "22")
+		self.assertAlmostEqual(float(result["coverage"]), 22 / 23)
+		self.assertEqual(result["statusCountsJson"], '{"Available":22,"Ineligible":1}')
+
 	def test_compressed_gap_is_not_treated_as_contiguous_derivative_context(self):
 		self.assertEqual(cp2.source_coordinate(179, "compressed-d180"), (181, 179))
 		self.assertEqual(cp2.source_coordinate(180, "compressed-d180"), (None, None))

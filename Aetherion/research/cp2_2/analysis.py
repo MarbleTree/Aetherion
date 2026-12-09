@@ -466,22 +466,54 @@ def _reconcile_inventory(d01: list[dict], d02: list[dict], d04: list[dict], d06:
 	return scope, origins, totals
 
 
-def _origin_ranges(d03: list[dict]) -> list[dict]:
+def _origin_ranges(d03: list[dict], d02: list[dict]) -> list[dict]:
 	groups = defaultdict(list)
 	for row in d03:
 		key = tuple(row[name] for name in ("fixtureId", "variantId", "windowIdentifier",
 			"transformationIdentifier", "metricIdentifier", "unit"))
 		groups[key].append(row)
+	configurations = defaultdict(dict)
+	for row in d02:
+		key = tuple(row[name] for name in ("fixtureId", "variantId", "windowIdentifier", "transformationIdentifier"))
+		ordinal = int(row["scheduleOrdinal"])
+		if ordinal in configurations[key]:
+			raise ValueError(f"duplicate D02 configuration for all-origin metric range: {key}/{ordinal}")
+		configurations[key][ordinal] = row
 	result = []
 	for key, rows in sorted(groups.items()):
-		numeric = [(r, _float_json(r["valueJson"])) for r in rows]
-		defined = [(r, value) for r, value in numeric if value is not None and r["status"] in ("Available", "Defined")]
-		status_counts = Counter(r["status"] for r in rows)
+		configuration_key = key[:4]
+		by_ordinal = {}
+		for row in rows:
+			ordinal = int(row["scheduleOrdinal"])
+			if ordinal in by_ordinal:
+				raise ValueError(f"duplicate D03 metric for all-origin range: {key}/{ordinal}")
+			by_ordinal[ordinal] = row
+		defined = []
+		status_counts = Counter()
+		for ordinal in range(23):
+			configuration = configurations[configuration_key].get(ordinal)
+			if configuration is None:
+				raise ValueError(f"D02 lacks scheduled origin for all-origin metric range: {key}/{ordinal}")
+			metric = by_ordinal.get(ordinal)
+			if metric is None:
+				if configuration["eligibilityStatus"] != "Eligible":
+					status_counts["Ineligible"] += 1
+				elif configuration["executionStatus"] != "Succeeded":
+					status_counts[configuration["executionStatus"]] += 1
+				else:
+					raise ValueError(f"successful D02 origin lacks D03 metric for all-origin range: {key}/{ordinal}")
+				continue
+			if configuration["eligibilityStatus"] != "Eligible" or configuration["executionStatus"] != "Succeeded":
+				raise ValueError(f"D03 metric is associated with a non-successful D02 origin: {key}/{ordinal}")
+			status_counts[metric["status"]] += 1
+			value = _float_json(metric["valueJson"])
+			if value is not None and metric["status"] in ("Available", "Defined"):
+				defined.append((metric, value))
 		result.append({"fixtureId": key[0], "variantId": key[1], "windowIdentifier": key[2],
 			"transformationIdentifier": key[3], "metricIdentifier": key[4], "unit": key[5],
 			"researchMeasurement": "range/mean across accepted scheduled-origin scalar values; no replacement for D08",
-			"scheduledOriginRows": str(len(rows)), "definedOriginCount": str(len(defined)),
-			"denominator": str(len(rows)), "coverage": format(len(defined) / len(rows), ".17g") if rows else NULL,
+			"scheduledOriginRows": "23", "definedOriginCount": str(len(defined)),
+			"denominator": "23", "coverage": format(len(defined) / 23, ".17g"),
 			"supportRole": "all-accepted-scheduled-origins", "status": "Available" if defined else "Unavailable",
 			"meanAcrossDefinedOrigins": format(sum(v for _, v in defined) / len(defined), ".17g") if defined else NULL,
 			"minimumAcrossDefinedOrigins": format(min(v for _, v in defined), ".17g") if defined else NULL,
@@ -1069,6 +1101,7 @@ def _turning_rows(waveforms: list[dict]) -> list[dict]:
 		supported = min(c for c, _ in coords) <= event and max(c for c, _ in coords) >= expected_last + 1
 		status = "Available" if supported else "Unavailable"
 		result.append({"fixtureId": "L09", "variantId": key[0], "analysisScheduleOrdinal": key[1],
+			"analysisSessionOrdinal": rows[0]["analysisSessionOrdinal"],
 			"windowIdentifier": key[2], "transformationIdentifier": key[3],
 			"rule": "earliest exact maximum; plateau reports first/last coordinates; no interpolation",
 			"expectedTurningCoordinate": str(expected_first),
@@ -1082,6 +1115,8 @@ def _turning_rows(waveforms: list[dict]) -> list[dict]:
 			"metricIdentifier": "research.cp2_2.l09.turning-coordinate.v1",
 			"unit": "scheduled-session-coordinate", "supportRole": "D09-selected-analytical-waveform",
 			"status": status, "supportCount": str(len(coords)),
+			"supportReason": "event and full post-turn support are represented" if supported else
+				"event coordinate or required post-turn support is outside this origin's transformed fitting output",
 			"supportNumerator": "1" if supported else "0", "supportDenominator": "1",
 			"supportCoverage": "1" if supported else "0",
 			"sourceExtractionIdentity": ORIGINAL_IDENTITY})
@@ -1513,14 +1548,30 @@ def _write_report(path: Path, identity: str, totals: dict, integrity: dict,
 				f"{number(residual['idealEventContribution']) if residual else 'NA'} | "
 				f"s={int(levels[0]['eventOrdinal']) + width - 1}; response ends s+m−1 | "
 				f"{levels[0]['supportNumerator']}/{levels[0]['supportDenominator']}; {levels[0]['status']} |")
-	turning_lines = ["| Variant | Window | SMA | Observed turning / plateau | Expected turning / plateau | Coordinate displacement | Peak displacement | Support/status |",
-		"|---|---|---|---|---|---:|---:|---|"]
-	terminal_turning = [r for r in tables["L09_turning_points.csv.gz"] if r["analysisScheduleOrdinal"] == "22"]
-	for row in sorted(terminal_turning, key=lambda r: (VARIANTS.index(r["variantId"]), WINDOWS.index(r["windowIdentifier"]), TRANSFORMS.index(r["transformationIdentifier"]))):
-		turning_lines.append(f"| {row['variantId']} | {row['windowIdentifier']} | {row['transformationIdentifier']} | "
-			f"{row['observedTurningCoordinate']} ({row['plateauStart']}–{row['plateauEnd']}) | "
-			f"{row['expectedTurningCoordinate']}–{row['expectedPlateauEnd']} | {row['turningCoordinateDisplacement']} | "
-			f"{row['peakLevelDisplacement']} | {row['supportNumerator']}/{row['supportDenominator']}; {row['status']} |")
+	turning_lines = ["| Variant | Window | SMA | First…last available actual origin (turn; plateau) | Expected turn / plateau | Displacement range | Peak displacement range | Available / selected origins | Terminal origin status / reason |",
+		"|---|---|---|---|---|---:|---:|---:|---|"]
+	turning_groups = defaultdict(list)
+	for row in tables["L09_turning_points.csv.gz"]:
+		turning_groups[(row["variantId"], row["windowIdentifier"], row["transformationIdentifier"])].append(row)
+	for key, group in sorted(turning_groups.items(), key=lambda item: (VARIANTS.index(item[0][0]),
+		WINDOWS.index(item[0][1]), TRANSFORMS.index(item[0][2]))):
+		group.sort(key=lambda r: int(r["analysisScheduleOrdinal"]))
+		available_rows = [r for r in group if r["status"] == "Available"]
+		first = available_rows[0] if available_rows else None
+		last = available_rows[-1] if available_rows else None
+		terminal = next((r for r in group if r["analysisScheduleOrdinal"] == "22"), None)
+		displacements = [float(r["turningCoordinateDisplacement"]) for r in available_rows]
+		peak_displacements = [float(r["peakLevelDisplacement"]) for r in available_rows]
+		turns = (f"o{first['analysisScheduleOrdinal']}/s{first['analysisSessionOrdinal']}:"
+			f"{first['observedTurningCoordinate']} ({first['plateauStart']}–{first['plateauEnd']}) … "
+			f"o{last['analysisScheduleOrdinal']}/s{last['analysisSessionOrdinal']}:"
+			f"{last['observedTurningCoordinate']} ({last['plateauStart']}–{last['plateauEnd']})") if first and last else "NA"
+		displacement_range = f"{min(displacements):.9g}…{max(displacements):.9g}" if displacements else "NA"
+		peak_range = f"{min(peak_displacements):.9g}…{max(peak_displacements):.9g}" if peak_displacements else "NA"
+		terminal_state = f"{terminal['status']}: {terminal['supportReason']}" if terminal else "not selected"
+		turning_lines.append(f"| {key[0]} | {key[1]} | {key[2]} | {turns} | "
+			f"{group[0]['expectedTurningCoordinate']} / {group[0]['expectedPlateauEnd']} | "
+			f"{displacement_range} | {peak_range} | {len(available_rows)}/{len(group)} | {terminal_state} |")
 	retention_lines = ["| Fixture | Variant | Event | Window | Exact exit coordinate | Actual origin before (retained) | Actual origin at/after (retained) | Retention range (scheduled origin/session) | Status; denominator |",
 		"|---|---|---|---|---:|---|---|---|---|"]
 	brackets = tables["event_boundary_brackets.csv.gz"]
@@ -1648,7 +1699,7 @@ All accepted D03 scalar metrics are summarized for every fixture, variant, windo
 |---|---:|---|---:|---|---|
 {chr(10).join(step_lines[2:])}
 
-**L09 — trend reversal.** The frozen source slope changes from +0.25 to −0.25 per scheduled session at s=150 (2022-08-09). For width m, the expected turning coordinate/plateau follows the predeclared exact-maximum rule on the SMA of this piecewise-linear source. The rule selects the earliest exact maximum and records the full plateau; ties are not interpolated, and an unavailable or incomplete stencil is not assigned a turning point. The table reports all selected terminal origins (schedule ordinal 22), windows, transformations and variants, including support denominator and peak-level displacement. These are descriptive transformed turning coordinates, not a production detector or forecast.
+**L09 — trend reversal.** The frozen source slope changes from +0.25 to −0.25 per scheduled session at s=150 (2022-08-09). For width m, the expected turning coordinate/plateau follows the predeclared exact-maximum rule on the SMA of this piecewise-linear source. The rule selects the earliest exact maximum and records the full plateau; ties are not interpolated, and an unavailable or incomplete stencil is not assigned a turning point. The table summarizes every selected actual origin for each variant/window/transformation: first/last available turning coordinate, observed displacement range, available/selected count, and terminal state. Terminal W01–W03 results are unavailable where the old reversal coordinate has exited the current fitting output; this is a support limitation, not a failed turning estimate. W04 retains the historical event and supports the terminal turning summary. These are descriptive transformed coordinates, not a production detector or forecast.
 
 {chr(10).join(turning_lines)}
 
@@ -1851,7 +1902,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		int(r["scheduleOrdinal"]), WINDOWS.index(r["windowIdentifier"]),
 		TRANSFORMS.index(r["transformationIdentifier"]), r["metricIdentifier"], r["populationRole"]))
 	d11_summaries = _d11_summary(d11)
-	ranges = _origin_ranges(loaded["D03"])
+	ranges = _origin_ranges(loaded["D03"], loaded["D02"])
 	event_selections = _event_selection_by_annotation(loaded["D02"], loaded["D10"])
 	selected_origins = select_event_origins(loaded["D02"], loaded["D10"])
 	selected_origin_rows = []
