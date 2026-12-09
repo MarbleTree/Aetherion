@@ -427,6 +427,9 @@ def _memory_observation() -> dict:
 		counters.cb = ctypes.sizeof(counters)
 		psapi = ctypes.WinDLL("psapi", use_last_error=True)
 		kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+		kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+		psapi.GetProcessMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.POINTER(Counters), ctypes.c_ulong]
+		psapi.GetProcessMemoryInfo.restype = ctypes.c_int
 		if not psapi.GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
 			raise OSError(ctypes.get_last_error(), "GetProcessMemoryInfo failed")
 		return {"observedWorkingSetBytes": int(counters.WorkingSetSize),
