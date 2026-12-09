@@ -1235,7 +1235,7 @@ def _clean_git_provenance() -> dict:
 def _implementation_inventory() -> list[dict]:
 	root = Path(__file__).resolve().parent
 	paths = (root / "analysis.py", root / "analysis_tests.py", root / "requirements.txt",
-			 root / "analysis_schema.v1.json")
+			 root / "analysis_schema.v1.json", REPO_ROOT / ".gitattributes")
 	output = []
 	for path in paths:
 		digest, size = sha256_file(path)
