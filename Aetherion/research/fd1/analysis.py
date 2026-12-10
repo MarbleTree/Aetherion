@@ -389,9 +389,10 @@ def build_fixture_rows(series: dict, fixture_inputs: dict) -> list[dict]:
 		if len(points) != 40 or [row["ordinal"] for row in points] != list(range(400, 440)):
 			raise ValueError(f"Fixture coordinate mapping mismatch: {fixture_id}")
 		warmup = float(points[0]["warmupClose"])
+		warmup_ordinal = points[0]["warmupPhysicalSourceRow"] - 2
 		warmup_available = datetime.datetime.fromisoformat(points[0]["warmupDataAvailableAtUtc"].replace("Z", "+00:00"))
 		first_available = datetime.datetime.fromisoformat(points[0]["dataAvailableAtUtc"].replace("Z", "+00:00"))
-		if points[0]["warmupOrdinal"] != 399 or points[0]["warmupPhysicalSourceRow"] != 401 or warmup_available > first_available:
+		if warmup_ordinal != 399 or points[0]["warmupPhysicalSourceRow"] != 401 or warmup_available > first_available:
 			raise ValueError(f"Fixture warm-up is not historical and available for {fixture_id}")
 		for index, point in enumerate(points):
 			if index and (point["ordinal"] != points[index - 1]["ordinal"] + 1 or point["sessionDate"] <= points[index - 1]["sessionDate"]):
@@ -407,7 +408,7 @@ def build_fixture_rows(series: dict, fixture_inputs: dict) -> list[dict]:
 				"scheduledSessionOrdinal": point["ordinal"], "eligibleObservationCoordinate": point["ordinal"],
 				"physicalSourceRow": point["physicalSourceRow"], "sessionDate": point["sessionDate"],
 				"dataAvailableAtUtc": point["dataAvailableAtUtc"], "providerRevisionId": point["providerRevisionId"],
-				"warmupOrdinal": point["warmupOrdinal"], "warmupPhysicalSourceRow": point["warmupPhysicalSourceRow"],
+				"warmupOrdinal": point["warmupPhysicalSourceRow"] - 2, "warmupPhysicalSourceRow": point["warmupPhysicalSourceRow"],
 				"warmupSessionDate": point["warmupSessionDate"], "warmupDataAvailableAtUtc": point["warmupDataAvailableAtUtc"],
 				"warmupProviderRevisionId": point["warmupProviderRevisionId"], "warmupClose": warmup,
 				"identityValue": float(input_series["samples"][index]), "ma2Value": float(transformed["samples"][index]),
