@@ -43,6 +43,7 @@
 
 # FD1 is manifest-bound research evidence; keep textual inputs and outputs canonical.
 /Aetherion/research/fd1/** text eol=lf
+/Aetherion/research/fd1/**/*.gz binary !eol
 /Aetherion/docs/evidence/FD1/** text eol=lf
 
 # Frozen source and preflight bundles are themselves checksum-bound byte inventories.

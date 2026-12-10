@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="680" viewBox="0 0 1000 680">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500" y="34" text-anchor="middle" font-family="Arial" font-size="22">Full-component direct-IDFT maximum absolute residual</text>
+<path d="M 90.00 80.00 V 570.00" stroke="#E4E8EB"/>
+<path d="M 90 570.00 H 955" stroke="#E4E8EB"/>
+<text x="90.00" y="588.00" text-anchor="middle" font-family="Arial" font-size="12">0</text>
+<text x="80" y="574.00" text-anchor="end" font-family="Arial" font-size="12">-4.945e-14</text>
+<path d="M 263.00 80.00 V 570.00" stroke="#E4E8EB"/>
+<path d="M 90 472.00 H 955" stroke="#E4E8EB"/>
+<text x="263.00" y="588.00" text-anchor="middle" font-family="Arial" font-size="12">4.6</text>
+<text x="80" y="476.00" text-anchor="end" font-family="Arial" font-size="12">1.352e-13</text>
+<path d="M 436.00 80.00 V 570.00" stroke="#E4E8EB"/>
+<path d="M 90 374.00 H 955" stroke="#E4E8EB"/>
+<text x="436.00" y="588.00" text-anchor="middle" font-family="Arial" font-size="12">9.2</text>
+<text x="80" y="378.00" text-anchor="end" font-family="Arial" font-size="12">3.198e-13</text>
+<path d="M 609.00 80.00 V 570.00" stroke="#E4E8EB"/>
+<path d="M 90 276.00 H 955" stroke="#E4E8EB"/>
+<text x="609.00" y="588.00" text-anchor="middle" font-family="Arial" font-size="12">13.8</text>
+<text x="80" y="280.00" text-anchor="end" font-family="Arial" font-size="12">5.044e-13</text>
+<path d="M 782.00 80.00 V 570.00" stroke="#E4E8EB"/>
+<path d="M 90 178.00 H 955" stroke="#E4E8EB"/>
+<text x="782.00" y="588.00" text-anchor="middle" font-family="Arial" font-size="12">18.4</text>
+<text x="80" y="182.00" text-anchor="end" font-family="Arial" font-size="12">6.891e-13</text>
+<path d="M 955.00 80.00 V 570.00" stroke="#E4E8EB"/>
+<path d="M 90 80.00 H 955" stroke="#E4E8EB"/>
+<text x="955.00" y="588.00" text-anchor="middle" font-family="Arial" font-size="12">23</text>
+<text x="80" y="84.00" text-anchor="end" font-family="Arial" font-size="12">8.737e-13</text>
+<path d="M 90 80.00 V 570.00 H 955" fill="none" stroke="#30383D" stroke-width="1.5"/>
+<text x="522.5" y="612.00" text-anchor="middle" font-family="Arial" font-size="13">Series index</text>
+<text x="22" y="325.00" transform="rotate(-90 22 325.00)" text-anchor="middle" font-family="Arial" font-size="13">Maximum absolute error</text>
+<polyline points="90.00,543.75 127.61,539.74 165.22,540.10 202.83,539.68 240.43,518.65 278.04,543.75 315.65,226.94 353.26,543.20 390.87,538.39 428.48,542.22 466.09,505.68 503.70,526.46 541.30,226.94 578.91,538.09 616.52,159.05 654.13,166.59 691.74,106.25 729.35,508.63 766.96,534.85 804.57,226.94 842.17,543.75 879.78,143.97 917.39,189.22 955.00,106.25" fill="none" stroke="#165D8F" stroke-width="2"/>
+<circle cx="90.00" cy="543.75" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="127.61" cy="539.74" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="165.22" cy="540.10" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="202.83" cy="539.68" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="240.43" cy="518.65" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="278.04" cy="543.75" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="315.65" cy="226.94" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="353.26" cy="543.20" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="390.87" cy="538.39" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="428.48" cy="542.22" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="466.09" cy="505.68" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="503.70" cy="526.46" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="541.30" cy="226.94" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="578.91" cy="538.09" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="616.52" cy="159.05" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="654.13" cy="166.59" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="691.74" cy="106.25" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="729.35" cy="508.63" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="766.96" cy="534.85" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="804.57" cy="226.94" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="842.17" cy="543.75" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="879.78" cy="143.97" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="917.39" cy="189.22" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="955.00" cy="106.25" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<path d="M 670 96.0 h 20" stroke="#165D8F" stroke-width="3"/>
+<text x="695" y="100.0" font-family="Arial" font-size="11">reconstruction residual</text>
+</svg>
