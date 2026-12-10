@@ -33,6 +33,10 @@ REPORT_PATH = REPO_ROOT / PurePosixPath(REPORT_COPY)
 REPORT_COPIES = {ORIGINAL_REPORT_COPY, REPORT_COPY}
 ORIGINAL_ANALYSIS_IDENTITY = "aetherion.a2.fd1.fft-mathematical-controls.v1:8573e9f7ddc778ea0fb42ee3af40f61f66e6efcf8da5148f91a6f6a34073c29a"
 ORIGINAL_MANIFEST_SHA256 = "4e52cd4c9c38765f2b95d676d03fa2fc27428bcdfefcc62231949352b4969f78"
+ACCEPTED_ANALYSIS_IDENTITY = "aetherion.a2.fd1.fft-mathematical-controls.v1:9c128cd6c523beda4ea840477927b5ed33769aa4e3f1bde513544bf4884034f2"
+ACCEPTED_MANIFEST_SHA256 = "0222f07ebe490fc9833a26649ec00cdcf03c3a6b87e77777ea61aff8fa7260f2"
+ACCEPTED_REPORT_SHA256 = "3c79e123229518fe864d83dfc7db3f4bf330cfbb59e1596cdef3fc13a3644aca"
+ACCEPTED_REPORT_BYTES = 8172
 EXPECTATIONS_PATH = "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md"
 START_REVISION = "d503c9e3a6e4819e21dd6957ba1f95481b91f293"
 EXPECTATIONS_REVISION = "fe6d91664d25201514ac9b1bb06bbfc49001cd1a"
@@ -896,7 +900,8 @@ def build_package(output: Path, report_copy: Path, fixture_dir: Path, accepted_p
 		manifest = {**material, "identityMaterial": material, "analysisIdentity": identity, "report": report}
 		manifest_bytes = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
 		(staging / "analysis_manifest.v1.json").write_bytes(manifest_bytes)
-		result = verify_package(staging, repo_root=REPO_ROOT, git_root=REPO_ROOT)
+		result = verify_package(staging, repo_root=REPO_ROOT, git_root=REPO_ROOT,
+			expected_identity=identity, expected_manifest_sha256=sha256(manifest_bytes))
 		output.parent.mkdir(parents=True, exist_ok=True)
 		os.replace(staging, output)
 		completed = True
@@ -1313,9 +1318,31 @@ def _verify_result_tables(table_rows: dict[str, list[dict]], repo_root: Path) ->
 			raise ValueError(f"FD1 MA-2 accepted-reference association mismatch: {input_id}/{row['component']}")
 
 
-def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = REPO_ROOT) -> dict:
+def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = REPO_ROOT,
+			   accepted_complete: bool = False, report_copy: Path | None = None,
+			   expected_identity: str | None = ACCEPTED_ANALYSIS_IDENTITY,
+			   expected_manifest_sha256: str | None = ACCEPTED_MANIFEST_SHA256) -> dict:
 	package = package.resolve()
 	manifest_path = package / "analysis_manifest.v1.json"
+	if not manifest_path.is_file():
+		raise ValueError("FD1 manifest is missing")
+	manifest_sha256 = file_identity(manifest_path)[0]
+	if expected_manifest_sha256 is not None:
+		if not isinstance(expected_manifest_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", expected_manifest_sha256) is None:
+			raise ValueError("FD1 expected accepted-package manifest SHA-256 is malformed")
+		if manifest_sha256 != expected_manifest_sha256:
+			raise ValueError("FD1 accepted-package manifest SHA-256 mismatch")
+	if expected_identity is not None:
+		if not isinstance(expected_identity, str):
+			raise ValueError("FD1 expected accepted-package identity is malformed")
+		prefix, separator, identity_digest = expected_identity.rpartition(":")
+		if separator != ":" or prefix != IDENTITY_SCHEMA or re.fullmatch(r"[0-9a-f]{64}", identity_digest) is None:
+			raise ValueError("FD1 expected accepted-package identity is malformed")
+	if accepted_complete:
+		if expected_identity != ACCEPTED_ANALYSIS_IDENTITY or expected_manifest_sha256 != ACCEPTED_MANIFEST_SHA256:
+			raise ValueError("FD1 accepted-complete verification requires the pinned accepted identity and manifest digest")
+		if report_copy is None or report_copy.resolve() != REPORT_PATH.resolve():
+			raise ValueError("FD1 accepted-complete verification requires the exact accepted R1 report copy")
 	manifest = json.loads(manifest_path.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
 	_validate_finite_manifest(manifest)
 	material_keys = {"schema", "schemaVersion", "candidateStatus", "expectations", "acceptedPrerequisites", "fixtureInputs", "selection", "implementation", "tables", "charts", "checks"}
@@ -1332,6 +1359,8 @@ def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = 
 	identity = f"{IDENTITY_SCHEMA}:{sha256(canonical_json(material))}"
 	if manifest["analysisIdentity"] != identity or material["schema"] != SCHEMA or material["schemaVersion"] != 1 or material["candidateStatus"] != "candidate-awaiting-architectural-review":
 		raise ValueError("FD1 analysis identity/schema/status mismatch")
+	if expected_identity is not None and identity != expected_identity:
+		raise ValueError("FD1 accepted-package identity mismatch")
 	if material["acceptedPrerequisites"].get("analysisIdentity") != CP24_IDENTITY or material["acceptedPrerequisites"].get("manifestSha256") != CP24_MANIFEST_SHA256 or material["acceptedPrerequisites"].get("reportSha256") != CP24_REPORT_SHA256:
 		raise ValueError("FD1 accepted CP2.4 prerequisite pins mismatch")
 	if material["acceptedPrerequisites"].get("historicalPrerequisiteVerification") != {
@@ -1416,11 +1445,21 @@ def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = 
 			raise ValueError(f"FD1 accepted fixture evidence digest mismatch: {path}")
 	if report.get("scientificReportAssociation") != identity:
 		raise ValueError("FD1 report-copy association path/identity mismatch")
+	if accepted_complete and (report.get("path") != REPORT_COPY or report.get("copyPath") != REPORT_COPY or
+		report.get("sha256") != ACCEPTED_REPORT_SHA256 or report.get("bytes") != ACCEPTED_REPORT_BYTES or
+		report.get("copySha256") != ACCEPTED_REPORT_SHA256 or report.get("copyBytes") != ACCEPTED_REPORT_BYTES):
+		raise ValueError("FD1 accepted report identity, path, or byte size differs from the accepted pin")
 	report_path = repo_root / PurePosixPath(report["path"])
 	if file_identity(report_path) != (report.get("sha256"), report.get("bytes")) or (report.get("copySha256"), report.get("copyBytes")) != (report.get("sha256"), report.get("bytes")):
 		raise ValueError("FD1 manifest-bound report-copy bytes mismatch")
 	if report_path.read_bytes().startswith(b"\xef\xbb\xbf") or b"\r" in report_path.read_bytes():
 		raise ValueError("FD1 report must use UTF-8 without BOM and LF")
+	if accepted_complete:
+		if report_path.resolve() != REPORT_PATH.resolve():
+			raise ValueError("FD1 accepted-complete verification requires the exact accepted R1 report path")
+	if report_copy is not None:
+		if report_copy.resolve() != report_path.resolve() or file_identity(report_copy) != (report.get("copySha256"), report.get("copyBytes")) or report_copy.read_bytes() != report_path.read_bytes():
+			raise ValueError("FD1 repository report copy raw bytes differ")
 	checks = material["checks"]
 	required_check_fields = {"seriesCount", "complexCoefficientRows", "oneSidedRows", "reconstructionRows", "passedMathematicalSeries", "maxDirectDftError", "maxParsevalError", "maxReconstructionError", "acceptedFixtureCount", "matchedFixtureCoordinates", "ma2ResponsesCompared", "unexpected"}
 	if not isinstance(checks, dict) or set(checks) != required_check_fields:
@@ -1436,7 +1475,12 @@ def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = 
 		raise ValueError("FD1 verification/reconciliation counts mismatch")
 	_verify_original_candidate_preserved(table_records, corrected)
 	return {"analysisIdentity": identity, "packageIntegrity": "passed", "reportAssociated": True,
-			"verificationMode": "package-only-with-manifest-bound-report-copy", "acceptedPrerequisiteVerification": "recorded-and-validated-not-rerun",
+			"verificationMode": "accepted-complete" if accepted_complete else "package-only-with-manifest-bound-report-copy",
+			"acceptedComplete": accepted_complete,
+			"identityVerification": "accepted-package" if expected_identity == ACCEPTED_ANALYSIS_IDENTITY else ("pinned-package" if expected_identity is not None else "internal-consistency"),
+			"acceptedPackageIdentityPinned": expected_identity == ACCEPTED_ANALYSIS_IDENTITY,
+			"acceptedManifestDigestPinned": expected_manifest_sha256 == ACCEPTED_MANIFEST_SHA256,
+			"repositoryReportCopyVerified": True, "acceptedPrerequisiteVerification": "recorded-and-validated-not-rerun",
 			"seriesCount": checks["seriesCount"], "mathematicalControlsPassed": checks["passedMathematicalSeries"],
 			"tableCount": len(TABLE_HEADERS), "chartCount": len(chart_sources), "fixtureRows": checks["matchedFixtureCoordinates"]}
 
@@ -1451,11 +1495,16 @@ def main(argv: list[str] | None = None) -> int:
 	build.add_argument("--accepted-package", type=Path, default=CP24_DIR)
 	verify = sub.add_parser("verify")
 	verify.add_argument("--package", type=Path, default=CORRECTED_RESULTS_DIR)
+	verify.add_argument("--accepted-complete", action="store_true")
+	verify.add_argument("--report-copy", type=Path)
+	verify.add_argument("--expected-identity", default=ACCEPTED_ANALYSIS_IDENTITY)
+	verify.add_argument("--expected-manifest-sha256", default=ACCEPTED_MANIFEST_SHA256)
 	args = parser.parse_args(argv)
 	if args.command == "build":
 		result = build_package(args.output, args.report_copy, args.fixture_dir, args.accepted_package)
 	else:
-		result = verify_package(args.package)
+		result = verify_package(args.package, accepted_complete=args.accepted_complete, report_copy=args.report_copy,
+			expected_identity=args.expected_identity, expected_manifest_sha256=args.expected_manifest_sha256)
 	print(json.dumps(result, sort_keys=True, indent=2))
 	return 0
 

@@ -59,9 +59,9 @@ class FD1MathematicsTests(unittest.TestCase):
 class FD1VerifierTests(unittest.TestCase):
 	@classmethod
 	def setUpClass(cls) -> None:
-		cls.package = analysis.RESULTS_DIR
+		cls.package = analysis.CORRECTED_RESULTS_DIR
 		if not (cls.package / "analysis_manifest.v1.json").is_file():
-			raise AssertionError("Build the committed FD1 package before running verifier tests")
+			raise AssertionError("Build the accepted FD1 package before running verifier tests")
 
 	def _copy_case(self):
 		temporary = tempfile.TemporaryDirectory(prefix="fd1-verifier-")
@@ -98,7 +98,8 @@ class FD1VerifierTests(unittest.TestCase):
 
 	def _assert_invalid(self, package: Path, repo: Path, message: str) -> None:
 		with self.assertRaisesRegex((ValueError, OSError, json.JSONDecodeError), message):
-			analysis.verify_package(package, repo_root=repo, git_root=analysis.REPO_ROOT)
+			analysis.verify_package(package, repo_root=repo, git_root=analysis.REPO_ROOT,
+				expected_identity=None, expected_manifest_sha256=None)
 
 	def _rewrite_table(self, package: Path, name: str, mutate) -> None:
 		path = package / name
@@ -124,6 +125,31 @@ class FD1VerifierTests(unittest.TestCase):
 		self.assertEqual(result["packageIntegrity"], "passed")
 		self.assertTrue(result["reportAssociated"])
 		self.assertEqual(result["verificationMode"], "package-only-with-manifest-bound-report-copy")
+		self.assertTrue(result["acceptedPackageIdentityPinned"])
+		self.assertTrue(result["acceptedManifestDigestPinned"])
+
+	def test_accepted_complete_verification_requires_exact_pins_and_report(self) -> None:
+		result = analysis.verify_package(self.package, accepted_complete=True, report_copy=analysis.REPORT_PATH)
+		self.assertTrue(result["acceptedComplete"])
+		self.assertEqual(result["verificationMode"], "accepted-complete")
+		self.assertTrue(result["repositoryReportCopyVerified"])
+
+	def test_accepted_identity_pin_rejects_another_candidate_identity(self) -> None:
+		with self.assertRaisesRegex(ValueError, "accepted-package identity mismatch"):
+			analysis.verify_package(self.package, expected_identity=analysis.ORIGINAL_ANALYSIS_IDENTITY)
+
+	def test_accepted_manifest_pin_rejects_another_digest(self) -> None:
+		with self.assertRaisesRegex(ValueError, "accepted-package manifest SHA-256 mismatch"):
+			analysis.verify_package(self.package, expected_manifest_sha256=analysis.ORIGINAL_MANIFEST_SHA256)
+
+	def test_accepted_complete_rejects_unpinned_identity_or_manifest(self) -> None:
+		with self.assertRaisesRegex(ValueError, "requires the pinned accepted identity and manifest digest"):
+			analysis.verify_package(self.package, accepted_complete=True, report_copy=analysis.REPORT_PATH,
+				expected_identity=None)
+
+	def test_accepted_complete_rejects_a_nonaccepted_report_copy_path(self) -> None:
+		with self.assertRaisesRegex(ValueError, "exact accepted R1 report copy"):
+			analysis.verify_package(self.package, accepted_complete=True, report_copy=analysis.ORIGINAL_REPORT_PATH)
 
 	def test_identity_material_tampering_is_rejected(self) -> None:
 		temporary, package, repo = self._copy_case()
@@ -300,6 +326,10 @@ class FD1VerifierTests(unittest.TestCase):
 	def test_original_candidate_and_tables_remain_pinned(self) -> None:
 		analysis._verify_original_candidate_preserved([], corrected=False)
 		self.assertEqual(analysis.file_identity(analysis.RESULTS_DIR / "analysis_manifest.v1.json")[0], analysis.ORIGINAL_MANIFEST_SHA256)
+		result = analysis.verify_package(analysis.RESULTS_DIR,
+			expected_identity=analysis.ORIGINAL_ANALYSIS_IDENTITY,
+			expected_manifest_sha256=analysis.ORIGINAL_MANIFEST_SHA256)
+		self.assertEqual(result["analysisIdentity"], analysis.ORIGINAL_ANALYSIS_IDENTITY)
 
 	@unittest.skipUnless((analysis.CORRECTED_RESULTS_DIR / "analysis_manifest.v1.json").is_file(), "build corrected FD1 package first")
 	def test_corrected_package_preserves_tables_and_chart_semantics(self) -> None:
