@@ -41,6 +41,10 @@
 # Preserve the raw checkout representation bound by the pre-outcome CP2.4 expectations digest.
 /Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_4/PREDECLARED_EXPECTATIONS_V1.md text eol=crlf
 
+# FD1 is manifest-bound research evidence; keep textual inputs and outputs canonical.
+/Aetherion/research/fd1/** text eol=lf
+/Aetherion/docs/evidence/FD1/** text eol=lf
+
 # Frozen source and preflight bundles are themselves checksum-bound byte inventories.
 /Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures/** -text !eol
 /Aetherion/docs/evidence/A2_1_2_2A_3_1_preflight/** -text !eol
