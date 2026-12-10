@@ -909,7 +909,9 @@ def _verify_result_tables(table_rows: dict[str, list[dict]], repo_root: Path) ->
 		known = expected_coefficients(series_id, n)
 		known_error = None if known is None else max(abs(coefficients[k] - value) for k, value in known.items())
 		if known is not None:
-			known_error = max(known_error, max((abs(coefficients[k]) for k in range(n) if k not in known), default=0.0))
+			for k in range(n):
+				if k not in known and abs(coefficients[k]) > coefficient_tolerance:
+					known_error = max(known_error, abs(coefficients[k]))
 		parseval_time = float(validation_row["parsevalTimeEnergy"])
 		parseval_frequency = float(validation_row["parsevalFrequencyEnergy"])
 		parseval_tolerance = 64 * EPSILON * n * max(1.0, time_energy)
