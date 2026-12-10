@@ -1221,7 +1221,9 @@ def run_analysis(args) -> dict:
 		_copy_report_atomic(output / REPORT_FILENAME, report_copy)
 		verification = _verify_package(output, report_copy=report_copy, report_associated=True)
 		return {**verification, "freshPrerequisiteVerificationPerformed": True,
-			"prerequisiteVerificationMode": "freshly-executed-and-recorded", "resourceObservations": resource_values}
+			"prerequisiteVerificationMode": "freshly-executed-and-recorded",
+			"sourceManifestAssociationMode": "freshly-verified-during-build-and-recorded",
+			"resourceObservations": resource_values}
 	except BaseException:
 		if staging.exists():
 			shutil.rmtree(staging)
