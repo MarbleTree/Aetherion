@@ -438,7 +438,9 @@ def build_ma2_rows(spectra: dict, analytical: dict) -> list[dict]:
 			ideal = 0j if frequency == 0.5 else (1 + complex(math.cos(-2 * math.pi * frequency), math.sin(-2 * math.pi * frequency))) / 2
 			ref_table, ref_row = (None, None) if period is None else accepted_response_for_period(period, analytical)
 			if ref_row is not None:
-				accepted_gain = complex(float(ref_row["idealRealGain"]), float(ref_row["idealImaginaryGain"]))
+				real_key = "idealRealGain" if "idealRealGain" in ref_row else "realGain"
+				imaginary_key = "idealImaginaryGain" if "idealImaginaryGain" in ref_row else "imaginaryGain"
+				accepted_gain = complex(float(ref_row[real_key]), float(ref_row[imaginary_key]))
 				if abs(accepted_gain - ideal) > 1e-12:
 					raise ValueError(f"Accepted CP2.4 analytical response conflicts at period {period}")
 			response_error = None if measured is None else abs(measured - ideal)
