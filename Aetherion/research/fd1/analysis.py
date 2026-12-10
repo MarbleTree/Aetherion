@@ -151,7 +151,9 @@ def signed_frequency(k: int, n: int) -> float:
 def run_probe(fixture_dir: Path) -> dict:
 	project = RESEARCH_DIR / "runner" / "Aetherion.FD1.Runner.csproj"
 	command = ["dotnet", "run", "--configuration", "Release", "--project", str(project), "--", "--fixture-root", str(fixture_dir)]
-	completed = subprocess.run(command, cwd=REPO_ROOT, check=True, capture_output=True, text=True, encoding="utf-8")
+	completed = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8")
+	if completed.returncode != 0:
+		raise RuntimeError(f"TensorSpace runner failed ({completed.returncode}): {completed.stderr.strip()}")
 	try:
 		return json.loads(completed.stdout)
 	except json.JSONDecodeError as error:

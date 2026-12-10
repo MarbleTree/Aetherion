@@ -136,9 +136,9 @@ static List<FixturePoint> ReadFixture(string path, string fixtureId)
             double.Parse(fields[column["Close"]], CultureInfo.InvariantCulture)));
     }
 
-    if (all.Count != 517 || all.Select(point => point.Ordinal).Where((value, index) => value != index).Any())
+    if (all.Count != 512 || all.Select(point => point.Ordinal).Where((value, index) => value != index).Any())
     {
-        throw new InvalidDataException($"Accepted fixture {fixtureId} does not retain the frozen 517-row source mapping.");
+        throw new InvalidDataException($"Accepted fixture {fixtureId} does not retain the frozen 512-row source-history mapping.");
     }
 
     FixturePoint warmup = all[399];
