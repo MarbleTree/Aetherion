@@ -50,13 +50,37 @@ Before CP2.4 derivation, freshly verify read-only D01–D10 and accepted-complet
 
 Retain windows W01/W02/W03/W04 as 63/126/252 eligible-observation rolling windows and expanding history, respectively. Retain E01 Identity and E02/E03/E04 trailing simple moving averages of widths 2/3/5. These are observation counts, not calendar durations. Use accepted source and fitting coordinates; never infer continuity from output adjacency.
 
+The fixed family components are those already defined in the accepted source protocols; these compact labels/formulas are references, not outcome-derived classifications:
+
+| Family | Frozen mathematical components |
+|---|---|
+| L01 | `x[s]=100` (constant). |
+| L02 | `x[s]=100+0.25s` (increasing linear ramp). |
+| L03 | `x[s]=180-0.25s` (decreasing linear ramp). |
+| L04 | `x[s]=120+2(-1)^s` (alternating component). |
+| L05 | `x[s]=120+round6(4 sin(2πs/20))` (rounded period-20 sinusoid). |
+| L06 | `x[s]=130+round6(3 sin(2πs/18)+2 cos(2πs/7))` (rounded mixed period-18/period-7 control). |
+| L07 | `x[s]=130+40I(s=150)-30I(s=160)+25I(s=320)` (three isolated impulses). |
+| L08 | `x[s]=120+8I(s≥150)` (persistent level shift). |
+| L09 | `x[s]=110+0.25 min(s,150)-0.25 max(s-150,0)` (slope reversal). |
+| L10 | `x[s]=120+0.10s+round6(2 sin(2πs/16))` (trend plus period-16 sinusoid). |
+| L11 | `x[s]=125+round6(3 sin(2πs/20))+u11[s]` (period-20 sinusoid plus frozen bounded deterministic irregular component). |
+| L12 | `x[s]=110+0.08s+round6(3 sin(2πs/18))+u12[s]+12I(s=150)-8I(s=163)` (trend, period-18 sinusoid, deterministic irregular component, two impulses). |
+| L13 | `x[s]=140+u13[s]` (frozen bounded deterministic irregular component). |
+| L14 | `x[s]=120+0.05s+6I(s≥210)` (trend plus persistent level shift). |
+| L15 | `x[s]=130+30I(s=80)-20I(s=300)` (two isolated impulses). |
+
+`round6` and the exact `u11/u12/u13` recurrence, source rounding, dates, and variant mappings retain the accepted frozen definitions in the CP2.1 and CP2.3 expectation records. Do not regenerate those sequences or relabel them based on measured outcomes.
+
+Metric selection is exhaustive, not discretionary: include every accepted D03 row with scalar metric kind and no series-valued payload (`metricKind`/`hasSeries` as defined in the extraction schema), retaining each stable metric identifier, unit, value, status/reason, numerator/denominator, support counts, and source row. Summaries group only by family, variant, window, transformation, metric identifier, and unit. Report defined counts over the fixed 23 scheduled origins and preserve all other status counts; do not emit a value summary for a series-valued metric. Include every accepted D04/C01 metric and both support roles, every accepted D05/C02 metric and all W02-relative alternates, every accepted D06/D11 domain/support role/predicate, all D07/D07C populations, all D08 rows and D08A association counts. No metric, comparison, domain, or predicate is selected or discarded after outcome inspection.
+
 ## 3. Population, measures, and aggregation rules
 
 ### WP1 — Unified family characterization
 
-Use the previously frozen family labels, formulas, and event annotations from the accepted CP2.1/R1, CP2.2/R1, and CP2.3 reports and schemas. Summarize known component structure (constant/linear level and direction, periodic term, alternating control, deterministic irregular term, isolated impulse, persistent level shift, slope reversal, mixed terms) without assigning any new family label from outcome values. Include applicable levels, roughness, direction, endpoint-aligned residuals, first/second differences, periodic response, transient response, and persistent response.
+Use the family table above plus frozen labels and event annotations from the accepted reports and schemas. Summarize known component structure without assigning any new family label from outcome values. Include applicable levels, roughness, direction, endpoint-aligned residuals, first/second differences, periodic response, transient response, and persistent response.
 
-For observed quantities, report only accepted measures with their metric identifiers, units, statuses, support, origin denominator, and source association. Use defined accepted scalar D03 rows and preserve their origin-level status counts; do not flatten series-valued metrics. Use D08 as the authority for production aggregates and do not recompute or relabel them. Any research summary is explicitly descriptive across overlapping, dependent origins, not an interval or inferential estimate.
+For observed quantities, report only the exhaustive accepted measures frozen above, with identifiers, units, statuses, support, origin denominator, and source association. Use accepted scalar D03 rows and preserve their origin-level status counts; do not flatten series-valued metrics. Use D08 as the authority for production aggregates and do not recompute or relabel them. Any research summary is explicitly descriptive across overlapping, dependent origins, not an interval or inferential estimate.
 
 ### WP2 — Transformation behavior profiles
 
@@ -106,7 +130,7 @@ The synthesis report will state established descriptive results, caveats, and un
 
 ## 4. Frozen output and visualization inventory
 
-The package will contain these deterministic gzip-CSV tables with explicit UTF-8/LF, invariant numeric serialization, and `\\N` nulls:
+The package will contain these deterministic gzip-CSV tables with explicit UTF-8/LF, invariant numeric serialization, and `\N` nulls:
 
 1. `scope_inventory.csv.gz` — 45 experiment identities and exact input associations.
 2. `family_profiles.csv.gz` — one frozen family profile per L01–L15, component definitions and evidence references.
