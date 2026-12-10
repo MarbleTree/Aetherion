@@ -13,6 +13,7 @@ import math
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -518,7 +519,6 @@ def xml_escape(value: str) -> str:
 
 def make_charts(directory: Path, data: dict) -> list[dict]:
 	spectra, series = data["spectra"], data["series"]
-	one = {item["id"]: item for item in data["oneSidedRows"]}
 	by_series: dict[str, list[dict]] = {}
 	for row in data["oneSidedRows"]:
 		by_series.setdefault(row["seriesId"], []).append(row)
@@ -586,7 +586,7 @@ def make_report(identity: str, data: dict, prerequisites: dict, table_records: l
 		"- Relative L2 error is not defined for the zero-energy input and is reported as unavailable; zero-series absolute reconstruction remains explicitly measured.",
 		"- The non-bin-centered input has true frequency `2.5/32` cycles/observation. Its energy is distributed across bins; the largest bin is recorded descriptively and is not reported as an exact frequency estimate.", "",
 		"## Identity versus trailing MA-2", "",
-		"All four mathematical comparisons used the same N=40 coordinates and analytical `n=-1` warm-up. MA-2 retained the DC component and changed nonzero periodic components according to its complex response; each measured response is compared with the accepted CP2.4 analytical reference when available, and with the frozen formula. Frequency bins do not move for these exact periodic controls.", "",
+		"All four mathematical comparisons used the same N=40 coordinates and analytical `n=-1` warm-up. MA-2 retained the DC component and changed nonzero periodic components according to its complex response; each measured response is compared with the accepted CP2.4 analytical reference when available, and with the frozen formula. Non-annihilated tones remain at their declared bins; the alternating Nyquist component is annihilated and has no output peak or phase.", "",
 		"| Component | Frequency | Amplitude retention | Phase displacement (rad) | Ideal amplitude | Ideal phase (rad) |",
 		"|---|---:|---:|---:|---:|---:|",
 		f"| period 20 | 0.05 | {show('M01','period-20','amplitudeRetention')} | {show('M01','period-20','phaseDisplacementRadians')} | {show('M01','period-20','idealAmplitude')} | {show('M01','period-20','idealPhaseRadians')} |",
@@ -607,29 +607,18 @@ def make_report(identity: str, data: dict, prerequisites: dict, table_records: l
 
 
 def build_package(output: Path, report_copy: Path, fixture_dir: Path, accepted_package: Path) -> dict:
-	if output.exists():
-		raise ValueError(f"FD1 output already exists: {output}")
-	output.mkdir(parents=True)
-	prerequisites, fixture_inputs, analytical = accepted_reference_inputs(accepted_package,
-		REPO_ROOT / "Aetherion" / "docs" / "evidence" / "A2_1_2_2A_3_3_CP2_4" / "A2_1_2_2A_3_3_CP2_4_CROSS_FAMILY_SYNTHESIS_R1.md", fixture_dir)
-	runner = run_probe(fixture_dir)
-	data = analyze_runner_result(runner, fixture_inputs, analytical)
-	data["runner"] = runner
-	tables = []
-	collections = (("control_inputs.csv.gz", data["controlRows"]), ("complex_spectra.csv.gz", data["complexRows"]),
-				   ("one_sided_spectra.csv.gz", data["oneSidedRows"]), ("mathematical_validation.csv.gz", data["validationRows"]),
-				   ("reconstruction_metrics.csv.gz", data["reconstructionRows"]), ("ma2_comparison.csv.gz", data["ma2Rows"]),
-				   ("fixture_demo.csv.gz", data["fixtureRows"]))
-	for name, rows in collections:
-		if len(rows) != EXPECTED_ROWS[name]:
-			raise ValueError(f"Frozen row count mismatch for {name}: {len(rows)}")
-		tables.append(write_gzip_csv(output / name, TABLE_HEADERS[name], rows))
-	charts = make_charts(output, data)
+	staging = output.with_name(output.name + ".staging")
+	if output.exists() or staging.exists():
+		raise ValueError(f"FD1 output or staging path already exists: {output}")
+	if report_copy.resolve() != REPORT_PATH.resolve() or report_copy.exists():
+		raise ValueError("FD1 report copy must use its exact, not-yet-created repository path")
 	revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, check=True, capture_output=True, text=True).stdout.strip()
 	branch = subprocess.run(["git", "branch", "--show-current"], cwd=REPO_ROOT, check=True, capture_output=True, text=True).stdout.strip()
 	status = subprocess.run(["git", "status", "--porcelain"], cwd=REPO_ROOT, check=True, capture_output=True, text=True).stdout.strip()
 	if status:
 		raise ValueError("FD1 implementation must be committed with a clean worktree before experiment execution")
+	if branch != "draft/FD1":
+		raise ValueError("FD1 experiment execution is restricted to draft/FD1")
 	code_paths = ("Aetherion/research/fd1/analysis.py", "Aetherion/research/fd1/analysis_tests.py",
 				  "Aetherion/research/fd1/runner/Program.cs", "Aetherion/research/fd1/runner/Aetherion.FD1.Runner.csproj")
 	tensor_paths = ("TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs",
@@ -644,9 +633,31 @@ def build_package(output: Path, report_copy: Path, fixture_dir: Path, accepted_p
 		"codeFiles": [artifact_source_file(path, revision) for path in code_paths],
 		"tensorSpaceSourceRevision": START_REVISION,
 		"tensorSpaceFiles": [artifact_source_file(path, START_REVISION) for path in tensor_paths],
-		"fftBackend": runner["backend"], "tensorSpaceApi": runner["implementation"], "mathNetVersion": "5.0.0"}
+		"fftBackend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+		"tensorSpaceApi": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator", "mathNetVersion": "5.0.0"}
 	expectation_git = subprocess.run(["git", "show", f"{EXPECTATIONS_REVISION}:{EXPECTATIONS_PATH}"], cwd=REPO_ROOT, check=True, capture_output=True).stdout
-	material = {"schema": SCHEMA, "schemaVersion": 1, "candidateStatus": "candidate-awaiting-architectural-review",
+	staging.mkdir(parents=True)
+	report_created = False
+	completed = False
+	try:
+		prerequisites, fixture_inputs, analytical = accepted_reference_inputs(accepted_package,
+			REPO_ROOT / "Aetherion" / "docs" / "evidence" / "A2_1_2_2A_3_3_CP2_4" / "A2_1_2_2A_3_3_CP2_4_CROSS_FAMILY_SYNTHESIS_R1.md", fixture_dir)
+		runner = run_probe(fixture_dir)
+		if runner.get("backend") != implementation["fftBackend"] or runner.get("implementation") != implementation["tensorSpaceApi"] or runner.get("window") != "Rectangular":
+			raise ValueError("TensorSpace FFT implementation or window differs from the frozen protocol")
+		data = analyze_runner_result(runner, fixture_inputs, analytical)
+		data["runner"] = runner
+		tables = []
+		collections = (("control_inputs.csv.gz", data["controlRows"]), ("complex_spectra.csv.gz", data["complexRows"]),
+					   ("one_sided_spectra.csv.gz", data["oneSidedRows"]), ("mathematical_validation.csv.gz", data["validationRows"]),
+					   ("reconstruction_metrics.csv.gz", data["reconstructionRows"]), ("ma2_comparison.csv.gz", data["ma2Rows"]),
+					   ("fixture_demo.csv.gz", data["fixtureRows"]))
+		for name, rows in collections:
+			if len(rows) != EXPECTED_ROWS[name]:
+				raise ValueError(f"Frozen row count mismatch for {name}: {len(rows)}")
+			tables.append(write_gzip_csv(staging / name, TABLE_HEADERS[name], rows))
+		charts = make_charts(staging, data)
+		material = {"schema": SCHEMA, "schemaVersion": 1, "candidateStatus": "candidate-awaiting-architectural-review",
 		"expectations": {"path": EXPECTATIONS_PATH, "revision": EXPECTATIONS_REVISION,
 						 "sha256": sha256(expectation_git), "bytes": len(expectation_git)},
 		"acceptedPrerequisites": prerequisites, "fixtureInputs": fixture_inputs,
@@ -666,18 +677,28 @@ def build_package(output: Path, report_copy: Path, fixture_dir: Path, accepted_p
 			"maxReconstructionError": max(row["maxAbsoluteError"] for row in data["reconstructionRows"]),
 			"acceptedFixtureCount": len(fixture_inputs), "matchedFixtureCoordinates": len(data["fixtureRows"]),
 			"ma2ResponsesCompared": sum(row["rowKind"] == "component" for row in data["ma2Rows"]), "unexpected": 0}}
-	identity = f"{IDENTITY_SCHEMA}:{sha256(canonical_json(material))}"
-	report_text = make_report(identity, data, prerequisites, tables, charts)
-	report_bytes = report_text.encode("utf-8")
-	report_copy.parent.mkdir(parents=True, exist_ok=True)
-	report_copy.write_bytes(report_bytes)
-	report = {"path": REPORT_COPY, "sha256": sha256(report_bytes), "bytes": len(report_bytes),
+		identity = f"{IDENTITY_SCHEMA}:{sha256(canonical_json(material))}"
+		report_text = make_report(identity, data, prerequisites, tables, charts)
+		report_bytes = report_text.encode("utf-8")
+		report_copy.parent.mkdir(parents=True, exist_ok=True)
+		report_copy.write_bytes(report_bytes)
+		report_created = True
+		report = {"path": REPORT_COPY, "sha256": sha256(report_bytes), "bytes": len(report_bytes),
 			  "copyPath": REPORT_COPY, "copySha256": sha256(report_bytes), "copyBytes": len(report_bytes), "scientificReportAssociation": identity}
-	manifest = {**material, "identityMaterial": material, "analysisIdentity": identity, "report": report}
-	manifest_bytes = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
-	(output / "analysis_manifest.v1.json").write_bytes(manifest_bytes)
-	result = verify_package(output, repo_root=REPO_ROOT, git_root=REPO_ROOT)
-	return result
+		manifest = {**material, "identityMaterial": material, "analysisIdentity": identity, "report": report}
+		manifest_bytes = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
+		(staging / "analysis_manifest.v1.json").write_bytes(manifest_bytes)
+		result = verify_package(staging, repo_root=REPO_ROOT, git_root=REPO_ROOT)
+		output.parent.mkdir(parents=True, exist_ok=True)
+		os.replace(staging, output)
+		completed = True
+		return result
+	finally:
+		if not completed:
+			if staging.exists():
+				shutil.rmtree(staging)
+			if report_created and report_copy.exists():
+				report_copy.unlink()
 
 
 def _safe_name(value: object, allowed: set[str], label: str) -> str:
