@@ -372,7 +372,8 @@ def _control_rows(cp2_1_package: Path, cp2_3_package: Path) -> tuple[list[dict],
 				finite_evaluated += 1
 				finite[key]["rows"] += 1
 				finite[key]["status:" + status] += 1
-				finite_sources[key] = ("CP2.1:" + filename, accepted_identity)
+				finite_sources[key] = (("CP2.1:" if filename == "analytical_expectation_checks.csv.gz" else "CP2.3:") + filename,
+					accepted_identity)
 				value = _parse_scalar(row.get("signedDifference", row.get("signedDifferenceJson", NULL)))
 				if value is not None:
 					finite[key]["differenceCount"] += 1

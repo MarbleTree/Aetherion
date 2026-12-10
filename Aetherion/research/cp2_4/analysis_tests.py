@@ -405,6 +405,34 @@ class CP24PackageTests(unittest.TestCase):
 		finally:
 			self.gate_patcher.start()
 
+	def test_finite_control_summary_keeps_each_accepted_source_association(self) -> None:
+		cp21 = self.temp_root / "cp2-1-controls"
+		cp23 = self.temp_root / "cp2-3-controls"
+		cp21.mkdir()
+		cp23.mkdir()
+		inputs = (
+			(cp21 / "analytical_expectation_checks.csv.gz",
+				("fixtureId", "variantId", "transformationIdentifier", "windowIdentifier", "quantity", "classification", "expected", "observed", "signedDifference", "acceptedTolerance"),
+				{"fixtureId": "L04", "variantId": "baseline", "transformationIdentifier": "E01", "windowIdentifier": "W02",
+					"quantity": "value", "classification": "Consistent with analytical expectation", "expected": "1",
+					"observed": "1", "signedDifference": "0", "acceptedTolerance": "0.01"}),
+			(cp23 / "component_decomposition.csv.gz",
+				("fixtureId", "variantId", "transformationIdentifier", "windowIdentifier", "domain", "status", "actualTotal", "componentSum", "signedDifference", "acceptedTolerance"),
+				{"fixtureId": "L10", "variantId": "baseline", "transformationIdentifier": "E01", "windowIdentifier": "W02",
+					"domain": "component-sum", "status": "directly-consistent", "actualTotal": "2",
+					"componentSum": "2", "signedDifference": "0", "acceptedTolerance": "0.01"}),
+		)
+		for path, fields, row in inputs:
+			with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+				writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
+				writer.writeheader()
+				writer.writerow(row)
+		rows, _ = cp24._control_rows(cp21, cp23)
+		sources = {row["fixtureId"]: row["acceptedFiniteSourceTable"] for row in rows
+			if row["recordType"] == "accepted-finite-window-summary"}
+		self.assertEqual("CP2.1:analytical_expectation_checks.csv.gz", sources["L04"])
+		self.assertEqual("CP2.3:component_decomposition.csv.gz", sources["L10"])
+
 
 if __name__ == "__main__":
 	unittest.main()
