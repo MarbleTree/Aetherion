@@ -23,10 +23,16 @@ from pathlib import Path, PurePosixPath
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RESEARCH_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = RESEARCH_DIR / "results"
+CORRECTED_RESULTS_DIR = RESEARCH_DIR / "results-r1"
 FIXTURE_DIR = REPO_ROOT / "Aetherion" / "docs" / "evidence" / "A2_1_2_2A_3_1_source_fixtures"
 CP24_DIR = Path(r"D:\Aetherion-Cp1Artifacts\study\cp2_4-v1-r1")
-REPORT_COPY = "Aetherion/docs/evidence/FD1/FD1_SCIENTIFIC_REPORT.md"
+ORIGINAL_REPORT_COPY = "Aetherion/docs/evidence/FD1/FD1_SCIENTIFIC_REPORT.md"
+ORIGINAL_REPORT_PATH = REPO_ROOT / PurePosixPath(ORIGINAL_REPORT_COPY)
+REPORT_COPY = "Aetherion/docs/evidence/FD1/FD1_SCIENTIFIC_REPORT_R1.md"
 REPORT_PATH = REPO_ROOT / PurePosixPath(REPORT_COPY)
+REPORT_COPIES = {ORIGINAL_REPORT_COPY, REPORT_COPY}
+ORIGINAL_ANALYSIS_IDENTITY = "aetherion.a2.fd1.fft-mathematical-controls.v1:8573e9f7ddc778ea0fb42ee3af40f61f66e6efcf8da5148f91a6f6a34073c29a"
+ORIGINAL_MANIFEST_SHA256 = "4e52cd4c9c38765f2b95d676d03fa2fc27428bcdfefcc62231949352b4969f78"
 EXPECTATIONS_PATH = "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md"
 START_REVISION = "d503c9e3a6e4819e21dd6957ba1f95481b91f293"
 EXPECTATIONS_REVISION = "fe6d91664d25201514ac9b1bb06bbfc49001cd1a"
@@ -68,6 +74,15 @@ TABLE_HEADERS = {
 	"fixture_demo.csv.gz": ("fixtureId", "sourceFile", "sourceSha256", "sourceIdentity", "datasetFingerprint", "fixtureManifestIdentity", "fixtureManifestSha256", "scheduledSessionOrdinal", "eligibleObservationCoordinate", "physicalSourceRow", "sessionDate", "dataAvailableAtUtc", "providerRevisionId", "warmupOrdinal", "warmupPhysicalSourceRow", "warmupSessionDate", "warmupDataAvailableAtUtc", "warmupProviderRevisionId", "warmupClose", "identityValue", "ma2Value", "transformation", "supportCount", "availabilityBoundaryUtc"),
 }
 CHART_SOURCES = {
+	"control_waveform_spectrum.svg": ("control_inputs.csv.gz", "one_sided_spectra.csv.gz"),
+	"single_dual_frequency_controls.svg": ("one_sided_spectra.csv.gz",),
+	"bin_centered_vs_leakage.svg": ("one_sided_spectra.csv.gz",),
+	"identity_vs_ma2_waveform.svg": ("control_inputs.csv.gz", "complex_spectra.csv.gz", "fixture_demo.csv.gz"),
+	"identity_vs_ma2_amplitude.svg": ("one_sided_spectra.csv.gz", "fixture_demo.csv.gz"),
+	"ma2_phase_response.svg": ("ma2_comparison.csv.gz",),
+	"reconstruction_residuals.svg": ("reconstruction_metrics.csv.gz",),
+}
+LEGACY_CHART_SOURCES = {
 	"control_waveform_spectrum.svg": ("control_inputs.csv.gz",),
 	"single_dual_frequency_controls.svg": ("one_sided_spectra.csv.gz",),
 	"bin_centered_vs_leakage.svg": ("one_sided_spectra.csv.gz",),
@@ -75,6 +90,37 @@ CHART_SOURCES = {
 	"identity_vs_ma2_amplitude.svg": ("one_sided_spectra.csv.gz", "fixture_demo.csv.gz"),
 	"ma2_phase_response.svg": ("ma2_comparison.csv.gz",),
 	"reconstruction_residuals.svg": ("reconstruction_metrics.csv.gz",),
+}
+FD1_CODE_PATHS = (
+	"Aetherion/research/fd1/analysis.py", "Aetherion/research/fd1/analysis_tests.py",
+	"Aetherion/research/fd1/runner/Program.cs", "Aetherion/research/fd1/runner/Aetherion.FD1.Runner.csproj",
+)
+TENSORSPACE_SOURCE_PATHS = (
+	"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs",
+	"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs",
+	"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs",
+	"TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs",
+	"TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs",
+	"TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs",
+	"TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj",
+)
+NUMERIC_COLUMNS = {
+	"control_inputs.csv.gz": {"sampleCount", "sampleIndex", "observationCoordinate", "physicalSourceRow", "inputValue"},
+	"complex_spectra.csv.gz": {"sampleCount", "binIndex", "signedCyclesPerObservation", "angularFrequencyRadiansPerObservation", "real", "imaginary", "magnitude", "phaseRadians", "spectralEnergyPerBin", "directReferenceReal", "directReferenceImaginary", "directDftAbsoluteError", "coefficientTolerance"},
+	"one_sided_spectra.csv.gz": {"sampleCount", "binIndex", "cyclesPerObservation", "angularFrequencyRadiansPerObservation", "complexReal", "complexImaginary", "magnitude", "oneSidedAmplitude", "amplitudePhaseRadians", "meanSquarePowerPerBin", "tensorSpaceAmplitude", "tensorSpacePsd", "tensorSpacePowerPerBin"},
+	"mathematical_validation.csv.gz": {"sampleCount", "coefficientTolerance", "directDftMaxAbsoluteError", "conjugateSymmetryMaxError", "parsevalTimeEnergy", "parsevalFrequencyEnergy", "parsevalAbsoluteError", "parsevalTolerance", "oneSidedAmplitudeMaxError", "tensorSpacePowerMaxError", "knownCoefficientMaxError", "nonBinInputFrequency", "nonBinLargestBinFrequency", "nonBinLeakagePowerFraction"},
+	"reconstruction_metrics.csv.gz": {"sampleCount", "timeEnergy", "spectralEnergy", "energyAbsoluteError", "maxAbsoluteError", "meanAbsoluteError", "rootMeanSquaredError", "relativeL2Error", "maxImaginaryResidual"},
+	"ma2_comparison.csv.gz": {"frequencyCyclesPerObservation", "binIndex", "inputAmplitude", "outputAmplitude", "amplitudeRetention", "inputPhaseRadians", "outputPhaseRadians", "phaseDisplacementRadians", "measuredGainReal", "measuredGainImaginary", "idealGainReal", "idealGainImaginary", "idealAmplitude", "idealPhaseRadians", "complexResponseError", "inputEnergy", "outputEnergy", "energyRatio"},
+	"fixture_demo.csv.gz": {"scheduledSessionOrdinal", "eligibleObservationCoordinate", "physicalSourceRow", "warmupOrdinal", "warmupPhysicalSourceRow", "warmupClose", "identityValue", "ma2Value", "supportCount"},
+}
+NULLABLE_NUMERIC_COLUMNS = {
+	"control_inputs.csv.gz": {"physicalSourceRow"},
+	"complex_spectra.csv.gz": {"phaseRadians"},
+	"one_sided_spectra.csv.gz": {"amplitudePhaseRadians"},
+	"mathematical_validation.csv.gz": {"knownCoefficientMaxError", "nonBinInputFrequency", "nonBinLargestBinFrequency", "nonBinLeakagePowerFraction"},
+	"reconstruction_metrics.csv.gz": {"relativeL2Error"},
+	"ma2_comparison.csv.gz": {"frequencyCyclesPerObservation", "binIndex", "inputAmplitude", "outputAmplitude", "amplitudeRetention", "inputPhaseRadians", "outputPhaseRadians", "phaseDisplacementRadians", "measuredGainReal", "measuredGainImaginary", "idealGainReal", "idealGainImaginary", "idealAmplitude", "idealPhaseRadians", "complexResponseError", "inputEnergy", "outputEnergy", "energyRatio"},
+	"fixture_demo.csv.gz": set(),
 }
 EXPECTED_ROWS = {"control_inputs.csv.gz": 501, "complex_spectra.csv.gz": 781, "one_sided_spectra.csv.gz": 413,
 				 "mathematical_validation.csv.gz": 24, "reconstruction_metrics.csv.gz": 24,
@@ -92,6 +138,47 @@ def file_identity(path: Path) -> tuple[str, int]:
 
 def canonical_json(value: object) -> bytes:
 	return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _reject_json_constant(value: str):
+	raise ValueError(f"non-standard numeric constant in FD1 manifest: {value}")
+
+
+def _validate_finite_manifest(value: object, location: str = "manifest") -> None:
+	if isinstance(value, bool) or value is None or isinstance(value, str):
+		return
+	if isinstance(value, (int, float)):
+		try:
+			finite = math.isfinite(float(value))
+		except (OverflowError, ValueError):
+			finite = False
+		if not finite:
+			raise ValueError(f"non-finite FD1 numerical manifest field: {location}")
+		return
+	if isinstance(value, list):
+		for index, item in enumerate(value):
+			_validate_finite_manifest(item, f"{location}[{index}]")
+	elif isinstance(value, dict):
+		for key, item in value.items():
+			_validate_finite_manifest(item, f"{location}.{key}")
+
+
+def _validate_finite_tables(table_rows: dict[str, list[dict]]) -> None:
+	for name, rows in table_rows.items():
+		nullable = NULLABLE_NUMERIC_COLUMNS[name]
+		for row_index, row in enumerate(rows):
+			for column in NUMERIC_COLUMNS[name]:
+				value = row[column]
+				if value == NULL:
+					if column in nullable:
+						continue
+					raise ValueError(f"unavailable FD1 numerical evidence is not permitted: {name}/{row_index}/{column}")
+				try:
+					finite = math.isfinite(float(value))
+				except (OverflowError, ValueError):
+					finite = False
+				if not finite:
+					raise ValueError(f"non-finite FD1 numerical evidence: {name}/{row_index}/{column}")
 
 
 def fmt(value: object) -> str:
@@ -132,6 +219,28 @@ def direct_idft(coefficients: list[complex]) -> list[complex]:
 	n = len(coefficients)
 	return [sum((value * complex(math.cos(2 * math.pi * k * j / n), math.sin(2 * math.pi * k * j / n))
 				 for k, value in enumerate(coefficients)), 0j) / n for j in range(n)]
+
+
+def reconstruction_measurements(samples: list[float], coefficients: list[complex]) -> dict:
+	n = len(samples)
+	inverse = direct_idft(coefficients)
+	residuals = [inverse[index] - samples[index] for index in range(n)]
+	time_energy = sum(value * value for value in samples)
+	spectral_energy = sum(abs(value) ** 2 / n for value in coefficients)
+	energy_error = abs(time_energy - spectral_energy)
+	max_absolute = max(abs(value.real) for value in residuals)
+	mean_absolute = sum(abs(value.real) for value in residuals) / n
+	rmse = math.sqrt(sum(value.real**2 for value in residuals) / n)
+	error_l2 = math.sqrt(sum(abs(value) ** 2 for value in residuals))
+	relative_l2 = None if time_energy == 0 else error_l2 / math.sqrt(time_energy)
+	max_imaginary = max(abs(value.imag) for value in inverse)
+	inverse_tolerance = 64 * EPSILON * n * max(1.0, sum(abs(value) for value in samples))
+	energy_tolerance = 64 * EPSILON * n * max(1.0, time_energy)
+	status = "passed" if max_absolute <= inverse_tolerance and mean_absolute <= inverse_tolerance and rmse <= inverse_tolerance and max_imaginary <= inverse_tolerance and energy_error <= energy_tolerance else "failed"
+	return {"timeEnergy": time_energy, "spectralEnergy": spectral_energy, "energyAbsoluteError": energy_error,
+		"maxAbsoluteError": max_absolute, "meanAbsoluteError": mean_absolute, "rootMeanSquaredError": rmse,
+		"relativeL2Error": relative_l2, "maxImaginaryResidual": max_imaginary,
+		"inverseTolerance": inverse_tolerance, "energyTolerance": energy_tolerance, "status": status}
 
 
 def wrapped_phase(value: float) -> float:
@@ -481,44 +590,76 @@ def artifact_source_file(path: str, revision: str) -> dict:
 	return {"path": path, "sha256": sha256(result.stdout), "bytes": len(result.stdout)}
 
 
-def make_svg(path: Path, title: str, x_label: str, y_label: str, lines: list[tuple[str, list[float], list[float]]]) -> None:
-	width, height, left, right, top, bottom = 1000, 620, 90, 40, 70, 90
-	points = [(x, y) for _, xs, ys in lines for x, y in zip(xs, ys) if math.isfinite(x) and math.isfinite(y)]
-	if not points:
-		raise ValueError(f"Chart {path.name} has no finite plotted points")
-	xmin, xmax = min(x for x, _ in points), max(x for x, _ in points)
-	ymin, ymax = min(y for _, y in points), max(y for _, y in points)
-	if xmin == xmax:
-		xmax = xmin + 1
-	if ymin == ymax:
-		ymin, ymax = ymin - 1, ymax + 1
-	pad = (ymax - ymin) * 0.06
-	ymin, ymax = ymin - pad, ymax + pad
-	plot_w, plot_h = width - left - right, height - top - bottom
+def make_svg(path: Path, title: str, x_label: str, y_label: str, lines: list[tuple[str, list[float], list[float]]], notes: tuple[str, ...] = (), point_labels: bool = False) -> None:
+	_write_svg(path, title, [{"title": "", "xLabel": x_label, "yLabel": y_label, "lines": lines, "notes": notes, "pointLabels": point_labels}], 680)
+
+
+def make_svg_panels(path: Path, title: str, panels: list[dict]) -> None:
+	_write_svg(path, title, panels, 940)
+
+
+def _write_svg(path: Path, title: str, panels: list[dict], height: int) -> None:
+	width, left, right, top, bottom = 1000, 90, 45, 70, 38
 	colors = ("#165D8F", "#D06B2C", "#27864A", "#804F9F", "#B23A48", "#4E7779", "#AD8B00")
+	panel_height = (height - top - bottom) / len(panels)
 	out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
 		   '<rect width="100%" height="100%" fill="white"/>',
 		   f'<text x="{width / 2:g}" y="34" text-anchor="middle" font-family="Arial" font-size="22">{xml_escape(title)}</text>']
-	for tick in range(6):
-		xvalue = xmin + (xmax - xmin) * tick / 5
-		yvalue = ymin + (ymax - ymin) * tick / 5
-		px = left + plot_w * tick / 5
-		py = top + plot_h * (1 - tick / 5)
-		out.append(f'<path d="M {px:.2f} {top} V {top + plot_h}" stroke="#E4E8EB"/>')
-		out.append(f'<path d="M {left} {py:.2f} H {left + plot_w}" stroke="#E4E8EB"/>')
-		out.append(f'<text x="{px:.2f}" y="{top + plot_h + 23}" text-anchor="middle" font-family="Arial" font-size="12">{xvalue:.4g}</text>')
-		out.append(f'<text x="{left - 10}" y="{py + 4:.2f}" text-anchor="end" font-family="Arial" font-size="12">{yvalue:.4g}</text>')
-	out.append(f'<path d="M {left} {top} V {top + plot_h} H {left + plot_w}" fill="none" stroke="#30383D" stroke-width="1.5"/>')
-	out.append(f'<text x="{left + plot_w / 2}" y="{height - 18}" text-anchor="middle" font-family="Arial" font-size="14">{xml_escape(x_label)}</text>')
-	out.append(f'<text x="22" y="{top + plot_h / 2}" transform="rotate(-90 22 {top + plot_h / 2})" text-anchor="middle" font-family="Arial" font-size="14">{xml_escape(y_label)}</text>')
-	for index, (label, xs, ys) in enumerate(lines):
-		color = colors[index % len(colors)]
-		coords = [f'{left + (x - xmin) / (xmax - xmin) * plot_w:.2f},{top + (1 - (y - ymin) / (ymax - ymin)) * plot_h:.2f}' for x, y in zip(xs, ys) if math.isfinite(x) and math.isfinite(y)]
-		if coords:
-			out.append(f'<polyline points="{" ".join(coords)}" fill="none" stroke="{color}" stroke-width="2"/>')
-			legend_y = top + 18 + index * 19
-			out.append(f'<path d="M {left + plot_w - 170} {legend_y} h 22" stroke="{color}" stroke-width="3"/>')
-			out.append(f'<text x="{left + plot_w - 142}" y="{legend_y + 4}" font-family="Arial" font-size="12">{xml_escape(label)}</text>')
+	for panel_index, panel in enumerate(panels):
+		panel_top = top + panel_index * panel_height
+		plot_top = panel_top + (28 if panel.get("title") else 10)
+		plot_bottom = panel_top + panel_height - 72 - len(panel.get("notes", ())) * 16
+		plot_w, plot_h = width - left - right, plot_bottom - plot_top
+		lines = panel["lines"]
+		points = [(x, y) for _, xs, ys in lines for x, y in zip(xs, ys) if math.isfinite(x) and math.isfinite(y)]
+		if not points or plot_h <= 0:
+			raise ValueError(f"Chart {path.name} panel has no finite plotted points or usable height")
+		xmin, xmax = min(x for x, _ in points), max(x for x, _ in points)
+		ymin, ymax = min(y for _, y in points), max(y for _, y in points)
+		if xmin == xmax:
+			xmin, xmax = xmin - 0.5, xmax + 0.5
+		if ymin == ymax:
+			ymin, ymax = ymin - 1, ymax + 1
+		pad = (ymax - ymin) * 0.06
+		ymin, ymax = ymin - pad, ymax + pad
+		if panel.get("title"):
+			out.append(f'<text x="{left}" y="{panel_top + 15:.2f}" font-family="Arial" font-size="15" font-weight="bold">{xml_escape(panel["title"])}</text>')
+		for tick in range(6):
+			xvalue = xmin + (xmax - xmin) * tick / 5
+			yvalue = ymin + (ymax - ymin) * tick / 5
+			px = left + plot_w * tick / 5
+			py = plot_top + plot_h * (1 - tick / 5)
+			out.append(f'<path d="M {px:.2f} {plot_top:.2f} V {plot_bottom:.2f}" stroke="#E4E8EB"/>')
+			out.append(f'<path d="M {left} {py:.2f} H {left + plot_w}" stroke="#E4E8EB"/>')
+			out.append(f'<text x="{px:.2f}" y="{plot_bottom + 18:.2f}" text-anchor="middle" font-family="Arial" font-size="12">{xvalue:.4g}</text>')
+			out.append(f'<text x="{left - 10}" y="{py + 4:.2f}" text-anchor="end" font-family="Arial" font-size="12">{yvalue:.4g}</text>')
+		out.append(f'<path d="M {left} {plot_top:.2f} V {plot_bottom:.2f} H {left + plot_w}" fill="none" stroke="#30383D" stroke-width="1.5"/>')
+		out.append(f'<text x="{left + plot_w / 2}" y="{plot_bottom + 42:.2f}" text-anchor="middle" font-family="Arial" font-size="13">{xml_escape(panel["xLabel"])}</text>')
+		out.append(f'<text x="22" y="{plot_top + plot_h / 2:.2f}" transform="rotate(-90 22 {plot_top + plot_h / 2:.2f})" text-anchor="middle" font-family="Arial" font-size="13">{xml_escape(panel["yLabel"])}</text>')
+		point_label_counts: dict[float, int] = {}
+		for index, (label, xs, ys) in enumerate(lines):
+			color = colors[index % len(colors)]
+			coords = [(left + (x - xmin) / (xmax - xmin) * plot_w, plot_top + (1 - (y - ymin) / (ymax - ymin)) * plot_h) for x, y in zip(xs, ys) if math.isfinite(x) and math.isfinite(y)]
+			if coords:
+				if len(coords) > 1:
+					points_text = " ".join(f"{x:.2f},{y:.2f}" for x, y in coords)
+					out.append(f'<polyline points="{points_text}" fill="none" stroke="{color}" stroke-width="2"/>')
+				for px, py in coords:
+					out.append(f'<circle cx="{px:.2f}" cy="{py:.2f}" r="3.5" fill="white" stroke="{color}" stroke-width="2"/>')
+				if panel.get("pointLabels") and len(coords) == 1:
+					frequency = round(xs[0], 12)
+					label_index = point_label_counts.get(frequency, 0)
+					point_label_counts[frequency] = label_index + 1
+					label_y = coords[0][1] + 13 + label_index * 11
+					out.append(f'<path d="M {coords[0][0] + 4:.2f} {coords[0][1]:.2f} L {coords[0][0] + 10:.2f} {label_y - 3:.2f}" stroke="{color}" stroke-width="1"/>')
+					out.append(f'<text x="{coords[0][0] + 12:.2f}" y="{label_y:.2f}" font-family="Arial" font-size="10" fill="{color}">{xml_escape(label)}</text>')
+				if panel.get("showLegend", True):
+					legend_x = left + plot_w - 285
+					legend_y = plot_top + 16 + index * 18
+					out.append(f'<path d="M {legend_x} {legend_y} h 20" stroke="{color}" stroke-width="3"/>')
+					out.append(f'<text x="{legend_x + 25}" y="{legend_y + 4}" font-family="Arial" font-size="11">{xml_escape(label)}</text>')
+		for note_index, note in enumerate(panel.get("notes", ())):
+			out.append(f'<text x="{left}" y="{panel_top + panel_height - 8 - (len(panel.get("notes", ())) - note_index - 1) * 16:.2f}" font-family="Arial" font-size="11">{xml_escape(note)}</text>')
 	out.append('</svg>')
 	path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
 
@@ -532,35 +673,66 @@ def make_charts(directory: Path, data: dict) -> list[dict]:
 	by_series: dict[str, list[dict]] = {}
 	for row in data["oneSidedRows"]:
 		by_series.setdefault(row["seriesId"], []).append(row)
+	for rows in by_series.values():
+		rows.sort(key=lambda row: row["binIndex"])
 	paths = []
-	def chart(name: str, title: str, x: str, y: str, plotted: list[tuple[str, list[float], list[float]]]) -> None:
+	def chart(name: str, title: str, x: str, y: str, plotted: list[tuple[str, list[float], list[float]]], notes: tuple[str, ...] = ()) -> None:
 		target = directory / name
-		make_svg(target, title, x, y, plotted)
+		make_svg(target, title, x, y, plotted, notes)
 		paths.append({"path": name, "sha256": file_identity(target)[0], "bytes": target.stat().st_size,
 					  "sourceTables": list(CHART_SOURCES[name])})
-	chart("control_waveform_spectrum.svg", "Original bin-centered cosine control signal", "Observation index", "Signal value",
-		  [("C03 samples", list(range(16)), [float(x) for x in series["C03"]["samples"]])])
-	chart("single_dual_frequency_controls.svg", "Single- and two-component known periodic controls", "Cycles per observation", "One-sided amplitude",
-		  [("period-20 component", [r["cyclesPerObservation"] for r in by_series["M01"]], [r["oneSidedAmplitude"] for r in by_series["M01"]]),
-		   ("period-4 component", [r["cyclesPerObservation"] for r in by_series["M02"]], [r["oneSidedAmplitude"] for r in by_series["M02"]]),
-		   ("dual component", [r["cyclesPerObservation"] for r in by_series["M03"]], [r["oneSidedAmplitude"] for r in by_series["M03"]])])
+	control_spectrum = by_series["C03"]
+	make_svg_panels(directory / "control_waveform_spectrum.svg", "Original bin-centered cosine control: waveform and spectrum", [
+		{"title": "Time-domain control", "xLabel": "Observation index n", "yLabel": "Signal value x[n]", "lines": [("C03 samples", list(range(16)), [float(x) for x in series["C03"]["samples"]])]},
+		{"title": "One-sided amplitude spectrum", "xLabel": "Frequency (cycles/observation)", "yLabel": "Amplitude", "lines": [("C03 one-sided amplitude", [r["cyclesPerObservation"] for r in control_spectrum], [r["oneSidedAmplitude"] for r in control_spectrum])], "notes": ("DC and Nyquist bins are retained and displayed.",)}])
+	paths.append({"path": "control_waveform_spectrum.svg", "sha256": file_identity(directory / "control_waveform_spectrum.svg")[0],
+		"bytes": (directory / "control_waveform_spectrum.svg").stat().st_size, "sourceTables": list(CHART_SOURCES["control_waveform_spectrum.svg"])})
+	dc_lines = [(f"{name} DC", [0.0], [rows[0]["oneSidedAmplitude"]]) for name, rows in (("M01", by_series["M01"]), ("M02", by_series["M02"]), ("M03", by_series["M03"]))]
+	oscillatory_lines = [(name, [r["cyclesPerObservation"] for r in by_series[name] if r["binIndex"] > 0], [r["oneSidedAmplitude"] for r in by_series[name] if r["binIndex"] > 0]) for name in ("M01", "M02", "M03")]
+	make_svg_panels(directory / "single_dual_frequency_controls.svg", "Single- and two-component known periodic controls", [
+		{"title": "DC component (shown separately)", "xLabel": "Frequency (cycles/observation)", "yLabel": "DC amplitude", "lines": dc_lines},
+		{"title": "Oscillatory components (DC omitted here only)", "xLabel": "Frequency (cycles/observation)", "yLabel": "One-sided amplitude", "lines": oscillatory_lines,
+		 "notes": ("DC remains present in the numerical evidence and is shown in the panel above.",)}])
+	paths.append({"path": "single_dual_frequency_controls.svg", "sha256": file_identity(directory / "single_dual_frequency_controls.svg")[0],
+		"bytes": (directory / "single_dual_frequency_controls.svg").stat().st_size, "sourceTables": list(CHART_SOURCES["single_dual_frequency_controls.svg"])})
 	chart("bin_centered_vs_leakage.svg", "Bin-centered versus non-bin-centered spectral leakage", "Cycles per observation", "One-sided amplitude",
 		  [("bin-centered f=3/16", [r["cyclesPerObservation"] for r in by_series["C03"]], [r["oneSidedAmplitude"] for r in by_series["C03"]]),
 		   ("non-bin-centered f=2.5/32", [r["cyclesPerObservation"] for r in by_series["C09"]], [r["oneSidedAmplitude"] for r in by_series["C09"]])])
 	fixture_l04 = [row for row in data["fixtureRows"] if row["fixtureId"] == "L04"]
-	chart("identity_vs_ma2_waveform.svg", "Accepted L04 baseline: matched-coordinate Identity and trailing MA-2", "Eligible observation coordinate", "Close value",
-		  [("Identity", [row["eligibleObservationCoordinate"] for row in fixture_l04], [row["identityValue"] for row in fixture_l04]),
-		   ("Trailing MA-2", [row["eligibleObservationCoordinate"] for row in fixture_l04], [row["ma2Value"] for row in fixture_l04])])
-	chart("identity_vs_ma2_amplitude.svg", "Matched-coordinate illustrative control amplitude spectra", "Cycles per observation", "One-sided amplitude",
-		  [("Identity", [r["cyclesPerObservation"] for r in by_series["M03"]], [r["oneSidedAmplitude"] for r in by_series["M03"]]),
-			  ("Trailing MA-2", [r["cyclesPerObservation"] for r in by_series["M03-MA2"]], [r["oneSidedAmplitude"] for r in by_series["M03-MA2"]]),
-		   ("L04 Identity", [r["cyclesPerObservation"] for r in by_series["F-L04-I"]], [r["oneSidedAmplitude"] for r in by_series["F-L04-I"]]),
-		   ("L04 MA-2", [r["cyclesPerObservation"] for r in by_series["F-L04-I-MA2"]], [r["oneSidedAmplitude"] for r in by_series["F-L04-I-MA2"]])])
+	control_ma2 = [row for row in data["ma2Rows"] if row["rowKind"] == "signal" and row["scenarioId"] == "M03"][0]
+	make_svg_panels(directory / "identity_vs_ma2_waveform.svg", "Identity versus trailing MA-2: illustrative control and accepted fixture", [
+		{"title": "Illustrative two-component control M03 (N=40)", "xLabel": "Observation index n", "yLabel": "Signal value", "lines": [
+			("Identity", list(range(40)), [float(x) for x in series[control_ma2["inputSeriesId"]]["samples"]]),
+			("Trailing MA-2", list(range(40)), [float(x) for x in series[control_ma2["outputSeriesId"]]["samples"]])]},
+		{"title": "Accepted L04 baseline fixture (matched coordinates)", "xLabel": "Eligible observation coordinate", "yLabel": "Close value", "lines": [
+			("Identity", [row["eligibleObservationCoordinate"] for row in fixture_l04], [row["identityValue"] for row in fixture_l04]),
+			("Trailing MA-2", [row["eligibleObservationCoordinate"] for row in fixture_l04], [row["ma2Value"] for row in fixture_l04])],
+		 "notes": ("Fixture window: ordinals 400-439; MA-2 uses the valid ordinal-399 warm-up.",)}])
+	paths.append({"path": "identity_vs_ma2_waveform.svg", "sha256": file_identity(directory / "identity_vs_ma2_waveform.svg")[0],
+		"bytes": (directory / "identity_vs_ma2_waveform.svg").stat().st_size, "sourceTables": list(CHART_SOURCES["identity_vs_ma2_waveform.svg"])})
+	dc_amplitude_lines = [(name, [0.0], [rows[0]["oneSidedAmplitude"]]) for name, rows in (
+		("M03 Identity", by_series["M03"]), ("M03 MA-2", by_series["M03-MA2"]),
+		("L04 Identity", by_series["F-L04-I"]), ("L04 MA-2", by_series["F-L04-I-MA2"]))]
+	oscillatory_amplitude_lines = [(name, [r["cyclesPerObservation"] for r in by_series[series_id] if r["binIndex"] > 0],
+		[r["oneSidedAmplitude"] for r in by_series[series_id] if r["binIndex"] > 0]) for name, series_id in (
+		("M03 Identity", "M03"), ("M03 MA-2", "M03-MA2"), ("L04 Identity", "F-L04-I"), ("L04 MA-2", "F-L04-I-MA2"))]
+	make_svg_panels(directory / "identity_vs_ma2_amplitude.svg", "Identity versus trailing MA-2 one-sided amplitudes", [
+		{"title": "DC amplitude", "xLabel": "Frequency (cycles/observation)", "yLabel": "Amplitude", "lines": dc_amplitude_lines},
+		{"title": "Oscillatory amplitudes (DC omitted here only)", "xLabel": "Frequency (cycles/observation)", "yLabel": "One-sided amplitude", "lines": oscillatory_amplitude_lines,
+		 "notes": ("DC is retained and displayed above; fixture spectrum reflects a finite window.",)}])
+	paths.append({"path": "identity_vs_ma2_amplitude.svg", "sha256": file_identity(directory / "identity_vs_ma2_amplitude.svg")[0],
+		"bytes": (directory / "identity_vs_ma2_amplitude.svg").stat().st_size, "sourceTables": list(CHART_SOURCES["identity_vs_ma2_amplitude.svg"])})
 	phase = [row for row in data["ma2Rows"] if row["rowKind"] == "component" and row["scenarioId"] in ("M01", "M02", "M03", "M04")]
-	measured = [(row["frequencyCyclesPerObservation"], row["phaseDisplacementRadians"]) for row in phase if row["phaseDisplacementRadians"] is not None]
-	ideal = [(row["frequencyCyclesPerObservation"], wrapped_phase(row["idealPhaseRadians"])) for row in phase if row["idealPhaseRadians"] is not None]
-	chart("ma2_phase_response.svg", "Trailing MA-2 phase displacement: measured and ideal", "Cycles per observation", "Wrapped phase (radians)",
-		  [("measured", [x for x, _ in measured], [y for _, y in measured]), ("ideal response", [x for x, _ in ideal], [y for _, y in ideal])])
+	phase.sort(key=lambda row: (row["frequencyCyclesPerObservation"], row["scenarioId"], row["component"]))
+	measured_lines = [(f"{row['scenarioId']} {row['component']}", [row["frequencyCyclesPerObservation"]], [row["phaseDisplacementRadians"]])
+		for row in phase if row["phaseDisplacementRadians"] is not None]
+	ideal_frequencies = [index / 1000 for index in range(500)]
+	ideal_line = ("ideal MA-2 response", ideal_frequencies, [-math.pi * frequency for frequency in ideal_frequencies])
+	make_svg(directory / "ma2_phase_response.svg", "Trailing MA-2 phase displacement: measured and ideal", "Frequency (cycles/observation)", "Wrapped phase displacement (radians)",
+		  [ideal_line, *measured_lines], notes=("Repeated measurements at identical frequencies are individually labeled; labels are offset for legibility.",
+		  "Phase is unavailable at Nyquist (f=0.5) because ideal MA-2 gain is zero."), point_labels=True)
+	paths.append({"path": "ma2_phase_response.svg", "sha256": file_identity(directory / "ma2_phase_response.svg")[0],
+		"bytes": (directory / "ma2_phase_response.svg").stat().st_size, "sourceTables": list(CHART_SOURCES["ma2_phase_response.svg"])})
 	recon = data["reconstructionRows"]
 	chart("reconstruction_residuals.svg", "Full-component direct-IDFT maximum absolute residual", "Series index", "Maximum absolute error",
 		  [("reconstruction residual", list(range(len(recon))), [r["maxAbsoluteError"] for r in recon])])
@@ -568,6 +740,7 @@ def make_charts(directory: Path, data: dict) -> list[dict]:
 
 
 def make_report(identity: str, data: dict, prerequisites: dict, table_records: list[dict], charts: list[dict]) -> str:
+	package_directory = "results-r1" if REPORT_COPY == "Aetherion/docs/evidence/FD1/FD1_SCIENTIFIC_REPORT_R1.md" else "results"
 	controls = data["validationRows"]
 	recon = data["reconstructionRows"]
 	max_dft = max(row["directDftMaxAbsoluteError"] for row in controls)
@@ -633,7 +806,7 @@ def make_report(identity: str, data: dict, prerequisites: dict, table_records: l
 		"## Charts", "",
 	]
 	for chart in charts:
-		report.append(f"![{chart['path']}](../../research/fd1/results/{chart['path']})")
+		report.append(f"![{chart['path']}](../../research/fd1/{package_directory}/{chart['path']})")
 		report.append("")
 	report.extend(["## Evidence and verification", "",
 		"The manifest binds every artifact, table raw/decoded digest, exact chart-source association, frozen expectation, accepted prerequisite pins, selected fixture identities, historical TensorSpace implementation source, FD1 implementation revision, and this report-copy byte association. Package verification is package-only and does not claim to rerun CP2.4 prerequisite gates.",
@@ -745,6 +918,115 @@ def _safe_name(value: object, allowed: set[str], label: str) -> str:
 	return value
 
 
+def _validate_repository_relative_path(value: object, allowed: tuple[str, ...], label: str) -> str:
+	if not isinstance(value, str) or "\\" in value:
+		raise ValueError(f"unsafe FD1 provenance path: {label}")
+	path = PurePosixPath(value)
+	if path.is_absolute() or path.as_posix() != value or any(part in ("", ".", "..") for part in path.parts) or value not in allowed:
+		raise ValueError(f"unsafe or unexpected FD1 provenance path: {label}")
+	return value
+
+
+def _verify_historical_file_inventory(implementation: dict, group: str, revision: str, expected_paths: tuple[str, ...], git_root: Path) -> None:
+	items = implementation.get(group)
+	if not isinstance(items, list) or not items or any(not isinstance(item, dict) for item in items) or len(items) != len(expected_paths):
+		raise ValueError(f"FD1 historical provenance inventory is empty, malformed, or incomplete: {group}")
+	paths = [_validate_repository_relative_path(item.get("path"), expected_paths, group) for item in items]
+	if tuple(paths) != expected_paths or len(set(paths)) != len(paths):
+		raise ValueError(f"FD1 historical provenance inventory has missing, duplicate, or unexpected paths: {group}")
+	for item, path in zip(items, paths):
+		if set(item) != {"path", "sha256", "bytes"} or not isinstance(item["sha256"], str) or re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None or isinstance(item["bytes"], bool) or not isinstance(item["bytes"], int) or item["bytes"] <= 0:
+			raise ValueError(f"FD1 historical provenance association is malformed: {group}/{path}")
+		try:
+			output = subprocess.run(["git", "show", f"{revision}:{path}"], cwd=git_root, check=True, capture_output=True).stdout
+		except subprocess.CalledProcessError as error:
+			raise ValueError(f"FD1 historical provenance object/path is unavailable: {group}/{path}") from error
+		if (item["sha256"], item["bytes"]) != (sha256(output), len(output)):
+			raise ValueError(f"FD1 historical source provenance mismatch: {path}")
+
+
+def _verify_implementation_provenance(implementation: object, git_root: Path) -> None:
+	keys = {"revision", "branch", "workingTree", "pythonVersion", "dotnetVersion", "codeFiles", "tensorSpaceSourceRevision", "tensorSpaceFiles", "fftBackend", "tensorSpaceApi", "mathNetVersion"}
+	if not isinstance(implementation, dict) or set(implementation) != keys:
+		raise ValueError("FD1 implementation provenance fields are incomplete or unexpected")
+	for field in ("revision", "tensorSpaceSourceRevision"):
+		revision = implementation[field]
+		if not isinstance(revision, str) or re.fullmatch(r"[0-9a-f]{40}", revision) is None:
+			raise ValueError(f"FD1 historical provenance commit identity is invalid: {field}")
+		try:
+			subprocess.run(["git", "cat-file", "-e", f"{revision}^{{commit}}"], cwd=git_root, check=True, capture_output=True)
+		except subprocess.CalledProcessError as error:
+			raise ValueError(f"FD1 historical provenance commit is unavailable: {field}") from error
+	if implementation["branch"] != "draft/FD1" or implementation["workingTree"] != "clean" or implementation["tensorSpaceSourceRevision"] != START_REVISION:
+		raise ValueError("FD1 implementation/dependency provenance association mismatch")
+	if implementation["fftBackend"] != "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling" or implementation["tensorSpaceApi"] != "TensorSpace.SignalProcessing.Spectral.SpectralEstimator" or implementation["mathNetVersion"] != "5.0.0":
+		raise ValueError("FD1 implementation/dependency provenance association mismatch")
+	for field in ("pythonVersion", "dotnetVersion"):
+		if not isinstance(implementation[field], str) or re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?", implementation[field]) is None:
+			raise ValueError(f"FD1 implementation runtime provenance is missing: {field}")
+	_verify_historical_file_inventory(implementation, "codeFiles", implementation["revision"], FD1_CODE_PATHS, git_root)
+	_verify_historical_file_inventory(implementation, "tensorSpaceFiles", implementation["tensorSpaceSourceRevision"], TENSORSPACE_SOURCE_PATHS, git_root)
+
+
+def _verify_original_candidate_preserved(table_records: list[dict], corrected: bool) -> None:
+	manifest_path = RESULTS_DIR / "analysis_manifest.v1.json"
+	if file_identity(manifest_path)[0] != ORIGINAL_MANIFEST_SHA256:
+		raise ValueError("original FD1 candidate manifest was modified")
+	original = json.loads(manifest_path.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
+	if original.get("analysisIdentity") != ORIGINAL_ANALYSIS_IDENTITY:
+		raise ValueError("original FD1 candidate identity was modified")
+	material = original["identityMaterial"]
+	old_tables = {record["path"]: record for record in material["tables"]}
+	old_charts = {record["path"]: record for record in material["charts"]}
+	if set(old_tables) != set(TABLE_HEADERS) or set(old_charts) != set(LEGACY_CHART_SOURCES):
+		raise ValueError("original FD1 candidate artifact inventory changed")
+	expected_files = {"analysis_manifest.v1.json", *old_tables, *old_charts}
+	if {path.name for path in RESULTS_DIR.iterdir()} != expected_files:
+		raise ValueError("original FD1 candidate package inventory changed")
+	for name, record in {**old_tables, **old_charts}.items():
+		if file_identity(RESULTS_DIR / name) != (record["sha256"], record["bytes"]):
+			raise ValueError(f"original FD1 candidate artifact changed: {name}")
+	report = original["report"]
+	if report.get("path") != ORIGINAL_REPORT_COPY or report.get("copyPath") != ORIGINAL_REPORT_COPY or file_identity(ORIGINAL_REPORT_PATH) != (report.get("sha256"), report.get("bytes")):
+		raise ValueError("original FD1 candidate report copy changed")
+	if corrected:
+		current_tables = {record["path"]: record for record in table_records}
+		for name, old in old_tables.items():
+			current = current_tables.get(name)
+			if current is None or any(current.get(key) != old.get(key) for key in ("sha256", "bytes", "contentSha256", "contentBytes", "rowCount", "headers")):
+				raise ValueError(f"corrected FD1 scientific table differs from the original candidate: {name}")
+
+
+def _verify_corrected_chart_content(name: str, target: Path, table_rows: dict[str, list[dict]]) -> None:
+	raw = target.read_bytes()
+	if raw.startswith(b"\xef\xbb\xbf") or b"\r" in raw:
+		raise ValueError(f"FD1 chart must use deterministic UTF-8/LF SVG: {name}")
+	svg = raw.decode("utf-8")
+	if not svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"') or not svg.rstrip().endswith("</svg>"):
+		raise ValueError(f"FD1 chart is not a complete SVG: {name}")
+	required = {
+		"control_waveform_spectrum.svg": ("Time-domain control", "One-sided amplitude spectrum", "Observation index n", "Frequency (cycles/observation)", "C03 one-sided amplitude"),
+		"single_dual_frequency_controls.svg": ("DC component (shown separately)", "Oscillatory components (DC omitted here only)", "DC remains present in the numerical evidence"),
+		"bin_centered_vs_leakage.svg": ("bin-centered f=3/16", "non-bin-centered f=2.5/32", "One-sided amplitude"),
+		"identity_vs_ma2_waveform.svg": ("Illustrative two-component control M03 (N=40)", "Accepted L04 baseline fixture", "Trailing MA-2"),
+		"identity_vs_ma2_amplitude.svg": ("DC amplitude", "Oscillatory amplitudes (DC omitted here only)", "DC is retained and displayed above"),
+		"ma2_phase_response.svg": ("Repeated measurements at identical frequencies", "Phase is unavailable at Nyquist (f=0.5)"),
+		"reconstruction_residuals.svg": ("direct-IDFT maximum absolute residual", "Maximum absolute error"),
+	}
+	if name not in required or any(xml_escape(text) not in svg for text in required[name]):
+		raise ValueError(f"FD1 corrected chart content is incomplete: {name}")
+	if name == "ma2_phase_response.svg":
+		phase_rows = [row for row in table_rows["ma2_comparison.csv.gz"] if row["rowKind"] == "component" and row["scenarioId"] in ("M01", "M02", "M03", "M04") and row["phaseDisplacementRadians"] != NULL]
+		phase_rows.sort(key=lambda row: (float(row["frequencyCyclesPerObservation"]), row["scenarioId"], row["component"]))
+		last_position = -1
+		for row in phase_rows:
+			label = xml_escape(f"{row['scenarioId']} {row['component']}")
+			position = svg.find(label, last_position + 1)
+			if position < 0:
+				raise ValueError("FD1 phase chart omits a resolved measured phase label")
+			last_position = position
+
+
 def _control_sample(series_id: str, n: int) -> float:
 	if series_id == "C01":
 		return 0.0
@@ -816,6 +1098,7 @@ def _series_samples(series_id: str, repo_root: Path, cache: dict[str, list[float
 
 
 def _verify_result_tables(table_rows: dict[str, list[dict]], repo_root: Path) -> None:
+	_validate_finite_tables(table_rows)
 	validation = {row["seriesId"]: row for row in table_rows["mathematical_validation.csv.gz"]}
 	reconstruction = {row["seriesId"]: row for row in table_rows["reconstruction_metrics.csv.gz"]}
 	complex_by_series: dict[str, dict[int, dict]] = {}
@@ -854,6 +1137,8 @@ def _verify_result_tables(table_rows: dict[str, list[dict]], repo_root: Path) ->
 	for series_id, validation_row in validation.items():
 		samples = _series_samples(series_id, repo_root, cache)
 		n = len(samples)
+		if int(validation_row["sampleCount"]) != n:
+			raise ValueError(f"FD1 mathematical summary sample count mismatch: {series_id}")
 		full_rows = complex_by_series[series_id]
 		if len(full_rows) != n or set(full_rows) != set(range(n)):
 			raise ValueError(f"FD1 full-spectrum bin inventory mismatch: {series_id}")
@@ -921,7 +1206,7 @@ def _verify_result_tables(table_rows: dict[str, list[dict]], repo_root: Path) ->
 			raise ValueError(f"FD1 recorded mathematical validation metrics mismatch: {series_id}")
 		if validation_row["status"] != "passed" or max(abs(coefficients[k] - reference[k]) for k in range(n)) > coefficient_tolerance or symmetry_error > coefficient_tolerance or energy_error > energy_tolerance or max_amplitude_error > 2 * coefficient_tolerance / n or max_power_error > energy_tolerance / n**2:
 			raise ValueError(f"FD1 mathematical validation status or tolerance failed: {series_id}")
-		if validation_row["knownCoefficientStatus"] != ("not-applicable" if known is None else "passed"):
+		if validation_row["knownCoefficientStatus"] != ("not-applicable" if known is None else "passed") or (known is None) != (validation_row["knownCoefficientMaxError"] == NULL):
 			raise ValueError(f"FD1 analytical control coefficient status mismatch: {series_id}")
 		if known is not None and (abs(float(validation_row["knownCoefficientMaxError"]) - known_error) > 1e-12 or known_error > coefficient_tolerance):
 			raise ValueError(f"FD1 analytical control coefficient mismatch: {series_id}")
@@ -932,21 +1217,20 @@ def _verify_result_tables(table_rows: dict[str, list[dict]], repo_root: Path) ->
 				raise ValueError("FD1 non-bin-centered leakage record mismatch")
 		elif any(validation_row[key] != NULL for key in ("nonBinInputFrequency", "nonBinLargestBinFrequency", "nonBinLeakagePowerFraction")):
 			raise ValueError(f"Unexpected non-bin leakage values: {series_id}")
-		inverse = direct_idft(coefficients)
-		residuals = [inverse[i] - samples[i] for i in range(n)]
 		metrics = reconstruction[series_id]
-		max_abs = max(abs(value.real) for value in residuals)
-		mae = sum(abs(value.real) for value in residuals) / n
-		rmse = math.sqrt(sum(value.real**2 for value in residuals) / n)
-		l2 = math.sqrt(sum(abs(value) ** 2 for value in residuals))
-		relative = None if time_energy == 0 else l2 / math.sqrt(time_energy)
-		max_imaginary = max(abs(value.imag) for value in inverse)
-		for key, value in (("maxAbsoluteError", max_abs), ("meanAbsoluteError", mae), ("rootMeanSquaredError", rmse), ("maxImaginaryResidual", max_imaginary)):
-			if abs(float(metrics[key]) - value) > 1e-12:
+		if int(metrics["sampleCount"]) != n:
+			raise ValueError(f"FD1 reconstruction sample count mismatch: {series_id}")
+		computed_metrics = reconstruction_measurements(samples, coefficients)
+		for key in ("timeEnergy", "spectralEnergy", "energyAbsoluteError", "maxAbsoluteError", "meanAbsoluteError", "rootMeanSquaredError", "maxImaginaryResidual"):
+			value = computed_metrics[key]
+			if not math.isclose(float(metrics[key]), value, rel_tol=1e-12, abs_tol=1e-24):
 				raise ValueError(f"FD1 reconstruction metric mismatch: {series_id}/{key}")
 		stored_relative = None if metrics["relativeL2Error"] == NULL else float(metrics["relativeL2Error"])
-		if (relative is None) != (stored_relative is None) or (relative is not None and abs(relative - stored_relative) > 1e-12) or metrics["status"] != "passed":
-			raise ValueError(f"FD1 reconstruction status/relative error mismatch: {series_id}")
+		relative = computed_metrics["relativeL2Error"]
+		if (relative is None) != (stored_relative is None) or (relative is not None and not math.isclose(relative, stored_relative, rel_tol=1e-12, abs_tol=1e-24)):
+			raise ValueError(f"FD1 reconstruction relative error mismatch: {series_id}")
+		if computed_metrics["status"] != "passed" or metrics["status"] != computed_metrics["status"]:
+			raise ValueError(f"FD1 independently recomputed reconstruction acceptance failed: {series_id}")
 	fixture_rows = table_rows["fixture_demo.csv.gz"]
 	if len(fixture_rows) != 120:
 		raise ValueError("FD1 fixture demonstration row count mismatch")
@@ -1032,10 +1316,16 @@ def _verify_result_tables(table_rows: dict[str, list[dict]], repo_root: Path) ->
 def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = REPO_ROOT) -> dict:
 	package = package.resolve()
 	manifest_path = package / "analysis_manifest.v1.json"
-	manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+	manifest = json.loads(manifest_path.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
+	_validate_finite_manifest(manifest)
 	material_keys = {"schema", "schemaVersion", "candidateStatus", "expectations", "acceptedPrerequisites", "fixtureInputs", "selection", "implementation", "tables", "charts", "checks"}
 	if set(manifest) != material_keys | {"identityMaterial", "analysisIdentity", "report"}:
 		raise ValueError("FD1 manifest has missing or unexpected fields")
+	report = manifest["report"]
+	if not isinstance(report, dict) or report.get("path") not in REPORT_COPIES or report.get("copyPath") != report.get("path"):
+		raise ValueError("FD1 report-copy association path/identity mismatch")
+	corrected = report["path"] == REPORT_COPY
+	chart_sources = CHART_SOURCES if corrected else LEGACY_CHART_SOURCES
 	material = manifest["identityMaterial"]
 	if not isinstance(material, dict) or set(material) != material_keys or any(manifest.get(key) != material[key] for key in material_keys):
 		raise ValueError("FD1 duplicated identity material mismatch")
@@ -1057,24 +1347,21 @@ def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = 
 	):
 		raise ValueError("FD1 accepted CP2.4 analytical reference table pins mismatch")
 	expectation = material["expectations"]
+	if expectation.get("path") != EXPECTATIONS_PATH or expectation.get("revision") != EXPECTATIONS_REVISION:
+		raise ValueError("FD1 frozen expectations association mismatch")
 	expected_bytes = subprocess.run(["git", "show", f"{expectation['revision']}:{EXPECTATIONS_PATH}"], cwd=git_root, check=True, capture_output=True).stdout
 	if expectation["path"] != EXPECTATIONS_PATH or expectation["revision"] != EXPECTATIONS_REVISION or (expectation["sha256"], expectation["bytes"]) != (sha256(expected_bytes), len(expected_bytes)):
 		raise ValueError("FD1 frozen expectations association mismatch")
 	if material["selection"].get("sampleLengths") != [15, 16, 32, 40] or material["selection"].get("fixtureWindow") != {"fixtures": list(FIXTURE_PINS), "variant": "baseline", "firstOrdinal": 400, "lastOrdinal": 439, "warmupOrdinal": 399}:
 		raise ValueError("FD1 protocol selection mismatch")
+	if material["selection"].get("tolerances") != {"coefficientAndInverseAbs": "64*2^-52*N*max(1,sum(abs(x)))", "energyAbs": "64*2^-52*N*max(1,sum(x^2))", "ma2ComplexResponseAbs": "1e-11"}:
+		raise ValueError("FD1 frozen numerical tolerance declaration mismatch")
 	implementation = material["implementation"]
-	if implementation.get("workingTree") != "clean" or implementation.get("branch") != "draft/FD1":
-		raise ValueError("FD1 implementation provenance is not a clean draft/FD1 revision")
-	for group, revision_key in (("codeFiles", "revision"), ("tensorSpaceFiles", "tensorSpaceSourceRevision")):
-		for item in implementation[group]:
-			path = item["path"]
-			output = subprocess.run(["git", "show", f"{implementation[revision_key]}:{path}"], cwd=git_root, check=True, capture_output=True).stdout
-			if (item["sha256"], item["bytes"]) != (sha256(output), len(output)):
-				raise ValueError(f"FD1 historical source provenance mismatch: {path}")
+	_verify_implementation_provenance(implementation, git_root)
 	table_records = material["tables"]
 	if [row.get("path") for row in table_records] != list(TABLE_HEADERS):
 		raise ValueError("FD1 table inventory mismatch")
-	expected_artifacts = {"analysis_manifest.v1.json", *TABLE_HEADERS, *CHART_SOURCES}
+	expected_artifacts = {"analysis_manifest.v1.json", *TABLE_HEADERS, *chart_sources}
 	actual = {entry.name for entry in package.iterdir() if entry.is_file()}
 	if actual != expected_artifacts or any(entry.is_dir() for entry in package.iterdir()):
 		raise ValueError("FD1 package has missing, extra, or nested artifacts")
@@ -1098,15 +1385,17 @@ def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = 
 		table_rows[name] = [dict(zip(rows[0], row)) for row in rows[1:]]
 	_verify_result_tables(table_rows, repo_root)
 	chart_records = material["charts"]
-	if [row.get("path") for row in chart_records] != list(CHART_SOURCES):
+	if [row.get("path") for row in chart_records] != list(chart_sources):
 		raise ValueError("FD1 chart inventory mismatch")
 	for record in chart_records:
-		name = _safe_name(record.get("path"), set(CHART_SOURCES), "chart")
+		name = _safe_name(record.get("path"), set(chart_sources), "chart")
 		target = package / name
 		if file_identity(target) != (record.get("sha256"), record.get("bytes")):
 			raise ValueError(f"FD1 chart digest mismatch: {name}")
-		if record.get("sourceTables") != list(CHART_SOURCES[name]):
+		if record.get("sourceTables") != list(chart_sources[name]):
 			raise ValueError(f"FD1 chart-source association mismatch: {name}")
+		if corrected:
+			_verify_corrected_chart_content(name, target, table_rows)
 	fixture_inputs = material["fixtureInputs"]
 	if set(fixture_inputs) != set(FIXTURE_PINS):
 		raise ValueError("FD1 fixture input inventory mismatch")
@@ -1125,33 +1414,43 @@ def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = 
 						 ("long_history_session_dates.txt", DATE_LIST_SHA256)):
 		if file_identity(fixture_evidence / path)[0] != digest:
 			raise ValueError(f"FD1 accepted fixture evidence digest mismatch: {path}")
-	report = manifest["report"]
-	if report.get("path") != REPORT_COPY or report.get("copyPath") != REPORT_COPY or report.get("scientificReportAssociation") != identity:
+	if report.get("scientificReportAssociation") != identity:
 		raise ValueError("FD1 report-copy association path/identity mismatch")
-	report_path = repo_root / PurePosixPath(REPORT_COPY)
+	report_path = repo_root / PurePosixPath(report["path"])
 	if file_identity(report_path) != (report.get("sha256"), report.get("bytes")) or (report.get("copySha256"), report.get("copyBytes")) != (report.get("sha256"), report.get("bytes")):
 		raise ValueError("FD1 manifest-bound report-copy bytes mismatch")
 	if report_path.read_bytes().startswith(b"\xef\xbb\xbf") or b"\r" in report_path.read_bytes():
 		raise ValueError("FD1 report must use UTF-8 without BOM and LF")
 	checks = material["checks"]
-	if checks.get("seriesCount") != 24 or checks.get("passedMathematicalSeries") != 24 or checks.get("complexCoefficientRows") != 781 or checks.get("oneSidedRows") != 413 or checks.get("acceptedFixtureCount") != 3 or checks.get("matchedFixtureCoordinates") != 120 or checks.get("unexpected") != 0:
+	required_check_fields = {"seriesCount", "complexCoefficientRows", "oneSidedRows", "reconstructionRows", "passedMathematicalSeries", "maxDirectDftError", "maxParsevalError", "maxReconstructionError", "acceptedFixtureCount", "matchedFixtureCoordinates", "ma2ResponsesCompared", "unexpected"}
+	if not isinstance(checks, dict) or set(checks) != required_check_fields:
+		raise ValueError("FD1 mathematical/reconstruction summary fields are incomplete")
+	recon_rows = table_rows["reconstruction_metrics.csv.gz"]
+	validation_rows = table_rows["mathematical_validation.csv.gz"]
+	for key, actual_value in (("maxDirectDftError", max(float(row["directDftMaxAbsoluteError"]) for row in validation_rows)),
+							  ("maxParsevalError", max(float(row["parsevalAbsoluteError"]) for row in validation_rows)),
+							  ("maxReconstructionError", max(float(row["maxAbsoluteError"]) for row in recon_rows))):
+		if isinstance(checks[key], bool) or not isinstance(checks[key], (int, float)) or not math.isclose(checks[key], actual_value, rel_tol=1e-12, abs_tol=1e-24):
+			raise ValueError(f"FD1 recorded numerical summary mismatch: {key}")
+	if checks.get("seriesCount") != 24 or checks.get("passedMathematicalSeries") != sum(row["status"] == "passed" for row in validation_rows) or checks.get("passedMathematicalSeries") != 24 or checks.get("complexCoefficientRows") != len(table_rows["complex_spectra.csv.gz"]) or checks.get("complexCoefficientRows") != 781 or checks.get("oneSidedRows") != len(table_rows["one_sided_spectra.csv.gz"]) or checks.get("oneSidedRows") != 413 or checks.get("reconstructionRows") != len(recon_rows) or checks.get("reconstructionRows") != 24 or checks.get("acceptedFixtureCount") != len(FIXTURE_PINS) or checks.get("matchedFixtureCoordinates") != len(table_rows["fixture_demo.csv.gz"]) or checks.get("matchedFixtureCoordinates") != 120 or checks.get("ma2ResponsesCompared") != sum(row["rowKind"] == "component" for row in table_rows["ma2_comparison.csv.gz"]) or checks.get("ma2ResponsesCompared") != 6 or checks.get("unexpected") != 0:
 		raise ValueError("FD1 verification/reconciliation counts mismatch")
+	_verify_original_candidate_preserved(table_records, corrected)
 	return {"analysisIdentity": identity, "packageIntegrity": "passed", "reportAssociated": True,
 			"verificationMode": "package-only-with-manifest-bound-report-copy", "acceptedPrerequisiteVerification": "recorded-and-validated-not-rerun",
 			"seriesCount": checks["seriesCount"], "mathematicalControlsPassed": checks["passedMathematicalSeries"],
-			"tableCount": len(TABLE_HEADERS), "chartCount": len(CHART_SOURCES), "fixtureRows": checks["matchedFixtureCoordinates"]}
+			"tableCount": len(TABLE_HEADERS), "chartCount": len(chart_sources), "fixtureRows": checks["matchedFixtureCoordinates"]}
 
 
 def main(argv: list[str] | None = None) -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
 	sub = parser.add_subparsers(dest="command", required=True)
 	build = sub.add_parser("build")
-	build.add_argument("--output", type=Path, default=RESULTS_DIR)
+	build.add_argument("--output", type=Path, default=CORRECTED_RESULTS_DIR)
 	build.add_argument("--report-copy", type=Path, default=REPORT_PATH)
 	build.add_argument("--fixture-dir", type=Path, default=FIXTURE_DIR)
 	build.add_argument("--accepted-package", type=Path, default=CP24_DIR)
 	verify = sub.add_parser("verify")
-	verify.add_argument("--package", type=Path, default=RESULTS_DIR)
+	verify.add_argument("--package", type=Path, default=CORRECTED_RESULTS_DIR)
 	args = parser.parse_args(argv)
 	if args.command == "build":
 		result = build_package(args.output, args.report_copy, args.fixture_dir, args.accepted_package)

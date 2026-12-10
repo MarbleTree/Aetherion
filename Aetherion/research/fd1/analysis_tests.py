@@ -34,6 +34,27 @@ class FD1MathematicsTests(unittest.TestCase):
 		self.assertIsNone(phase)
 		self.assertEqual(status, "unresolved")
 
+	def test_svg_rendering_is_deterministic_and_labels_overlapping_points(self) -> None:
+		with tempfile.TemporaryDirectory(prefix="fd1-svg-") as temporary:
+			first = Path(temporary) / "first.svg"
+			second = Path(temporary) / "second.svg"
+			lines = [("M01 period-20", [0.05], [-0.157]), ("M03 period-20", [0.05], [-0.157])]
+			notes = ("Repeated measurements at identical frequencies are individually labeled.",)
+			analysis.make_svg(first, "Phase response", "Frequency (cycles/observation)", "Wrapped phase (radians)", lines, notes, point_labels=True)
+			analysis.make_svg(second, "Phase response", "Frequency (cycles/observation)", "Wrapped phase (radians)", lines, notes, point_labels=True)
+			self.assertEqual(first.read_bytes(), second.read_bytes())
+			svg = first.read_text(encoding="utf-8")
+			self.assertIn("M01 period-20", svg)
+			self.assertIn("M03 period-20", svg)
+			self.assertIn("Frequency (cycles/observation)", svg)
+
+	def test_recomputed_reconstruction_rejects_a_recorded_passing_status(self) -> None:
+		recorded_status = "passed"
+		computed = analysis.reconstruction_measurements([1.0, 2.0], [0j, 0j])
+		self.assertEqual(recorded_status, "passed")
+		self.assertEqual(computed["status"], "failed")
+		self.assertGreater(computed["maxAbsoluteError"], computed["inverseTolerance"])
+
 
 class FD1VerifierTests(unittest.TestCase):
 	@classmethod
@@ -54,9 +75,12 @@ class FD1VerifierTests(unittest.TestCase):
 		for name in [pin["file"] for pin in analysis.FIXTURE_PINS.values()] + [
 			"long_history_frozen_fixture_manifest.v1.json", "long_history_source_manifest.v1.json", "long_history_session_dates.txt"]:
 			shutil.copyfile(source / name, evidence / name)
-		report = repo / Path(analysis.REPORT_COPY)
+		manifest = json.loads((package / "analysis_manifest.v1.json").read_text(encoding="utf-8"))
+		report_relative = Path(*Path(manifest["report"]["path"]).parts)
+		report = repo / report_relative
 		report.parent.mkdir(parents=True)
-		shutil.copyfile(analysis.REPORT_PATH, report)
+		shutil.copyfile(analysis.REPO_ROOT / report_relative, report)
+		self.current_report_path = report
 		return temporary, package, repo
 
 	@staticmethod
@@ -162,7 +186,7 @@ class FD1VerifierTests(unittest.TestCase):
 	def test_report_copy_bytes_mismatch_is_rejected(self) -> None:
 		temporary, package, repo = self._copy_case()
 		with temporary:
-			path = repo / Path(analysis.REPORT_COPY)
+			path = self.current_report_path
 			path.write_bytes(path.read_bytes() + b"tamper")
 			self._assert_invalid(package, repo, "report-copy bytes")
 
@@ -180,6 +204,113 @@ class FD1VerifierTests(unittest.TestCase):
 			self._rewrite_identity(package, lambda material: material["acceptedPrerequisites"]["historicalPrerequisiteVerification"].update(
 				freshPrerequisiteVerificationPerformed=True))
 			self._assert_invalid(package, repo, "verification mode is misreported")
+
+	def test_non_finite_samples_are_rejected_after_digest_and_identity_rebinding(self) -> None:
+		for value in ("NaN", "Infinity", "-Infinity"):
+			with self.subTest(value=value):
+				temporary, package, repo = self._copy_case()
+				with temporary:
+					self._rewrite_table(package, "control_inputs.csv.gz", lambda rows: rows[0].update(inputValue=value))
+					self._assert_invalid(package, repo, "non-finite FD1 numerical evidence")
+
+	def test_non_finite_complex_coefficients_are_rejected_after_digest_rebinding(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_table(package, "complex_spectra.csv.gz", lambda rows: rows[0].update(real="-Infinity"))
+			self._assert_invalid(package, repo, "non-finite FD1 numerical evidence")
+
+	def test_non_finite_manifest_values_are_rejected(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			path = package / "analysis_manifest.v1.json"
+			text = path.read_text(encoding="utf-8")
+			text = text.replace('"maxParsevalError": 2.3283064365386963e-10', '"maxParsevalError": 1e999', 1)
+			path.write_text(text, encoding="utf-8", newline="\n")
+			self._assert_invalid(package, repo, "non-finite FD1 numerical manifest field")
+
+	def test_missing_historical_implementation_file_is_rejected(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_identity(package, lambda material: material["implementation"]["codeFiles"].pop())
+			self._assert_invalid(package, repo, "provenance inventory")
+
+	def test_empty_historical_implementation_inventory_is_rejected(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_identity(package, lambda material: material["implementation"].update(tensorSpaceFiles=[]))
+			self._assert_invalid(package, repo, "provenance inventory")
+
+	def test_duplicate_historical_implementation_path_is_rejected(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			def duplicate(material):
+				files = material["implementation"]["codeFiles"]
+				files[1] = dict(files[0])
+			self._rewrite_identity(package, duplicate)
+			self._assert_invalid(package, repo, "provenance inventory")
+
+	def test_invalid_historical_implementation_association_is_rejected(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_identity(package, lambda material: material["implementation"].update(tensorSpaceSourceRevision="not-a-commit"))
+			self._assert_invalid(package, repo, "commit identity is invalid")
+
+	def test_unsafe_historical_implementation_path_is_rejected(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_identity(package, lambda material: material["implementation"]["codeFiles"][0].update(path="../outside.py"))
+			self._assert_invalid(package, repo, "FD1 provenance path")
+
+	def test_historical_dependency_association_mismatch_is_rejected(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_identity(package, lambda material: material["implementation"].update(fftBackend="unrelated FFT"))
+			self._assert_invalid(package, repo, "implementation/dependency provenance association mismatch")
+
+	def test_historical_file_digest_mismatch_is_rejected(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_identity(package, lambda material: material["implementation"]["codeFiles"][0].update(sha256="0" * 64))
+			self._assert_invalid(package, repo, "historical source provenance mismatch")
+
+	def test_reconstruction_metric_inconsistency_is_rejected(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_table(package, "reconstruction_metrics.csv.gz", lambda rows: rows[0].update(energyAbsoluteError="0.25"))
+			self._assert_invalid(package, repo, "reconstruction metric mismatch")
+
+	def test_frozen_reconstruction_tolerance_declaration_cannot_be_rebound(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_identity(package, lambda material: material["selection"]["tolerances"].update(
+				coefficientAndInverseAbs="1e-8"))
+			self._assert_invalid(package, repo, "tolerance declaration mismatch")
+
+	def test_reconstruction_status_is_derived_not_trusted(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self._rewrite_table(package, "reconstruction_metrics.csv.gz", lambda rows: rows[0].update(status="failed"))
+			self._assert_invalid(package, repo, "independently recomputed reconstruction acceptance failed")
+
+	def test_report_copy_uses_the_package_bound_path(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			self.assertEqual(analysis.verify_package(package, repo_root=repo, git_root=analysis.REPO_ROOT)["packageIntegrity"], "passed")
+
+	def test_original_candidate_and_tables_remain_pinned(self) -> None:
+		analysis._verify_original_candidate_preserved([], corrected=False)
+		self.assertEqual(analysis.file_identity(analysis.RESULTS_DIR / "analysis_manifest.v1.json")[0], analysis.ORIGINAL_MANIFEST_SHA256)
+
+	@unittest.skipUnless((analysis.CORRECTED_RESULTS_DIR / "analysis_manifest.v1.json").is_file(), "build corrected FD1 package first")
+	def test_corrected_package_preserves_tables_and_chart_semantics(self) -> None:
+		result = analysis.verify_package(analysis.CORRECTED_RESULTS_DIR)
+		self.assertEqual(result["chartCount"], 7)
+		self.assertEqual(result["tableCount"], 7)
+		manifest = json.loads((analysis.CORRECTED_RESULTS_DIR / "analysis_manifest.v1.json").read_text(encoding="utf-8"))
+		chart_names = [record["path"] for record in manifest["charts"]]
+		self.assertEqual(chart_names, list(analysis.CHART_SOURCES))
+		for name in chart_names:
+			self.assertTrue((analysis.CORRECTED_RESULTS_DIR / name).read_bytes().startswith(b'<svg xmlns="http://www.w3.org/2000/svg"'))
 
 
 if __name__ == "__main__":
