@@ -36,6 +36,10 @@ CP2_2_IDENTITY = "aetherion.a2.long-history-cp2-2-local-dynamics.v1:251c584b7d51
 CP2_2_R1_IDENTITY = "aetherion.a2.long-history-cp2-2-refinement.v1:39b4b2b13da8852c8a2a12faecf9850ffebc2f7795be9e27093a7c8ca9a9d195"
 CP2_3_IDENTITY = "aetherion.a2.long-history-cp2-3-mixed-irregular.v1:d5468b79589d70571e23d56bf85b145a95f9b52a0cf8cbcc60f3993d628b870b"
 CP2_3_MANIFEST_SHA256 = "b5d856577d2f50183a5c2b307547860a7fde9b2a2175de2ca2cd7058dd8c535e"
+ACCEPTED_CP2_4_IDENTITY = "aetherion.a2.long-history-cp2-4-cross-family-synthesis.v1:bff16e73febd84bab6fdddbe34c5823620b0f48fcd09467cc253fdf0ec8baaad"
+ACCEPTED_CP2_4_MANIFEST_SHA256 = "23d1d738a724a1b5de4e156cf8bc97430f5936e9caf5063246164066d84a05c1"
+ACCEPTED_CP2_4_REPORT_SHA256 = "9623008885e40ad659e977ced5e9bd8dd30a82c1a7b66451c88b297769dcaa3b"
+ACCEPTED_CP2_4_REPORT_BYTES = 10003
 ACCEPTED_INPUT_IDENTITIES = {
 	"originalExtractionIdentity": ORIGINAL_IDENTITY, "d11ExtractionIdentity": D11_IDENTITY,
 	"cp2_1AnalysisIdentity": CP2_1_IDENTITY, "cp2_1R1Identity": CP2_1_R1_IDENTITY,
@@ -965,6 +969,10 @@ def _expectations_identity() -> dict:
 
 
 def _validate_recorded_source_associations(source_evidence: dict, associations: dict) -> None:
+	cp2_3_source = _require_keys(source_evidence.get("cp2_3Manifest"), {"path", "sha256", "bytes"},
+		"CP2.3 source-evidence manifest")
+	if cp2_3_source["sha256"] != CP2_3_MANIFEST_SHA256:
+		raise ValueError("CP2.4 CP2.3 source-evidence manifest digest differs from its accepted pin")
 	associations = _require_keys(associations,
 		{"verificationMode", "cp2_3Manifest", "d01D10Manifest", "d11Manifest"}, "source manifest associations")
 	if associations["verificationMode"] != "freshly-verified-during-build":
@@ -1210,7 +1218,8 @@ def run_analysis(args) -> dict:
 			"deterministicTablesVersusPng": "table bytes and decoded contents are deterministic; PNG byte encoding is environment-dependent"}
 		manifest_bytes = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
 		(staging / "analysis_manifest.v1.json").write_bytes(manifest_bytes)
-		_verify_package(staging, report_copy=None, report_associated=False)
+		_verify_package(staging, report_copy=None, report_associated=False,
+			expected_identity=None, expected_manifest_sha256=None)
 		output.parent.mkdir(parents=True, exist_ok=True)
 		if output.exists():
 			raise ValueError("CP2.4 package destination appeared during staging")
@@ -1219,7 +1228,8 @@ def run_analysis(args) -> dict:
 		if report_copy.exists():
 			raise ValueError("CP2.4 repository report-copy destination appeared during publication")
 		_copy_report_atomic(output / REPORT_FILENAME, report_copy)
-		verification = _verify_package(output, report_copy=report_copy, report_associated=True)
+		verification = _verify_package(output, report_copy=report_copy, report_associated=True,
+			expected_identity=None, expected_manifest_sha256=None)
 		return {**verification, "freshPrerequisiteVerificationPerformed": True,
 			"prerequisiteVerificationMode": "freshly-executed-and-recorded",
 			"sourceManifestAssociationMode": "freshly-verified-during-build-and-recorded",
@@ -1230,10 +1240,28 @@ def run_analysis(args) -> dict:
 		raise
 
 
-def _verify_package(directory: Path, report_copy: Path | None = None, report_associated: bool = False) -> dict:
+def _verify_package(directory: Path, report_copy: Path | None = None, report_associated: bool = False,
+				   accepted_complete: bool = False,
+				   expected_identity: str | None = ACCEPTED_CP2_4_IDENTITY,
+				   expected_manifest_sha256: str | None = ACCEPTED_CP2_4_MANIFEST_SHA256) -> dict:
 	manifest_path = directory / "analysis_manifest.v1.json"
 	if not manifest_path.is_file():
 		raise ValueError("CP2.4 manifest is missing")
+	manifest_sha256, _ = sha256_file(manifest_path)
+	if expected_manifest_sha256 is not None:
+		if not _is_sha256(expected_manifest_sha256):
+			raise ValueError("CP2.4 expected manifest SHA-256 is malformed")
+		if manifest_sha256 != expected_manifest_sha256:
+			raise ValueError("CP2.4 accepted-package manifest SHA-256 mismatch")
+	if expected_identity is not None:
+		prefix, separator, identity_digest = expected_identity.rpartition(":")
+		if separator != ":" or prefix != IDENTITY_SCHEMA or not _is_sha256(identity_digest):
+			raise ValueError("CP2.4 expected accepted-package identity is malformed")
+	if accepted_complete:
+		if not report_associated or report_copy is None:
+			raise ValueError("CP2.4 accepted-complete verification requires the manifest-bound report copy")
+		if expected_identity != ACCEPTED_CP2_4_IDENTITY or expected_manifest_sha256 != ACCEPTED_CP2_4_MANIFEST_SHA256:
+			raise ValueError("CP2.4 accepted-complete verification requires the pinned accepted identity and manifest digest")
 	manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 	if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA or type(manifest.get("schemaVersion")) is not int or manifest["schemaVersion"] != 1:
 		raise ValueError("CP2.4 manifest schema/version mismatch")
@@ -1248,6 +1276,8 @@ def _verify_package(directory: Path, report_copy: Path | None = None, report_ass
 	identity = manifest.get("analysisIdentity")
 	if identity != _identity(material):
 		raise ValueError("CP2.4 identity does not reconcile to exact identity material")
+	if expected_identity is not None and identity != expected_identity:
+		raise ValueError("CP2.4 accepted-package identity mismatch")
 	accepted = _require_keys(material["acceptedInputs"], set(ACCEPTED_INPUT_IDENTITIES) | {"verification"}, "accepted inputs")
 	for key, expected in ACCEPTED_INPUT_IDENTITIES.items():
 		if accepted[key] != expected:
@@ -1389,6 +1419,10 @@ def _verify_package(directory: Path, report_copy: Path | None = None, report_ass
 	report = _require_keys(manifest.get("report"), {"path", "sha256", "bytes", "copyRelativePath", "copySha256", "copyBytes", "scientificReportAssociation"}, "report association")
 	if report["path"] != REPORT_FILENAME or report["copyRelativePath"] != REPORT_COPY or report["scientificReportAssociation"] != identity or not _is_sha256(report["sha256"]):
 		raise ValueError("CP2.4 report path or identity association is invalid")
+	if accepted_complete and (report["sha256"] != ACCEPTED_CP2_4_REPORT_SHA256 or
+		report["bytes"] != ACCEPTED_CP2_4_REPORT_BYTES or report["copySha256"] != ACCEPTED_CP2_4_REPORT_SHA256 or
+		report["copyBytes"] != ACCEPTED_CP2_4_REPORT_BYTES):
+		raise ValueError("CP2.4 accepted report identity or byte size differs from the accepted pin")
 	report_path = _safe_package_file(directory, report["path"], "report")
 	if not report_path.is_file() or sha256_file(report_path) != (report["sha256"], report["bytes"]):
 		raise ValueError("CP2.4 package report raw-byte digest/size mismatch")
@@ -1408,6 +1442,12 @@ def _verify_package(directory: Path, report_copy: Path | None = None, report_ass
 		raise ValueError("CP2.4 package-only verification must not accept an unchecked report copy")
 	return {"analysisIdentity": identity, "candidateStatus": material["candidateStatus"],
 		"packageIntegrity": "passed", "reportAssociated": report_associated,
+		"verificationMode": "accepted-complete" if accepted_complete else "package-only",
+		"acceptedComplete": accepted_complete,
+		"identityVerification": "accepted-package" if expected_identity is not None else "internal-consistency",
+		"acceptedPackageIdentityPinned": expected_identity is not None,
+		"acceptedManifestDigestPinned": expected_manifest_sha256 is not None,
+		"repositoryReportCopyVerified": report_associated,
 		"freshPrerequisiteVerificationPerformed": False,
 		"prerequisiteVerificationMode": "recorded-evidence-validated-not-rerun",
 		"sourceManifestAssociationMode": "recorded-associations-validated-not-rerun",
@@ -1651,10 +1691,19 @@ def main(argv: list[str] | None = None) -> int:
 	verify.add_argument("--output", type=Path, required=True)
 	verify.add_argument("--report-associated", action="store_true")
 	verify.add_argument("--report-copy", type=Path)
+	verify.add_argument("--accepted-complete", action="store_true",
+		help="require the pinned accepted package identity, manifest digest, and exact repository report copy")
+	verify.add_argument("--expected-identity", default=ACCEPTED_CP2_4_IDENTITY,
+		help="accepted analysis identity to enforce (defaults to the approved CP2.4 identity)")
+	verify.add_argument("--expected-manifest-sha256", default=ACCEPTED_CP2_4_MANIFEST_SHA256,
+		help="accepted raw manifest SHA-256 to enforce (defaults to the approved CP2.4 manifest)")
 	args = parser.parse_args(argv)
 	try:
 		if args.command == "verify":
-			result = _verify_package(args.output, args.report_copy, args.report_associated)
+			result = _verify_package(args.output, args.report_copy,
+				report_associated=args.report_associated or args.accepted_complete,
+				accepted_complete=args.accepted_complete, expected_identity=args.expected_identity,
+				expected_manifest_sha256=args.expected_manifest_sha256)
 		else:
 			if args.cp2_3_manifest_sha256 != CP2_3_MANIFEST_SHA256:
 				raise ValueError("CP2.3 manifest pin differs from CP2.4 expectations")

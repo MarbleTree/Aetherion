@@ -278,7 +278,9 @@ class CP24PackageTests(unittest.TestCase):
 		cp24._write_rows(self.package / name, header or cp24.TABLE_HEADERS[name], rows)
 
 	def _verify(self) -> dict:
-		return cp24._verify_package(self.package)
+		manifest = self._manifest()
+		return cp24._verify_package(self.package, expected_identity=manifest["analysisIdentity"],
+			expected_manifest_sha256=cp24.sha256_file(self.package / "analysis_manifest.v1.json")[0])
 
 	def _source_manifest_records(self):
 		source = {
@@ -297,6 +299,10 @@ class CP24PackageTests(unittest.TestCase):
 	def test_package_only_verification_reports_recorded_not_fresh_gate(self) -> None:
 		result = self._verify()
 		self.assertEqual("passed", result["packageIntegrity"])
+		self.assertEqual("package-only", result["verificationMode"])
+		self.assertFalse(result["acceptedComplete"])
+		self.assertTrue(result["acceptedPackageIdentityPinned"])
+		self.assertTrue(result["acceptedManifestDigestPinned"])
 		self.assertFalse(result["reportAssociated"])
 		self.assertFalse(result["freshPrerequisiteVerificationPerformed"])
 		self.assertEqual("recorded-evidence-validated-not-rerun", result["prerequisiteVerificationMode"])
@@ -404,13 +410,35 @@ class CP24PackageTests(unittest.TestCase):
 					cp24._validate_recorded_source_associations(source, bad)
 
 	def test_complete_report_association_checks_exact_path_and_raw_bytes(self) -> None:
-		result = cp24._verify_package(self.package, self.report_copy, report_associated=True)
+		manifest = self._manifest()
+		pin = cp24.sha256_file(self.package / "analysis_manifest.v1.json")[0]
+		result = cp24._verify_package(self.package, self.report_copy, report_associated=True,
+			expected_identity=manifest["analysisIdentity"], expected_manifest_sha256=pin)
 		self.assertTrue(result["reportAssociated"])
+		self.assertFalse(result["acceptedComplete"])
 		with self.assertRaisesRegex(ValueError, "exact manifest-bound"):
-			cp24._verify_package(self.package, self.package / "wrong-report.md", report_associated=True)
+			cp24._verify_package(self.package, self.package / "wrong-report.md", report_associated=True,
+				expected_identity=manifest["analysisIdentity"], expected_manifest_sha256=pin)
 		self.report_copy.write_bytes(b"different report bytes")
 		with self.assertRaisesRegex(ValueError, "repository report copy raw bytes"):
-			cp24._verify_package(self.package, self.report_copy, report_associated=True)
+			cp24._verify_package(self.package, self.report_copy, report_associated=True,
+				expected_identity=manifest["analysisIdentity"], expected_manifest_sha256=pin)
+
+	def test_accepted_package_identity_and_manifest_digest_are_enforced(self) -> None:
+		manifest = self._manifest()
+		with self.assertRaisesRegex(ValueError, "accepted-package identity mismatch"):
+			cp24._verify_package(self.package, expected_identity=cp24.ACCEPTED_CP2_4_IDENTITY,
+				expected_manifest_sha256=None)
+		with self.assertRaisesRegex(ValueError, "accepted-package manifest SHA-256 mismatch"):
+			cp24._verify_package(self.package, expected_identity=manifest["analysisIdentity"],
+				expected_manifest_sha256=cp24.ACCEPTED_CP2_4_MANIFEST_SHA256)
+		with self.assertRaisesRegex(ValueError, "accepted-package manifest SHA-256 mismatch"):
+			cp24._verify_package(self.package)
+
+	def test_accepted_complete_requires_the_manifest_bound_report_copy(self) -> None:
+		with self.assertRaisesRegex(ValueError, "requires the manifest-bound report copy"):
+			cp24._verify_package(self.package, accepted_complete=True,
+				expected_identity=None, expected_manifest_sha256=None)
 
 	def test_top_level_identity_material_tampering_is_rejected(self) -> None:
 		manifest = self._manifest()
