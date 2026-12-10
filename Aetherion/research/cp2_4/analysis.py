@@ -1150,7 +1150,8 @@ def run_analysis(args) -> dict:
 		"cp2_3Verification": gates["cp2_3Verification"],
 		"sourceManifestAssociations": gates["sourceManifestAssociations"],
 		"verificationSeconds": gate_seconds, "inventoryTotals": dict(EXPECTED_TOTALS),
-		"prerequisiteVerifierResult": {key: value for key, value in gates.items() if key != "cp2_3Verification"}}
+		"prerequisiteVerifierResult": {key: value for key, value in gates.items()
+			if key not in {"cp2_3Verification", "sourceEvidence", "sourceManifestAssociations"}}}
 	_verify_recorded_gate(gate_record, gates["sourceEvidence"])
 	inputs = {key: args.original_output / filename for key, filename in TABLES.items()}
 	d11_path = args.d11_output / D11_FILE
