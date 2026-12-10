@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 from collections import Counter, defaultdict
+from fractions import Fraction
 from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -48,7 +49,7 @@ TRANSFORMS = ("E01", "E02", "E03", "E04")
 WIDTHS = {"E01": 1, "E02": 2, "E03": 3, "E04": 5}
 NULL = r"\N"
 REPORT_FILENAME = "A2_1_2_2A_3_3_CP2_4_CROSS_FAMILY_SYNTHESIS.md"
-REPORT_COPY = "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_4/" + REPORT_FILENAME
+REPORT_COPY = "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_4/A2_1_2_2A_3_3_CP2_4_CROSS_FAMILY_SYNTHESIS_R1.md"
 TABLES = {
 	"D01": "D01_experiment_inventory.csv", "D02": "D02_origin_configuration_inventory.csv",
 	"D03": "D03_descriptive_metric_observations.csv", "D04": "D04_transformation_comparisons.csv",
@@ -88,8 +89,8 @@ TABLE_HEADERS = {
 	"C03_agreement_summary.csv.gz": tuple("evidenceKind fixtureId variantId referenceWindow alternateWindow transformationIdentifier domain supportRole primary populationKey expectedSupportIdentity realizedSupportIdentity expectedSupportCount realizedSupportCount pointEvidenceCount predicate status expectedSupportState realizedSupportState metricReason rowCount trueCount falseCount unestablishedCount unavailableCount notApplicableCount failureCount denominatorSum expectedSupportCountSum realizedSupportCountSum pointEvidenceCountSum sourceExtractionIdentity".split()),
 	"coverage_summary.csv.gz": tuple("evidenceKind fixtureId variantId windowIdentifier transformationIdentifier populationKey supportRole status reason expectedCount realizedCount numerator denominator rowCount evidenceJson sourceRowNumber sourceExtractionIdentity".split()),
 	"source_variant_sensitivity.csv.gz": tuple("fixtureId variantId scheduleOrdinal scheduledSessionOrdinal sessionDate physicalSourceRow eligibleObservationCoordinate originCutoffUtc windowIdentifier transformationIdentifier configurationIndex eligibilityStatus executionStatus exclusionReason failureCode fittingStartSession fittingEndSession warmupStartSession warmupEndSession expectedFittingCount realizedFittingCount expectedWarmupCount realizedWarmupCount expectedOutputCount realizedOutputCount fittingSupportIdentity warmupSupportIdentity expectedSupportCount realizedSupportCount sourceRowNumber sourceExtractionIdentity".split()),
-	"ideal_frequency_response.csv.gz": tuple("widthObservations angularFrequencyRadiansPerObservation cyclesPerObservation gridKind realGain imaginaryGain amplitude signedRealGain phaseRadians phaseStatus phaseDelayObservations phaseDelayStatus zeroResponse nyquist sourceExtractionIdentity".split()),
-	"frozen_control_response.csv.gz": tuple("recordType fixtureId component periodObservations cyclesPerObservation angularFrequencyRadiansPerObservation inputAmplitude transformationIdentifier widthObservations variantId windowIdentifier evidenceDomain idealRealGain idealImaginaryGain idealAmplitude idealPhaseRadians idealPhaseDelayObservations idealPhaseStatus phaseDelayStatus acceptedFiniteSourceTable acceptedFiniteSourceIdentity acceptedFiniteRowCount acceptedFiniteStatusCountsJson acceptedFiniteDifferenceRange acceptedFiniteEvidenceQualification".split()),
+	"ideal_frequency_response.csv.gz": tuple("widthObservations angularFrequencyRadiansPerObservation cyclesPerObservation gridKind realGain imaginaryGain amplitude signedRealGain numericalVerificationResidual phaseRadians phaseStatus phaseDelayObservations phaseDelayStatus zeroResponse nyquist sourceExtractionIdentity".split()),
+	"frozen_control_response.csv.gz": tuple("recordType fixtureId component periodObservations cyclesPerObservation angularFrequencyRadiansPerObservation inputAmplitude transformationIdentifier widthObservations variantId windowIdentifier evidenceDomain idealRealGain idealImaginaryGain idealAmplitude idealNumericalVerificationResidual idealPhaseRadians idealPhaseDelayObservations idealPhaseStatus phaseDelayStatus acceptedFiniteSourceTable acceptedFiniteSourceIdentity acceptedFiniteRowCount acceptedFiniteStatusCountsJson acceptedFiniteDifferenceRange acceptedFiniteEvidenceQualification".split()),
 }
 TABLE_NAMES = tuple(TABLE_HEADERS)
 CHART_SOURCES = {
@@ -271,56 +272,112 @@ def _counter_rows(counter: Counter, fields: tuple[str, ...], kind: str) -> list[
 	return rows
 
 
-def _frequency_response(width: int, frequency: float) -> tuple[complex, str, str, float | None, str]:
+FREQUENCY_TOLERANCE = 1e-12
+
+
+def _direct_sma_response(width: int, frequency: float) -> complex:
 	omega = 2 * math.pi * frequency
-	if abs(frequency) < 1e-15:
-		response = complex(1.0, 0.0)
-		return response, "defined-dc-limit", "defined-dc-limit", (width - 1) / 2, "continuous-limit"
-	response = sum(complex(math.cos(-omega * k), math.sin(-omega * k)) for k in range(width)) / width
-	amplitude = abs(response)
-	if amplitude <= 1e-12:
-		return response, "zero-amplitude-phase-unavailable", "zero-amplitude-delay-unavailable", None, "exact-zero"
-	phase = math.atan2(response.imag, response.real)
-	phase_factor = math.sin(width * omega / 2) / math.sin(omega / 2)
+	return sum(complex(math.cos(-omega * k), math.sin(-omega * k)) for k in range(width)) / width
+
+
+def _geometric_sma_response(width: int, frequency: float) -> complex:
+	if frequency == 0:
+		return complex(1.0, 0.0)
+	omega = 2 * math.pi * frequency
+	denominator = math.sin(omega / 2)
+	if denominator == 0:
+		raise ValueError("geometric SMA response is undefined at a non-DC integer frequency")
+	signed_gain = math.sin(width * omega / 2) / (width * denominator)
+	phase = -omega * (width - 1) / 2
+	return complex(signed_gain * math.cos(phase), signed_gain * math.sin(phase))
+
+
+def _is_exact_response_root(width: int, frequency: Fraction) -> bool:
+	return width > 1 and any(frequency == Fraction(j, width) for j in range(1, width // 2 + 1))
+
+
+def _validate_frequency_reference(width: int, frequency: Fraction,
+								  direct: complex, geometric: complex) -> tuple[complex, float, bool]:
+	root = _is_exact_response_root(width, frequency)
+	exact_response = complex(0.0, 0.0) if root else geometric
+	residual = max(abs(direct - exact_response), abs(geometric - exact_response)) if root else abs(direct - geometric)
+	if not all(math.isfinite(value) for value in (direct.real, direct.imag, geometric.real, geometric.imag, residual)):
+		raise ValueError("frequency response validation encountered a non-finite value")
+	if abs(direct - exact_response) > FREQUENCY_TOLERANCE or abs(geometric - exact_response) > FREQUENCY_TOLERANCE:
+		raise ValueError(f"independent frequency response mismatch m={width} f={frequency}")
+	return exact_response, residual, root
+
+
+def _frequency_response(width: int, frequency: float, *, exact_root: bool = False) -> tuple[complex, str, str, float | None, str]:
+	if frequency == 0:
+		return complex(1.0, 0.0), "defined-dc-limit", "defined-dc-limit", (width - 1) / 2, "continuous-limit"
+	if exact_root:
+		return complex(0.0, 0.0), "zero-amplitude-phase-unavailable", "zero-amplitude-delay-unavailable", None, "exact-zero"
+	response = _geometric_sma_response(width, frequency)
+	phase_factor = math.sin(width * math.pi * frequency) / math.sin(math.pi * frequency)
 	if phase_factor > 0:
 		return response, "principal-phase", "linear-phase-branch", (width - 1) / 2, "positive-sinc-branch"
 	return response, "principal-phase", "phase-branch-reversal", None, "negative-sinc-branch"
 
 
 def _frequency_rows() -> tuple[list[dict], dict]:
-	grid = {j / 512 for j in range(257)}
-	roots = {j / m for m in (2, 3, 5) for j in range(1, (m // 2) + 1) if j / m <= 0.5}
-	controls = {1 / 20, 1 / 18, 1 / 7, 1 / 16, 1 / 2}
-	frequencies = sorted(grid | roots | controls)
-	rows, check_errors = [], []
+	grid = {Fraction(j, 512) for j in range(257)}
+	roots = {Fraction(j, m) for m in (2, 3, 5) for j in range(1, m // 2 + 1) if Fraction(j, m) <= Fraction(1, 2)}
+	controls = {Fraction(1, period) for period in (20, 18, 7, 16, 2)}
+	frequencies = {}
+	for exact_frequency in sorted(grid | roots | controls):
+		frequency = float(exact_frequency)
+		if frequency in frequencies and frequencies[frequency] != exact_frequency:
+			raise ValueError("frequency grid contains colliding rational coordinates")
+		frequencies[frequency] = exact_frequency
+	rows = []
+	positive_branches = negative_branches = conjugate_checks = nyquist_checks = 0
 	for width in (1, 2, 3, 5):
-		for frequency in frequencies:
-			response, phase_status, delay_status, delay, branch = _frequency_response(width, frequency)
-			amplitude = abs(response)
-			root = width > 1 and frequency > 0 and abs(math.sin(width * math.pi * frequency)) <= 1e-12
+		for frequency, exact_frequency in sorted(frequencies.items()):
+			direct = _direct_sma_response(width, frequency)
+			geometric = _geometric_sma_response(width, frequency)
+			response, residual, root = _validate_frequency_reference(width, exact_frequency, direct, geometric)
+			response, phase_status, delay_status, delay, _ = _frequency_response(width, frequency, exact_root=root)
+			amplitude = 0.0 if root else abs(geometric)
+			if abs(abs(response) - amplitude) > FREQUENCY_TOLERANCE:
+				raise ValueError(f"frequency response magnitude mismatch m={width} f={exact_frequency}")
+			if root and (response != 0j or amplitude != 0.0 or phase_status != "zero-amplitude-phase-unavailable" or delay_status != "zero-amplitude-delay-unavailable" or delay is not None):
+				raise ValueError("exact response root was not canonically represented")
+			if exact_frequency == 0 and (response != 1 + 0j or delay != (width - 1) / 2):
+				raise ValueError(f"DC limit mismatch m={width}")
+			if width == 1 and response != 1 + 0j:
+				raise ValueError("Identity response is not unity")
+			if exact_frequency == Fraction(1, 2):
+				expected_nyquist = 0.0 if width % 2 == 0 else 1.0 / width
+				if abs(response.real - expected_nyquist) > FREQUENCY_TOLERANCE or abs(response.imag) > FREQUENCY_TOLERANCE:
+					raise ValueError(f"Nyquist response mismatch m={width}")
+				nyquist_checks += 1
+			if exact_frequency > 0 and not root:
+				sinc_sign = math.sin(width * math.pi * frequency) / math.sin(math.pi * frequency)
+				if (delay_status == "linear-phase-branch") != (sinc_sign > 0):
+					raise ValueError("phase-delay branch does not match signed sinc response")
+				positive_branches += sinc_sign > 0
+				negative_branches += sinc_sign < 0
+			negative_geometric = _geometric_sma_response(width, -frequency)
+			if abs(negative_geometric - geometric.conjugate()) > FREQUENCY_TOLERANCE or abs(abs(negative_geometric) - amplitude) > FREQUENCY_TOLERANCE:
+				raise ValueError("frequency response violates conjugate symmetry")
+			conjugate_checks += 1
+			phase = NULL if root else _number(math.atan2(response.imag, response.real))
 			rows.append({"widthObservations": str(width), "angularFrequencyRadiansPerObservation": _number(2 * math.pi * frequency),
 				"cyclesPerObservation": _number(frequency),
-				"gridKind": "grid+exact-root+control" if frequency in grid and (frequency in roots or frequency in controls) else
-					("grid" if frequency in grid else ("exact-root" if frequency in roots else "frozen-control")),
+				"gridKind": "grid+exact-root+control" if exact_frequency in grid and (exact_frequency in roots or exact_frequency in controls) else
+					("grid" if exact_frequency in grid else ("exact-root" if exact_frequency in roots else "frozen-control")),
 				"realGain": _number(response.real), "imaginaryGain": _number(response.imag),
 				"amplitude": _number(amplitude), "signedRealGain": _number(response.real),
-				"phaseRadians": NULL if amplitude <= 1e-12 else _number(math.atan2(response.imag, response.real)),
+				"numericalVerificationResidual": _number(residual), "phaseRadians": phase,
 				"phaseStatus": phase_status, "phaseDelayObservations": NULL if delay is None else _number(delay),
 				"phaseDelayStatus": delay_status, "zeroResponse": str(root).lower(),
-				"nyquist": str(abs(frequency - 0.5) <= 1e-15).lower(), "sourceExtractionIdentity": "analytic-known-formula"})
-			closed = complex(sum(math.cos(-2 * math.pi * frequency * k) for k in range(width)) / width,
-					sum(math.sin(-2 * math.pi * frequency * k) for k in range(width)) / width)
-			if abs(closed - response) > 1e-12 or not math.isfinite(amplitude):
-				check_errors.append(f"closed-form mismatch m={width} f={frequency}")
-			if frequency == 0 and (abs(response - 1) > 1e-12 or delay != (width - 1) / 2):
-				check_errors.append(f"DC limit mismatch m={width}")
-			if root and amplitude > 1e-12:
-				check_errors.append(f"zero-frequency response not zero m={width} f={frequency}")
-			if width == 1 and (abs(response - 1) > 1e-12):
-				check_errors.append("Identity response is not unity")
-	return rows, {"frequencyRows": len(rows), "closedFormChecks": len(rows), "dcChecks": 4,
-		"exactRootChecks": sum(1 for row in rows if row["zeroResponse"] == "true"),
-		"identityChecks": sum(1 for row in rows if row["widthObservations"] == "1"), "unexpected": check_errors}
+				"nyquist": str(exact_frequency == Fraction(1, 2)).lower(), "sourceExtractionIdentity": "analytic-known-formula"})
+	return rows, {"frequencyRows": len(rows), "closedFormChecks": len(rows), "complexResponseChecks": len(rows),
+		"magnitudeChecks": len(rows), "dcChecks": 4, "exactRootChecks": sum(row["zeroResponse"] == "true" for row in rows),
+		"identityChecks": sum(row["widthObservations"] == "1" for row in rows),
+		"conjugateSymmetryChecks": conjugate_checks, "positiveSincBranchChecks": positive_branches,
+		"negativeSincBranchChecks": negative_branches, "nyquistChecks": nyquist_checks, "unexpected": []}
 
 
 def _control_rows(cp2_1_package: Path, cp2_3_package: Path) -> tuple[list[dict], dict]:
@@ -380,17 +437,24 @@ def _control_rows(cp2_1_package: Path, cp2_3_package: Path) -> tuple[list[dict],
 					finite[key]["differenceMin"] = min(finite[key].get("differenceMin", value), value)
 					finite[key]["differenceMax"] = max(finite[key].get("differenceMax", value), value)
 	rows = []
+	control_exact_root_checks = 0
 	for family, component, period, amplitude in controls:
-		frequency = 1 / period
+		exact_frequency = Fraction(1, period)
+		frequency = float(exact_frequency)
 		for transform, width in WIDTHS.items():
-			response, phase_status, delay_status, delay, _ = _frequency_response(width, frequency)
+			direct = _direct_sma_response(width, frequency)
+			geometric = _geometric_sma_response(width, frequency)
+			response, residual, exact_root = _validate_frequency_reference(width, exact_frequency, direct, geometric)
+			response, phase_status, delay_status, delay, _ = _frequency_response(width, frequency, exact_root=exact_root)
+			control_exact_root_checks += exact_root
 			rows.append({"recordType": "ideal-control", "fixtureId": family, "component": component,
 				"periodObservations": str(period), "cyclesPerObservation": _number(frequency),
 				"angularFrequencyRadiansPerObservation": _number(2 * math.pi * frequency),
 				"inputAmplitude": _number(amplitude), "transformationIdentifier": transform,
 				"widthObservations": str(width), "idealRealGain": _number(response.real),
-				"idealImaginaryGain": _number(response.imag), "idealAmplitude": _number(abs(response) * amplitude),
-				"idealPhaseRadians": NULL if abs(response) <= 1e-12 else _number(math.atan2(response.imag, response.real)),
+				"idealImaginaryGain": _number(response.imag), "idealAmplitude": _number(0.0 if exact_root else abs(geometric) * amplitude),
+				"idealNumericalVerificationResidual": _number(residual),
+				"idealPhaseRadians": NULL if exact_root else _number(math.atan2(response.imag, response.real)),
 				"idealPhaseDelayObservations": NULL if delay is None else _number(delay),
 				"idealPhaseStatus": phase_status, "phaseDelayStatus": delay_status,
 				"acceptedFiniteSourceTable": "CP2.1 or CP2.3 finite control tables",
@@ -410,7 +474,8 @@ def _control_rows(cp2_1_package: Path, cp2_3_package: Path) -> tuple[list[dict],
 			"acceptedFiniteDifferenceRange": canonical_json({name: _number(value) for name, value in summary.items() if name in ("differenceMin", "differenceMax")}),
 			"acceptedFiniteEvidenceQualification": "Previously accepted rounded/mapped finite-window checks; not an FFT or an isolated component spectral estimate. CP2.3 decomposition rows test component-sum reconstruction."})
 	return rows, {"finiteControlSourceRows": finite_source_rows,
-		"finiteControlEvaluated": finite_evaluated, "unexpectedFiniteControl": 0}
+		"finiteControlEvaluated": finite_evaluated, "unexpectedFiniteControl": 0,
+		"controlExactRootChecks": control_exact_root_checks}
 
 
 def _load_primary_membership(path: Path) -> dict[tuple[str, str, str, str], dict]:
@@ -830,6 +895,48 @@ def _git(command: list[str]) -> str:
 	return result.stdout.strip()
 
 
+def _historical_implementation_file_identity(revision: str, relative_path: str) -> tuple[str, int]:
+	try:
+		blob = subprocess.run(["git", "show", f"{revision}:{relative_path}"], cwd=REPO_ROOT,
+			check=True, capture_output=True).stdout
+		attributes = _git(["check-attr", f"--source={revision}", "text", "eol", "--", relative_path]).splitlines()
+	except subprocess.CalledProcessError as error:
+		raise ValueError(f"CP2.4 historical implementation revision/file is unavailable: {relative_path}") from error
+	values = {line.rsplit(": ", 1)[0].split(": ")[-1]: line.rsplit(": ", 1)[-1] for line in attributes}
+	if values.get("text") != "set" or values.get("eol") != "crlf":
+		raise ValueError(f"CP2.4 historical implementation lacks canonical CRLF attributes: {relative_path}")
+	if blob.startswith(b"\xef\xbb\xbf") or b"\r" in blob:
+		raise ValueError(f"CP2.4 historical implementation blob is not canonical UTF-8/LF: {relative_path}")
+	try:
+		blob.decode("utf-8", errors="strict")
+	except UnicodeDecodeError as error:
+		raise ValueError(f"CP2.4 historical implementation is not UTF-8: {relative_path}") from error
+	canonical_checkout = blob.replace(b"\n", b"\r\n")
+	return hashlib.sha256(canonical_checkout).hexdigest(), len(canonical_checkout)
+
+
+def _verify_historical_implementation(implementation: dict, expected_paths: set[str]) -> None:
+	revision = implementation["revision"]
+	try:
+		_git(["cat-file", "-e", f"{revision}^{{commit}}"])
+	except subprocess.CalledProcessError as error:
+		raise ValueError("CP2.4 implementation provenance revision is not present in repository history") from error
+	files = implementation["files"]
+	if not isinstance(files, list) or len(files) != len(expected_paths):
+		raise ValueError("CP2.4 historical implementation file inventory is incomplete")
+	seen = set()
+	for item in files:
+		item = _require_keys(item, {"path", "sha256", "bytes"}, "implementation file")
+		path = item["path"]
+		if path not in expected_paths or path in seen or not _is_sha256(item["sha256"]) or type(item["bytes"]) is not int or item["bytes"] <= 0:
+			raise ValueError("CP2.4 historical implementation file association is invalid")
+		if _historical_implementation_file_identity(revision, path) != (item["sha256"], item["bytes"]):
+			raise ValueError(f"CP2.4 historical implementation file identity mismatch: {path}")
+		seen.add(path)
+	if seen != expected_paths:
+		raise ValueError("CP2.4 historical implementation does not bind every required file")
+
+
 def _implementation_provenance() -> dict:
 	paths = ("Aetherion/research/cp2_4/analysis.py", "Aetherion/research/cp2_4/analysis_schema.v1.json",
 		"Aetherion/research/cp2_4/analysis_tests.py")
@@ -857,7 +964,26 @@ def _expectations_identity() -> dict:
 	return {"path": EXPECTATIONS_PATH, "revision": revision, "sha256": digest, "bytes": size}
 
 
-def _verify_recorded_gate(gates: dict) -> None:
+def _validate_recorded_source_associations(source_evidence: dict, associations: dict) -> None:
+	associations = _require_keys(associations,
+		{"verificationMode", "cp2_3Manifest", "d01D10Manifest", "d11Manifest"}, "source manifest associations")
+	if associations["verificationMode"] != "freshly-verified-during-build":
+		raise ValueError("CP2.4 source manifest associations lack fresh build-time verification provenance")
+	cp2_3 = _require_keys(associations["cp2_3Manifest"], {"status", "identity", "sha256", "bytes"}, "CP2.3 manifest association")
+	d01 = _require_keys(associations["d01D10Manifest"], {"status", "identity", "path", "sha256", "bytes"}, "D01-D10 manifest association")
+	d11 = _require_keys(associations["d11Manifest"], {"status", "identity", "path", "sha256", "bytes"}, "D11 manifest association")
+	if cp2_3 != {"status": "verified-pinned-accepted-manifest", "identity": CP2_3_IDENTITY,
+		"sha256": CP2_3_MANIFEST_SHA256, "bytes": source_evidence["cp2_3Manifest"]["bytes"]} or \
+	   cp2_3["bytes"] != source_evidence["cp2_3Manifest"]["bytes"]:
+		raise ValueError("CP2.4 CP2.3 source manifest association differs from its pinned accepted identity")
+	if d01 != {"status": "verified-by-fresh-D01-gate-and-D11-cross-manifest-digest",
+		"identity": ORIGINAL_IDENTITY, **source_evidence["d01D10Manifest"]} or \
+	   d11 != {"status": "verified-by-fresh-accepted-complete-D11-gate;raw-digest-recorded-not-independently-pinned",
+		"identity": D11_IDENTITY, **source_evidence["d11Manifest"]}:
+		raise ValueError("CP2.4 extraction source manifest associations differ from freshly verified identities")
+
+
+def _verify_recorded_gate(gates: dict, source_evidence: dict) -> None:
 	if not isinstance(gates, dict) or gates.get("freshPrerequisiteVerificationPerformed") is not True or gates.get("prerequisiteVerificationMode") != "freshly-executed-and-recorded":
 		raise ValueError("CP2.4 manifest does not record freshly executed prerequisite verification")
 	if gates.get("d01D10Identity") != ORIGINAL_IDENTITY or gates.get("d11Identity") != D11_IDENTITY:
@@ -878,6 +1004,7 @@ def _verify_recorded_gate(gates: dict) -> None:
 	   cp2_3.get("acceptedComplete") is not True or \
 	   cp2_3.get("repositoryReportCopyVerified") is not True:
 		raise ValueError("CP2.4 recorded pinned CP2.3 report-associated verification is incomplete")
+	_validate_recorded_source_associations(source_evidence, gates.get("sourceManifestAssociations"))
 
 
 def _report_text(identity: str, totals: dict, gate: dict, checks: dict, table_rows: dict,
@@ -917,7 +1044,7 @@ The 16,560 accepted D02 configuration mappings are retained individually. Schedu
 
 ## Analytical frequency-response reference
 
-For observation-index frequency `f` cycles/observation, `H_m(f)=(1/m)Σ[k=0..m−1]exp(−i2πfk)`. The table evaluates Identity and trailing SMA widths 2, 3 and 5 on the predeclared `j/512` grid, exact roots, Nyquist, and frozen periodic control frequencies. It records real/imaginary response, magnitude, phase and phase-delay status. DC is the continuous unit-gain limit; phase is unavailable at exact response zeros. Signed real gain prevents a magnitude-only display from hiding sign reversals. The chart is ideal analytical response, not an FFT result.
+For observation-index frequency `f` cycles/observation, `H_m(f)=exp(−iπf(m−1)) sin(πmf)/(m sin(πf))`, with the continuous DC limit. This geometric-series closed form is independently compared with direct finite summation for complex response and magnitude, conjugate symmetry, Nyquist, and both signed-sinc branches; the frozen tolerance remains `1e-12`. Exact roots are selected from rational grid coordinates, validated against both floating calculations, and serialized as exact zero complex gain/amplitude. The separate `numericalVerificationResidual` records the floating residual from that exact value at roots (or direct-sum versus closed-form error elsewhere); it is not the ideal gain. Phase and delay are unavailable at exact roots. The chart is ideal analytical response, not an FFT result.
 
 `frozen_control_response.csv.gz` separates exact ideal component controls from already accepted finite-window checks. CP2.1 checks for L04–L06 and CP2.3 component-decomposition checks for L10–L12 are rounded/mapped finite-support evidence; CP2.3 decomposition checks concern component-sum reconstruction, not an isolated spectral estimate. The ideal response must not be conflated with those finite-window records. All **{checks['finiteControlEvaluated']:,}** selected historical finite-control operand/decomposition checks reconcile within their unchanged accepted tolerances. Analytical checks evaluated **{checks['closedFormChecks']}** response cells, **{checks['dcChecks']}** DC limits, and **{checks['exactRootChecks']}** exact-zero cells; unexpected checks: **{len(checks['unexpected']) + checks['unexpectedFiniteControl']}**.
 
@@ -945,14 +1072,48 @@ def _write_report(path: Path, text: str) -> None:
 	path.write_bytes(data)
 
 
-def _manifest_source(inputs: dict[str, Path], d11_path: Path, cp2_3_package: Path) -> dict:
+def _manifest_source(d01_manifest: Path, d11_manifest: Path, cp2_3_manifest: Path) -> dict:
 	result = {}
-	for label, path in (("d01D10Manifest", inputs["D01"].parent / "extraction_manifest.v1.json"),
-		("d11Manifest", d11_path.parent / "c03_agreement_manifest.v1.json"),
-		("cp2_3Manifest", cp2_3_package / "analysis_manifest.v1.json")):
+	for label, path in (("d01D10Manifest", d01_manifest), ("d11Manifest", d11_manifest), ("cp2_3Manifest", cp2_3_manifest)):
 		digest, size = sha256_file(path)
 		result[label] = {"path": path.name, "sha256": digest, "bytes": size}
 	return result
+
+
+def _verify_source_manifest_associations(source_evidence: dict, d01_manifest: Path, d11_manifest: Path,
+										 cp2_3_manifest: Path, prerequisite_result: dict,
+										 cp2_3_verification: dict) -> dict:
+	for label, path in (("d01D10Manifest", d01_manifest), ("d11Manifest", d11_manifest), ("cp2_3Manifest", cp2_3_manifest)):
+		if sha256_file(path) != (source_evidence[label]["sha256"], source_evidence[label]["bytes"]):
+			raise ValueError(f"CP2.4 {label} source manifest changed during verification")
+	cp2_3_hash, cp2_3_bytes = sha256_file(cp2_3_manifest)
+	if cp2_3_hash != CP2_3_MANIFEST_SHA256 or cp2_3_verification.get("analysisIdentity") != CP2_3_IDENTITY or \
+	   cp2_3_verification.get("manifestSha256") != CP2_3_MANIFEST_SHA256 or \
+	   cp2_3_verification.get("acceptedComplete") is not True or \
+	   cp2_3_verification.get("repositoryReportCopyVerified") is not True:
+		raise ValueError("CP2.4 CP2.3 source-evidence manifest is not the pinned accepted report-associated package")
+	d01_data = json.loads(d01_manifest.read_text(encoding="utf-8"))
+	d11_data = json.loads(d11_manifest.read_text(encoding="utf-8"))
+	if d01_data.get("extractionIdentity") != ORIGINAL_IDENTITY:
+		raise ValueError("CP2.4 D01-D10 source manifest identity differs from the accepted extraction")
+	if d11_data.get("agreementExtractionIdentity") != D11_IDENTITY or d11_data.get("originalExtractionIdentity") != ORIGINAL_IDENTITY:
+		raise ValueError("CP2.4 D11 source manifest identities differ from accepted extraction identities")
+	if d11_data.get("originalExternalManifestSha256") != source_evidence["d01D10Manifest"]["sha256"]:
+		raise ValueError("CP2.4 D11 source manifest does not bind the accepted D01-D10 manifest digest")
+	d01_gate, d11_gate = prerequisite_result.get("d01", {}), prerequisite_result.get("d11", {})
+	if d01_gate.get("verifiedExtractionIdentity") != ORIGINAL_IDENTITY or d01_gate.get("readOnly") is not True or \
+	   d11_gate.get("agreementExtractionIdentity") != D11_IDENTITY or d11_gate.get("acceptedComplete") is not True or \
+	   d11_gate.get("readOnly") is not True:
+		raise ValueError("CP2.4 source manifest identities lack the required freshly verified prerequisite gates")
+	return {
+		"verificationMode": "freshly-verified-during-build",
+		"cp2_3Manifest": {"status": "verified-pinned-accepted-manifest", "identity": CP2_3_IDENTITY,
+			"sha256": cp2_3_hash, "bytes": cp2_3_bytes},
+		"d01D10Manifest": {"status": "verified-by-fresh-D01-gate-and-D11-cross-manifest-digest",
+			"identity": ORIGINAL_IDENTITY, **source_evidence["d01D10Manifest"]},
+		"d11Manifest": {"status": "verified-by-fresh-accepted-complete-D11-gate;raw-digest-recorded-not-independently-pinned",
+			"identity": D11_IDENTITY, **source_evidence["d11Manifest"]},
+	}
 
 
 def _build_prerequisites(args) -> dict:
@@ -963,6 +1124,11 @@ def _build_prerequisites(args) -> dict:
 		args.source_fixtures, args.cp2_1_package, args.cp2_1_r1_package, args.cp2_2_package,
 		args.cp2_2_r1_package, args.cp2_1_r1_report_copy, args.cp2_2_report_copy, args.cp2_2_r1_report_copy)
 	result["cp2_3Verification"] = cp2_3
+	source_paths = (args.original_output / "extraction_manifest.v1.json",
+		args.d11_output / "c03_agreement_manifest.v1.json", args.cp2_3_package / "analysis_manifest.v1.json")
+	result["sourceEvidence"] = _manifest_source(*source_paths)
+	result["sourceManifestAssociations"] = _verify_source_manifest_associations(result["sourceEvidence"],
+		*source_paths, result, cp2_3)
 	return result
 
 
@@ -982,9 +1148,10 @@ def run_analysis(args) -> dict:
 		"cp2_2Identity": CP2_2_IDENTITY, "cp2_2R1Identity": CP2_2_R1_IDENTITY,
 		"cp2_3Identity": CP2_3_IDENTITY, "cp2_3ManifestSha256": CP2_3_MANIFEST_SHA256,
 		"cp2_3Verification": gates["cp2_3Verification"],
+		"sourceManifestAssociations": gates["sourceManifestAssociations"],
 		"verificationSeconds": gate_seconds, "inventoryTotals": dict(EXPECTED_TOTALS),
 		"prerequisiteVerifierResult": {key: value for key, value in gates.items() if key != "cp2_3Verification"}}
-	_verify_recorded_gate(gate_record)
+	_verify_recorded_gate(gate_record, gates["sourceEvidence"])
 	inputs = {key: args.original_output / filename for key, filename in TABLES.items()}
 	d11_path = args.d11_output / D11_FILE
 	for path in (*inputs.values(), d11_path):
@@ -1017,7 +1184,7 @@ def run_analysis(args) -> dict:
 			"acceptedInputs": {**ACCEPTED_INPUT_IDENTITIES, "verification": gate_record},
 			"selectedExperimentInventory": scope_rows,
 			"selectedExperimentInventorySha256": hashlib.sha256(canonical_json(scope_rows).encode("utf-8")).hexdigest(),
-			"sourceEvidence": _manifest_source(inputs, d11_path, args.cp2_3_package),
+			"sourceEvidence": gates["sourceEvidence"],
 			"selectedSourceIdentities": selected_sources,
 			"selection": {"fixtures": list(FIXTURES), "variants": list(VARIANTS), "windows": list(WINDOWS),
 				"transformations": list(TRANSFORMS), "originRule": "all accepted rows for all 23 scheduled origins; no new numerical production execution",
@@ -1082,22 +1249,11 @@ def _verify_package(directory: Path, report_copy: Path | None = None, report_ass
 	for key, expected in ACCEPTED_INPUT_IDENTITIES.items():
 		if accepted[key] != expected:
 			raise ValueError(f"CP2.4 accepted input identity differs: {key}")
-	_verify_recorded_gate(accepted["verification"])
 	implementation = _require_keys(material["implementation"], {"revision", "branch", "workingTree", "expectationsRevision", "files", "pythonVersion", "platform"}, "implementation provenance")
 	if not isinstance(implementation["revision"], str) or len(implementation["revision"]) != 40 or any(c not in "0123456789abcdef" for c in implementation["revision"]) or implementation["branch"] != "draft/A2.1.2.2a.3.3-CP2.4" or implementation["workingTree"] != "clean" or implementation["expectationsRevision"] != EXPECTATIONS_REVISION or not implementation["pythonVersion"] or not implementation["platform"]:
 		raise ValueError("CP2.4 implementation provenance is malformed")
 	expected_files = {"Aetherion/research/cp2_4/analysis.py", "Aetherion/research/cp2_4/analysis_schema.v1.json", "Aetherion/research/cp2_4/analysis_tests.py"}
-	seen_files = set()
-	for item in implementation["files"]:
-		item = _require_keys(item, {"path", "sha256", "bytes"}, "implementation file")
-		if item["path"] not in expected_files or item["path"] in seen_files or not _is_sha256(item["sha256"]):
-			raise ValueError("CP2.4 implementation file provenance inventory is invalid")
-		seen_files.add(item["path"])
-		path = REPO_ROOT / PurePosixPath(item["path"])
-		if not path.is_file() or sha256_file(path) != (item["sha256"], item["bytes"]):
-			raise ValueError("CP2.4 implementation source digest/size mismatch")
-	if seen_files != expected_files:
-		raise ValueError("CP2.4 implementation file inventory is incomplete")
+	_verify_historical_implementation(implementation, expected_files)
 	schema_path = RESEARCH_DIR / "analysis_schema.v1.json"
 	if material["analysisSchema"] != {"path": schema_path.name, "sha256": sha256_file(schema_path)[0], "bytes": schema_path.stat().st_size}:
 		raise ValueError("CP2.4 analysis schema digest/size mismatch")
@@ -1125,6 +1281,7 @@ def _verify_package(directory: Path, report_copy: Path | None = None, report_ass
 		item = _require_keys(source_evidence[key], {"path", "sha256", "bytes"}, f"{key} source evidence")
 		if item["path"] != expected_path or not _is_sha256(item["sha256"]) or type(item["bytes"]) is not int or item["bytes"] <= 0:
 			raise ValueError(f"CP2.4 {key} source identity is invalid")
+	_verify_recorded_gate(accepted["verification"], source_evidence)
 	table_records = material["tables"]
 	if not isinstance(table_records, list) or any(not isinstance(item, dict) for item in table_records) or [item.get("path") for item in table_records] != list(TABLE_NAMES):
 		raise ValueError("CP2.4 table inventory is missing, duplicated, or out of schema order")
@@ -1156,7 +1313,7 @@ def _verify_package(directory: Path, report_copy: Path | None = None, report_ass
 			for row in reader:
 				row_count += 1
 				if name == "ideal_frequency_response.csv.gz":
-					for field in ("realGain", "imaginaryGain", "amplitude", "signedRealGain"):
+					for field in ("realGain", "imaginaryGain", "amplitude", "signedRealGain", "numericalVerificationResidual"):
 						if not math.isfinite(float(row[field])):
 							raise ValueError("CP2.4 frequency response has a non-finite value")
 		if row_count != item["rowCount"]:
@@ -1206,17 +1363,26 @@ def _verify_package(directory: Path, report_copy: Path | None = None, report_ass
 	if material["reconciliationTotals"] != totals or manifest.get("reconciliationTotals") not in (None, totals):
 		raise ValueError("CP2.4 reconciliation totals do not match emitted scope rows")
 	checks = material["analyticalChecks"]
-	if not isinstance(checks, dict) or checks.get("unexpected") != 0 or checks.get("unexpectedFiniteControl") != 0 or checks.get("finiteControlEvaluated") != checks.get("finiteControlSourceRows") or checks.get("finiteControlEvaluated", 0) <= 0 or checks.get("closedFormChecks") != checks.get("frequencyRows") or checks.get("dcChecks") != 4 or checks.get("D02ConfigurationRows") != EXPECTED_TOTALS["configurationSlots"] or checks.get("D08AggregateRows") != EXPECTED_TOTALS["aggregateRecords"] or checks.get("D08AAssociationRows") != EXPECTED_TOTALS["aggregateOriginAssociations"]:
+	if not isinstance(checks, dict) or checks.get("unexpected") != 0 or checks.get("unexpectedFiniteControl") != 0 or checks.get("finiteControlEvaluated") != checks.get("finiteControlSourceRows") or checks.get("finiteControlEvaluated", 0) <= 0 or checks.get("closedFormChecks") != checks.get("frequencyRows") or checks.get("complexResponseChecks") != checks.get("frequencyRows") or checks.get("magnitudeChecks") != checks.get("frequencyRows") or checks.get("conjugateSymmetryChecks") != checks.get("frequencyRows") or checks.get("dcChecks") != 4 or checks.get("nyquistChecks") != 4 or checks.get("positiveSincBranchChecks", 0) <= 0 or checks.get("negativeSincBranchChecks", 0) <= 0 or checks.get("D02ConfigurationRows") != EXPECTED_TOTALS["configurationSlots"] or checks.get("D08AggregateRows") != EXPECTED_TOTALS["aggregateRecords"] or checks.get("D08AAssociationRows") != EXPECTED_TOTALS["aggregateOriginAssociations"]:
 		raise ValueError("CP2.4 analytical checks or source reconciliation are invalid")
-	if checks.get("frequencyRows") != table_counts.get("ideal_frequency_response.csv.gz") or \
-	   checks.get("exactRootChecks") != _structure_checks["FrequencyZeroRows"] or \
-	   checks.get("identityChecks") != _structure_checks["IdentityFrequencyRows"] or \
-	   checks.get("D03ScalarRows") != table_counts.get("transformation_profiles.csv.gz") or \
-	   checks.get("C02Rows") != table_counts.get("C02_training_window_sensitivity.csv.gz") or \
-	   checks.get("C01ViewRows") != table_counts.get("C01_population_summary.csv.gz") or \
-	   checks.get("D06RowsSummarized") != _structure_checks["D06SourceRows"] or \
-	   checks.get("D11RowsSummarized") != _structure_checks["D11SourceRows"]:
-		raise ValueError("CP2.4 analytical check row counts differ from tables")
+	count_associations = {"frequencyRows": (checks.get("frequencyRows"), table_counts.get("ideal_frequency_response.csv.gz")),
+		"exactRootChecks": (checks.get("exactRootChecks"), _structure_checks["FrequencyZeroRows"]),
+		"controlExactRootChecks": (checks.get("controlExactRootChecks"), _structure_checks["ControlZeroRows"]),
+		"complexResponseChecks": (checks.get("complexResponseChecks"), _structure_checks["FrequencyRows"]),
+		"magnitudeChecks": (checks.get("magnitudeChecks"), _structure_checks["FrequencyRows"]),
+		"conjugateSymmetryChecks": (checks.get("conjugateSymmetryChecks"), _structure_checks["ConjugateSymmetryChecks"]),
+		"positiveSincBranchChecks": (checks.get("positiveSincBranchChecks"), _structure_checks["PositiveSincBranchChecks"]),
+		"negativeSincBranchChecks": (checks.get("negativeSincBranchChecks"), _structure_checks["NegativeSincBranchChecks"]),
+		"nyquistChecks": (checks.get("nyquistChecks"), _structure_checks["NyquistChecks"]),
+		"identityChecks": (checks.get("identityChecks"), _structure_checks["IdentityFrequencyRows"]),
+		"D03ScalarRows": (checks.get("D03ScalarRows"), table_counts.get("transformation_profiles.csv.gz")),
+		"C02Rows": (checks.get("C02Rows"), table_counts.get("C02_training_window_sensitivity.csv.gz")),
+		"C01ViewRows": (checks.get("C01ViewRows"), table_counts.get("C01_population_summary.csv.gz")),
+		"D06RowsSummarized": (checks.get("D06RowsSummarized"), _structure_checks["D06SourceRows"]),
+		"D11RowsSummarized": (checks.get("D11RowsSummarized"), _structure_checks["D11SourceRows"])}
+	count_mismatches = {name: values for name, values in count_associations.items() if values[0] != values[1]}
+	if count_mismatches:
+		raise ValueError(f"CP2.4 analytical check row counts differ from tables: {count_mismatches}")
 	report = _require_keys(manifest.get("report"), {"path", "sha256", "bytes", "copyRelativePath", "copySha256", "copyBytes", "scientificReportAssociation"}, "report association")
 	if report["path"] != REPORT_FILENAME or report["copyRelativePath"] != REPORT_COPY or report["scientificReportAssociation"] != identity or not _is_sha256(report["sha256"]):
 		raise ValueError("CP2.4 report path or identity association is invalid")
@@ -1241,6 +1407,7 @@ def _verify_package(directory: Path, report_copy: Path | None = None, report_ass
 		"packageIntegrity": "passed", "reportAssociated": report_associated,
 		"freshPrerequisiteVerificationPerformed": False,
 		"prerequisiteVerificationMode": "recorded-evidence-validated-not-rerun",
+		"sourceManifestAssociationMode": "recorded-associations-validated-not-rerun",
 		"tableCount": len(TABLE_NAMES), "chartCount": len(CHART_NAMES), "tableRows": table_counts,
 		"tableBytes": bytes_raw, "tableContentBytes": bytes_content, "chartBytes": chart_bytes}
 
@@ -1261,8 +1428,13 @@ def _verify_structural_tables(directory: Path) -> dict:
 	counts["FrequencyRows"] = len(observed_frequency)
 	counts["FrequencyZeroRows"] = sum(row["zeroResponse"] == "true" for row in observed_frequency)
 	counts["IdentityFrequencyRows"] = sum(row["widthObservations"] == "1" for row in observed_frequency)
+	counts["ConjugateSymmetryChecks"] = frequency_checks["conjugateSymmetryChecks"]
+	counts["PositiveSincBranchChecks"] = frequency_checks["positiveSincBranchChecks"]
+	counts["NegativeSincBranchChecks"] = frequency_checks["negativeSincBranchChecks"]
+	counts["NyquistChecks"] = frequency_checks["nyquistChecks"]
 	control_keys = set()
 	finite_coverage = set()
+	control_zero_rows = 0
 	with gzip.open(directory / "frozen_control_response.csv.gz", "rt", encoding="utf-8", newline="") as stream:
 		for row in csv.DictReader(stream):
 			if row["recordType"] == "ideal-control":
@@ -1283,16 +1455,25 @@ def _verify_structural_tables(directory: Path) -> dict:
 				period = int(row["periodObservations"])
 				if period != periods[(row["fixtureId"], row["component"])] or abs(float(row["inputAmplitude"]) - amplitudes[(row["fixtureId"], row["component"])]) > 1e-12:
 					raise ValueError("CP2.4 ideal control period or amplitude differs from its frozen component")
-				response, phase_status, delay_status, delay, _ = _frequency_response(WIDTHS[row["transformationIdentifier"]], 1 / period)
-				if abs(float(row["idealRealGain"]) - response.real) > 1e-12 or abs(float(row["idealImaginaryGain"]) - response.imag) > 1e-12 or abs(float(row["idealAmplitude"]) - abs(response) * float(row["inputAmplitude"])) > 1e-12:
-					raise ValueError("CP2.4 ideal control response does not reconcile to the frozen component")
-				if abs(response) <= 1e-12:
-					if row["idealPhaseRadians"] != NULL or row["idealPhaseDelayObservations"] != NULL:
-						raise ValueError("CP2.4 zero-response control has a defined phase or delay")
-				elif abs(float(row["idealPhaseRadians"]) - math.atan2(response.imag, response.real)) > 1e-12:
-					raise ValueError("CP2.4 ideal control phase differs from its complex response")
-				if row["idealPhaseStatus"] != phase_status or row["phaseDelayStatus"] != delay_status or (delay is not None and abs(float(row["idealPhaseDelayObservations"]) - delay) > 1e-12):
+				exact_frequency = Fraction(1, period)
+				frequency = float(exact_frequency)
+				width = WIDTHS[row["transformationIdentifier"]]
+				direct, geometric = _direct_sma_response(width, frequency), _geometric_sma_response(width, frequency)
+				response, residual, exact_root = _validate_frequency_reference(width, exact_frequency, direct, geometric)
+				response, phase_status, delay_status, delay, _ = _frequency_response(width, frequency, exact_root=exact_root)
+				expected_amplitude = 0.0 if exact_root else abs(geometric) * float(row["inputAmplitude"])
+				if row["idealRealGain"] != _number(response.real) or row["idealImaginaryGain"] != _number(response.imag) or row["idealAmplitude"] != _number(expected_amplitude):
+					raise ValueError(f"CP2.4 ideal control response does not reconcile for {row['fixtureId']} {row['component']} {row['transformationIdentifier']}: "
+						f"{row['idealRealGain']},{row['idealImaginaryGain']},{row['idealAmplitude']} != "
+						f"{_number(response.real)},{_number(response.imag)},{_number(expected_amplitude)}")
+				if row["idealNumericalVerificationResidual"] != _number(residual):
+					raise ValueError("CP2.4 ideal control numerical residual is inconsistent")
+				expected_phase = NULL if exact_root else _number(math.atan2(response.imag, response.real))
+				if row["idealPhaseRadians"] != expected_phase or row["idealPhaseDelayObservations"] != (NULL if delay is None else _number(delay)):
+					raise ValueError("CP2.4 ideal control phase or delay differs from its exact-root semantics")
+				if row["idealPhaseStatus"] != phase_status or row["phaseDelayStatus"] != delay_status:
 					raise ValueError("CP2.4 ideal control phase-delay status differs from the analytical response")
+				control_zero_rows += exact_root
 			elif row["recordType"] == "accepted-finite-window-summary":
 				if row["variantId"] not in VARIANTS or row["windowIdentifier"] not in WINDOWS or row["transformationIdentifier"] not in WIDTHS or int(row["acceptedFiniteRowCount"]) <= 0:
 					raise ValueError("CP2.4 finite-window control summary is incomplete")
@@ -1315,6 +1496,7 @@ def _verify_structural_tables(directory: Path) -> dict:
 		for variant in VARIANTS for window in WINDOWS for transform in TRANSFORMS}
 	if control_keys != expected_controls or finite_coverage != expected_finite_coverage:
 		raise ValueError("CP2.4 frozen analytical controls or accepted finite-window sources are incomplete")
+	counts["ControlZeroRows"] = control_zero_rows
 	configuration_keys = set()
 	for table_name in ("source_variant_sensitivity.csv.gz",):
 		with gzip.open(directory / table_name, "rt", encoding="utf-8", newline="") as stream:

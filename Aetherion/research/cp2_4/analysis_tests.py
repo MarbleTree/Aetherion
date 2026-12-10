@@ -7,9 +7,13 @@ import csv
 import gzip
 import hashlib
 import json
+import os
 import shutil
+import stat
+import subprocess
 import tempfile
 import unittest
+from fractions import Fraction
 from pathlib import Path
 from unittest import mock
 
@@ -31,6 +35,17 @@ class CP24PackageTests(unittest.TestCase):
 			destination = cls.repo_root / Path(relative)
 			destination.parent.mkdir(parents=True, exist_ok=True)
 			shutil.copyfile(cls.original_root / Path(relative), destination)
+		(cls.repo_root / ".gitattributes").write_text(
+			"* text=auto eol=lf\n"
+			"/Aetherion/research/cp2_4/*.py text eol=crlf\n"
+			"/Aetherion/research/cp2_4/*.json text eol=crlf\n", encoding="utf-8", newline="\n")
+		subprocess.run(["git", "init", "-q"], cwd=cls.repo_root, check=True)
+		subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=cls.repo_root, check=True)
+		subprocess.run(["git", "-c", "user.name=CP2.4 tests", "-c", "user.email=cp2.4-tests@example.invalid",
+			"add", "."], cwd=cls.repo_root, check=True)
+		subprocess.run(["git", "add", "--renormalize", "."], cwd=cls.repo_root, check=True)
+		subprocess.run(["git", "-c", "user.name=CP2.4 tests", "-c", "user.email=cp2.4-tests@example.invalid",
+			"commit", "-qm", "historical provenance fixture"], cwd=cls.repo_root, check=True)
 		cp24.REPO_ROOT = cls.repo_root
 		cls.base_package = cls.temp_root / "valid-package"
 		cls._write_valid_package(cls.base_package)
@@ -41,7 +56,10 @@ class CP24PackageTests(unittest.TestCase):
 	@classmethod
 	def tearDownClass(cls) -> None:
 		cp24.REPO_ROOT = cls.original_root
-		shutil.rmtree(cls.temp_root)
+		def remove_readonly(function, path, _error):
+			os.chmod(path, stat.S_IWRITE)
+			function(path)
+		shutil.rmtree(cls.temp_root, onerror=remove_readonly)
 
 	@classmethod
 	def _write_valid_package(cls, directory: Path) -> None:
@@ -62,10 +80,16 @@ class CP24PackageTests(unittest.TestCase):
 		material = {
 			"schema": cp24.SCHEMA, "schemaVersion": 1,
 			"candidateStatus": "candidate-not-architecturally-accepted",
-			"implementation": {"revision": "1" * 40, "branch": "draft/A2.1.2.2a.3.3-CP2.4", "workingTree": "clean",
+			"implementation": {"revision": subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.repo_root,
+				check=True, capture_output=True, text=True).stdout.strip(),
+				"branch": "draft/A2.1.2.2a.3.3-CP2.4", "workingTree": "clean",
 				"expectationsRevision": cp24.EXPECTATIONS_REVISION,
-				"files": [{"path": relative, "sha256": cp24.sha256_file(cls.repo_root / Path(relative))[0],
-					"bytes": cp24.sha256_file(cls.repo_root / Path(relative))[1]} for relative in (
+				"files": [{"path": relative, "sha256": cp24._historical_implementation_file_identity(
+						 subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.repo_root,
+							check=True, capture_output=True, text=True).stdout.strip(), relative)[0],
+					"bytes": cp24._historical_implementation_file_identity(
+						subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.repo_root,
+							check=True, capture_output=True, text=True).stdout.strip(), relative)[1]} for relative in (
 					"Aetherion/research/cp2_4/analysis.py", "Aetherion/research/cp2_4/analysis_schema.v1.json", "Aetherion/research/cp2_4/analysis_tests.py")],
 				"pythonVersion": "test", "platform": "test"},
 			"analysisSchema": {"path": schema_path.name, "sha256": cp24.sha256_file(schema_path)[0], "bytes": schema_path.stat().st_size},
@@ -74,9 +98,10 @@ class CP24PackageTests(unittest.TestCase):
 			"acceptedInputs": {**cp24.ACCEPTED_INPUT_IDENTITIES, "verification": {"test": True}},
 			"selectedExperimentInventory": scope,
 			"selectedExperimentInventorySha256": hashlib.sha256(cp24.canonical_json(scope).encode("utf-8")).hexdigest(),
-			"sourceEvidence": {key: {"path": file, "sha256": "a" * 64, "bytes": 1} for key, file in (
-				("d01D10Manifest", "extraction_manifest.v1.json"), ("d11Manifest", "c03_agreement_manifest.v1.json"),
-				("cp2_3Manifest", "analysis_manifest.v1.json"))},
+			"sourceEvidence": {
+				"d01D10Manifest": {"path": "extraction_manifest.v1.json", "sha256": "1" * 64, "bytes": 101},
+				"d11Manifest": {"path": "c03_agreement_manifest.v1.json", "sha256": "2" * 64, "bytes": 202},
+				"cp2_3Manifest": {"path": "analysis_manifest.v1.json", "sha256": cp24.CP2_3_MANIFEST_SHA256, "bytes": 303}},
 			"selectedSourceIdentities": selected_sources,
 			"selection": {"fixtures": list(cp24.FIXTURES), "variants": list(cp24.VARIANTS), "windows": list(cp24.WINDOWS),
 				"transformations": list(cp24.TRANSFORMS), "originRule": "all accepted rows for all 23 scheduled origins; no new numerical production execution",
@@ -86,7 +111,11 @@ class CP24PackageTests(unittest.TestCase):
 			"charts": [{"path": name, "sha256": cp24.sha256_file(directory / name)[0], "bytes": (directory / name).stat().st_size,
 				"environmentDependent": True, "sourceTables": list(cp24.CHART_SOURCES[name])} for name in cp24.CHART_NAMES],
 			"analyticalChecks": {"frequencyRows": 1052, "closedFormChecks": 1052, "dcChecks": 4, "exactRootChecks": 4,
-				"identityChecks": 263, "unexpected": 0, "D02ConfigurationRows": 16560, "D08AggregateRows": 84240,
+				"complexResponseChecks": 1052, "magnitudeChecks": 1052, "conjugateSymmetryChecks": 1052,
+				"nyquistChecks": 4,
+				"positiveSincBranchChecks": cp24._frequency_rows()[1]["positiveSincBranchChecks"],
+				"negativeSincBranchChecks": cp24._frequency_rows()[1]["negativeSincBranchChecks"],
+				"controlExactRootChecks": 1, "identityChecks": 263, "unexpected": 0, "D02ConfigurationRows": 16560, "D08AggregateRows": 84240,
 				"D08AAssociationRows": 1937520, "D03ScalarRows": 0, "C02Rows": 0, "C01ViewRows": 0,
 				"D06RowsSummarized": 0, "D11RowsSummarized": 1,
 				"finiteControlSourceRows": 1, "finiteControlEvaluated": 1, "unexpectedFiniteControl": 0},
@@ -169,14 +198,20 @@ class CP24PackageTests(unittest.TestCase):
 				("L06", "period-7 component", 7, 2.0), ("L10", "period-16 component", 16, 2.0),
 				("L11", "period-20 component", 20, 3.0), ("L12", "period-18 component", 18, 3.0)):
 				for transform, width in cp24.WIDTHS.items():
-					response, phase_status, delay_status, delay, _ = cp24._frequency_response(width, 1 / period)
+					exact_frequency = Fraction(1, period)
+					frequency = float(exact_frequency)
+					direct = cp24._direct_sma_response(width, frequency)
+					geometric = cp24._geometric_sma_response(width, frequency)
+					response, residual, exact_root = cp24._validate_frequency_reference(width, exact_frequency, direct, geometric)
+					response, phase_status, delay_status, delay, _ = cp24._frequency_response(width, frequency, exact_root=exact_root)
 					rows.append({"recordType": "ideal-control", "fixtureId": family, "component": component,
-						"periodObservations": str(period), "cyclesPerObservation": str(1 / period),
+						"periodObservations": str(period), "cyclesPerObservation": cp24._number(frequency),
 						"inputAmplitude": str(amplitude), "transformationIdentifier": transform, "widthObservations": str(width),
-						"idealRealGain": str(response.real), "idealImaginaryGain": str(response.imag),
-						"idealAmplitude": str(abs(response) * amplitude),
-						"idealPhaseRadians": str(__import__("math").atan2(response.imag, response.real)) if abs(response) > 1e-12 else cp24.NULL,
-						"idealPhaseDelayObservations": str(delay) if delay is not None else cp24.NULL,
+						"idealRealGain": cp24._number(response.real), "idealImaginaryGain": cp24._number(response.imag),
+						"idealAmplitude": cp24._number(0.0 if exact_root else abs(geometric) * amplitude),
+						"idealNumericalVerificationResidual": cp24._number(residual),
+						"idealPhaseRadians": cp24._number(__import__("math").atan2(response.imag, response.real)) if abs(response) > 1e-12 else cp24.NULL,
+						"idealPhaseDelayObservations": cp24._number(delay) if delay is not None else cp24.NULL,
 						"idealPhaseStatus": phase_status, "phaseDelayStatus": delay_status})
 			for family in ("L04", "L05", "L06", "L10", "L11", "L12"):
 				identity = cp24.CP2_1_IDENTITY if family in {"L04", "L05", "L06"} else cp24.CP2_3_IDENTITY
@@ -245,12 +280,128 @@ class CP24PackageTests(unittest.TestCase):
 	def _verify(self) -> dict:
 		return cp24._verify_package(self.package)
 
+	def _source_manifest_records(self):
+		source = {
+			"cp2_3Manifest": {"path": "analysis_manifest.v1.json", "sha256": cp24.CP2_3_MANIFEST_SHA256, "bytes": 303},
+			"d01D10Manifest": {"path": "extraction_manifest.v1.json", "sha256": "1" * 64, "bytes": 101},
+			"d11Manifest": {"path": "c03_agreement_manifest.v1.json", "sha256": "2" * 64, "bytes": 202}}
+		associations = {"verificationMode": "freshly-verified-during-build",
+			"cp2_3Manifest": {"status": "verified-pinned-accepted-manifest", "identity": cp24.CP2_3_IDENTITY,
+				"sha256": cp24.CP2_3_MANIFEST_SHA256, "bytes": 303},
+			"d01D10Manifest": {"status": "verified-by-fresh-D01-gate-and-D11-cross-manifest-digest",
+				"identity": cp24.ORIGINAL_IDENTITY, **source["d01D10Manifest"]},
+			"d11Manifest": {"status": "verified-by-fresh-accepted-complete-D11-gate;raw-digest-recorded-not-independently-pinned",
+				"identity": cp24.D11_IDENTITY, **source["d11Manifest"]}}
+		return source, associations
+
 	def test_package_only_verification_reports_recorded_not_fresh_gate(self) -> None:
 		result = self._verify()
 		self.assertEqual("passed", result["packageIntegrity"])
 		self.assertFalse(result["reportAssociated"])
 		self.assertFalse(result["freshPrerequisiteVerificationPerformed"])
 		self.assertEqual("recorded-evidence-validated-not-rerun", result["prerequisiteVerificationMode"])
+		self.assertEqual("recorded-associations-validated-not-rerun", result["sourceManifestAssociationMode"])
+
+	def test_closed_form_reference_rejects_deliberately_incorrect_responses(self) -> None:
+		frequency = Fraction(1, 7)
+		direct = cp24._direct_sma_response(5, float(frequency))
+		geometric = cp24._geometric_sma_response(5, float(frequency))
+		self.assertAlmostEqual(direct.real, geometric.real, delta=cp24.FREQUENCY_TOLERANCE)
+		self.assertAlmostEqual(direct.imag, geometric.imag, delta=cp24.FREQUENCY_TOLERANCE)
+		with self.assertRaisesRegex(ValueError, "independent frequency response mismatch"):
+			cp24._validate_frequency_reference(5, frequency, direct + 0.01, geometric)
+		with self.assertRaisesRegex(ValueError, "independent frequency response mismatch"):
+			cp24._validate_frequency_reference(5, frequency, direct, geometric - 0.01j)
+
+	def test_analytic_roots_dc_nyquist_symmetry_and_signed_branches(self) -> None:
+		rows, checks = cp24._frequency_rows()
+		for width, frequency in ((2, Fraction(1, 2)), (3, Fraction(1, 3)),
+			(5, Fraction(1, 5)), (5, Fraction(2, 5))):
+			row = next(row for row in rows if int(row["widthObservations"]) == width and
+				abs(float(row["cyclesPerObservation"]) - float(frequency)) < 1e-15)
+			self.assertEqual("0", row["realGain"])
+			self.assertEqual("0", row["imaginaryGain"])
+			self.assertEqual("0", row["amplitude"])
+			self.assertEqual("true", row["zeroResponse"])
+			self.assertGreaterEqual(float(row["numericalVerificationResidual"]), 0.0)
+			self.assertEqual(cp24.NULL, row["phaseRadians"])
+			self.assertEqual(cp24.NULL, row["phaseDelayObservations"])
+			self.assertEqual("zero-amplitude-phase-unavailable", row["phaseStatus"])
+			self.assertEqual("zero-amplitude-delay-unavailable", row["phaseDelayStatus"])
+		dc_root = Fraction(1, 3)
+		direct = cp24._direct_sma_response(3, float(dc_root))
+		geometric = cp24._geometric_sma_response(3, float(dc_root))
+		ideal, residual, exact_root = cp24._validate_frequency_reference(3, dc_root, direct, geometric)
+		self.assertTrue(exact_root)
+		self.assertEqual(0j, ideal)
+		self.assertEqual(max(abs(direct), abs(geometric)), residual)
+		self.assertGreater(residual, 0.0)
+		near_root = Fraction(1, 3) + Fraction(1, 10**14)
+		near_response = cp24._geometric_sma_response(3, float(near_root))
+		validated_near_response, _, near_is_root = cp24._validate_frequency_reference(3, near_root,
+			cp24._direct_sma_response(3, float(near_root)), near_response)
+		self.assertFalse(near_is_root)
+		self.assertNotEqual(0j, validated_near_response)
+		for width in (1, 2, 3, 5):
+			response, _, _, delay, _ = cp24._frequency_response(width, 0.0)
+			self.assertEqual(1 + 0j, response)
+			self.assertEqual((width - 1) / 2, delay)
+		positive, _, positive_status, delay, _ = cp24._frequency_response(5, 0.1)
+		negative, _, negative_status, negative_delay, _ = cp24._frequency_response(5, 0.3)
+		self.assertEqual("linear-phase-branch", positive_status)
+		self.assertEqual(2.0, delay)
+		self.assertEqual("phase-branch-reversal", negative_status)
+		self.assertIsNone(negative_delay)
+		self.assertAlmostEqual(positive.real, cp24._geometric_sma_response(5, -0.1).conjugate().real,
+			delta=cp24.FREQUENCY_TOLERANCE)
+		self.assertGreater(checks["positiveSincBranchChecks"], 0)
+		self.assertGreater(checks["negativeSincBranchChecks"], 0)
+		self.assertEqual(4, checks["nyquistChecks"])
+
+	def test_historical_provenance_survives_later_checkout_edits(self) -> None:
+		path = self.repo_root / "Aetherion" / "research" / "cp2_4" / "analysis.py"
+		original = path.read_bytes()
+		path.write_bytes(original + b"\n# later legitimate checkout edit\n")
+		try:
+			self.assertEqual("passed", self._verify()["packageIntegrity"])
+		finally:
+			path.write_bytes(original)
+
+	def test_historical_provenance_rejects_unavailable_revision_and_wrong_file_identity(self) -> None:
+		manifest = self._manifest()
+		manifest["identityMaterial"]["implementation"]["revision"] = "0" * 40
+		self._save(manifest)
+		with self.assertRaisesRegex(ValueError, "revision is not present"):
+			self._verify()
+		shutil.rmtree(self.package)
+		shutil.copytree(self.base_package, self.package)
+		manifest = self._manifest()
+		manifest["identityMaterial"]["implementation"]["files"][0]["sha256"] = hashlib.sha256(b"incorrect historical file").hexdigest()
+		self._save(manifest)
+		with self.assertRaisesRegex(ValueError, "historical implementation file identity mismatch"):
+			self._verify()
+
+	def test_recorded_source_manifest_associations_reject_well_formed_wrong_pins(self) -> None:
+		source = {
+			"cp2_3Manifest": {"path": "analysis_manifest.v1.json", "sha256": cp24.CP2_3_MANIFEST_SHA256, "bytes": 303},
+			"d01D10Manifest": {"path": "extraction_manifest.v1.json", "sha256": "1" * 64, "bytes": 101},
+			"d11Manifest": {"path": "c03_agreement_manifest.v1.json", "sha256": "2" * 64, "bytes": 202}}
+		associations = {"verificationMode": "freshly-verified-during-build",
+			"cp2_3Manifest": {"status": "verified-pinned-accepted-manifest", "identity": cp24.CP2_3_IDENTITY,
+				"sha256": cp24.CP2_3_MANIFEST_SHA256, "bytes": 303},
+			"d01D10Manifest": {"status": "verified-by-fresh-D01-gate-and-D11-cross-manifest-digest",
+				"identity": cp24.ORIGINAL_IDENTITY, **source["d01D10Manifest"]},
+			"d11Manifest": {"status": "verified-by-fresh-accepted-complete-D11-gate;raw-digest-recorded-not-independently-pinned",
+				"identity": cp24.D11_IDENTITY, **source["d11Manifest"]}}
+		cp24._validate_recorded_source_associations(source, associations)
+		for association, field, invalid in (("cp2_3Manifest", "sha256", "f" * 64),
+			("d01D10Manifest", "identity", cp24.ORIGINAL_IDENTITY.rsplit(":", 1)[0] + ":" + "f" * 64),
+			("d11Manifest", "identity", cp24.D11_IDENTITY.rsplit(":", 1)[0] + ":" + "f" * 64)):
+			with self.subTest(association=association):
+				bad = json.loads(json.dumps(associations))
+				bad[association][field] = invalid
+				with self.assertRaisesRegex(ValueError, "source manifest association"):
+					cp24._validate_recorded_source_associations(source, bad)
 
 	def test_complete_report_association_checks_exact_path_and_raw_bytes(self) -> None:
 		result = cp24._verify_package(self.package, self.report_copy, report_associated=True)
@@ -380,7 +531,7 @@ class CP24PackageTests(unittest.TestCase):
 			"prerequisiteVerificationMode": "recorded-evidence-validated-not-rerun"}
 		self.gate_patcher.stop()
 		with self.assertRaisesRegex(ValueError, "freshly executed prerequisite"):
-			cp24._verify_recorded_gate(gate)
+			cp24._verify_recorded_gate(gate, {})
 		self.gate_patcher.start()
 
 	def test_recorded_gate_validation_wraps_prerequisite_verifier_result(self) -> None:
@@ -397,10 +548,12 @@ class CP24PackageTests(unittest.TestCase):
 			"cp2_3Verification": {"analysisIdentity": cp24.CP2_3_IDENTITY,
 				"manifestSha256": cp24.CP2_3_MANIFEST_SHA256, "verificationMode": "accepted-complete",
 				"acceptedComplete": True, "repositoryReportCopyVerified": True}}
+		source_evidence, associations = self._source_manifest_records()
+		gate["sourceManifestAssociations"] = associations
 		self.gate_patcher.stop()
 		try:
 			with mock.patch.object(cp23, "_validate_recorded_prerequisite_verification") as validate:
-				cp24._verify_recorded_gate(gate)
+				cp24._verify_recorded_gate(gate, source_evidence)
 			validate.assert_called_once_with({"verification": result})
 		finally:
 			self.gate_patcher.start()
