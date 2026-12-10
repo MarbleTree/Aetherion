@@ -222,15 +222,25 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 		copy_path.write_bytes(report_bytes)
 		(package / "analysis_manifest.v1.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
 
+	def _verify_synthetic_package(self, package, report_copy=None, accepted_complete=False):
+		manifest_path = package / "analysis_manifest.v1.json"
+		manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+		return cp23._verify_package(package, report_copy, accepted_complete,
+			expected_identity=manifest["analysisIdentity"],
+			expected_manifest_sha256=hashlib.sha256(manifest_path.read_bytes()).hexdigest())
+
 	def test_package_only_and_accepted_complete_status_are_distinct(self):
 		root, package, report_copy = self._new_package()
-		package_result = cp23._verify_package(package)
+		package_result = self._verify_synthetic_package(package)
 		self.assertEqual(package_result["verificationMode"], "package-only")
 		self.assertFalse(package_result["acceptedComplete"])
 		self.assertFalse(package_result["repositoryReportCopyVerified"])
 		self.assertTrue(package_result["recordedPrerequisiteVerificationValidated"])
 		self.assertFalse(package_result["freshPrerequisiteVerificationPerformed"])
-		complete_result = cp23._verify_package(package, report_copy, accepted_complete=True)
+		self.assertEqual(package_result["identityVerification"], "accepted-package")
+		self.assertTrue(package_result["acceptedPackageIdentityPinned"])
+		self.assertTrue(package_result["acceptedManifestDigestPinned"])
+		complete_result = self._verify_synthetic_package(package, report_copy, accepted_complete=True)
 		self.assertEqual(complete_result["verificationMode"], "accepted-complete")
 		self.assertTrue(complete_result["acceptedComplete"])
 		self.assertTrue(complete_result["repositoryReportCopyVerified"])
@@ -239,7 +249,18 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 	def test_accepted_complete_requires_report_copy(self):
 		_, package, _ = self._new_package()
 		with self.assertRaisesRegex(ValueError, "requires the manifest-bound report copy"):
-			cp23._verify_package(package, accepted_complete=True)
+			self._verify_synthetic_package(package, accepted_complete=True)
+
+	def test_pinned_accepted_package_identity_and_manifest_digest_are_enforced(self):
+		_, package, _ = self._new_package()
+		manifest_path = package / "analysis_manifest.v1.json"
+		manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+		with self.assertRaisesRegex(ValueError, "accepted-package identity mismatch"):
+			cp23._verify_package(package, expected_identity=cp23.ACCEPTED_CP2_3_IDENTITY,
+				expected_manifest_sha256=None)
+		with self.assertRaisesRegex(ValueError, "accepted-package manifest SHA-256 mismatch"):
+			cp23._verify_package(package, expected_identity=manifest["analysisIdentity"],
+				expected_manifest_sha256=cp23.ACCEPTED_CP2_3_MANIFEST_SHA256)
 
 	def test_top_level_identity_must_match_identity_material(self):
 		_, package, _ = self._new_package()
@@ -248,7 +269,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 		manifest["acceptedInputs"]["cp2_1AnalysisIdentity"] = "inconsistent"
 		manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 		with self.assertRaisesRegex(ValueError, "top-level acceptedInputs differs"):
-			cp23._verify_package(package)
+			self._verify_synthetic_package(package)
 
 	def test_missing_or_malformed_identity_material_is_rejected(self):
 		for mutation in ("missing", "malformed"):
@@ -265,7 +286,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 					self._finalize_package(package, package.parent, manifest)
 					error = "selection contract fields are missing"
 				with self.assertRaisesRegex(ValueError, error):
-					cp23._verify_package(package)
+					self._verify_synthetic_package(package)
 
 	def test_missing_or_altered_report_copy_is_rejected(self):
 		for alter in ("missing", "altered"):
@@ -276,7 +297,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 				else:
 					report_copy.write_bytes(report_copy.read_bytes() + b"altered")
 				with self.assertRaisesRegex(ValueError, "report-copy raw-byte identity mismatch"):
-					cp23._verify_package(package, report_copy, accepted_complete=True)
+					self._verify_synthetic_package(package, report_copy, accepted_complete=True)
 
 	def test_incorrect_report_copy_association_is_rejected(self):
 		root, package, report_copy = self._new_package()
@@ -285,7 +306,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 		manifest["report"]["copyRelativePath"] = "Aetherion/docs/elsewhere.md"
 		manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 		with self.assertRaisesRegex(ValueError, "report associations are inconsistent"):
-			cp23._verify_package(package, report_copy, accepted_complete=True)
+			self._verify_synthetic_package(package, report_copy, accepted_complete=True)
 
 	def test_duplicate_table_and_chart_entries_are_rejected(self):
 		for inventory in ("tables", "charts"):
@@ -296,7 +317,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 				manifest["identityMaterial"][inventory].append(copy.deepcopy(manifest["identityMaterial"][inventory][0]))
 				self._finalize_package(package, package.parent, manifest)
 				with self.assertRaisesRegex(ValueError, "inventory is incomplete|inventory is missing, duplicated"):
-					cp23._verify_package(package)
+					self._verify_synthetic_package(package)
 
 	def test_missing_required_artifact_is_rejected(self):
 		_, package, _ = self._new_package()
@@ -305,7 +326,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 		manifest["identityMaterial"]["tables"].pop()
 		self._finalize_package(package, package.parent, manifest)
 		with self.assertRaisesRegex(ValueError, "table inventory is incomplete"):
-			cp23._verify_package(package)
+			self._verify_synthetic_package(package)
 
 	def test_invalid_table_path_and_header_are_rejected(self):
 		for mutation in ("path", "header"):
@@ -334,7 +355,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 					self._finalize_package(package, package.parent, manifest)
 					error = "table schema/header mismatch"
 				with self.assertRaisesRegex(ValueError, error):
-					cp23._verify_package(package)
+					self._verify_synthetic_package(package)
 
 	def test_invalid_chart_source_association_is_rejected(self):
 		_, package, _ = self._new_package()
@@ -343,7 +364,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 		manifest["identityMaterial"]["charts"][0]["sourceTables"] = ["missing.csv.gz"]
 		self._finalize_package(package, package.parent, manifest)
 		with self.assertRaisesRegex(ValueError, "chart source association"):
-			cp23._verify_package(package)
+			self._verify_synthetic_package(package)
 
 	def test_incorrect_artifact_digest_and_row_count_are_rejected(self):
 		for field, value, message in (("sha256", "0" * 64, "table raw digest/size mismatch"),
@@ -355,7 +376,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 				manifest["identityMaterial"]["tables"][0][field] = value
 				self._finalize_package(package, package.parent, manifest)
 				with self.assertRaisesRegex(ValueError, message):
-					cp23._verify_package(package)
+					self._verify_synthetic_package(package)
 
 	def test_missing_or_inconsistent_prerequisite_verification_is_rejected(self):
 		for mutation in ("missing", "inconsistent"):
@@ -369,7 +390,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 					manifest["identityMaterial"]["acceptedInputs"]["verification"]["d11"]["acceptedD06RowsReconciled"] = 0
 				self._finalize_package(package, package.parent, manifest)
 				with self.assertRaises(ValueError):
-					cp23._verify_package(package)
+					self._verify_synthetic_package(package)
 
 	def test_inconsistent_analytical_verification_summary_is_rejected(self):
 		_, package, _ = self._new_package()
@@ -378,7 +399,7 @@ class CP2ThreeVerifierTests(unittest.TestCase):
 		manifest["identityMaterial"]["analyticalChecks"]["unexpected"] = 1
 		self._finalize_package(package, package.parent, manifest)
 		with self.assertRaisesRegex(ValueError, "analytical verification summary differs"):
-			cp23._verify_package(package)
+			self._verify_synthetic_package(package)
 
 
 class CP2ThreeAnalysisTests(unittest.TestCase):

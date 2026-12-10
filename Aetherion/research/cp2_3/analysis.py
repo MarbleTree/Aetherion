@@ -32,6 +32,8 @@ EXPECTATIONS_PATH = "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_3/PREDECLARED_EXP
 EXPECTATIONS_REVISION = "cff0aa55bf0f86c650c5b86aad8031987c25abc8"
 SCHEMA = "aetherion.a2.long-history-cp2-3-mixed-irregular-manifest.v1"
 IDENTITY_SCHEMA = "aetherion.a2.long-history-cp2-3-mixed-irregular.v1"
+ACCEPTED_CP2_3_IDENTITY = "aetherion.a2.long-history-cp2-3-mixed-irregular.v1:d5468b79589d70571e23d56bf85b145a95f9b52a0cf8cbcc60f3993d628b870b"
+ACCEPTED_CP2_3_MANIFEST_SHA256 = "b5d856577d2f50183a5c2b307547860a7fde9b2a2175de2ca2cd7058dd8c535e"
 ORIGINAL_IDENTITY = "aetherion.a2.long-history-scientific-extraction.v1:99f80991c0e05bcee80aa8ec816443fd15eb764ef488fc28b17cc5d33b5f0118"
 D11_IDENTITY = "aetherion.a2.long-history-c03-agreement-extraction.v1:a169de7788e48b020e904ca81ad531a3f3b0347962a9e0097b46e0d16301c94d"
 CP2_1_IDENTITY = "aetherion.a2.long-history-cp2-1-analysis.v1:0af4b0e013bbde31874d991dd4f9bce946305237d22c6bc98eb19ad045835c98"
@@ -1477,8 +1479,20 @@ def _validate_recorded_prerequisite_verification(accepted_inputs: dict) -> None:
 
 
 def _verify_package(directory: Path, report_copy: Path | None = None,
-					accepted_complete: bool = False) -> dict:
+					accepted_complete: bool = False,
+					expected_identity: str | None = ACCEPTED_CP2_3_IDENTITY,
+					expected_manifest_sha256: str | None = ACCEPTED_CP2_3_MANIFEST_SHA256) -> dict:
 	manifest_path = directory / "analysis_manifest.v1.json"
+	manifest_sha256, _ = sha256_file(manifest_path)
+	if expected_manifest_sha256 is not None:
+		if not _is_sha256(expected_manifest_sha256):
+			raise ValueError("CP2.3 expected manifest SHA-256 is malformed")
+		if manifest_sha256 != expected_manifest_sha256:
+			raise ValueError("CP2.3 accepted-package manifest SHA-256 mismatch")
+	if expected_identity is not None:
+		prefix, separator, identity_digest = expected_identity.rpartition(":")
+		if separator != ":" or prefix != IDENTITY_SCHEMA or not _is_sha256(identity_digest):
+			raise ValueError("CP2.3 expected accepted-package identity is malformed")
 	manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 	if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA or \
 	   type(manifest.get("schemaVersion")) is not int or manifest["schemaVersion"] != 1:
@@ -1492,6 +1506,8 @@ def _verify_package(directory: Path, report_copy: Path | None = None,
 	identity = manifest.get("analysisIdentity")
 	if not isinstance(identity, str) or identity != _identity(material):
 		raise ValueError("CP2.3 analysis identity does not reconcile to identity material")
+	if expected_identity is not None and identity != expected_identity:
+		raise ValueError("CP2.3 accepted-package identity mismatch")
 	accepted_inputs = _require_keys(material["acceptedInputs"],
 		set(ACCEPTED_INPUT_IDENTITIES) | {"verification"}, "accepted-input identity")
 	for key, expected_identity in ACCEPTED_INPUT_IDENTITIES.items():
@@ -1793,12 +1809,14 @@ def _verify_package(directory: Path, report_copy: Path | None = None,
 
 	return {
 		"analysisIdentity": identity,
+		"manifestSha256": manifest_sha256,
 		"tableCount": len(table_paths),
 		"chartCount": len(chart_paths),
 		"verificationMode": "accepted-complete" if accepted_complete else "package-only",
 		"acceptedComplete": accepted_complete,
-		"identityVerification": "internal-consistency",
-		"acceptedPackageIdentityPinned": False,
+		"identityVerification": "accepted-package" if expected_identity is not None else "internal-consistency",
+		"acceptedPackageIdentityPinned": expected_identity is not None,
+		"acceptedManifestDigestPinned": expected_manifest_sha256 is not None,
 		"acceptedInputIdentityAssociationsVerified": True,
 		"recordedPrerequisiteVerificationValidated": True,
 		"freshPrerequisiteVerificationPerformed": False,
@@ -2011,7 +2029,7 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 			"deterministicTablesVersusPng": "table content is deterministic; PNG byte encoding is environment-dependent"}
 		(staging / "analysis_manifest.v1.json").write_text(json.dumps(manifest, ensure_ascii=False,
 			sort_keys=True, indent=2, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
-		_verify_package(staging)
+		_verify_package(staging, expected_identity=None, expected_manifest_sha256=None)
 		return {"analysisIdentity": identity, "tableCount": len(table_inventory), "chartCount": len(charts),
 			"resources": resources, "reportBytes": report_bytes, "tableRows": table_rows}
 	output.parent.mkdir(parents=True, exist_ok=True)
@@ -2023,7 +2041,8 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		os.replace(staging, output)
 		report_source = output / REPORT_FILENAME
 		_atomic_write(report_copy, report_source.read_bytes())
-		verification = _verify_package(output, report_copy, accepted_complete=True)
+		verification = _verify_package(output, report_copy, accepted_complete=True,
+			expected_identity=None, expected_manifest_sha256=None)
 		return {**result, **verification, "freshPrerequisiteVerificationPerformed": True,
 			"prerequisiteVerificationMode": "freshly-executed-and-recorded"}
 	except BaseException:
@@ -2063,10 +2082,15 @@ def main(argv: list[str] | None = None) -> int:
 	verify.add_argument("--report-copy", type=Path)
 	verify.add_argument("--accepted-complete", action="store_true",
 			help="require and verify the manifest-bound repository report copy")
+	verify.add_argument("--expected-identity", default=ACCEPTED_CP2_3_IDENTITY,
+			help="accepted analysis identity to enforce (defaults to the approved CP2.3 identity)")
+	verify.add_argument("--expected-manifest-sha256", default=ACCEPTED_CP2_3_MANIFEST_SHA256,
+			help="accepted raw manifest SHA-256 to enforce (defaults to the approved CP2.3 manifest)")
 	args = parser.parse_args(argv)
 	try:
 		if args.command == "verify":
-			result = _verify_package(args.output, args.report_copy, args.accepted_complete)
+			result = _verify_package(args.output, args.report_copy, args.accepted_complete,
+				args.expected_identity, args.expected_manifest_sha256)
 		else:
 			result = run_analysis(args.original_output, args.d11_output, args.artifact_root, args.ledger,
 				args.source_fixtures, args.cp2_1_package, args.cp2_1_r1_package, args.cp2_2_package,
