@@ -20,7 +20,7 @@ import tempfile
 import time
 from collections import Counter, defaultdict
 from decimal import Decimal, ROUND_HALF_EVEN
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RESEARCH_DIR = Path(__file__).resolve().parent
@@ -110,6 +110,72 @@ CHART_NAMES = (
 	"C01_roughness_and_direction.png", "C02_window_sensitivity.png",
 	"C03_common_coordinate_differences.png", "source_variant_mapping_boundaries.png",
 )
+TABLE_ROW_COUNTS = {
+	"scope_inventory.csv.gz": 12, "origin_inventory.csv.gz": 276,
+	"configuration_inventory.csv.gz": 4416, "all_origin_metric_values.csv.gz": 51904,
+	"all_origin_metric_ranges.csv.gz": 3072, "C01_population_associations.csv.gz": 26496,
+	"C02_training_window_comparisons.csv.gz": 46368, "D06_C03_common_coordinates.csv.gz": 26496,
+	"D07_selected_membership.csv.gz": 15732, "D07C_population_coverage.csv.gz": 684,
+	"D08_selected_aggregates.csv.gz": 22464, "D08A_aggregate_origin_associations.csv.gz": 516672,
+	"D10_selected_annotations.csv.gz": 14, "source_variant_mappings.csv.gz": 6144,
+	"source_component_references.csv.gz": 6140, "ideal_periodic_response.csv.gz": 12,
+	"selected_d09_origins.csv.gz": 901, "d09_selection_candidates.csv.gz": 147,
+	"analytical_waveform_checks.csv.gz": 442068, "analytical_check_summary.csv.gz": 768,
+	"component_decomposition.csv.gz": 441268, "component_interactions.csv.gz": 77279,
+	"L12_event_response_selection.csv.gz": 24, "L12_event_response_waveforms.csv.gz": 552,
+	"D11_selected_agreement.csv.gz": 26496, "D11_agreement_summary.csv.gz": 105984,
+	"transformation_context_associations.csv.gz": 832,
+}
+TABLE_HEADER_SHA256 = {
+	"scope_inventory.csv.gz": "9b9bdb3030e880a0a569d471e7bd850a75e03907376f3f8579d74d6a67dd0cbf",
+	"origin_inventory.csv.gz": "e6264b99a8d8303adaeb42e17801937987ef3c65e56615a242fe83c42c6789cf",
+	"configuration_inventory.csv.gz": "caad41e31692ce86174505462425637e63d0cbabf1fc84521ee1923d40c5d5d5",
+	"all_origin_metric_values.csv.gz": "bc41904200373b64d0e5b2854fcf8b36ccf7c82425b345904a9da6b2b320ab2d",
+	"all_origin_metric_ranges.csv.gz": "7a07244da13090bf26dc8962250e26171a0d0a70683aad69bf42a1fb6b1132bc",
+	"C01_population_associations.csv.gz": "a1924dfa928ecbaa9e050319327e67ece4146f4798d31694f91207169c859f93",
+	"C02_training_window_comparisons.csv.gz": "a063188a697b1009f5d5f7f2bb75e4d10eba7afab52073f1a3c7235537e7881f",
+	"D06_C03_common_coordinates.csv.gz": "1faaf0305dffb5e99eafbf6b4317e7b369d3d8bee5184a60966a88ea7e7f7aa5",
+	"D07_selected_membership.csv.gz": "514f5f4dfe2e37055a1576417e2fe3d05fc7fe4a309fd68ead9e5e52c958f6cd",
+	"D07C_population_coverage.csv.gz": "135654e617b337ddfbeb778102aa8141a633cf5974a8d7426203cd0c5ea37786",
+	"D08_selected_aggregates.csv.gz": "6db29468f0ba7321f4bfcbcbec1e63a5660a82fb3ff136bb1adce10fbbe691ec",
+	"D08A_aggregate_origin_associations.csv.gz": "42a6ee89f142cc5e048b3c4849b27a722f31c7b166326a681899602662bf39f9",
+	"D10_selected_annotations.csv.gz": "570c1e2a686b6fc60ae983cef139d84683b0b947fc7e79d8be45886b48ad2429",
+	"source_variant_mappings.csv.gz": "043643af7a34ae770fc23c81e69b1244f73a78522acb8242a23edf17fdc03e62",
+	"source_component_references.csv.gz": "e0a6b97a577a62588b4041d87b0707d70f0ae6eff9927ca7a54abdf7ac0675f5",
+	"ideal_periodic_response.csv.gz": "bd94f7a3255973322b6234c8ed24db21c8f5edf20a43ce5d5b324e54c2e0c580",
+	"selected_d09_origins.csv.gz": "303d7ff006067e8de3622ebc578da981f92dde59e06c373c923c6e0cfed2bc9a",
+	"d09_selection_candidates.csv.gz": "43373df166f8bdb3652692ccc825e28ba3a254d63262b657e9478ba132d45e3d",
+	"analytical_waveform_checks.csv.gz": "0c46d63edd9320277c18b3d11e5fe140d760482c2f952fcc048d564f633eeecd",
+	"analytical_check_summary.csv.gz": "7ebbf44453c8dd0417b5a00df2e0f35ba50e607987b7bf7120fdc07727d0abf1",
+	"component_decomposition.csv.gz": "ccd2351ab647c75f2f9bdd2a32f28f733260c4959b41a416f0edec836d279857",
+	"component_interactions.csv.gz": "88a117e94e13cc35b0371177f7bc95786c51c1e9374f31ed7e78d1c52d1d6f5e",
+	"L12_event_response_selection.csv.gz": "4843ee1f85c60cdc0dc07635a5958ea1087ddee380bf2d0235133a16772b1ce3",
+	"L12_event_response_waveforms.csv.gz": "af61ab7ed8d85a4653f500022c6e375c107b41dd51183b6131cdbb41afefa266",
+	"D11_selected_agreement.csv.gz": "a4629c55f2c89e4a6bf1084412aa104c76bdf20d296f042331a061bb6716675f",
+	"D11_agreement_summary.csv.gz": "3bcbba310e3f31b4ddffbde24e29de316938ad408b2d9e7ba230ebad43104cd8",
+	"transformation_context_associations.csv.gz": "b30f1439368b3008f77127e62b3af9e60616a4a2a234e36fa13f5ba0f801118f",
+}
+CHART_SOURCES = {
+	"source_components_by_fixture_variant.png": ["source_component_references.csv.gz"],
+	"terminal_transformed_levels_and_residuals.png": ["analytical_waveform_checks.csv.gz"],
+	"L12_event_component_levels.png": ["L12_event_response_selection.csv.gz", "L12_event_response_waveforms.csv.gz"],
+	"L12_event_component_differences.png": ["L12_event_response_selection.csv.gz", "L12_event_response_waveforms.csv.gz"],
+	"C01_roughness_and_direction.png": ["C01_population_associations.csv.gz"],
+	"C02_window_sensitivity.png": ["C02_training_window_comparisons.csv.gz"],
+	"C03_common_coordinate_differences.png": ["D06_C03_common_coordinates.csv.gz", "D11_selected_agreement.csv.gz"],
+	"source_variant_mapping_boundaries.png": ["source_variant_mappings.csv.gz", "selected_d09_origins.csv.gz"],
+}
+IDENTITY_MATERIAL_KEYS = frozenset({
+	"schema", "schemaVersion", "implementation", "analysisSchema", "expectations", "acceptedInputs",
+	"selectedExperimentInventory", "selectedExperimentInventorySha256", "sourceEvidence",
+	"selectedSourceIdentities", "selection", "reconciliationTotals", "tables", "charts",
+	"analyticalChecks", "resources",
+})
+ACCEPTED_INPUT_IDENTITIES = {
+	"originalExtractionIdentity": ORIGINAL_IDENTITY, "d11ExtractionIdentity": D11_IDENTITY,
+	"cp2_1AnalysisIdentity": CP2_1_IDENTITY, "cp2_1R1Identity": CP2_1_R1_IDENTITY,
+	"cp2_2AnalysisIdentity": CP2_2_IDENTITY, "cp2_2R1Identity": CP2_2_R1_IDENTITY,
+}
 
 sys.path.insert(0, str(REPO_ROOT / "Aetherion" / "research" / "cp2_1"))
 from Aetherion.research.cp2_2 import analysis as cp2
@@ -1282,77 +1348,464 @@ def _identity(manifest: dict) -> str:
 	return f"{IDENTITY_SCHEMA}:{hashlib.sha256(canonical_json(manifest).encode('utf-8')).hexdigest()}"
 
 
-def _verify_package(directory: Path, report_copy: Path | None = None) -> dict:
+def _is_sha256(value: object) -> bool:
+	return isinstance(value, str) and len(value) == 64 and all(char in "0123456789abcdef" for char in value)
+
+
+def _require_keys(record: object, expected: set[str] | frozenset[str], label: str) -> dict:
+	if not isinstance(record, dict) or set(record) != set(expected):
+		raise ValueError(f"CP2.3 {label} fields are missing, malformed, or unexpected")
+	return record
+
+
+def _require_positive_int(value: object, label: str, allow_zero: bool = False) -> int:
+	if type(value) is not int or value < (0 if allow_zero else 1):
+		raise ValueError(f"CP2.3 {label} must be a {'nonnegative' if allow_zero else 'positive'} integer")
+	return value
+
+
+def _require_finite_positive(value: object, label: str) -> float:
+	if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+		raise ValueError(f"CP2.3 {label} must be finite and positive")
+	return float(value)
+
+
+def _safe_package_file(directory: Path, value: object, label: str) -> Path:
+	if not isinstance(value, str) or "\\" in value:
+		raise ValueError(f"CP2.3 {label} path is invalid")
+	relative = PurePosixPath(value)
+	if relative.is_absolute() or len(relative.parts) != 1 or any(part in ("", ".", "..") for part in relative.parts):
+		raise ValueError(f"CP2.3 {label} path is invalid: {value}")
+	root = directory.resolve()
+	path = (root / relative.name).resolve()
+	if path.parent != root:
+		raise ValueError(f"CP2.3 {label} path escapes the package: {value}")
+	return path
+
+
+def _validate_recorded_prerequisite_verification(accepted_inputs: dict) -> None:
+	verification = _require_keys(accepted_inputs.get("verification"), {
+		"d01", "d11", "cp2_1", "cp2_1_r1", "cp2_2", "cp2_2_r1", "verificationSeconds",
+	}, "recorded prerequisite verification")
+	_require_finite_positive(verification["verificationSeconds"], "recorded prerequisite verification duration")
+	d01 = _require_keys(verification["d01"], {
+		"acceptedLedgerSha256", "acceptedStudyIdentity", "datasetBytes", "datasetCount", "datasetRows", "datasets",
+		"elapsedSeconds", "experimentCount", "inputManifestCount", "inputSegmentDescriptorCount",
+		"peakObservedWorkingSetBytes", "readOnly", "verificationImplementationSha256", "verificationSchema",
+		"verificationSchemaVersion", "verifiedExtractionIdentity",
+	}, "recorded D01-D10 verification")
+	if d01["verifiedExtractionIdentity"] != ORIGINAL_IDENTITY or d01["readOnly"] is not True or \
+	   d01["verificationSchema"] != "aetherion.a2.long-history-scientific-extraction-verification.v1" or \
+	   d01["verificationSchemaVersion"] != 1:
+		raise ValueError("CP2.3 recorded D01-D10 verification identity or mode differs")
+	for field, expected in (("experimentCount", 45), ("inputManifestCount", 45),
+						("inputSegmentDescriptorCount", 1125), ("datasetCount", 11),
+						("datasetRows", 2617590), ("datasetBytes", 1509068518)):
+		if d01[field] != expected or type(d01[field]) is not int:
+			raise ValueError(f"CP2.3 recorded D01-D10 {field} differs")
+	for field in ("acceptedLedgerSha256", "verificationImplementationSha256"):
+		if not _is_sha256(d01[field]):
+			raise ValueError(f"CP2.3 recorded D01-D10 {field} is invalid")
+	if not isinstance(d01["acceptedStudyIdentity"], str) or not d01["acceptedStudyIdentity"]:
+		raise ValueError("CP2.3 recorded D01-D10 study identity is missing")
+	_require_positive_int(d01["verificationSchemaVersion"], "recorded D01-D10 schema version")
+	for field in ("elapsedSeconds",):
+		_require_finite_positive(d01[field], f"recorded D01-D10 {field}")
+	for field in ("peakObservedWorkingSetBytes",):
+		_require_positive_int(d01[field], f"recorded D01-D10 {field}")
+	datasets = d01["datasets"]
+	if not isinstance(datasets, list) or len(datasets) != 11:
+		raise ValueError("CP2.3 recorded D01-D10 dataset inventory is incomplete")
+	seen_datasets = set()
+	rows_sum = bytes_sum = 0
+	for item in datasets:
+		item = _require_keys(item, {"bytes", "path", "rowCount", "sha256"}, "recorded D01-D10 dataset")
+		if not isinstance(item["path"], str) or PurePosixPath(item["path"]).name != item["path"] or \
+		   not item["path"].endswith(".csv") or item["path"] in seen_datasets or not _is_sha256(item["sha256"]):
+			raise ValueError("CP2.3 recorded D01-D10 dataset path or digest is invalid")
+		seen_datasets.add(item["path"])
+		rows_sum += _require_positive_int(item["rowCount"], "recorded D01-D10 dataset row count")
+		bytes_sum += _require_positive_int(item["bytes"], "recorded D01-D10 dataset byte count")
+	if rows_sum != d01["datasetRows"] or bytes_sum != d01["datasetBytes"]:
+		raise ValueError("CP2.3 recorded D01-D10 dataset totals do not reconcile")
+
+	d11 = _require_keys(verification["d11"], {
+		"acceptedComplete", "acceptedD06RowsReconciled", "agreementExtractionIdentity", "datasetBytes",
+		"derivationImplementationSha256", "elapsedSeconds", "originalExtractionIdentity", "readOnly", "rowCount",
+		"selectedExperimentCount", "verificationImplementationSha256", "verificationMode", "verificationSchema",
+	}, "recorded accepted-complete D11 verification")
+	if d11["acceptedComplete"] is not True or d11["readOnly"] is not True or \
+	   d11["verificationMode"] != "accepted-complete" or \
+	   d11["agreementExtractionIdentity"] != D11_IDENTITY or \
+	   d11["originalExtractionIdentity"] != ORIGINAL_IDENTITY or \
+	   d11["verificationSchema"] != "aetherion.a2.long-history-c03-agreement-verification.v1":
+		raise ValueError("CP2.3 recorded D11 accepted-complete verification differs")
+	for field, expected in (("rowCount", 99360), ("acceptedD06RowsReconciled", 99360),
+						("selectedExperimentCount", 45), ("datasetBytes", 73246551)):
+		if d11[field] != expected or type(d11[field]) is not int:
+			raise ValueError(f"CP2.3 recorded D11 {field} differs")
+	for field in ("derivationImplementationSha256", "verificationImplementationSha256"):
+		if not _is_sha256(d11[field]):
+			raise ValueError(f"CP2.3 recorded D11 {field} is invalid")
+	_require_finite_positive(d11["elapsedSeconds"], "recorded D11 verification duration")
+
+	checks = (
+		("cp2_1", {"acceptedInputsVerified", "analysisIdentity", "chartCount", "tableCount"},
+		 CP2_1_IDENTITY, "analysisIdentity", 20, 11),
+		("cp2_1_r1", {"acceptedComplete", "chartCount", "refinementIdentity", "tableCount"},
+		 CP2_1_R1_IDENTITY, "refinementIdentity", 6, 2),
+		("cp2_2", {"acceptedInputsVerified", "analysisIdentity", "chartCount", "expectedChecks", "tableCount", "unexpectedChecks"},
+		 CP2_2_IDENTITY, "analysisIdentity", 25, 12),
+		("cp2_2_r1", {"acceptedComplete", "chartCount", "identityVerification", "refinementIdentity", "tableCount", "transientCellCount"},
+		 CP2_2_R1_IDENTITY, "refinementIdentity", 7, 5),
+	)
+	for key, expected_keys, expected_identity, identity_key, table_count, chart_count in checks:
+		record = _require_keys(verification[key], expected_keys, f"recorded {key} prerequisite verifier")
+		if record[identity_key] != expected_identity or record["tableCount"] != table_count or \
+		   record["chartCount"] != chart_count:
+			raise ValueError(f"CP2.3 recorded {key} prerequisite identity or inventory differs")
+		if key.endswith("_r1") and record["acceptedComplete"] is not True:
+			raise ValueError(f"CP2.3 recorded {key} prerequisite is not accepted-complete")
+		if key == "cp2_1" and record["acceptedInputsVerified"] is not True:
+			raise ValueError("CP2.3 recorded CP2.1 accepted-input verification is incomplete")
+		if key == "cp2_2" and (record["acceptedInputsVerified"] is not True or
+				record["expectedChecks"] != 2893122 or record["unexpectedChecks"] != 0):
+			raise ValueError("CP2.3 recorded CP2.2 analytical verification is incomplete")
+	if verification["cp2_2_r1"]["identityVerification"] != "accepted-package" or \
+	   verification["cp2_2_r1"]["transientCellCount"] != 60:
+		raise ValueError("CP2.3 recorded CP2.2 R1 accepted-package verification is incomplete")
+
+
+def _verify_package(directory: Path, report_copy: Path | None = None,
+					accepted_complete: bool = False) -> dict:
 	manifest_path = directory / "analysis_manifest.v1.json"
 	manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-	if manifest.get("schema") != SCHEMA or manifest.get("schemaVersion") != 1:
+	if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA or \
+	   type(manifest.get("schemaVersion")) is not int or manifest["schemaVersion"] != 1:
 		raise ValueError("CP2.3 manifest schema/version mismatch")
-	if manifest.get("analysisIdentity") != _identity(manifest.get("identityMaterial", {})):
+	material = _require_keys(manifest.get("identityMaterial"), IDENTITY_MATERIAL_KEYS, "identity material")
+	for key in IDENTITY_MATERIAL_KEYS:
+		if key not in manifest or manifest[key] != material[key]:
+			raise ValueError(f"CP2.3 top-level {key} differs from identity material")
+	if material["schema"] != SCHEMA or type(material["schemaVersion"]) is not int or material["schemaVersion"] != 1:
+		raise ValueError("CP2.3 identity material schema/version is invalid")
+	identity = manifest.get("analysisIdentity")
+	if not isinstance(identity, str) or identity != _identity(material):
 		raise ValueError("CP2.3 analysis identity does not reconcile to identity material")
-	if manifest.get("acceptedInputs", {}).get("originalExtractionIdentity") != ORIGINAL_IDENTITY or \
-	   manifest.get("acceptedInputs", {}).get("d11ExtractionIdentity") != D11_IDENTITY or \
-	   manifest.get("acceptedInputs", {}).get("cp2_1AnalysisIdentity") != CP2_1_IDENTITY or \
-	   manifest.get("acceptedInputs", {}).get("cp2_1R1Identity") != CP2_1_R1_IDENTITY or \
-	   manifest.get("acceptedInputs", {}).get("cp2_2AnalysisIdentity") != CP2_2_IDENTITY or \
-	   manifest.get("acceptedInputs", {}).get("cp2_2R1Identity") != CP2_2_R1_IDENTITY:
-		raise ValueError("CP2.3 accepted input identity association differs")
+	accepted_inputs = _require_keys(material["acceptedInputs"],
+		set(ACCEPTED_INPUT_IDENTITIES) | {"verification"}, "accepted-input identity")
+	for key, expected_identity in ACCEPTED_INPUT_IDENTITIES.items():
+		if accepted_inputs[key] != expected_identity:
+			raise ValueError(f"CP2.3 accepted input identity association differs: {key}")
+	_validate_recorded_prerequisite_verification(accepted_inputs)
+
+	implementation = _require_keys(material["implementation"], {
+		"revision", "branch", "workingTree", "expectationsRevision", "files", "pythonVersion", "platform",
+	}, "implementation provenance")
+	if not isinstance(implementation["revision"], str) or len(implementation["revision"]) != 40 or \
+	   any(char not in "0123456789abcdef" for char in implementation["revision"]) or \
+	   implementation["branch"] != "draft/A2.1.2.2a.3.3-CP2.3" or implementation["workingTree"] != "clean" or \
+	   implementation["expectationsRevision"] != EXPECTATIONS_REVISION or \
+	   not isinstance(implementation["pythonVersion"], str) or not implementation["pythonVersion"] or \
+	   not isinstance(implementation["platform"], str) or not implementation["platform"]:
+		raise ValueError("CP2.3 implementation provenance is malformed")
+	expected_implementation_paths = {
+		"Aetherion/research/cp2_3/analysis.py", "Aetherion/research/cp2_3/analysis_schema.v1.json",
+		"Aetherion/research/cp2_3/analysis_tests.py",
+	}
+	implementation_files = implementation["files"]
+	if not isinstance(implementation_files, list) or len(implementation_files) != len(expected_implementation_paths):
+		raise ValueError("CP2.3 implementation file provenance inventory is incomplete")
+	implementation_paths = set()
+	for item in implementation_files:
+		item = _require_keys(item, {"path", "sha256", "bytes"}, "implementation file provenance")
+		if item["path"] not in expected_implementation_paths or item["path"] in implementation_paths or \
+		   not _is_sha256(item["sha256"]):
+			raise ValueError("CP2.3 implementation file provenance is invalid")
+		_require_positive_int(item["bytes"], "implementation file byte count")
+		implementation_paths.add(item["path"])
+	if implementation_paths != expected_implementation_paths:
+		raise ValueError("CP2.3 implementation provenance does not bind all required files")
+
 	schema_path = RESEARCH_DIR / "analysis_schema.v1.json"
-	if manifest.get("analysisSchema") != {"path": schema_path.name, "sha256": sha256_file(schema_path)[0],
-										   "bytes": schema_path.stat().st_size}:
+	schema_digest, schema_bytes = sha256_file(schema_path)
+	if material["analysisSchema"] != {"path": schema_path.name, "sha256": schema_digest, "bytes": schema_bytes}:
 		raise ValueError("CP2.3 schema digest/size mismatch")
 	schema = json.loads(schema_path.read_text(encoding="utf-8"))
-	table_paths = set()
-	for item in manifest.get("tables", []):
-		path = directory / item["path"]
-		digest, size = sha256_file(path)
-		if (digest, size) != (item["sha256"], item["bytes"]):
-			raise ValueError(f"CP2.3 table raw digest/size mismatch: {path.name}")
+	if schema.get("schema") != "aetherion.a2.long-history-cp2-3-mixed-irregular-analysis.v1" or \
+	   schema.get("identitySchema") != IDENTITY_SCHEMA or type(schema.get("schemaVersion")) is not int or \
+	   schema["schemaVersion"] != 1 or \
+	   schema.get("acceptedInputs") != ACCEPTED_INPUT_IDENTITIES or schema.get("tables") != list(TABLE_NAMES) or \
+	   schema.get("charts") != list(CHART_NAMES):
+		raise ValueError("CP2.3 analysis schema inventory or accepted input identities differ")
+
+	expectations = _require_keys(material["expectations"], {"path", "revision", "sha256", "bytes"},
+		"frozen expectations association")
+	if expectations["path"] != EXPECTATIONS_PATH or expectations["revision"] != EXPECTATIONS_REVISION or \
+	   not _is_sha256(expectations["sha256"]):
+		raise ValueError("CP2.3 frozen expectations association is invalid")
+	_expectations_path = REPO_ROOT / PurePosixPath(EXPECTATIONS_PATH)
+	if sha256_file(_expectations_path) != (expectations["sha256"], expectations["bytes"]):
+		raise ValueError("CP2.3 frozen expectations raw identity mismatch")
+	_require_positive_int(expectations["bytes"], "frozen expectations byte count")
+
+	source_evidence = _require_keys(material["sourceEvidence"], {
+		"frozenFixtureManifest", "boundSourceManifest", "sessionCalendar",
+	}, "frozen source evidence")
+	expected_source_paths = {
+		"frozenFixtureManifest": "long_history_frozen_fixture_manifest.v1.json",
+		"boundSourceManifest": "long_history_source_manifest.v1.json",
+		"sessionCalendar": "long_history_session_dates.txt",
+	}
+	for key, expected_path in expected_source_paths.items():
+		item = _require_keys(source_evidence[key], {"path", "sha256", "bytes"}, f"{key} source evidence")
+		if item["path"] != expected_path or not _is_sha256(item["sha256"]):
+			raise ValueError(f"CP2.3 {key} source evidence association is invalid")
+		_require_positive_int(item["bytes"], f"{key} source evidence byte count")
+
+	selection = _require_keys(material["selection"], {
+		"fixtures", "variants", "windows", "transformations", "originRule", "eventResponseCells",
+		"toleranceAbsolute", "toleranceRelative",
+	}, "selection contract")
+	if selection != {"fixtures": list(FIXTURES), "variants": list(VARIANTS), "windows": list(WINDOWS),
+			"transformations": list(TRANSFORMS),
+			"originRule": "all 23 scheduled origins in accepted tables; bounded D09 terminal, event, and actual boundary origins",
+			"eventResponseCells": 24, "toleranceAbsolute": TOL_ABS, "toleranceRelative": TOL_REL}:
+		raise ValueError("CP2.3 frozen selection contract differs")
+	if material["reconciliationTotals"] != EXPECTED_TOTALS:
+		raise ValueError("CP2.3 reconciliation totals differ from the frozen inventory")
+
+	table_records = material["tables"]
+	if not isinstance(table_records, list) or len(table_records) != len(TABLE_NAMES):
+		raise ValueError("CP2.3 table inventory is incomplete")
+	table_paths = [record.get("path") if isinstance(record, dict) else None for record in table_records]
+	if tuple(table_paths) != TABLE_NAMES or len(set(table_paths)) != len(TABLE_NAMES):
+		raise ValueError("CP2.3 table inventory is missing, duplicated, or out of schema order")
+	schema_table_paths = set(TABLE_NAMES)
+	table_rows_by_name = {}
+	table_bytes = table_content_bytes = 0
+	scope_rows = []
+	waveform_counts = defaultdict(Counter)
+	component_status_counts = Counter()
+	event_status_counts = Counter()
+	for item in table_records:
+		item = _require_keys(item, {"path", "sha256", "bytes", "contentSha256", "contentBytes", "rowCount"},
+			"table artifact identity")
+		name = item["path"]
+		if name not in schema_table_paths or not _is_sha256(item["sha256"]) or not _is_sha256(item["contentSha256"]):
+			raise ValueError(f"CP2.3 table artifact identity is malformed: {name}")
+		for field in ("bytes", "contentBytes", "rowCount"):
+			_require_positive_int(item[field], f"{name} {field}", allow_zero=(field == "rowCount"))
+		path = _safe_package_file(directory, name, "table")
+		if not path.is_file() or sha256_file(path) != (item["sha256"], item["bytes"]):
+			raise ValueError(f"CP2.3 table raw digest/size mismatch: {name}")
 		content, content_size = hashlib.sha256(), 0
 		with gzip.open(path, "rb") as stream:
 			for block in iter(lambda: stream.read(1024 * 1024), b""):
 				content.update(block)
 				content_size += len(block)
 		if (content.hexdigest(), content_size) != (item["contentSha256"], item["contentBytes"]):
-			raise ValueError(f"CP2.3 decoded deterministic table identity mismatch: {path.name}")
+			raise ValueError(f"CP2.3 decoded deterministic table identity mismatch: {name}")
+		row_count = 0
 		with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
-			count = sum(1 for _ in csv.DictReader(stream))
-		if count != item["rowCount"]:
-			raise ValueError(f"CP2.3 table row count mismatch: {path.name}")
-		table_paths.add(item["path"])
-	if table_paths != set(schema["tables"]):
-		raise ValueError("CP2.3 table inventory differs from declared schema")
-	rows_by_name = {item["path"]: item["rowCount"] for item in manifest["tables"]}
-	expected_rows = {"scope_inventory.csv.gz": 12, "origin_inventory.csv.gz": 276,
-		"configuration_inventory.csv.gz": 4416, "all_origin_metric_values.csv.gz": 51904,
-		"C01_population_associations.csv.gz": 26496, "C02_training_window_comparisons.csv.gz": 46368,
-		"D06_C03_common_coordinates.csv.gz": 26496, "D07_selected_membership.csv.gz": 15732,
-		"D07C_population_coverage.csv.gz": 684, "D08_selected_aggregates.csv.gz": 22464,
-		"D08A_aggregate_origin_associations.csv.gz": 516672, "D11_selected_agreement.csv.gz": 26496,
-		"source_variant_mappings.csv.gz": 6144,
-		"source_component_references.csv.gz": 6140, "ideal_periodic_response.csv.gz": 12,
-		"D10_selected_annotations.csv.gz": 14, "L12_event_response_selection.csv.gz": 24}
-	for name, expected in expected_rows.items():
-		if rows_by_name.get(name) != expected:
-			raise ValueError(f"CP2.3 structural table count differs for {name}: {rows_by_name.get(name)} != {expected}")
-	for chart in manifest.get("charts", []):
-		if not set(chart.get("sourceTables", [])).issubset(table_paths) or not chart.get("sourceTables"):
-			raise ValueError(f"CP2.3 chart has invalid source association: {chart.get('path')}")
-		if sha256_file(directory / chart["path"]) != (chart["sha256"], chart["bytes"]):
-			raise ValueError(f"CP2.3 chart digest/size mismatch: {chart['path']}")
-	if {chart["path"] for chart in manifest.get("charts", [])} != set(CHART_NAMES):
-		raise ValueError("CP2.3 chart inventory differs from the declared visualization set")
-	report = manifest.get("report", {})
-	report_file = directory / report.get("path", REPORT_FILENAME)
-	if sha256_file(report_file) != (report.get("sha256"), report.get("bytes")):
-		raise ValueError("CP2.3 package report identity mismatch")
-	if report_copy is not None and sha256_file(report_copy) != (report.get("copySha256"), report.get("copyBytes")):
-		raise ValueError("CP2.3 report-copy raw-byte identity mismatch")
-	if manifest.get("report", {}).get("scientificReportAssociation") != manifest.get("analysisIdentity"):
-		raise ValueError("CP2.3 manifest/report identity cross-reference mismatch")
-	return {"analysisIdentity": manifest["analysisIdentity"], "tableCount": len(table_paths),
-		"chartCount": len(manifest["charts"]), "acceptedInputsVerified": True,
-		"reconciliationTotals": manifest["reconciliationTotals"],
-		"unexpectedWaveformChecks": manifest["analyticalChecks"]["unexpected"]}
+			reader = csv.DictReader(stream)
+			header = reader.fieldnames
+			if not header or any(not column for column in header) or len(header) != len(set(header)) or \
+			   hashlib.sha256(canonical_json(header).encode("utf-8")).hexdigest() != TABLE_HEADER_SHA256[name]:
+				raise ValueError(f"CP2.3 table schema/header mismatch: {name}")
+			for row in reader:
+				row_count += 1
+				if name == "scope_inventory.csv.gz":
+					scope_rows.append(row)
+				elif name == "analytical_waveform_checks.csv.gz":
+					classification = row["classification"]
+					if classification not in {"directly-consistent", "qualified-consistent", "not-applicable", "unavailable", "unexpected"}:
+						raise ValueError("CP2.3 waveform classification is invalid")
+					group = (row["fixtureId"], row["variantId"], row["windowIdentifier"],
+							row["transformationIdentifier"], row["domain"])
+					waveform_counts[group][classification] += 1
+				elif name == "component_decomposition.csv.gz":
+					if row["status"] not in {"directly-consistent", "qualified-consistent", "not-applicable", "unavailable", "unexpected"}:
+						raise ValueError("CP2.3 component comparison status is invalid")
+					component_status_counts[row["status"]] += 1
+				elif name == "L12_event_response_waveforms.csv.gz":
+					if row["status"] not in {"directly-consistent", "qualified-consistent", "not-applicable", "unavailable", "unexpected"}:
+						raise ValueError("CP2.3 event comparison status is invalid")
+					event_status_counts[row["status"]] += 1
+		if row_count != item["rowCount"] or row_count != TABLE_ROW_COUNTS[name]:
+			raise ValueError(f"CP2.3 structural table count differs for {name}: {row_count}")
+		table_rows_by_name[name] = row_count
+		table_bytes += item["bytes"]
+		table_content_bytes += item["contentBytes"]
+	if set(schema["tables"]) != set(TABLE_NAMES):
+		raise ValueError("CP2.3 table inventory differs from the analysis schema")
+
+	if len(scope_rows) != len(FIXTURES) * len(VARIANTS) or \
+	   len({(row["fixtureId"], row["variantId"]) for row in scope_rows}) != len(scope_rows) or \
+	   {(row["fixtureId"], row["variantId"]) for row in scope_rows} != {
+			(fixture, variant) for fixture in FIXTURES for variant in VARIANTS}:
+		raise ValueError("CP2.3 selected experiment inventory does not contain each frozen experiment exactly once")
+	count_columns = {
+		"scheduledOrigins": "scheduledOrigins", "configurationSlots": "configurationSlots",
+		"eligibleConfigurations": "eligibleConfigurations", "attemptedConfigurations": "attemptedConfigurations",
+		"successfulConfigurations": "successfulConfigurations", "ineligibleConfigurations": "ineligibleConfigurations",
+		"failedConfigurations": "failedConfigurations", "aggregateRecords": "aggregateRecords",
+		"aggregateOriginAssociations": "aggregateOriginAssociations",
+	}
+	observed_totals = {"experiments": len(scope_rows)}
+	for total_name, column in count_columns.items():
+		try:
+			observed_totals[total_name] = sum(int(row[column]) for row in scope_rows)
+		except (KeyError, ValueError) as error:
+			raise ValueError(f"CP2.3 selected experiment inventory has invalid {column} counts") from error
+	if observed_totals != EXPECTED_TOTALS:
+		raise ValueError("CP2.3 selected experiment rows do not reconcile with the frozen totals")
+	selected_inventory = material["selectedExperimentInventory"]
+	if selected_inventory != scope_rows or not _is_sha256(material["selectedExperimentInventorySha256"]) or \
+	   hashlib.sha256(canonical_json(scope_rows).encode("utf-8")).hexdigest() != material["selectedExperimentInventorySha256"]:
+		raise ValueError("CP2.3 selected experiment inventory identity differs from its verified table")
+	expected_sources = [{"fixtureId": row["fixtureId"], "variantId": row["variantId"],
+		"sourceChecksumSha256": row["sourceChecksumSha256"], "datasetFingerprint": row["datasetFingerprint"],
+		"manifestIdentity": row["manifestIdentity"]} for row in scope_rows]
+	for row in expected_sources:
+		if not _is_sha256(row["sourceChecksumSha256"]) or not isinstance(row["datasetFingerprint"], str) or \
+		   not row["datasetFingerprint"] or not isinstance(row["manifestIdentity"], str) or not row["manifestIdentity"]:
+			raise ValueError("CP2.3 selected source identity is malformed")
+	if material["selectedSourceIdentities"] != expected_sources:
+		raise ValueError("CP2.3 selected source identities differ from the verified experiment table")
+
+	chart_records = material["charts"]
+	if not isinstance(chart_records, list) or len(chart_records) != len(CHART_NAMES):
+		raise ValueError("CP2.3 chart inventory is incomplete")
+	chart_paths = [record.get("path") if isinstance(record, dict) else None for record in chart_records]
+	if tuple(chart_paths) != CHART_NAMES or len(set(chart_paths)) != len(CHART_NAMES):
+		raise ValueError("CP2.3 chart inventory is missing, duplicated, or out of schema order")
+	chart_bytes = 0
+	for chart in chart_records:
+		chart = _require_keys(chart, {"path", "sha256", "bytes", "environmentDependent", "sourceTables"},
+			"chart artifact identity")
+		name = chart["path"]
+		if name not in CHART_SOURCES or not _is_sha256(chart["sha256"]) or \
+		   chart["sourceTables"] != CHART_SOURCES[name] or chart["environmentDependent"] is not True:
+			raise ValueError(f"CP2.3 chart source association or artifact identity is invalid: {name}")
+		_require_positive_int(chart["bytes"], f"{name} chart byte count")
+		path = _safe_package_file(directory, name, "chart")
+		if not path.is_file() or sha256_file(path) != (chart["sha256"], chart["bytes"]):
+			raise ValueError(f"CP2.3 chart digest/size mismatch: {name}")
+		chart_bytes += chart["bytes"]
+	if set(schema["charts"]) != set(CHART_NAMES):
+		raise ValueError("CP2.3 chart inventory differs from the analysis schema")
+
+	analytic_rows = table_rows_by_name["analytical_waveform_checks.csv.gz"]
+	status_names = ("directly-consistent", "qualified-consistent", "not-applicable", "unavailable", "unexpected")
+	observed_waveform = Counter()
+	for counts in waveform_counts.values():
+		observed_waveform.update(counts)
+	summary_groups = set()
+	with gzip.open(directory / "analytical_check_summary.csv.gz", "rt", encoding="utf-8", newline="") as stream:
+		for row in csv.DictReader(stream):
+			group = (row["fixtureId"], row["variantId"], row["windowIdentifier"],
+					row["transformationIdentifier"], row["domain"])
+			if group in summary_groups or group not in waveform_counts:
+				raise ValueError("CP2.3 analytical summary contains a duplicate or unsupported group")
+			summary_groups.add(group)
+			counts = waveform_counts[group]
+			try:
+				observed = {"expected": int(row["expected"]), "evaluated": int(row["evaluated"]),
+					"directlyConsistent": int(row["directlyConsistent"]),
+					"qualifiedConsistent": int(row["qualifiedConsistent"]),
+					"notApplicable": int(row["notApplicable"]), "unavailable": int(row["unavailable"]),
+					"unexpected": int(row["unexpected"])}
+			except (KeyError, ValueError) as error:
+				raise ValueError("CP2.3 analytical summary has an invalid count") from error
+			expected = {"expected": sum(counts.values()),
+				"evaluated": counts["directly-consistent"] + counts["qualified-consistent"] + counts["unexpected"],
+				"directlyConsistent": counts["directly-consistent"],
+				"qualifiedConsistent": counts["qualified-consistent"],
+				"notApplicable": counts["not-applicable"], "unavailable": counts["unavailable"],
+				"unexpected": counts["unexpected"]}
+			if observed != expected:
+				raise ValueError("CP2.3 analytical summary counts do not reconcile with waveform rows")
+	if summary_groups != set(waveform_counts):
+		raise ValueError("CP2.3 analytical summary omits waveform groups")
+	analytical_checks = _require_keys(material["analyticalChecks"], {
+		"waveformExpected", "waveformEvaluated", "unexpected", "componentDecompositionRows", "componentUnexpected",
+		"eventResponseRows", "eventUnexpected",
+	}, "analytical verification summary")
+	if any(type(value) is not int or value < 0 for value in analytical_checks.values()):
+		raise ValueError("CP2.3 analytical verification summary counts are malformed")
+	observed_analytical = {
+		"waveformExpected": analytic_rows,
+		"waveformEvaluated": observed_waveform["directly-consistent"] + observed_waveform["qualified-consistent"] + observed_waveform["unexpected"],
+		"unexpected": observed_waveform["unexpected"],
+		"componentDecompositionRows": table_rows_by_name["component_decomposition.csv.gz"],
+		"componentUnexpected": component_status_counts["unexpected"],
+		"eventResponseRows": table_rows_by_name["L12_event_response_waveforms.csv.gz"],
+		"eventUnexpected": event_status_counts["unexpected"],
+	}
+	if analytical_checks != observed_analytical or any(analytical_checks[key] != 0 for key in
+		("unexpected", "componentUnexpected", "eventUnexpected")):
+		raise ValueError("CP2.3 analytical verification summary differs from table results or reports unexpected results")
+
+	resources = _require_keys(material["resources"], {
+		"verificationSeconds", "analysisElapsedSeconds", "chartGenerationElapsedSeconds", "d09QueryCalls",
+		"d09SegmentReads", "peakObservedWorkingSetBytes", "tableBytes", "tableContentBytes", "chartBytes",
+		"outputStorageConfigurable",
+	}, "resource summary")
+	for field in ("verificationSeconds", "analysisElapsedSeconds", "chartGenerationElapsedSeconds"):
+		_require_finite_positive(resources[field], f"resource {field}")
+	for field in ("d09QueryCalls", "d09SegmentReads"):
+		_require_positive_int(resources[field], f"resource {field}", allow_zero=True)
+	_require_positive_int(resources["peakObservedWorkingSetBytes"], "resource peak working set")
+	if resources["tableBytes"] != table_bytes or resources["tableContentBytes"] != table_content_bytes or \
+	   resources["chartBytes"] != chart_bytes or resources["outputStorageConfigurable"] is not True:
+		raise ValueError("CP2.3 resource summary does not reconcile with verified artifacts")
+	if manifest.get("deterministicTablesVersusPng") != \
+	   "table content is deterministic; PNG byte encoding is environment-dependent":
+		raise ValueError("CP2.3 deterministic table/chart declaration differs")
+
+	report = _require_keys(manifest.get("report"), {
+		"path", "sha256", "bytes", "copyRelativePath", "copySha256", "copyBytes", "scientificReportAssociation",
+	}, "report association")
+	expected_report_copy_path = f"Aetherion/docs/{REPORT_FILENAME}"
+	if report["path"] != REPORT_FILENAME or report["copyRelativePath"] != expected_report_copy_path or \
+	   report["scientificReportAssociation"] != identity or report["sha256"] != report["copySha256"] or \
+	   report["bytes"] != report["copyBytes"] or not _is_sha256(report["sha256"]):
+		raise ValueError("CP2.3 package and repository report associations are inconsistent")
+	_require_positive_int(report["bytes"], "report byte count")
+	report_file = _safe_package_file(directory, report["path"], "report")
+	if not report_file.is_file() or sha256_file(report_file) != (report["sha256"], report["bytes"]):
+		raise ValueError("CP2.3 package report raw-byte identity mismatch")
+	report_text = report_file.read_text(encoding="utf-8")
+	if f"**Analysis identity:** `{identity}`" not in report_text:
+		raise ValueError("CP2.3 scientific report content is not associated with the manifest identity")
+	if accepted_complete and report_copy is None:
+		raise ValueError("CP2.3 accepted-complete verification requires the manifest-bound report copy")
+	if report_copy is not None:
+		expected_copy = (REPO_ROOT / PurePosixPath(expected_report_copy_path)).resolve()
+		if report_copy.resolve() != expected_copy:
+			raise ValueError("CP2.3 report-copy path does not match the required repository association")
+		if not report_copy.is_file() or sha256_file(report_copy) != (report["copySha256"], report["copyBytes"]):
+			raise ValueError("CP2.3 report-copy raw-byte identity mismatch")
+		if report_copy.read_bytes() != report_file.read_bytes():
+			raise ValueError("CP2.3 package report and repository report copy differ")
+		accepted_complete = True
+
+	return {
+		"analysisIdentity": identity,
+		"tableCount": len(table_paths),
+		"chartCount": len(chart_paths),
+		"verificationMode": "accepted-complete" if accepted_complete else "package-only",
+		"acceptedComplete": accepted_complete,
+		"identityVerification": "internal-consistency",
+		"acceptedPackageIdentityPinned": False,
+		"acceptedInputIdentityAssociationsVerified": True,
+		"recordedPrerequisiteVerificationValidated": True,
+		"freshPrerequisiteVerificationPerformed": False,
+		"repositoryReportCopyVerified": report_copy is not None,
+		"reconciliationTotals": observed_totals,
+		"unexpectedWaveformChecks": analytical_checks["unexpected"],
+	}
 
 
 def _build_tables(original_output: Path, d11_output: Path, source_fixtures: Path,
@@ -1570,8 +2023,9 @@ def run_analysis(original_output: Path, d11_output: Path, artifact_root: Path, l
 		os.replace(staging, output)
 		report_source = output / REPORT_FILENAME
 		_atomic_write(report_copy, report_source.read_bytes())
-		_verify_package(output, report_copy)
-		return result
+		verification = _verify_package(output, report_copy, accepted_complete=True)
+		return {**result, **verification, "freshPrerequisiteVerificationPerformed": True,
+			"prerequisiteVerificationMode": "freshly-executed-and-recorded"}
 	except BaseException:
 		if staging.exists():
 			shutil.rmtree(staging)
@@ -1607,10 +2061,12 @@ def main(argv: list[str] | None = None) -> int:
 	verify = sub.add_parser("verify")
 	verify.add_argument("--output", type=Path, required=True)
 	verify.add_argument("--report-copy", type=Path)
+	verify.add_argument("--accepted-complete", action="store_true",
+			help="require and verify the manifest-bound repository report copy")
 	args = parser.parse_args(argv)
 	try:
 		if args.command == "verify":
-			result = _verify_package(args.output, args.report_copy)
+			result = _verify_package(args.output, args.report_copy, args.accepted_complete)
 		else:
 			result = run_analysis(args.original_output, args.d11_output, args.artifact_root, args.ledger,
 				args.source_fixtures, args.cp2_1_package, args.cp2_1_r1_package, args.cp2_2_package,
