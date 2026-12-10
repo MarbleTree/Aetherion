@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="940" viewBox="0 0 1000 940">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500" y="34" text-anchor="middle" font-family="Arial" font-size="22">Single- and two-component known periodic controls</text>
+<text x="90" y="85.00" font-family="Arial" font-size="15" font-weight="bold">DC component (shown separately)</text>
+<path d="M 90.00 98.00 V 414.00" stroke="#E4E8EB"/>
+<path d="M 90 414.00 H 955" stroke="#E4E8EB"/>
+<text x="90.00" y="432.00" text-anchor="middle" font-family="Arial" font-size="12">-0.5</text>
+<text x="80" y="418.00" text-anchor="end" font-family="Arial" font-size="12">-6</text>
+<path d="M 263.00 98.00 V 414.00" stroke="#E4E8EB"/>
+<path d="M 90 350.80 H 955" stroke="#E4E8EB"/>
+<text x="263.00" y="432.00" text-anchor="middle" font-family="Arial" font-size="12">-0.3</text>
+<text x="80" y="354.80" text-anchor="end" font-family="Arial" font-size="12">16.4</text>
+<path d="M 436.00 98.00 V 414.00" stroke="#E4E8EB"/>
+<path d="M 90 287.60 H 955" stroke="#E4E8EB"/>
+<text x="436.00" y="432.00" text-anchor="middle" font-family="Arial" font-size="12">-0.1</text>
+<text x="80" y="291.60" text-anchor="end" font-family="Arial" font-size="12">38.8</text>
+<path d="M 609.00 98.00 V 414.00" stroke="#E4E8EB"/>
+<path d="M 90 224.40 H 955" stroke="#E4E8EB"/>
+<text x="609.00" y="432.00" text-anchor="middle" font-family="Arial" font-size="12">0.1</text>
+<text x="80" y="228.40" text-anchor="end" font-family="Arial" font-size="12">61.2</text>
+<path d="M 782.00 98.00 V 414.00" stroke="#E4E8EB"/>
+<path d="M 90 161.20 H 955" stroke="#E4E8EB"/>
+<text x="782.00" y="432.00" text-anchor="middle" font-family="Arial" font-size="12">0.3</text>
+<text x="80" y="165.20" text-anchor="end" font-family="Arial" font-size="12">83.6</text>
+<path d="M 955.00 98.00 V 414.00" stroke="#E4E8EB"/>
+<path d="M 90 98.00 H 955" stroke="#E4E8EB"/>
+<text x="955.00" y="432.00" text-anchor="middle" font-family="Arial" font-size="12">0.5</text>
+<text x="80" y="102.00" text-anchor="end" font-family="Arial" font-size="12">106</text>
+<path d="M 90 98.00 V 414.00 H 955" fill="none" stroke="#30383D" stroke-width="1.5"/>
+<text x="522.5" y="456.00" text-anchor="middle" font-family="Arial" font-size="13">Frequency (cycles/observation)</text>
+<text x="22" y="256.00" transform="rotate(-90 22 256.00)" text-anchor="middle" font-family="Arial" font-size="13">DC amplitude</text>
+<circle cx="522.50" cy="397.07" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<path d="M 670 114.0 h 20" stroke="#165D8F" stroke-width="3"/>
+<text x="695" y="118.0" font-family="Arial" font-size="11">M01 DC</text>
+<circle cx="522.50" cy="397.07" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<path d="M 670 132.0 h 20" stroke="#D06B2C" stroke-width="3"/>
+<text x="695" y="136.0" font-family="Arial" font-size="11">M02 DC</text>
+<circle cx="522.50" cy="114.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<path d="M 670 150.0 h 20" stroke="#27864A" stroke-width="3"/>
+<text x="695" y="154.0" font-family="Arial" font-size="11">M03 DC</text>
+<text x="90" y="501.00" font-family="Arial" font-size="15" font-weight="bold">Oscillatory components (DC omitted here only)</text>
+<path d="M 90.00 514.00 V 814.00" stroke="#E4E8EB"/>
+<path d="M 90 814.00 H 955" stroke="#E4E8EB"/>
+<text x="90.00" y="832.00" text-anchor="middle" font-family="Arial" font-size="12">0.025</text>
+<text x="80" y="818.00" text-anchor="end" font-family="Arial" font-size="12">-0.24</text>
+<path d="M 263.00 514.00 V 814.00" stroke="#E4E8EB"/>
+<path d="M 90 754.00 H 955" stroke="#E4E8EB"/>
+<text x="263.00" y="832.00" text-anchor="middle" font-family="Arial" font-size="12">0.12</text>
+<text x="80" y="758.00" text-anchor="end" font-family="Arial" font-size="12">0.656</text>
+<path d="M 436.00 514.00 V 814.00" stroke="#E4E8EB"/>
+<path d="M 90 694.00 H 955" stroke="#E4E8EB"/>
+<text x="436.00" y="832.00" text-anchor="middle" font-family="Arial" font-size="12">0.215</text>
+<text x="80" y="698.00" text-anchor="end" font-family="Arial" font-size="12">1.552</text>
+<path d="M 609.00 514.00 V 814.00" stroke="#E4E8EB"/>
+<path d="M 90 634.00 H 955" stroke="#E4E8EB"/>
+<text x="609.00" y="832.00" text-anchor="middle" font-family="Arial" font-size="12">0.31</text>
+<text x="80" y="638.00" text-anchor="end" font-family="Arial" font-size="12">2.448</text>
+<path d="M 782.00 514.00 V 814.00" stroke="#E4E8EB"/>
+<path d="M 90 574.00 H 955" stroke="#E4E8EB"/>
+<text x="782.00" y="832.00" text-anchor="middle" font-family="Arial" font-size="12">0.405</text>
+<text x="80" y="578.00" text-anchor="end" font-family="Arial" font-size="12">3.344</text>
+<path d="M 955.00 514.00 V 814.00" stroke="#E4E8EB"/>
+<path d="M 90 514.00 H 955" stroke="#E4E8EB"/>
+<text x="955.00" y="832.00" text-anchor="middle" font-family="Arial" font-size="12">0.5</text>
+<text x="80" y="518.00" text-anchor="end" font-family="Arial" font-size="12">4.24</text>
+<path d="M 90 514.00 V 814.00 H 955" fill="none" stroke="#30383D" stroke-width="1.5"/>
+<text x="522.5" y="856.00" text-anchor="middle" font-family="Arial" font-size="13">Frequency (cycles/observation)</text>
+<text x="22" y="664.00" transform="rotate(-90 22 664.00)" text-anchor="middle" font-family="Arial" font-size="13">One-sided amplitude</text>
+<polyline points="90.00,797.93 135.53,530.07 181.05,797.93 226.58,797.93 272.11,797.93 317.63,797.93 363.16,797.93 408.68,797.93 454.21,797.93 499.74,797.93 545.26,797.93 590.79,797.93 636.32,797.93 681.84,797.93 727.37,797.93 772.89,797.93 818.42,797.93 863.95,797.93 909.47,797.93 955.00,797.93" fill="none" stroke="#165D8F" stroke-width="2"/>
+<circle cx="90.00" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="135.53" cy="530.07" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="181.05" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="226.58" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="272.11" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="317.63" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="363.16" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="408.68" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="454.21" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="499.74" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="545.26" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="590.79" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="636.32" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="681.84" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="727.37" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="772.89" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="818.42" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="863.95" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="909.47" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<circle cx="955.00" cy="797.93" r="3.5" fill="white" stroke="#165D8F" stroke-width="2"/>
+<path d="M 670 530.0 h 20" stroke="#165D8F" stroke-width="3"/>
+<text x="695" y="534.0" font-family="Arial" font-size="11">M01</text>
+<polyline points="90.00,797.93 135.53,797.93 181.05,797.93 226.58,797.93 272.11,797.93 317.63,797.93 363.16,797.93 408.68,797.93 454.21,797.93 499.74,697.48 545.26,797.93 590.79,797.93 636.32,797.93 681.84,797.93 727.37,797.93 772.89,797.93 818.42,797.93 863.95,797.93 909.47,797.93 955.00,797.93" fill="none" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="90.00" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="135.53" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="181.05" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="226.58" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="272.11" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="317.63" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="363.16" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="408.68" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="454.21" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="499.74" cy="697.48" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="545.26" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="590.79" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="636.32" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="681.84" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="727.37" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="772.89" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="818.42" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="863.95" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="909.47" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<circle cx="955.00" cy="797.93" r="3.5" fill="white" stroke="#D06B2C" stroke-width="2"/>
+<path d="M 670 548.0 h 20" stroke="#D06B2C" stroke-width="3"/>
+<text x="695" y="552.0" font-family="Arial" font-size="11">M02</text>
+<polyline points="90.00,797.93 135.53,530.07 181.05,797.93 226.58,797.93 272.11,797.93 317.63,797.93 363.16,797.93 408.68,797.93 454.21,797.93 499.74,697.48 545.26,797.93 590.79,797.93 636.32,797.93 681.84,797.93 727.37,797.93 772.89,797.93 818.42,797.93 863.95,797.93 909.47,797.93 955.00,797.93" fill="none" stroke="#27864A" stroke-width="2"/>
+<circle cx="90.00" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="135.53" cy="530.07" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="181.05" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="226.58" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="272.11" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="317.63" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="363.16" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="408.68" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="454.21" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="499.74" cy="697.48" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="545.26" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="590.79" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="636.32" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="681.84" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="727.37" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="772.89" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="818.42" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="863.95" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="909.47" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<circle cx="955.00" cy="797.93" r="3.5" fill="white" stroke="#27864A" stroke-width="2"/>
+<path d="M 670 566.0 h 20" stroke="#27864A" stroke-width="3"/>
+<text x="695" y="570.0" font-family="Arial" font-size="11">M03</text>
+<text x="90" y="894.00" font-family="Arial" font-size="11">DC remains present in the numerical evidence and is shown in the panel above.</text>
+</svg>

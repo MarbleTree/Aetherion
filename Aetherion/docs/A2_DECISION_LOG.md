@@ -1,5 +1,16 @@
 # Aetherion A2 Decision Log
 
+## FD1 original candidate — preserved historical package
+
+- The original candidate revision is `0474e6631b6c70ef6068be5a07f1026921ad6330`, identity `aetherion.a2.fd1.fft-mathematical-controls.v1:8573e9f7ddc778ea0fb42ee3af40f61f66e6efcf8da5148f91a6f6a34073c29a`, and manifest SHA-256 `4e52cd4c9c38765f2b95d676d03fa2fc27428bcdfefcc62231949352b4969f78`. Its package and report copy remain unchanged.
+
+## Current FD1 disposition — architecturally accepted
+
+- FD1 and corrections F1–F4 were approved at reviewed revision `ca264a894d9c4a2781cb03d14ac462b6418e769d`. The accepted package identity is `aetherion.a2.fd1.fft-mathematical-controls.v1:9c128cd6c523beda4ea840477927b5ed33769aa4e3f1bde513544bf4884034f2`, manifest SHA-256 `0222f07ebe490fc9833a26649ec00cdcf03c3a6b87e77777ea61aff8fa7260f2`.
+- Accepted report copy: `Aetherion/docs/evidence/FD1/FD1_SCIENTIFIC_REPORT_R1.md`, SHA-256 `3c79e123229518fe864d83dfc7db3f4bf330cfbb59e1596cdef3fc13a3644aca`, 8,172 bytes. The verifier pins package identity and raw manifest digest; `--accepted-complete` requires and verifies the exact R1 report path, identity association, digest and size.
+- FD1 focused tests pass 37/37. Accepted-complete and original-candidate verification both pass. The original candidate package and report remain unchanged; all seven scientific tables remain byte-identical across original and corrected packages.
+- The accepted scientific scope and numerical results are unchanged. TensorSpace still has no public full-spectrum/inverse API; full-component reconstruction is research-only direct IDFT, not TensorSpace inverse FFT validation. Acceptance does not authorize FD2 or new TensorSpace Fourier APIs.
+
 ## Current A2.1.2.2a.3.0 disposition — CF1 accepted; CP2 condition satisfied
 
 - CF1 R3.1 was architecturally accepted and closed. This satisfies the mandatory CF1 condition attached to CP2 engineering acceptance; CP2 is accepted as the controlled execution engineering checkpoint.

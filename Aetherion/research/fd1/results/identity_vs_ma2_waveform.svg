@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500" y="34" text-anchor="middle" font-family="Arial" font-size="22">Accepted L04 baseline: matched-coordinate Identity and trailing MA-2</text>
+<path d="M 90.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 530.00 H 960" stroke="#E4E8EB"/>
+<text x="90.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">400</text>
+<text x="80" y="534.00" text-anchor="end" font-family="Arial" font-size="12">117.8</text>
+<path d="M 264.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 438.00 H 960" stroke="#E4E8EB"/>
+<text x="264.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">407.8</text>
+<text x="80" y="442.00" text-anchor="end" font-family="Arial" font-size="12">118.7</text>
+<path d="M 438.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 346.00 H 960" stroke="#E4E8EB"/>
+<text x="438.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">415.6</text>
+<text x="80" y="350.00" text-anchor="end" font-family="Arial" font-size="12">119.6</text>
+<path d="M 612.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 254.00 H 960" stroke="#E4E8EB"/>
+<text x="612.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">423.4</text>
+<text x="80" y="258.00" text-anchor="end" font-family="Arial" font-size="12">120.4</text>
+<path d="M 786.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 162.00 H 960" stroke="#E4E8EB"/>
+<text x="786.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">431.2</text>
+<text x="80" y="166.00" text-anchor="end" font-family="Arial" font-size="12">121.3</text>
+<path d="M 960.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 70.00 H 960" stroke="#E4E8EB"/>
+<text x="960.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">439</text>
+<text x="80" y="74.00" text-anchor="end" font-family="Arial" font-size="12">122.2</text>
+<path d="M 90 70 V 530 H 960" fill="none" stroke="#30383D" stroke-width="1.5"/>
+<text x="525.0" y="602" text-anchor="middle" font-family="Arial" font-size="14">Eligible observation coordinate</text>
+<text x="22" y="300.0" transform="rotate(-90 22 300.0)" text-anchor="middle" font-family="Arial" font-size="14">Close value</text>
+<polyline points="90.00,94.64 112.31,505.36 134.62,94.64 156.92,505.36 179.23,94.64 201.54,505.36 223.85,94.64 246.15,505.36 268.46,94.64 290.77,505.36 313.08,94.64 335.38,505.36 357.69,94.64 380.00,505.36 402.31,94.64 424.62,505.36 446.92,94.64 469.23,505.36 491.54,94.64 513.85,505.36 536.15,94.64 558.46,505.36 580.77,94.64 603.08,505.36 625.38,94.64 647.69,505.36 670.00,94.64 692.31,505.36 714.62,94.64 736.92,505.36 759.23,94.64 781.54,505.36 803.85,94.64 826.15,505.36 848.46,94.64 870.77,505.36 893.08,94.64 915.38,505.36 937.69,94.64 960.00,505.36" fill="none" stroke="#165D8F" stroke-width="2"/>
+<path d="M 790 88 h 22" stroke="#165D8F" stroke-width="3"/>
+<text x="818" y="92" font-family="Arial" font-size="12">Identity</text>
+<polyline points="90.00,300.00 112.31,300.00 134.62,300.00 156.92,300.00 179.23,300.00 201.54,300.00 223.85,300.00 246.15,300.00 268.46,300.00 290.77,300.00 313.08,300.00 335.38,300.00 357.69,300.00 380.00,300.00 402.31,300.00 424.62,300.00 446.92,300.00 469.23,300.00 491.54,300.00 513.85,300.00 536.15,300.00 558.46,300.00 580.77,300.00 603.08,300.00 625.38,300.00 647.69,300.00 670.00,300.00 692.31,300.00 714.62,300.00 736.92,300.00 759.23,300.00 781.54,300.00 803.85,300.00 826.15,300.00 848.46,300.00 870.77,300.00 893.08,300.00 915.38,300.00 937.69,300.00 960.00,300.00" fill="none" stroke="#D06B2C" stroke-width="2"/>
+<path d="M 790 107 h 22" stroke="#D06B2C" stroke-width="3"/>
+<text x="818" y="111" font-family="Arial" font-size="12">Trailing MA-2</text>
+</svg>

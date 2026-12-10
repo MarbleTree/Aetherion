@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500" y="34" text-anchor="middle" font-family="Arial" font-size="22">Matched-coordinate illustrative control amplitude spectra</text>
+<path d="M 90.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 530.00 H 960" stroke="#E4E8EB"/>
+<text x="90.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0</text>
+<text x="80" y="534.00" text-anchor="end" font-family="Arial" font-size="12">-7.2</text>
+<path d="M 264.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 438.00 H 960" stroke="#E4E8EB"/>
+<text x="264.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.1</text>
+<text x="80" y="442.00" text-anchor="end" font-family="Arial" font-size="12">19.68</text>
+<path d="M 438.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 346.00 H 960" stroke="#E4E8EB"/>
+<text x="438.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.2</text>
+<text x="80" y="350.00" text-anchor="end" font-family="Arial" font-size="12">46.56</text>
+<path d="M 612.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 254.00 H 960" stroke="#E4E8EB"/>
+<text x="612.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.3</text>
+<text x="80" y="258.00" text-anchor="end" font-family="Arial" font-size="12">73.44</text>
+<path d="M 786.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 162.00 H 960" stroke="#E4E8EB"/>
+<text x="786.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.4</text>
+<text x="80" y="166.00" text-anchor="end" font-family="Arial" font-size="12">100.3</text>
+<path d="M 960.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 70.00 H 960" stroke="#E4E8EB"/>
+<text x="960.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.5</text>
+<text x="80" y="74.00" text-anchor="end" font-family="Arial" font-size="12">127.2</text>
+<path d="M 90 70 V 530 H 960" fill="none" stroke="#30383D" stroke-width="1.5"/>
+<text x="525.0" y="602" text-anchor="middle" font-family="Arial" font-size="14">Cycles per observation</text>
+<text x="22" y="300.0" transform="rotate(-90 22 300.0)" text-anchor="middle" font-family="Arial" font-size="14">One-sided amplitude</text>
+<polyline points="90.00,163.10 133.50,505.36 177.00,491.67 220.50,505.36 264.00,505.36 307.50,505.36 351.00,505.36 394.50,505.36 438.00,505.36 481.50,505.36 525.00,500.22 568.50,505.36 612.00,505.36 655.50,505.36 699.00,505.36 742.50,505.36 786.00,505.36 829.50,505.36 873.00,505.36 916.50,505.36 960.00,505.36" fill="none" stroke="#165D8F" stroke-width="2"/>
+<path d="M 790 88 h 22" stroke="#165D8F" stroke-width="3"/>
+<text x="818" y="92" font-family="Arial" font-size="12">Identity</text>
+<polyline points="90.00,163.10 133.50,505.36 177.00,491.84 220.50,505.36 264.00,505.36 307.50,505.36 351.00,505.36 394.50,505.36 438.00,505.36 481.50,505.36 525.00,501.73 568.50,505.36 612.00,505.36 655.50,505.36 699.00,505.36 742.50,505.36 786.00,505.36 829.50,505.36 873.00,505.36 916.50,505.36 960.00,505.36" fill="none" stroke="#D06B2C" stroke-width="2"/>
+<path d="M 790 107 h 22" stroke="#D06B2C" stroke-width="3"/>
+<text x="818" y="111" font-family="Arial" font-size="12">Trailing MA-2</text>
+<polyline points="90.00,94.64 133.50,505.36 177.00,505.36 220.50,505.36 264.00,505.36 307.50,505.36 351.00,505.36 394.50,505.36 438.00,505.36 481.50,505.36 525.00,505.36 568.50,505.36 612.00,505.36 655.50,505.36 699.00,505.36 742.50,505.36 786.00,505.36 829.50,505.36 873.00,505.36 916.50,505.36 960.00,498.51" fill="none" stroke="#27864A" stroke-width="2"/>
+<path d="M 790 126 h 22" stroke="#27864A" stroke-width="3"/>
+<text x="818" y="130" font-family="Arial" font-size="12">L04 Identity</text>
+<polyline points="90.00,94.64 133.50,505.36 177.00,505.36 220.50,505.36 264.00,505.36 307.50,505.36 351.00,505.36 394.50,505.36 438.00,505.36 481.50,505.36 525.00,505.36 568.50,505.36 612.00,505.36 655.50,505.36 699.00,505.36 742.50,505.36 786.00,505.36 829.50,505.36 873.00,505.36 916.50,505.36 960.00,505.36" fill="none" stroke="#804F9F" stroke-width="2"/>
+<path d="M 790 145 h 22" stroke="#804F9F" stroke-width="3"/>
+<text x="818" y="149" font-family="Arial" font-size="12">L04 MA-2</text>
+</svg>

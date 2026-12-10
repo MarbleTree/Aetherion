@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500" y="34" text-anchor="middle" font-family="Arial" font-size="22">Full-component direct-IDFT maximum absolute residual</text>
+<path d="M 90.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 530.00 H 960" stroke="#E4E8EB"/>
+<text x="90.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0</text>
+<text x="80" y="534.00" text-anchor="end" font-family="Arial" font-size="12">-4.945e-14</text>
+<path d="M 264.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 438.00 H 960" stroke="#E4E8EB"/>
+<text x="264.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">4.6</text>
+<text x="80" y="442.00" text-anchor="end" font-family="Arial" font-size="12">1.352e-13</text>
+<path d="M 438.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 346.00 H 960" stroke="#E4E8EB"/>
+<text x="438.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">9.2</text>
+<text x="80" y="350.00" text-anchor="end" font-family="Arial" font-size="12">3.198e-13</text>
+<path d="M 612.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 254.00 H 960" stroke="#E4E8EB"/>
+<text x="612.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">13.8</text>
+<text x="80" y="258.00" text-anchor="end" font-family="Arial" font-size="12">5.044e-13</text>
+<path d="M 786.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 162.00 H 960" stroke="#E4E8EB"/>
+<text x="786.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">18.4</text>
+<text x="80" y="166.00" text-anchor="end" font-family="Arial" font-size="12">6.891e-13</text>
+<path d="M 960.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 70.00 H 960" stroke="#E4E8EB"/>
+<text x="960.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">23</text>
+<text x="80" y="74.00" text-anchor="end" font-family="Arial" font-size="12">8.737e-13</text>
+<path d="M 90 70 V 530 H 960" fill="none" stroke="#30383D" stroke-width="1.5"/>
+<text x="525.0" y="602" text-anchor="middle" font-family="Arial" font-size="14">Series index</text>
+<text x="22" y="300.0" transform="rotate(-90 22 300.0)" text-anchor="middle" font-family="Arial" font-size="14">Maximum absolute error</text>
+<polyline points="90.00,505.36 127.83,501.60 165.65,501.93 203.48,501.54 241.30,481.79 279.13,505.36 316.96,207.94 354.78,504.84 392.61,500.32 430.43,503.92 468.26,469.62 506.09,489.12 543.91,207.94 581.74,500.05 619.57,144.21 657.39,151.29 695.22,94.64 733.04,472.38 770.87,497.00 808.70,207.94 846.52,505.36 884.35,130.05 922.17,172.54 960.00,94.64" fill="none" stroke="#165D8F" stroke-width="2"/>
+<path d="M 790 88 h 22" stroke="#165D8F" stroke-width="3"/>
+<text x="818" y="92" font-family="Arial" font-size="12">reconstruction residual</text>
+</svg>
