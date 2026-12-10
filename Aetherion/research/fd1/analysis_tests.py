@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import gzip
+import csv
+import io
 import json
 import math
 import shutil
@@ -73,6 +75,25 @@ class FD1VerifierTests(unittest.TestCase):
 	def _assert_invalid(self, package: Path, repo: Path, message: str) -> None:
 		with self.assertRaisesRegex((ValueError, OSError, json.JSONDecodeError), message):
 			analysis.verify_package(package, repo_root=repo, git_root=analysis.REPO_ROOT)
+
+	def _rewrite_table(self, package: Path, name: str, mutate) -> None:
+		path = package / name
+		decoded = gzip.decompress(path.read_bytes()).decode("utf-8")
+		reader = csv.DictReader(io.StringIO(decoded, newline=""))
+		rows = list(reader)
+		mutate(rows)
+		output = io.StringIO(newline="")
+		writer = csv.DictWriter(output, fieldnames=reader.fieldnames, lineterminator="\n")
+		writer.writeheader()
+		writer.writerows(rows)
+		content = output.getvalue().encode("utf-8")
+		raw = gzip.compress(content, compresslevel=9, mtime=0)
+		path.write_bytes(raw)
+
+		def update(material):
+			record = next(item for item in material["tables"] if item["path"] == name)
+			record.update(sha256=analysis.sha256(raw), bytes=len(raw), contentSha256=analysis.sha256(content), contentBytes=len(content))
+		self._rewrite_identity(package, update)
 
 	def test_current_package_passes_bound_verification(self) -> None:
 		result = analysis.verify_package(self.package)
@@ -144,6 +165,14 @@ class FD1VerifierTests(unittest.TestCase):
 			path = repo / Path(analysis.REPORT_COPY)
 			path.write_bytes(path.read_bytes() + b"tamper")
 			self._assert_invalid(package, repo, "report-copy bytes")
+
+	def test_fixture_value_mismatch_is_rejected_after_digest_rebinding(self) -> None:
+		temporary, package, repo = self._copy_case()
+		with temporary:
+			def corrupt(rows):
+				rows[0]["ma2Value"] = str(float(rows[0]["ma2Value"]) + 0.25)
+			self._rewrite_table(package, "fixture_demo.csv.gz", corrupt)
+			self._assert_invalid(package, repo, "fixture value/warm-up mismatch")
 
 	def test_fresh_historical_prerequisite_verification_misreport_is_rejected(self) -> None:
 		temporary, package, repo = self._copy_case()

@@ -142,7 +142,14 @@ static List<FixturePoint> ReadFixture(string path, string fixtureId)
     }
 
     FixturePoint warmup = all[399];
-    return all.Skip(400).Take(40).Select(point => point with { WarmupClose = warmup.Close }).ToList();
+    return all.Skip(400).Take(40).Select(point => point with
+    {
+        WarmupClose = warmup.Close,
+        WarmupPhysicalSourceRow = warmup.PhysicalSourceRow,
+        WarmupSessionDate = warmup.SessionDate,
+        WarmupDataAvailableAtUtc = warmup.DataAvailableAtUtc,
+        WarmupProviderRevisionId = warmup.ProviderRevisionId,
+    }).ToList();
 }
 
 static SeriesSpectrum Analyze(ProbeSeries input)
@@ -188,7 +195,8 @@ static FixtureSpec[] GetFixtureSpecs() =>
 sealed record FixtureSpec(string FixtureId, string FileName, string Sha256);
 sealed record ProbeSeries(string Id, string Kind, string Category, string Formula, double[] Samples, List<FixturePoint>? FixturePoints);
 sealed record FixturePoint(int Ordinal, int PhysicalSourceRow, string SessionDate, string DataAvailableAtUtc,
-    string ProviderRevisionId, double Close, double WarmupClose = double.NaN);
+    string ProviderRevisionId, double Close, double WarmupClose = double.NaN, int WarmupPhysicalSourceRow = 0,
+    string WarmupSessionDate = "", string WarmupDataAvailableAtUtc = "", string WarmupProviderRevisionId = "");
 sealed record PositiveBin(int Index, double FrequencyCyclesPerObservation, double DftReal, double DftImaginary,
     double OneSidedAmplitude, double TensorSpaceOneSidedPowerSpectralDensity);
 sealed record SeriesSpectrum(string Id, string Kind, string Category, string Formula, double[] Samples,

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime
 import gzip
 import hashlib
 import io
@@ -64,7 +65,7 @@ TABLE_HEADERS = {
 	"mathematical_validation.csv.gz": ("seriesId", "sampleCount", "coefficientTolerance", "directDftMaxAbsoluteError", "conjugateSymmetryMaxError", "parsevalTimeEnergy", "parsevalFrequencyEnergy", "parsevalAbsoluteError", "parsevalTolerance", "oneSidedAmplitudeMaxError", "tensorSpacePowerMaxError", "knownCoefficientMaxError", "knownCoefficientStatus", "nonBinInputFrequency", "nonBinLargestBinFrequency", "nonBinLeakagePowerFraction", "status"),
 	"reconstruction_metrics.csv.gz": ("seriesId", "sampleCount", "timeEnergy", "spectralEnergy", "energyAbsoluteError", "maxAbsoluteError", "meanAbsoluteError", "rootMeanSquaredError", "relativeL2Error", "maxImaginaryResidual", "status"),
 	"ma2_comparison.csv.gz": ("rowKind", "scenarioId", "inputSeriesId", "outputSeriesId", "component", "frequencyCyclesPerObservation", "binIndex", "inputAmplitude", "outputAmplitude", "amplitudeRetention", "inputPhaseRadians", "outputPhaseRadians", "phaseDisplacementRadians", "measuredGainReal", "measuredGainImaginary", "idealGainReal", "idealGainImaginary", "idealAmplitude", "idealPhaseRadians", "phaseStatus", "complexResponseError", "acceptedReferenceTable", "acceptedReferenceIdentity", "inputEnergy", "outputEnergy", "energyRatio", "status"),
-	"fixture_demo.csv.gz": ("fixtureId", "sourceFile", "sourceSha256", "sourceIdentity", "datasetFingerprint", "fixtureManifestIdentity", "fixtureManifestSha256", "scheduledSessionOrdinal", "eligibleObservationCoordinate", "physicalSourceRow", "sessionDate", "dataAvailableAtUtc", "providerRevisionId", "warmupOrdinal", "warmupPhysicalSourceRow", "warmupClose", "identityValue", "ma2Value", "transformation", "supportCount", "availabilityBoundaryUtc"),
+	"fixture_demo.csv.gz": ("fixtureId", "sourceFile", "sourceSha256", "sourceIdentity", "datasetFingerprint", "fixtureManifestIdentity", "fixtureManifestSha256", "scheduledSessionOrdinal", "eligibleObservationCoordinate", "physicalSourceRow", "sessionDate", "dataAvailableAtUtc", "providerRevisionId", "warmupOrdinal", "warmupPhysicalSourceRow", "warmupSessionDate", "warmupDataAvailableAtUtc", "warmupProviderRevisionId", "warmupClose", "identityValue", "ma2Value", "transformation", "supportCount", "availabilityBoundaryUtc"),
 }
 CHART_SOURCES = {
 	"control_waveform_spectrum.svg": ("control_inputs.csv.gz",),
@@ -73,7 +74,7 @@ CHART_SOURCES = {
 	"identity_vs_ma2_waveform.svg": ("fixture_demo.csv.gz",),
 	"identity_vs_ma2_amplitude.svg": ("one_sided_spectra.csv.gz", "fixture_demo.csv.gz"),
 	"ma2_phase_response.svg": ("ma2_comparison.csv.gz",),
-	"reconstruction_residuals.svg": ("reconstruction_metrics.csv.gz", "fixture_demo.csv.gz"),
+	"reconstruction_residuals.svg": ("reconstruction_metrics.csv.gz",),
 }
 EXPECTED_ROWS = {"control_inputs.csv.gz": 501, "complex_spectra.csv.gz": 781, "one_sided_spectra.csv.gz": 413,
 				 "mathematical_validation.csv.gz": 24, "reconstruction_metrics.csv.gz": 24,
@@ -387,22 +388,30 @@ def build_fixture_rows(series: dict, fixture_inputs: dict) -> list[dict]:
 		points = input_series["fixturePoints"]
 		if len(points) != 40 or [row["ordinal"] for row in points] != list(range(400, 440)):
 			raise ValueError(f"Fixture coordinate mapping mismatch: {fixture_id}")
-		first_availability = points[0]["dataAvailableAtUtc"]
 		warmup = float(points[0]["warmupClose"])
+		warmup_available = datetime.datetime.fromisoformat(points[0]["warmupDataAvailableAtUtc"].replace("Z", "+00:00"))
+		first_available = datetime.datetime.fromisoformat(points[0]["dataAvailableAtUtc"].replace("Z", "+00:00"))
+		if points[0]["warmupOrdinal"] != 399 or points[0]["warmupPhysicalSourceRow"] != 401 or warmup_available > first_available:
+			raise ValueError(f"Fixture warm-up is not historical and available for {fixture_id}")
 		for index, point in enumerate(points):
 			if index and (point["ordinal"] != points[index - 1]["ordinal"] + 1 or point["sessionDate"] <= points[index - 1]["sessionDate"]):
 				raise ValueError(f"Nonconsecutive fixture coordinates: {fixture_id}")
-			if point["dataAvailableAtUtc"] < points[index - 1]["dataAvailableAtUtc"] if index else False:
+			if index and point["dataAvailableAtUtc"] < points[index - 1]["dataAvailableAtUtc"]:
 				raise ValueError(f"Fixture availability moved backward: {fixture_id}")
+			available_at = datetime.datetime.fromisoformat(point["dataAvailableAtUtc"].replace("Z", "+00:00"))
+			if point["physicalSourceRow"] != point["ordinal"] + 2 or available_at < warmup_available:
+				raise ValueError(f"Fixture source row or MA-2 availability boundary mismatch: {fixture_id}")
 			output.append({"fixtureId": fixture_id, "sourceFile": pin["file"], "sourceSha256": pin["sha256"],
 				"sourceIdentity": pin["sourceIdentity"], "datasetFingerprint": fixture_inputs[fixture_id]["datasetFingerprint"],
 				"fixtureManifestIdentity": pin["manifestIdentity"], "fixtureManifestSha256": pin["manifestSha256"],
 				"scheduledSessionOrdinal": point["ordinal"], "eligibleObservationCoordinate": point["ordinal"],
 				"physicalSourceRow": point["physicalSourceRow"], "sessionDate": point["sessionDate"],
 				"dataAvailableAtUtc": point["dataAvailableAtUtc"], "providerRevisionId": point["providerRevisionId"],
-				"warmupOrdinal": 399, "warmupPhysicalSourceRow": 401, "warmupClose": warmup,
+				"warmupOrdinal": point["warmupOrdinal"], "warmupPhysicalSourceRow": point["warmupPhysicalSourceRow"],
+				"warmupSessionDate": point["warmupSessionDate"], "warmupDataAvailableAtUtc": point["warmupDataAvailableAtUtc"],
+				"warmupProviderRevisionId": point["warmupProviderRevisionId"], "warmupClose": warmup,
 				"identityValue": float(input_series["samples"][index]), "ma2Value": float(transformed["samples"][index]),
-				"transformation": "trailing-MA-2", "supportCount": 2, "availabilityBoundaryUtc": first_availability})
+				"transformation": "trailing-MA-2", "supportCount": 2, "availabilityBoundaryUtc": point["dataAvailableAtUtc"]})
 	return output
 
 
@@ -543,7 +552,9 @@ def make_charts(directory: Path, data: dict) -> list[dict]:
 		   ("Trailing MA-2", [row["eligibleObservationCoordinate"] for row in fixture_l04], [row["ma2Value"] for row in fixture_l04])])
 	chart("identity_vs_ma2_amplitude.svg", "Matched-coordinate illustrative control amplitude spectra", "Cycles per observation", "One-sided amplitude",
 		  [("Identity", [r["cyclesPerObservation"] for r in by_series["M03"]], [r["oneSidedAmplitude"] for r in by_series["M03"]]),
-		   ("Trailing MA-2", [r["cyclesPerObservation"] for r in by_series["M03-MA2"]], [r["oneSidedAmplitude"] for r in by_series["M03-MA2"]])])
+			  ("Trailing MA-2", [r["cyclesPerObservation"] for r in by_series["M03-MA2"]], [r["oneSidedAmplitude"] for r in by_series["M03-MA2"]]),
+		   ("L04 Identity", [r["cyclesPerObservation"] for r in by_series["F-L04-I"]], [r["oneSidedAmplitude"] for r in by_series["F-L04-I"]]),
+		   ("L04 MA-2", [r["cyclesPerObservation"] for r in by_series["F-L04-I-MA2"]], [r["oneSidedAmplitude"] for r in by_series["F-L04-I-MA2"]])])
 	phase = [row for row in data["ma2Rows"] if row["rowKind"] == "component" and row["scenarioId"] in ("M01", "M02", "M03", "M04")]
 	measured = [(row["frequencyCyclesPerObservation"], row["phaseDisplacementRadians"]) for row in phase if row["phaseDisplacementRadians"] is not None]
 	ideal = [(row["frequencyCyclesPerObservation"], wrapped_phase(row["idealPhaseRadians"])) for row in phase if row["idealPhaseRadians"] is not None]
@@ -562,11 +573,24 @@ def make_report(identity: str, data: dict, prerequisites: dict, table_records: l
 	max_recon = max(row["maxAbsoluteError"] for row in recon)
 	max_imaginary = max(row["maxImaginaryResidual"] for row in recon)
 	max_parseval = max(row["parsevalAbsoluteError"] for row in controls)
+	max_mean_absolute = max(row["meanAbsoluteError"] for row in recon)
+	max_rmse = max(row["rootMeanSquaredError"] for row in recon)
+	max_relative_l2 = max(row["relativeL2Error"] for row in recon if row["relativeL2Error"] is not None)
 	comparison = [row for row in data["ma2Rows"] if row["rowKind"] == "component"]
 	by_id = {(row["scenarioId"], row["component"]): row for row in comparison}
+	signal_rows = {row["scenarioId"]: row for row in data["ma2Rows"] if row["rowKind"] == "signal"}
+	fixture_rows = {fixture_id: [row for row in data["fixtureRows"] if row["fixtureId"] == fixture_id] for fixture_id in FIXTURE_PINS}
 	def show(scenario: str, component: str, key: str) -> str:
 		value = by_id[(scenario, component)].get(key)
 		return "unavailable" if value is None else f"{value:.12g}"
+	def energy_show(scenario: str, key: str) -> str:
+		return f"{signal_rows[scenario][key]:.12g}"
+	def fixture_window(fixture_id: str) -> dict:
+		rows = fixture_rows[fixture_id]
+		return {"first": rows[0], "last": rows[-1],
+			"energy": signal_rows[f"F-{fixture_id}-I"]["inputEnergy"],
+			"outputEnergy": signal_rows[f"F-{fixture_id}-I"]["outputEnergy"],
+			"energyRatio": signal_rows[f"F-{fixture_id}-I"]["energyRatio"]}
 	report = [
 		"# Aetherion FD1 — FFT Mathematical Controls and Initial MA-2 Comparison", "",
 		f"- **Candidate identity:** `{identity}`", "- **Status:** candidate for architectural review; acceptance is not claimed.",
@@ -576,15 +600,15 @@ def make_report(identity: str, data: dict, prerequisites: dict, table_records: l
 		"- **Reconstruction limitation:** TensorSpace exposes no public inverse FFT or full-complex-spectrum API. Positive TensorSpace bins were extended by real-input conjugate symmetry; every bin was checked against direct DFT. Reconstruction is explicitly reference-only direct IDFT.",
 		"- **Scope:** deterministic synthetic controls and three accepted synthetic baseline fixture windows; no forecasting or real-market analysis.", "",
 		"## Protocol and implementation", "",
-		"Observation-index coordinates, unit spacing, cycles/observation, radians/observation, unnormalized forward DFT, inverse normalization `1/N`, full complex spectrum, rectangular window, no padding/detrending, and retained DC followed the frozen V1 conventions. The TensorSpace estimator returned a successful result for all 24 series at N=15, 16, 32, and 40, including odd and non-power-of-two lengths. Native one-sided amplitudes and power were reconciled to the declared scales.", "",
+		"Observation-index coordinates, unit spacing, cycles/observation, radians/observation, unnormalized forward DFT, inverse normalization `1/N`, full complex spectrum, rectangular window, no padding/detrending, and retained DC followed the frozen V1 conventions. The TensorSpace estimator returned a successful result for all 24 series at N=15, 16, 32, and 40, including odd and non-power-of-two lengths. DC/interior/Nyquist one-sided amplitudes are `|X[0]|/N`, `2|X[k]|/N`, and `|X[N/2]|/N`; Parseval spectral energy is `Σ|X[k]|²/N`. Native one-sided amplitudes and PSD integrated over bin spacing reconciled to the declared mean-square power.", "",
 		"The independent O(N²) direct DFT validated all coefficients, including the negative-frequency bins derived from TensorSpace's positive bins. The direct inverse sum used all N coefficients. No independent Python FFT was substituted for TensorSpace.", "",
 		"## Mathematical controls and numerical results", "",
 		"The ten frozen WP1 controls cover zero, constant, bin-centered cosine/sine, phase-shifted sinusoid, Nyquist alternation, two periodic components, impulse, non-bin-centered leakage, and odd length. Direct complex coefficients, bin indexing, phase, conjugate symmetry, DC/Nyquist, one-sided amplitudes, mean-square power, Parseval and reconstruction were checked.", "",
 		f"- Series transformed: **{len(controls)}** (10 mathematical controls, 4 MA-2 control inputs and outputs, and 3 accepted fixtures with matched Identity/MA-2 outputs).",
 		f"- Maximum direct-DFT coefficient difference: `{max_dft:.6g}`; maximum Parseval energy residual: `{max_parseval:.6g}`.",
-		f"- Maximum absolute direct-IDFT reconstruction error: `{max_recon:.6g}`; maximum imaginary residual: `{max_imaginary:.6g}`.",
+		f"- Full-spectrum reconstruction (24 inputs): maximum absolute error `{max_recon:.6g}`, mean absolute error `{max_mean_absolute:.6g}`, maximum RMSE `{max_rmse:.6g}`, maximum defined relative L2 error `{max_relative_l2:.6g}`, maximum imaginary residual `{max_imaginary:.6g}`, and maximum energy reconciliation residual `{max_parseval:.6g}`.",
 		"- Relative L2 error is not defined for the zero-energy input and is reported as unavailable; zero-series absolute reconstruction remains explicitly measured.",
-		"- The non-bin-centered input has true frequency `2.5/32` cycles/observation. Its energy is distributed across bins; the largest bin is recorded descriptively and is not reported as an exact frequency estimate.", "",
+		f"- The non-bin-centered input has true frequency `2.5/32` cycles/observation; the largest bin is `{next(row for row in controls if row['seriesId'] == 'C09')['nonBinLargestBinFrequency']:.6g}` and `{next(row for row in controls if row['seriesId'] == 'C09')['nonBinLeakagePowerFraction']:.6g}` of spectral energy lies outside the four nearest positive/negative bins. This largest bin is not an exact frequency estimate.", "",
 		"## Identity versus trailing MA-2", "",
 		"All four mathematical comparisons used the same N=40 coordinates and analytical `n=-1` warm-up. MA-2 retained the DC component and changed nonzero periodic components according to its complex response; each measured response is compared with the accepted CP2.4 analytical reference when available, and with the frozen formula. Non-annihilated tones remain at their declared bins; the alternating Nyquist component is annihilated and has no output peak or phase.", "",
 		"| Component | Frequency | Amplitude retention | Phase displacement (rad) | Ideal amplitude | Ideal phase (rad) |",
@@ -592,9 +616,19 @@ def make_report(identity: str, data: dict, prerequisites: dict, table_records: l
 		f"| period 20 | 0.05 | {show('M01','period-20','amplitudeRetention')} | {show('M01','period-20','phaseDisplacementRadians')} | {show('M01','period-20','idealAmplitude')} | {show('M01','period-20','idealPhaseRadians')} |",
 		f"| period 4 | 0.25 | {show('M02','period-4','amplitudeRetention')} | {show('M02','period-4','phaseDisplacementRadians')} | {show('M02','period-4','idealAmplitude')} | {show('M02','period-4','idealPhaseRadians')} |",
 		f"| Nyquist alternating | 0.5 | {show('M04','alternating-nyquist','amplitudeRetention')} | {show('M04','alternating-nyquist','phaseDisplacementRadians')} | {show('M04','alternating-nyquist','idealAmplitude')} | unavailable (zero response) |", "",
-		"The illustrative `100 + 4 sin(2πn/20) + 1.5 sin(2πn/4)` control uses N=40, an integer multiple of periods 20 and 4. MA-2 uses the preceding analytic sample, not a circular first sample. The alternating component's ideal response is exactly zero and its phase is unavailable. Energy change is descriptive filter response, not evidence of denoising or forecast improvement.", "",
+		f"Maximum measured-versus-ideal complex response error across the frozen known components: `{max(row['complexResponseError'] for row in comparison if row['complexResponseError'] is not None):.6g}`; the period-20, period-4 and Nyquist references bind to accepted CP2.4 response tables.", "",
+		"| Matched N=40 signal | Input energy | MA-2 energy | Output/input energy |",
+		"|---|---:|---:|---:|",
+		f"| long period 20 | {energy_show('M01','inputEnergy')} | {energy_show('M01','outputEnergy')} | {energy_show('M01','energyRatio')} |",
+		f"| short period 4 | {energy_show('M02','inputEnergy')} | {energy_show('M02','outputEnergy')} | {energy_show('M02','energyRatio')} |",
+		f"| illustrative two-component | {energy_show('M03','inputEnergy')} | {energy_show('M03','outputEnergy')} | {energy_show('M03','energyRatio')} |",
+		f"| alternating Nyquist | {energy_show('M04','inputEnergy')} | {energy_show('M04','outputEnergy')} | {energy_show('M04','energyRatio')} |", "",
+		"The illustrative `100 + 4 sin(2πn/20) + 1.5 sin(2πn/4)` control uses N=40, an integer multiple of periods 20 and 4. MA-2 uses the preceding analytic sample, not a circular first sample. The alternating component's ideal response is exactly zero and its phase is unavailable. Energy changes are descriptive filter response, not evidence of denoising or forecast improvement.", "",
 		"## Accepted fixture demonstration", "",
-		"L04, L05 and L06 baseline `Close` values were taken from accepted committed source fixtures on the exact shared observation ordinals 400–439. Each matched MA-2 uses the historical source value at ordinal 399. Source checksums reconcile with the accepted CP2.4 baseline scope rows; physical CSV rows, session dates, provider revisions and availability timestamps are retained in `fixture_demo.csv.gz`. Values remain rounded finite-window historical fixtures, separate from the exact mathematical controls.", "",
+		"L04, L05 and L06 baseline `Close` values use the exact shared ordinals 400–439 and source rows 402–441; MA-2 warm-up is ordinal 399/source row 401. The source rows and warm-up availability/revision fields are retained per output coordinate. All matched inputs and outputs use the same observation coordinates. The date/availability range is 2023-08-09 through 2023-10-04; source values remain rounded finite-window evidence.", "",
+		"| Fixture | Source SHA-256 | Source identity | Date range | Warm-up date / availability | Identity energy | MA-2 energy | Ratio |",
+		"|---|---|---|---|---|---:|---:|---:|",
+		*[f"| {fixture_id} | `{FIXTURE_PINS[fixture_id]['sha256']}` | `{FIXTURE_PINS[fixture_id]['sourceIdentity']}` | {fixture_window(fixture_id)['first']['sessionDate']}–{fixture_window(fixture_id)['last']['sessionDate']} | {fixture_window(fixture_id)['first']['warmupSessionDate']} / {fixture_window(fixture_id)['first']['warmupDataAvailableAtUtc']} | {fixture_window(fixture_id)['energy']:.12g} | {fixture_window(fixture_id)['outputEnergy']:.12g} | {fixture_window(fixture_id)['energyRatio']:.12g} |" for fixture_id in FIXTURE_PINS], "",
 		"## Charts", "",
 	]
 	for chart in charts:
@@ -710,6 +744,288 @@ def _safe_name(value: object, allowed: set[str], label: str) -> str:
 	return value
 
 
+def _control_sample(series_id: str, n: int) -> float:
+	if series_id == "C01":
+		return 0.0
+	if series_id == "C02":
+		return 3.0
+	if series_id == "C03":
+		return 2 * math.cos(2 * math.pi * 3 * n / 16)
+	if series_id == "C04":
+		return 1.25 * math.sin(2 * math.pi * 2 * n / 15)
+	if series_id == "C05":
+		return 3 * math.cos(2 * math.pi * 2 * n / 40 + 0.37)
+	if series_id in ("C06", "M04"):
+		return 1.0 if n % 2 == 0 else -1.0
+	if series_id in ("C07", "M03"):
+		return 100 + (4 * math.sin(2 * math.pi * n / 20)) + (1.5 * math.sin(2 * math.pi * n / 4))
+	if series_id == "C08":
+		return 1.0 if n == 3 else 0.0
+	if series_id == "C09":
+		return math.cos(2 * math.pi * 2.5 * n / 32)
+	if series_id == "C10":
+		return 1 + (0.75 * math.cos(2 * math.pi * 3 * n / 15 + 0.2))
+	if series_id == "M01":
+		return 4 * math.sin(2 * math.pi * n / 20)
+	if series_id == "M02":
+		return 1.5 * math.sin(2 * math.pi * n / 4)
+	raise ValueError(f"Unknown frozen FD1 input: {series_id}")
+
+
+def _fixture_source_rows(fixture_id: str, repo_root: Path) -> list[dict]:
+	pin = FIXTURE_PINS[fixture_id]
+	path = repo_root / "Aetherion" / "docs" / "evidence" / "A2_1_2_2A_3_1_source_fixtures" / pin["file"]
+	if file_identity(path)[0] != pin["sha256"]:
+		raise ValueError(f"FD1 accepted fixture digest mismatch: {fixture_id}")
+	with path.open("r", encoding="utf-8", newline="") as stream:
+		rows = list(csv.DictReader(stream))
+	if len(rows) != 512:
+		raise ValueError(f"FD1 accepted source-history row count mismatch: {fixture_id}")
+	return rows
+
+
+def _series_samples(series_id: str, repo_root: Path, cache: dict[str, list[float]]) -> list[float]:
+	if series_id in cache:
+		return cache[series_id]
+	if series_id.endswith("-MA2"):
+		input_id = series_id[:-4]
+		values = _series_samples(input_id, repo_root, cache)
+		if input_id.startswith("F-"):
+			fixture_id = input_id.split("-")[1]
+			warmup = float(_fixture_source_rows(fixture_id, repo_root)[399]["Close"])
+		else:
+			warmup = _control_sample(input_id, -1)
+		result = []
+		for index, value in enumerate(values):
+			previous = warmup if index == 0 else values[index - 1]
+			result.append((value + previous) / 2)
+		cache[series_id] = result
+		return result
+	if series_id.startswith("F-"):
+		fixture_id = series_id.split("-")[1]
+		rows = _fixture_source_rows(fixture_id, repo_root)
+		values = [float(row["Close"]) for row in rows[400:440]]
+		cache[series_id] = values
+		return values
+	if series_id.startswith("C") or series_id.startswith("M"):
+		values = [_control_sample(series_id, n) for n in range(16 if series_id in ("C01", "C03", "C06", "C08") else 15 if series_id in ("C02", "C04", "C10") else 32 if series_id == "C09" else 40)]
+		cache[series_id] = values
+		return values
+	raise ValueError(f"Unknown FD1 spectrum series: {series_id}")
+
+
+def _verify_result_tables(table_rows: dict[str, list[dict]], repo_root: Path) -> None:
+	validation = {row["seriesId"]: row for row in table_rows["mathematical_validation.csv.gz"]}
+	reconstruction = {row["seriesId"]: row for row in table_rows["reconstruction_metrics.csv.gz"]}
+	complex_by_series: dict[str, dict[int, dict]] = {}
+	for row in table_rows["complex_spectra.csv.gz"]:
+		complex_by_series.setdefault(row["seriesId"], {})[int(row["binIndex"])] = row
+	one_sided = {(row["seriesId"], int(row["binIndex"])): row for row in table_rows["one_sided_spectra.csv.gz"]}
+	if set(validation) != set(complex_by_series) or set(reconstruction) != set(validation) or len(one_sided) != EXPECTED_ROWS["one_sided_spectra.csv.gz"]:
+		raise ValueError("FD1 spectrum, validation, and reconstruction series identities differ")
+	cache: dict[str, list[float]] = {}
+	control_rows = table_rows["control_inputs.csv.gz"]
+	control_by_series: dict[str, list[dict]] = {}
+	for row in control_rows:
+		control_by_series.setdefault(row["seriesId"], []).append(row)
+	if set(control_by_series) != {series_id for series_id in validation if not series_id.endswith("-MA2")}:
+		raise ValueError("FD1 control input series inventory mismatch")
+	for series_id, rows in control_by_series.items():
+		samples = _series_samples(series_id, repo_root, cache)
+		if len(rows) != len(samples) or [int(row["sampleIndex"]) for row in rows] != list(range(len(samples))):
+			raise ValueError(f"FD1 control input coordinate mismatch: {series_id}")
+		for index, (row, value) in enumerate(zip(rows, samples)):
+			if int(row["sampleCount"]) != len(samples) or abs(float(row["inputValue"]) - value) > 1e-12:
+				raise ValueError(f"FD1 control input value mismatch: {series_id}/{index}")
+		if series_id.startswith("F-"):
+			fixture_id = series_id.split("-")[1]
+			source_rows = _fixture_source_rows(fixture_id, repo_root)
+			pin = FIXTURE_PINS[fixture_id]
+			for index, row in enumerate(rows):
+				ordinal = index + 400
+				source = source_rows[ordinal]
+				if (int(row["observationCoordinate"]), int(row["physicalSourceRow"]), row["sessionDate"], row["dataAvailableAtUtc"], row["providerRevisionId"], row["sourceFile"], row["sourceSha256"], row["sourceIdentity"], row["fixtureManifestIdentity"], row["fixtureManifestSha256"]) != (ordinal, ordinal + 2, source["Date"], source["DataAvailableAtUtc"], source["ProviderRevisionId"], pin["file"], pin["sha256"], pin["sourceIdentity"], pin["manifestIdentity"], pin["manifestSha256"]):
+					raise ValueError(f"FD1 control input fixture provenance mismatch: {fixture_id}/{ordinal}")
+		else:
+			for index, row in enumerate(rows):
+				if int(row["observationCoordinate"]) != index or any(row[key] != NULL for key in ("sourceFile", "sourceSha256", "sourceIdentity", "fixtureManifestIdentity", "fixtureManifestSha256", "physicalSourceRow", "sessionDate", "dataAvailableAtUtc", "providerRevisionId")):
+					raise ValueError(f"FD1 mathematical control contains fixture provenance: {series_id}/{index}")
+	for series_id, validation_row in validation.items():
+		samples = _series_samples(series_id, repo_root, cache)
+		n = len(samples)
+		full_rows = complex_by_series[series_id]
+		if len(full_rows) != n or set(full_rows) != set(range(n)):
+			raise ValueError(f"FD1 full-spectrum bin inventory mismatch: {series_id}")
+		coefficients = [complex(float(full_rows[k]["real"]), float(full_rows[k]["imaginary"])) for k in range(n)]
+		reference = direct_dft(samples)
+		l1 = sum(abs(value) for value in samples)
+		coefficient_tolerance = 64 * EPSILON * n * max(1.0, l1)
+		if not math.isclose(float(validation_row["coefficientTolerance"]), coefficient_tolerance, rel_tol=1e-12, abs_tol=1e-24):
+			raise ValueError(f"FD1 coefficient tolerance differs from frozen rule: {series_id}")
+		symmetry_error = 0.0
+		for k, coefficient in enumerate(coefficients):
+			row = full_rows[k]
+			frequency = signed_frequency(k, n)
+			if abs(frequency - float(row["signedCyclesPerObservation"])) > 1e-15 or abs(2 * math.pi * frequency - float(row["angularFrequencyRadiansPerObservation"])) > 1e-14:
+				raise ValueError(f"FD1 signed frequency indexing mismatch: {series_id}/{k}")
+			full_amplitude = abs(coefficient)
+			_, full_phase, full_phase_status = amplitude_phase(coefficient, n, k, 1e-12 * max(1.0, max(abs(value) for value in samples)))
+			stored_full_phase = None if row["phaseRadians"] == NULL else float(row["phaseRadians"])
+			if abs(float(row["magnitude"]) - full_amplitude) > 1e-12 or abs(float(row["spectralEnergyPerBin"]) - abs(coefficient) ** 2 / n) > 1e-12 or row["phaseStatus"] != full_phase_status or (full_phase is None) != (stored_full_phase is None) or (full_phase is not None and abs(wrapped_phase(full_phase - stored_full_phase)) > 1e-12):
+				raise ValueError(f"FD1 full-spectrum magnitude, energy, or phase mismatch: {series_id}/{k}")
+			error = abs(coefficient - reference[k])
+			stored_reference = complex(float(row["directReferenceReal"]), float(row["directReferenceImaginary"]))
+			if error > coefficient_tolerance or abs(stored_reference - reference[k]) > 1e-12 or abs(float(row["directDftAbsoluteError"]) - error) > 1e-12:
+				raise ValueError(f"FD1 direct DFT coefficient reconciliation failed: {series_id}/{k}")
+			symmetry_error = max(symmetry_error, abs(coefficients[(n - k) % n] - coefficient.conjugate()))
+			if (row["isDc"] == "true") != (k == 0) or (row["isNyquist"] == "true") != (n % 2 == 0 and k == n // 2):
+				raise ValueError(f"FD1 DC/Nyquist flag mismatch: {series_id}/{k}")
+		time_energy = sum(value * value for value in samples)
+		frequency_energy = sum(abs(value) ** 2 / n for value in coefficients)
+		energy_error = abs(time_energy - frequency_energy)
+		energy_tolerance = 64 * EPSILON * n * max(1.0, time_energy)
+		max_amplitude_error = 0.0
+		max_power_error = 0.0
+		threshold = 1e-12 * max(1.0, max(abs(value) for value in samples))
+		for k in range(n // 2 + 1):
+			coefficient = coefficients[k]
+			amplitude, phase, phase_status = amplitude_phase(coefficient, n, k, threshold)
+			row = one_sided.get((series_id, k))
+			if row is None:
+				raise ValueError(f"FD1 one-sided bin missing: {series_id}/{k}")
+			power = abs(coefficient) ** 2 / n**2 * (1 if k == 0 or (n % 2 == 0 and k == n // 2) else 2)
+			if abs(k / n - float(row["cyclesPerObservation"])) > 1e-15 or abs(2 * math.pi * k / n - float(row["angularFrequencyRadiansPerObservation"])) > 1e-14:
+				raise ValueError(f"FD1 one-sided frequency indexing mismatch: {series_id}/{k}")
+			if abs(complex(float(row["complexReal"]), float(row["complexImaginary"])) - coefficient) > 1e-12 or abs(float(row["magnitude"]) - abs(coefficient)) > 1e-12 or abs(amplitude - float(row["oneSidedAmplitude"])) > 1e-12 or abs(power - float(row["meanSquarePowerPerBin"])) > 1e-12 or row["phaseStatus"] != phase_status:
+				raise ValueError(f"FD1 one-sided scale or phase status mismatch: {series_id}/{k}")
+			stored_phase = None if row["amplitudePhaseRadians"] == NULL else float(row["amplitudePhaseRadians"])
+			if (phase is None) != (stored_phase is None) or (phase is not None and abs(wrapped_phase(phase - stored_phase)) > 1e-12):
+				raise ValueError(f"FD1 one-sided phase convention mismatch: {series_id}/{k}")
+			if (row["isDc"] == "true") != (k == 0) or (row["isNyquist"] == "true") != (n % 2 == 0 and k == n // 2):
+				raise ValueError(f"FD1 one-sided DC/Nyquist flag mismatch: {series_id}/{k}")
+			max_amplitude_error = max(max_amplitude_error, abs(amplitude - float(row["tensorSpaceAmplitude"])))
+			max_power_error = max(max_power_error, abs(power - float(row["tensorSpacePowerPerBin"])))
+		known = expected_coefficients(series_id, n)
+		known_error = None if known is None else max(abs(coefficients[k] - value) for k, value in known.items())
+		if known is not None:
+			known_error = max(known_error, max((abs(coefficients[k]) for k in range(n) if k not in known), default=0.0))
+		parseval_time = float(validation_row["parsevalTimeEnergy"])
+		parseval_frequency = float(validation_row["parsevalFrequencyEnergy"])
+		parseval_tolerance = 64 * EPSILON * n * max(1.0, time_energy)
+		if energy_error > energy_tolerance or abs(parseval_time - time_energy) > 1e-12 * max(1.0, time_energy) or abs(parseval_frequency - frequency_energy) > 1e-12 * max(1.0, time_energy) or abs(float(validation_row["parsevalAbsoluteError"]) - energy_error) > 1e-12 * max(1.0, time_energy) or abs(float(validation_row["parsevalTolerance"]) - parseval_tolerance) > 1e-24:
+			raise ValueError(f"FD1 Parseval reconciliation failed: {series_id}")
+		if abs(float(validation_row["directDftMaxAbsoluteError"]) - max(abs(coefficients[k] - reference[k]) for k in range(n))) > 1e-12 or abs(float(validation_row["conjugateSymmetryMaxError"]) - symmetry_error) > 1e-12 or abs(float(validation_row["oneSidedAmplitudeMaxError"]) - max_amplitude_error) > 1e-12 or abs(float(validation_row["tensorSpacePowerMaxError"]) - max_power_error) > 1e-12:
+			raise ValueError(f"FD1 recorded mathematical validation metrics mismatch: {series_id}")
+		if validation_row["status"] != "passed" or max(abs(coefficients[k] - reference[k]) for k in range(n)) > coefficient_tolerance or symmetry_error > coefficient_tolerance or energy_error > energy_tolerance or max_amplitude_error > 2 * coefficient_tolerance / n or max_power_error > energy_tolerance / n**2:
+			raise ValueError(f"FD1 mathematical validation status or tolerance failed: {series_id}")
+		if validation_row["knownCoefficientStatus"] != ("not-applicable" if known is None else "passed"):
+			raise ValueError(f"FD1 analytical control coefficient status mismatch: {series_id}")
+		if known is not None and (abs(float(validation_row["knownCoefficientMaxError"]) - known_error) > 1e-12 or known_error > coefficient_tolerance):
+			raise ValueError(f"FD1 analytical control coefficient mismatch: {series_id}")
+		if series_id == "C09":
+			largest_bin = max(range(n // 2 + 1), key=lambda k: abs(coefficients[k]))
+			leakage = 1 - sum(abs(coefficients[k]) ** 2 for k in {2, 3, n - 2, n - 3}) / (n * time_energy)
+			if abs(float(validation_row["nonBinInputFrequency"]) - 2.5 / n) > 1e-15 or abs(float(validation_row["nonBinLargestBinFrequency"]) - largest_bin / n) > 1e-15 or abs(float(validation_row["nonBinLeakagePowerFraction"]) - leakage) > 1e-12:
+				raise ValueError("FD1 non-bin-centered leakage record mismatch")
+		elif any(validation_row[key] != NULL for key in ("nonBinInputFrequency", "nonBinLargestBinFrequency", "nonBinLeakagePowerFraction")):
+			raise ValueError(f"Unexpected non-bin leakage values: {series_id}")
+		inverse = direct_idft(coefficients)
+		residuals = [inverse[i] - samples[i] for i in range(n)]
+		metrics = reconstruction[series_id]
+		max_abs = max(abs(value.real) for value in residuals)
+		mae = sum(abs(value.real) for value in residuals) / n
+		rmse = math.sqrt(sum(value.real**2 for value in residuals) / n)
+		l2 = math.sqrt(sum(abs(value) ** 2 for value in residuals))
+		relative = None if time_energy == 0 else l2 / math.sqrt(time_energy)
+		max_imaginary = max(abs(value.imag) for value in inverse)
+		for key, value in (("maxAbsoluteError", max_abs), ("meanAbsoluteError", mae), ("rootMeanSquaredError", rmse), ("maxImaginaryResidual", max_imaginary)):
+			if abs(float(metrics[key]) - value) > 1e-12:
+				raise ValueError(f"FD1 reconstruction metric mismatch: {series_id}/{key}")
+		stored_relative = None if metrics["relativeL2Error"] == NULL else float(metrics["relativeL2Error"])
+		if (relative is None) != (stored_relative is None) or (relative is not None and abs(relative - stored_relative) > 1e-12) or metrics["status"] != "passed":
+			raise ValueError(f"FD1 reconstruction status/relative error mismatch: {series_id}")
+	fixture_rows = table_rows["fixture_demo.csv.gz"]
+	if len(fixture_rows) != 120:
+		raise ValueError("FD1 fixture demonstration row count mismatch")
+	for fixture_id, pin in FIXTURE_PINS.items():
+		source_rows = _fixture_source_rows(fixture_id, repo_root)
+		rows = [row for row in fixture_rows if row["fixtureId"] == fixture_id]
+		if len(rows) != 40:
+			raise ValueError(f"FD1 fixture demonstration coordinates missing: {fixture_id}")
+		warmup = source_rows[399]
+		for index, row in enumerate(rows):
+			ordinal = index + 400
+			source = source_rows[ordinal]
+			value = float(source["Close"])
+			previous = float(warmup["Close"]) if index == 0 else float(source_rows[ordinal - 1]["Close"])
+			expected = (value + previous) / 2
+			if (int(row["scheduledSessionOrdinal"]), int(row["eligibleObservationCoordinate"]), int(row["physicalSourceRow"]), row["sessionDate"], row["dataAvailableAtUtc"], row["providerRevisionId"], int(row["warmupOrdinal"]), int(row["warmupPhysicalSourceRow"]), row["warmupSessionDate"], row["warmupDataAvailableAtUtc"], row["warmupProviderRevisionId"], row["sourceFile"], row["sourceSha256"], row["sourceIdentity"], row["datasetFingerprint"], row["fixtureManifestIdentity"], row["fixtureManifestSha256"], row["transformation"], int(row["supportCount"]), row["availabilityBoundaryUtc"]) != (ordinal, ordinal, ordinal + 2, source["Date"], source["DataAvailableAtUtc"], source["ProviderRevisionId"], 399, 401, warmup["Date"], warmup["DataAvailableAtUtc"], warmup["ProviderRevisionId"], pin["file"], pin["sha256"], pin["sourceIdentity"], pin["sourceIdentity"], pin["manifestIdentity"], pin["manifestSha256"], "trailing-MA-2", 2, source["DataAvailableAtUtc"]):
+				raise ValueError(f"FD1 fixture coordinate or provenance mismatch: {fixture_id}/{ordinal}")
+			if abs(float(row["warmupClose"]) - float(warmup["Close"])) > 1e-12 or abs(float(row["identityValue"]) - value) > 1e-12 or abs(float(row["ma2Value"]) - expected) > 1e-12:
+				raise ValueError(f"FD1 fixture value/warm-up mismatch: {fixture_id}/{ordinal}")
+			warmup_available = datetime.datetime.fromisoformat(warmup["DataAvailableAtUtc"].replace("Z", "+00:00"))
+			current_available = datetime.datetime.fromisoformat(source["DataAvailableAtUtc"].replace("Z", "+00:00"))
+			if warmup_available > current_available:
+				raise ValueError(f"FD1 fixture MA-2 warm-up is future information: {fixture_id}/{ordinal}")
+	ma2 = table_rows["ma2_comparison.csv.gz"]
+	if sum(row["rowKind"] == "signal" for row in ma2) != 7 or sum(row["rowKind"] == "component" for row in ma2) != 6:
+		raise ValueError("FD1 MA-2 comparison row inventory mismatch")
+	for row in ma2:
+		input_id = row["inputSeriesId"]
+		output_id = row["outputSeriesId"]
+		if output_id != input_id + "-MA2":
+			raise ValueError(f"FD1 MA-2 output association mismatch: {input_id}")
+		if row["rowKind"] == "signal":
+			input_values = _series_samples(input_id, repo_root, cache)
+			output_values = _series_samples(output_id, repo_root, cache)
+			input_energy = sum(value * value for value in input_values)
+			output_energy = sum(value * value for value in output_values)
+			if row["status"] != "measured; descriptive; matched support" or abs(float(row["inputEnergy"]) - input_energy) > 1e-10 or abs(float(row["outputEnergy"]) - output_energy) > 1e-10:
+				raise ValueError(f"FD1 MA-2 signal energy mismatch: {input_id}")
+			if input_energy and abs(float(row["energyRatio"]) - output_energy / input_energy) > 1e-12:
+				raise ValueError(f"FD1 MA-2 signal energy ratio mismatch: {input_id}")
+			continue
+		component_spec = {
+			("M01", "period-20"): (0.05, 2),
+			("M02", "period-4"): (0.25, 10),
+			("M03", "dc"): (0.0, 0),
+			("M03", "period-20"): (0.05, 2),
+			("M03", "period-4"): (0.25, 10),
+			("M04", "alternating-nyquist"): (0.5, 20),
+		}.get((input_id, row["component"]))
+		if component_spec is None:
+			raise ValueError(f"FD1 unexpected MA-2 component: {input_id}/{row['component']}")
+		frequency, bin_index = component_spec
+		if int(row["binIndex"]) != bin_index or abs(float(row["frequencyCyclesPerObservation"]) - frequency) > 1e-15:
+			raise ValueError(f"FD1 MA-2 component coordinate mismatch: {input_id}/{row['component']}")
+		input_coefficient = complex(float(complex_by_series[input_id][bin_index]["real"]), float(complex_by_series[input_id][bin_index]["imaginary"]))
+		output_coefficient = complex(float(complex_by_series[output_id][bin_index]["real"]), float(complex_by_series[output_id][bin_index]["imaginary"]))
+		input_values = _series_samples(input_id, repo_root, cache)
+		output_values = _series_samples(output_id, repo_root, cache)
+		input_amplitude, input_phase, input_phase_status = amplitude_phase(input_coefficient, len(input_values), bin_index, 1e-12 * max(1.0, max(abs(value) for value in input_values)))
+		output_amplitude, output_phase, output_phase_status = amplitude_phase(output_coefficient, len(output_values), bin_index, 1e-12 * max(1.0, max(abs(value) for value in output_values)))
+		measured = output_coefficient / input_coefficient if abs(input_coefficient) else None
+		frequency = float(row["frequencyCyclesPerObservation"])
+		ideal = 0j if frequency == 0.5 else (1 + complex(math.cos(-2 * math.pi * frequency), math.sin(-2 * math.pi * frequency))) / 2
+		stored_measured = complex(float(row["measuredGainReal"]), float(row["measuredGainImaginary"]))
+		stored_ideal = complex(float(row["idealGainReal"]), float(row["idealGainImaginary"]))
+		if abs(stored_ideal - ideal) > 1e-12 or measured is None or abs(stored_measured - measured) > 1e-12 or abs(float(row["complexResponseError"]) - abs(measured - ideal)) > 1e-12 or abs(measured - ideal) > 1e-11 or row["status"] != "passed":
+			raise ValueError(f"FD1 MA-2 analytical response tolerance failed: {row['scenarioId']}/{row['component']}")
+		if abs(float(row["inputAmplitude"]) - input_amplitude) > 1e-12 or abs(float(row["outputAmplitude"]) - output_amplitude) > 1e-12 or abs(float(row["amplitudeRetention"]) - output_amplitude / input_amplitude) > 1e-12 or abs(float(row["idealAmplitude"]) - abs(ideal)) > 1e-12:
+			raise ValueError(f"FD1 MA-2 amplitude retention mismatch: {input_id}/{row['component']}")
+		phase_displacement = None if input_phase is None or output_phase is None else wrapped_phase(output_phase - input_phase)
+		stored_displacement = None if row["phaseDisplacementRadians"] == NULL else float(row["phaseDisplacementRadians"])
+		stored_input_phase = None if row["inputPhaseRadians"] == NULL else float(row["inputPhaseRadians"])
+		stored_output_phase = None if row["outputPhaseRadians"] == NULL else float(row["outputPhaseRadians"])
+		stored_ideal_phase = None if row["idealPhaseRadians"] == NULL else float(row["idealPhaseRadians"])
+		ideal_phase = None if abs(ideal) <= 1e-12 else math.atan2(ideal.imag, ideal.real)
+		if row["phaseStatus"] != ("unresolved-output" if output_phase_status != "resolved" else ("resolved" if input_phase_status == "resolved" else "unresolved-input")) or (input_phase is None) != (stored_input_phase is None) or (input_phase is not None and abs(wrapped_phase(input_phase - stored_input_phase)) > 1e-12) or (output_phase is None) != (stored_output_phase is None) or (output_phase is not None and abs(wrapped_phase(output_phase - stored_output_phase)) > 1e-12) or (phase_displacement is None) != (stored_displacement is None) or (phase_displacement is not None and abs(wrapped_phase(phase_displacement - stored_displacement)) > 1e-12) or (ideal_phase is None) != (stored_ideal_phase is None) or (ideal_phase is not None and abs(wrapped_phase(ideal_phase - stored_ideal_phase)) > 1e-12):
+			raise ValueError(f"FD1 MA-2 phase displacement mismatch: {input_id}/{row['component']}")
+		expected_reference = None if row["component"] == "dc" else CP24_IDENTITY
+		if row["acceptedReferenceIdentity"] != (NULL if expected_reference is None else expected_reference) or (row["acceptedReferenceTable"] == NULL) != (expected_reference is None):
+			raise ValueError(f"FD1 MA-2 accepted-reference association mismatch: {input_id}/{row['component']}")
+
+
 def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = REPO_ROOT) -> dict:
 	package = package.resolve()
 	manifest_path = package / "analysis_manifest.v1.json"
@@ -759,6 +1075,7 @@ def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = 
 	actual = {entry.name for entry in package.iterdir() if entry.is_file()}
 	if actual != expected_artifacts or any(entry.is_dir() for entry in package.iterdir()):
 		raise ValueError("FD1 package has missing, extra, or nested artifacts")
+	table_rows = {}
 	for record in table_records:
 		name = _safe_name(record.get("path"), set(TABLE_HEADERS), "table")
 		raw = (package / name).read_bytes()
@@ -775,6 +1092,8 @@ def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = 
 			raise ValueError(f"FD1 table row-count/schema mismatch: {name}")
 		if any(len(row) != len(TABLE_HEADERS[name]) for row in rows[1:]):
 			raise ValueError(f"FD1 malformed CSV row: {name}")
+		table_rows[name] = [dict(zip(rows[0], row)) for row in rows[1:]]
+	_verify_result_tables(table_rows, repo_root)
 	chart_records = material["charts"]
 	if [row.get("path") for row in chart_records] != list(CHART_SOURCES):
 		raise ValueError("FD1 chart inventory mismatch")
@@ -793,6 +1112,8 @@ def verify_package(package: Path, repo_root: Path = REPO_ROOT, git_root: Path = 
 		for key in ("file", "sha256", "sourceIdentity", "manifestIdentity", "manifestSha256"):
 			if item.get(key) != pin[key]:
 				raise ValueError(f"FD1 frozen fixture identity mismatch: {fixture_id}/{key}")
+		if item.get("datasetFingerprint") != pin["sourceIdentity"] or item.get("acceptedExperimentManifestIdentity") != pin["manifestIdentity"] or item.get("acceptedExperimentManifestSha256") != pin["manifestSha256"]:
+			raise ValueError(f"FD1 accepted fixture source association mismatch: {fixture_id}")
 		if file_identity(repo_root / "Aetherion" / "docs" / "evidence" / "A2_1_2_2A_3_1_source_fixtures" / pin["file"])[0] != pin["sha256"]:
 			raise ValueError(f"FD1 repository fixture digest mismatch: {fixture_id}")
 	fixture_evidence = repo_root / "Aetherion" / "docs" / "evidence" / "A2_1_2_2A_3_1_source_fixtures"
