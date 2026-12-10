@@ -1,5 +1,12 @@
 # Aetherion A2 Decision Log
 
+## Current FD1 disposition — candidate awaiting architectural review
+
+- FD1 was separately authorized after accepted CP2.4 R1. Frozen expectations V1 preceded outcome execution at `fe6d91664d25201514ac9b1bb06bbfc49001cd1a`. Accepted CP2.4 identity, manifest and exact report-copy pins were verified; historical evidence remains unchanged.
+- Candidate identity: `aetherion.a2.fd1.fft-mathematical-controls.v1:8573e9f7ddc778ea0fb42ee3af40f61f66e6efcf8da5148f91a6f6a34073c29a`; manifest SHA-256: `4e52cd4c9c38765f2b95d676d03fa2fc27428bcdfefcc62231949352b4969f78`. Implementation provenance: `4ca2bb1844ad47ea0db5f1c363c809511bd252dd` on `draft/FD1`.
+- The TensorSpace FFT and independent direct DFT validated 24 series, including 781 full complex coefficients; all controls passed. Maximum direct coefficient error was `1.4883941024288e-11`; maximum Parseval residual was `2.3283064365386963e-10`; maximum absolute full-component reference-IDFT residual was `8.242295734817162e-13`. Period-20 and period-4 MA-2 amplitude/phase responses and finite-window L04/L05/L06 energy ratios are detailed in the FD1 report and roadmap; the L06 energy increase is explicitly retained.
+- The seven-table/seven-chart package and report pass manifest-bound verification. FD1 focused tests pass 14/14, TensorSpace spectral tests 27/27, and the runner Release build passes. TensorSpace has no public full-spectrum or inverse API, so reconstruction is reference-only direct IDFT; no TensorSpace or production API changes were made. Stop for architectural review; FD1 acceptance and FD2 are not claimed.
+
 ## Current A2.1.2.2a.3.0 disposition — CF1 accepted; CP2 condition satisfied
 
 - CF1 R3.1 was architecturally accepted and closed. This satisfies the mandatory CF1 condition attached to CP2 engineering acceptance; CP2 is accepted as the controlled execution engineering checkpoint.

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500" y="34" text-anchor="middle" font-family="Arial" font-size="22">Bin-centered versus non-bin-centered spectral leakage</text>
+<path d="M 90.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 530.00 H 960" stroke="#E4E8EB"/>
+<text x="90.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0</text>
+<text x="80" y="534.00" text-anchor="end" font-family="Arial" font-size="12">-0.12</text>
+<path d="M 264.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 438.00 H 960" stroke="#E4E8EB"/>
+<text x="264.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.1</text>
+<text x="80" y="442.00" text-anchor="end" font-family="Arial" font-size="12">0.328</text>
+<path d="M 438.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 346.00 H 960" stroke="#E4E8EB"/>
+<text x="438.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.2</text>
+<text x="80" y="350.00" text-anchor="end" font-family="Arial" font-size="12">0.776</text>
+<path d="M 612.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 254.00 H 960" stroke="#E4E8EB"/>
+<text x="612.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.3</text>
+<text x="80" y="258.00" text-anchor="end" font-family="Arial" font-size="12">1.224</text>
+<path d="M 786.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 162.00 H 960" stroke="#E4E8EB"/>
+<text x="786.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.4</text>
+<text x="80" y="166.00" text-anchor="end" font-family="Arial" font-size="12">1.672</text>
+<path d="M 960.00 70 V 530" stroke="#E4E8EB"/>
+<path d="M 90 70.00 H 960" stroke="#E4E8EB"/>
+<text x="960.00" y="553" text-anchor="middle" font-family="Arial" font-size="12">0.5</text>
+<text x="80" y="74.00" text-anchor="end" font-family="Arial" font-size="12">2.12</text>
+<path d="M 90 70 V 530 H 960" fill="none" stroke="#30383D" stroke-width="1.5"/>
+<text x="525.0" y="602" text-anchor="middle" font-family="Arial" font-size="14">Cycles per observation</text>
+<text x="22" y="300.0" transform="rotate(-90 22 300.0)" text-anchor="middle" font-family="Arial" font-size="14">One-sided amplitude</text>
+<polyline points="90.00,505.36 198.75,505.36 307.50,505.36 416.25,94.64 525.00,505.36 633.75,505.36 742.50,505.36 851.25,505.36 960.00,505.36" fill="none" stroke="#165D8F" stroke-width="2"/>
+<path d="M 790 88 h 22" stroke="#165D8F" stroke-width="3"/>
+<text x="818" y="92" font-family="Arial" font-size="12">bin-centered f=3/16</text>
+<polyline points="90.00,498.94 144.38,476.96 198.75,387.59 253.12,363.44 307.50,451.88 361.88,470.23 416.25,478.36 470.62,482.98 525.00,485.95 579.38,488.00 633.75,489.46 688.12,490.53 742.50,491.31 796.88,491.86 851.25,492.24 905.62,492.45 960.00,498.94" fill="none" stroke="#D06B2C" stroke-width="2"/>
+<path d="M 790 107 h 22" stroke="#D06B2C" stroke-width="3"/>
+<text x="818" y="111" font-family="Arial" font-size="12">non-bin-centered f=2.5/32</text>
+</svg>
