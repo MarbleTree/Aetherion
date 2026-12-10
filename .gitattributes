@@ -37,8 +37,7 @@
 # Preserve CP2.4 implementation and manifest-bound report representations.
 /Aetherion/research/cp2_4/*.py text eol=crlf
 /Aetherion/research/cp2_4/*.json text eol=crlf
-/Aetherion/docs/A2_1_2_2A_3_3_CP2_4_CROSS_FAMILY_SYNTHESIS.md text eol=lf
-/Aetherion/docs/A2_1_2_2A_3_3_CP2_4_FREQUENCY_DOMAIN_PROPOSAL.md text eol=lf
+/Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_4/*.md text eol=lf
 
 # Frozen source and preflight bundles are themselves checksum-bound byte inventories.
 /Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures/** -text !eol
