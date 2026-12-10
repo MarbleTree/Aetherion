@@ -869,7 +869,7 @@ def _verify_recorded_gate(gates: dict) -> None:
 		if gates.get("inventoryTotals", {}).get(key) != expected:
 			raise ValueError("CP2.4 recorded prerequisite inventory reconciliation differs")
 	from Aetherion.research.cp2_3 import analysis as cp23
-	cp23._validate_recorded_prerequisite_verification(gates.get("prerequisiteVerifierResult"))
+	cp23._validate_recorded_prerequisite_verification({"verification": gates.get("prerequisiteVerifierResult")})
 	cp2_3 = gates.get("cp2_3Verification")
 	if not isinstance(cp2_3, dict) or cp2_3.get("analysisIdentity") != CP2_3_IDENTITY or \
 	   cp2_3.get("manifestSha256") != CP2_3_MANIFEST_SHA256 or \

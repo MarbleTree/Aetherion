@@ -383,6 +383,28 @@ class CP24PackageTests(unittest.TestCase):
 			cp24._verify_recorded_gate(gate)
 		self.gate_patcher.start()
 
+	def test_recorded_gate_validation_wraps_prerequisite_verifier_result(self) -> None:
+		from Aetherion.research.cp2_3 import analysis as cp23
+		result = {"d01": "recorded", "verificationSeconds": 1.0}
+		gate = {"freshPrerequisiteVerificationPerformed": True,
+			"prerequisiteVerificationMode": "freshly-executed-and-recorded",
+			"d01D10Identity": cp24.ORIGINAL_IDENTITY, "d11Identity": cp24.D11_IDENTITY,
+			"cp2_1Identity": cp24.CP2_1_IDENTITY, "cp2_1R1Identity": cp24.CP2_1_R1_IDENTITY,
+			"cp2_2Identity": cp24.CP2_2_IDENTITY, "cp2_2R1Identity": cp24.CP2_2_R1_IDENTITY,
+			"cp2_3Identity": cp24.CP2_3_IDENTITY, "cp2_3ManifestSha256": cp24.CP2_3_MANIFEST_SHA256,
+			"gatesPassed": True, "inventoryTotals": dict(cp24.EXPECTED_TOTALS),
+			"prerequisiteVerifierResult": result,
+			"cp2_3Verification": {"analysisIdentity": cp24.CP2_3_IDENTITY,
+				"manifestSha256": cp24.CP2_3_MANIFEST_SHA256, "verificationMode": "accepted-complete",
+				"acceptedComplete": True, "repositoryReportCopyVerified": True}}
+		self.gate_patcher.stop()
+		try:
+			with mock.patch.object(cp23, "_validate_recorded_prerequisite_verification") as validate:
+				cp24._verify_recorded_gate(gate)
+			validate.assert_called_once_with({"verification": result})
+		finally:
+			self.gate_patcher.start()
+
 
 if __name__ == "__main__":
 	unittest.main()
