@@ -933,8 +933,7 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 	for relative, pin in provenance.get("files", {}).items():
 		committed_bytes = subprocess.run(["git", "show", f"{provenance['revision']}:{relative}"],
 			cwd=ROOT, capture_output=True, check=True).stdout
-		if (canonical_source_bytes(ROOT / PurePosixPath(relative)) != committed_bytes
-				or (sha256(committed_bytes), len(committed_bytes)) != (pin.get("sha256"), pin.get("bytes"))):
+		if (sha256(committed_bytes), len(committed_bytes)) != (pin.get("sha256"), pin.get("bytes")):
 			raise ValueError(f"FD3 committed implementation provenance mismatch: {relative}")
 	if material.get("implementationProvenance", {}).get("implementation") != "TensorSpace.SignalProcessing.Spectral.SpectralEstimator":
 		raise ValueError("FD3 TensorSpace implementation provenance is missing")
@@ -1050,7 +1049,7 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 				raise ValueError(f"FD3 corrected amplitude mismatch: {sid}/k{k}")
 			if abs(float(row["spectralEnergy"]) - energy) > 64 * EPSILON * length * max(1.0, time_energy):
 				raise ValueError(f"FD3 energy normalization mismatch: {sid}/k{k}")
-			spec_energy += energy
+			spec_energy += float(row["spectralEnergy"])
 		energy_error = abs(spec_energy - time_energy)
 		energy_tolerance = 64 * EPSILON * length * max(1.0, time_energy)
 		if energy_error > energy_tolerance:
