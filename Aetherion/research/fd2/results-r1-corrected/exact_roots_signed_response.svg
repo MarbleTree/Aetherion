@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500.0" y="34" text-anchor="middle" font-family="Arial" font-size="21">Exact roots and signed-response branches</text>
+<line x1="90" y1="70.00" x2="720" y2="70.00" stroke="#d8dde3"/>
+<text x="78" y="74.00" text-anchor="end" font-family="Arial" font-size="11">0.87756</text>
+<line x1="90" y1="162.00" x2="720" y2="162.00" stroke="#d8dde3"/>
+<text x="78" y="166.00" text-anchor="end" font-family="Arial" font-size="11">0.62167</text>
+<line x1="90" y1="254.00" x2="720" y2="254.00" stroke="#d8dde3"/>
+<text x="78" y="258.00" text-anchor="end" font-family="Arial" font-size="11">0.36579</text>
+<line x1="90" y1="346.00" x2="720" y2="346.00" stroke="#d8dde3"/>
+<text x="78" y="350.00" text-anchor="end" font-family="Arial" font-size="11">0.1099</text>
+<line x1="90" y1="438.00" x2="720" y2="438.00" stroke="#d8dde3"/>
+<text x="78" y="442.00" text-anchor="end" font-family="Arial" font-size="11">-0.14599</text>
+<line x1="90" y1="530.00" x2="720" y2="530.00" stroke="#d8dde3"/>
+<text x="78" y="534.00" text-anchor="end" font-family="Arial" font-size="11">-0.40187</text>
+<line x1="90" y1="70" x2="90" y2="530" stroke="#333"/>
+<line x1="90" y1="530" x2="720" y2="530" stroke="#333"/>
+<text x="405.0" y="590" text-anchor="middle" font-family="Arial" font-size="14">Frequency (cycles/observation)</text>
+<text transform="translate(24 300.0) rotate(-90)" text-anchor="middle" font-family="Arial" font-size="14">Response amplitude</text>
+<polyline points="90.00,94.64 300.00,174.18 370.00,205.75 510.00,274.41 615.00,329.27 720.00,385.51" fill="none" stroke="#2455a4" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="300.00" cy="174.18" r="2.3" fill="#2455a4"/>
+<circle cx="370.00" cy="205.75" r="2.3" fill="#2455a4"/>
+<circle cx="510.00" cy="274.41" r="2.3" fill="#2455a4"/>
+<circle cx="615.00" cy="329.27" r="2.3" fill="#2455a4"/>
+<circle cx="720.00" cy="385.51" r="2.3" fill="#2455a4"/>
+<line x1="738" y1="66" x2="756" y2="66" stroke="#2455a4" stroke-width="3"/>
+<text x="762" y="70" font-family="Arial" font-size="10">trailing_ma2 measured gain amplitude</text>
+<polyline points="90.00,94.64 300.00,174.18 370.00,205.75 510.00,274.41 615.00,329.27 720.00,385.51" fill="none" stroke="#e06c2f" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="300.00" cy="174.18" r="2.3" fill="#e06c2f"/>
+<circle cx="370.00" cy="205.75" r="2.3" fill="#e06c2f"/>
+<circle cx="510.00" cy="274.41" r="2.3" fill="#e06c2f"/>
+<circle cx="615.00" cy="329.27" r="2.3" fill="#e06c2f"/>
+<circle cx="720.00" cy="385.51" r="2.3" fill="#e06c2f"/>
+<line x1="738" y1="84" x2="756" y2="84" stroke="#e06c2f" stroke-width="3"/>
+<text x="762" y="88" font-family="Arial" font-size="10">trailing_ma2 ideal amplitude</text>
+<polyline points="90.00,94.64 300.00,174.18 370.00,205.75 510.00,274.41 615.00,329.27 720.00,385.51" fill="none" stroke="#2c8c62" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#2c8c62"/>
+<circle cx="300.00" cy="174.18" r="2.3" fill="#2c8c62"/>
+<circle cx="370.00" cy="205.75" r="2.3" fill="#2c8c62"/>
+<circle cx="510.00" cy="274.41" r="2.3" fill="#2c8c62"/>
+<circle cx="615.00" cy="329.27" r="2.3" fill="#2c8c62"/>
+<circle cx="720.00" cy="385.51" r="2.3" fill="#2c8c62"/>
+<line x1="738" y1="102" x2="756" y2="102" stroke="#2c8c62" stroke-width="3"/>
+<text x="762" y="106" font-family="Arial" font-size="10">trailing_ma2 measured signed factor</text>
+<polyline points="90.00,94.64 300.00,174.18 370.00,205.75 510.00,274.41 615.00,329.27 720.00,385.51" fill="none" stroke="#9b4d96" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#9b4d96"/>
+<circle cx="300.00" cy="174.18" r="2.3" fill="#9b4d96"/>
+<circle cx="370.00" cy="205.75" r="2.3" fill="#9b4d96"/>
+<circle cx="510.00" cy="274.41" r="2.3" fill="#9b4d96"/>
+<circle cx="615.00" cy="329.27" r="2.3" fill="#9b4d96"/>
+<circle cx="720.00" cy="385.51" r="2.3" fill="#9b4d96"/>
+<line x1="738" y1="120" x2="756" y2="120" stroke="#9b4d96" stroke-width="3"/>
+<text x="762" y="124" font-family="Arial" font-size="10">trailing_ma2 ideal signed factor</text>
+<polyline points="90.00,191.60 300.00,339.74 370.00,385.51 510.00,311.44 615.00,277.40 720.00,265.67" fill="none" stroke="#b13f4b" stroke-width="2"/>
+<circle cx="90.00" cy="191.60" r="2.3" fill="#b13f4b"/>
+<circle cx="300.00" cy="339.74" r="2.3" fill="#b13f4b"/>
+<circle cx="370.00" cy="385.51" r="2.3" fill="#b13f4b"/>
+<circle cx="510.00" cy="311.44" r="2.3" fill="#b13f4b"/>
+<circle cx="615.00" cy="277.40" r="2.3" fill="#b13f4b"/>
+<circle cx="720.00" cy="265.67" r="2.3" fill="#b13f4b"/>
+<line x1="738" y1="138" x2="756" y2="138" stroke="#b13f4b" stroke-width="3"/>
+<text x="762" y="142" font-family="Arial" font-size="10">trailing_ma3 measured gain amplitude</text>
+<polyline points="90.00,191.60 300.00,339.74 370.00,385.51 510.00,311.44 615.00,277.40 720.00,265.67" fill="none" stroke="#6687a8" stroke-width="2"/>
+<circle cx="90.00" cy="191.60" r="2.3" fill="#6687a8"/>
+<circle cx="300.00" cy="339.74" r="2.3" fill="#6687a8"/>
+<circle cx="370.00" cy="385.51" r="2.3" fill="#6687a8"/>
+<circle cx="510.00" cy="311.44" r="2.3" fill="#6687a8"/>
+<circle cx="615.00" cy="277.40" r="2.3" fill="#6687a8"/>
+<circle cx="720.00" cy="265.67" r="2.3" fill="#6687a8"/>
+<line x1="738" y1="156" x2="756" y2="156" stroke="#6687a8" stroke-width="3"/>
+<text x="762" y="160" font-family="Arial" font-size="10">trailing_ma3 ideal amplitude</text>
+<polyline points="90.00,191.60 300.00,339.74 370.00,385.51 510.00,459.58 615.00,493.63 720.00,505.36" fill="none" stroke="#9a7a22" stroke-width="2"/>
+<circle cx="90.00" cy="191.60" r="2.3" fill="#9a7a22"/>
+<circle cx="300.00" cy="339.74" r="2.3" fill="#9a7a22"/>
+<circle cx="370.00" cy="385.51" r="2.3" fill="#9a7a22"/>
+<circle cx="510.00" cy="459.58" r="2.3" fill="#9a7a22"/>
+<circle cx="615.00" cy="493.63" r="2.3" fill="#9a7a22"/>
+<circle cx="720.00" cy="505.36" r="2.3" fill="#9a7a22"/>
+<line x1="738" y1="174" x2="756" y2="174" stroke="#9a7a22" stroke-width="3"/>
+<text x="762" y="178" font-family="Arial" font-size="10">trailing_ma3 measured signed factor</text>
+<polyline points="90.00,191.60 300.00,339.74 370.00,385.51 510.00,459.58 615.00,493.63 720.00,505.36" fill="none" stroke="#48525e" stroke-width="2"/>
+<circle cx="90.00" cy="191.60" r="2.3" fill="#48525e"/>
+<circle cx="300.00" cy="339.74" r="2.3" fill="#48525e"/>
+<circle cx="370.00" cy="385.51" r="2.3" fill="#48525e"/>
+<circle cx="510.00" cy="459.58" r="2.3" fill="#48525e"/>
+<circle cx="615.00" cy="493.63" r="2.3" fill="#48525e"/>
+<circle cx="720.00" cy="505.36" r="2.3" fill="#48525e"/>
+<line x1="738" y1="192" x2="756" y2="192" stroke="#48525e" stroke-width="3"/>
+<text x="762" y="196" font-family="Arial" font-size="10">trailing_ma3 ideal signed factor</text>
+<polyline points="90.00,385.51 300.00,296.63 370.00,313.61 510.00,385.51 615.00,334.03 720.00,313.61" fill="none" stroke="#08a5ad" stroke-width="2"/>
+<circle cx="90.00" cy="385.51" r="2.3" fill="#08a5ad"/>
+<circle cx="300.00" cy="296.63" r="2.3" fill="#08a5ad"/>
+<circle cx="370.00" cy="313.61" r="2.3" fill="#08a5ad"/>
+<circle cx="510.00" cy="385.51" r="2.3" fill="#08a5ad"/>
+<circle cx="615.00" cy="334.03" r="2.3" fill="#08a5ad"/>
+<circle cx="720.00" cy="313.61" r="2.3" fill="#08a5ad"/>
+<line x1="738" y1="210" x2="756" y2="210" stroke="#08a5ad" stroke-width="3"/>
+<text x="762" y="214" font-family="Arial" font-size="10">trailing_ma5 measured gain amplitude</text>
+<polyline points="90.00,385.51 300.00,296.63 370.00,313.61 510.00,385.51 615.00,334.03 720.00,313.61" fill="none" stroke="#7b8490" stroke-width="2"/>
+<circle cx="90.00" cy="385.51" r="2.3" fill="#7b8490"/>
+<circle cx="300.00" cy="296.63" r="2.3" fill="#7b8490"/>
+<circle cx="370.00" cy="313.61" r="2.3" fill="#7b8490"/>
+<circle cx="510.00" cy="385.51" r="2.3" fill="#7b8490"/>
+<circle cx="615.00" cy="334.03" r="2.3" fill="#7b8490"/>
+<circle cx="720.00" cy="313.61" r="2.3" fill="#7b8490"/>
+<line x1="738" y1="228" x2="756" y2="228" stroke="#7b8490" stroke-width="3"/>
+<text x="762" y="232" font-family="Arial" font-size="10">trailing_ma5 ideal amplitude</text>
+<polyline points="90.00,385.51 300.00,474.39 370.00,457.42 510.00,385.51 615.00,334.03 720.00,313.61" fill="none" stroke="#ad6871" stroke-width="2"/>
+<circle cx="90.00" cy="385.51" r="2.3" fill="#ad6871"/>
+<circle cx="300.00" cy="474.39" r="2.3" fill="#ad6871"/>
+<circle cx="370.00" cy="457.42" r="2.3" fill="#ad6871"/>
+<circle cx="510.00" cy="385.51" r="2.3" fill="#ad6871"/>
+<circle cx="615.00" cy="334.03" r="2.3" fill="#ad6871"/>
+<circle cx="720.00" cy="313.61" r="2.3" fill="#ad6871"/>
+<line x1="738" y1="246" x2="756" y2="246" stroke="#ad6871" stroke-width="3"/>
+<text x="762" y="250" font-family="Arial" font-size="10">trailing_ma5 measured signed factor</text>
+<polyline points="90.00,385.51 300.00,474.39 370.00,457.42 510.00,385.51 615.00,334.03 720.00,313.61" fill="none" stroke="#738436" stroke-width="2"/>
+<circle cx="90.00" cy="385.51" r="2.3" fill="#738436"/>
+<circle cx="300.00" cy="474.39" r="2.3" fill="#738436"/>
+<circle cx="370.00" cy="457.42" r="2.3" fill="#738436"/>
+<circle cx="510.00" cy="385.51" r="2.3" fill="#738436"/>
+<circle cx="615.00" cy="334.03" r="2.3" fill="#738436"/>
+<circle cx="720.00" cy="313.61" r="2.3" fill="#738436"/>
+<line x1="738" y1="264" x2="756" y2="264" stroke="#738436" stroke-width="3"/>
+<text x="762" y="268" font-family="Arial" font-size="10">trailing_ma5 ideal signed factor</text>
+<text x="90" y="562" font-family="Arial" font-size="10">Phase is unavailable at exact response roots and unresolved output amplitudes.</text>
+</svg>

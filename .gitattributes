@@ -49,3 +49,10 @@
 # Frozen source and preflight bundles are themselves checksum-bound byte inventories.
 /Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures/** -text !eol
 /Aetherion/docs/evidence/A2_1_2_2A_3_1_preflight/** -text !eol
+
+# FD2 package digests bind exact text artifact bytes; preserve LF across checkouts.
+/Aetherion/research/fd2/results-r1/** text eol=lf
+/Aetherion/research/fd2/results-r1/**/*.gz binary !eol
+# Preserve corrected FD2 manifest-bound artifact bytes.
+/Aetherion/research/fd2/results-r1-corrected/** text eol=lf
+/Aetherion/research/fd2/results-r1-corrected/**/*.gz binary !eol

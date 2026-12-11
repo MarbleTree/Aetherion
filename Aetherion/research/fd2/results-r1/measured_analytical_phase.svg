@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500.0" y="34" text-anchor="middle" font-family="Arial" font-size="21">Measured versus analytical phase displacement</text>
+<line x1="90" y1="70.00" x2="720" y2="70.00" stroke="#d8dde3"/>
+<text x="78" y="74.00" text-anchor="end" font-family="Arial" font-size="11">0.77911</text>
+<line x1="90" y1="162.00" x2="720" y2="162.00" stroke="#d8dde3"/>
+<text x="78" y="166.00" text-anchor="end" font-family="Arial" font-size="11">0.21614</text>
+<line x1="90" y1="254.00" x2="720" y2="254.00" stroke="#d8dde3"/>
+<text x="78" y="258.00" text-anchor="end" font-family="Arial" font-size="11">-0.34683</text>
+<line x1="90" y1="346.00" x2="720" y2="346.00" stroke="#d8dde3"/>
+<text x="78" y="350.00" text-anchor="end" font-family="Arial" font-size="11">-0.90981</text>
+<line x1="90" y1="438.00" x2="720" y2="438.00" stroke="#d8dde3"/>
+<text x="78" y="442.00" text-anchor="end" font-family="Arial" font-size="11">-1.4728</text>
+<line x1="90" y1="530.00" x2="720" y2="530.00" stroke="#d8dde3"/>
+<text x="78" y="534.00" text-anchor="end" font-family="Arial" font-size="11">-2.0358</text>
+<line x1="90" y1="70" x2="90" y2="530" stroke="#333"/>
+<line x1="90" y1="530" x2="720" y2="530" stroke="#333"/>
+<text x="405.0" y="590" text-anchor="middle" font-family="Arial" font-size="14">Frequency (cycles/observation)</text>
+<text transform="translate(24 300.0) rotate(-90)" text-anchor="middle" font-family="Arial" font-size="14">Wrapped phase (radians)</text>
+<polyline points="90.00,197.32 90.00,197.32 153.00,222.99 195.00,240.10 216.00,248.66 342.00,300.00 405.00,325.67 468.00,351.34 510.00,368.45 594.00,402.68 657.00,428.35" fill="none" stroke="#2455a4" stroke-width="2"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#2455a4"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#2455a4"/>
+<circle cx="153.00" cy="222.99" r="2.3" fill="#2455a4"/>
+<circle cx="195.00" cy="240.10" r="2.3" fill="#2455a4"/>
+<circle cx="216.00" cy="248.66" r="2.3" fill="#2455a4"/>
+<circle cx="342.00" cy="300.00" r="2.3" fill="#2455a4"/>
+<circle cx="405.00" cy="325.67" r="2.3" fill="#2455a4"/>
+<circle cx="468.00" cy="351.34" r="2.3" fill="#2455a4"/>
+<circle cx="510.00" cy="368.45" r="2.3" fill="#2455a4"/>
+<circle cx="594.00" cy="402.68" r="2.3" fill="#2455a4"/>
+<circle cx="657.00" cy="428.35" r="2.3" fill="#2455a4"/>
+<line x1="738" y1="66" x2="756" y2="66" stroke="#2455a4" stroke-width="3"/>
+<text x="762" y="70" font-family="Arial" font-size="10">trailing_ma2 measured wrapped phase</text>
+<polyline points="90.00,197.32 90.00,197.32 153.00,222.99 195.00,240.10 216.00,248.66 342.00,300.00 405.00,325.67 468.00,351.34 510.00,368.45 594.00,402.68 657.00,428.35" fill="none" stroke="#e06c2f" stroke-width="2"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#e06c2f"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#e06c2f"/>
+<circle cx="153.00" cy="222.99" r="2.3" fill="#e06c2f"/>
+<circle cx="195.00" cy="240.10" r="2.3" fill="#e06c2f"/>
+<circle cx="216.00" cy="248.66" r="2.3" fill="#e06c2f"/>
+<circle cx="342.00" cy="300.00" r="2.3" fill="#e06c2f"/>
+<circle cx="405.00" cy="325.67" r="2.3" fill="#e06c2f"/>
+<circle cx="468.00" cy="351.34" r="2.3" fill="#e06c2f"/>
+<circle cx="510.00" cy="368.45" r="2.3" fill="#e06c2f"/>
+<circle cx="594.00" cy="402.68" r="2.3" fill="#e06c2f"/>
+<circle cx="657.00" cy="428.35" r="2.3" fill="#e06c2f"/>
+<line x1="738" y1="84" x2="756" y2="84" stroke="#e06c2f" stroke-width="3"/>
+<text x="762" y="88" font-family="Arial" font-size="10">trailing_ma2 analytical phase</text>
+<polyline points="90.00,197.32 90.00,197.32 153.00,248.66 195.00,282.89 216.00,300.00 342.00,402.68 405.00,454.02 468.00,505.36 594.00,94.64 657.00,145.98 720.00,197.32" fill="none" stroke="#2c8c62" stroke-width="2"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#2c8c62"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#2c8c62"/>
+<circle cx="153.00" cy="248.66" r="2.3" fill="#2c8c62"/>
+<circle cx="195.00" cy="282.89" r="2.3" fill="#2c8c62"/>
+<circle cx="216.00" cy="300.00" r="2.3" fill="#2c8c62"/>
+<circle cx="342.00" cy="402.68" r="2.3" fill="#2c8c62"/>
+<circle cx="405.00" cy="454.02" r="2.3" fill="#2c8c62"/>
+<circle cx="468.00" cy="505.36" r="2.3" fill="#2c8c62"/>
+<circle cx="594.00" cy="94.64" r="2.3" fill="#2c8c62"/>
+<circle cx="657.00" cy="145.98" r="2.3" fill="#2c8c62"/>
+<circle cx="720.00" cy="197.32" r="2.3" fill="#2c8c62"/>
+<line x1="738" y1="102" x2="756" y2="102" stroke="#2c8c62" stroke-width="3"/>
+<text x="762" y="106" font-family="Arial" font-size="10">trailing_ma3 measured wrapped phase</text>
+<polyline points="90.00,197.32 90.00,197.32 153.00,248.66 195.00,282.89 216.00,300.00 342.00,402.68 405.00,454.02 468.00,505.36 594.00,94.64 657.00,145.98 720.00,197.32" fill="none" stroke="#9b4d96" stroke-width="2"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#9b4d96"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#9b4d96"/>
+<circle cx="153.00" cy="248.66" r="2.3" fill="#9b4d96"/>
+<circle cx="195.00" cy="282.89" r="2.3" fill="#9b4d96"/>
+<circle cx="216.00" cy="300.00" r="2.3" fill="#9b4d96"/>
+<circle cx="342.00" cy="402.68" r="2.3" fill="#9b4d96"/>
+<circle cx="405.00" cy="454.02" r="2.3" fill="#9b4d96"/>
+<circle cx="468.00" cy="505.36" r="2.3" fill="#9b4d96"/>
+<circle cx="594.00" cy="94.64" r="2.3" fill="#9b4d96"/>
+<circle cx="657.00" cy="145.98" r="2.3" fill="#9b4d96"/>
+<circle cx="720.00" cy="197.32" r="2.3" fill="#9b4d96"/>
+<line x1="738" y1="120" x2="756" y2="120" stroke="#9b4d96" stroke-width="3"/>
+<text x="762" y="124" font-family="Arial" font-size="10">trailing_ma3 analytical phase</text>
+<polyline points="90.00,197.32 90.00,197.32 153.00,300.00 195.00,368.45 216.00,402.68 405.00,197.32 468.00,300.00 510.00,368.45 657.00,94.64 720.00,197.32" fill="none" stroke="#b13f4b" stroke-width="2"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#b13f4b"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#b13f4b"/>
+<circle cx="153.00" cy="300.00" r="2.3" fill="#b13f4b"/>
+<circle cx="195.00" cy="368.45" r="2.3" fill="#b13f4b"/>
+<circle cx="216.00" cy="402.68" r="2.3" fill="#b13f4b"/>
+<circle cx="405.00" cy="197.32" r="2.3" fill="#b13f4b"/>
+<circle cx="468.00" cy="300.00" r="2.3" fill="#b13f4b"/>
+<circle cx="510.00" cy="368.45" r="2.3" fill="#b13f4b"/>
+<circle cx="657.00" cy="94.64" r="2.3" fill="#b13f4b"/>
+<circle cx="720.00" cy="197.32" r="2.3" fill="#b13f4b"/>
+<line x1="738" y1="138" x2="756" y2="138" stroke="#b13f4b" stroke-width="3"/>
+<text x="762" y="142" font-family="Arial" font-size="10">trailing_ma5 measured wrapped phase</text>
+<polyline points="90.00,197.32 90.00,197.32 153.00,300.00 195.00,368.45 216.00,402.68 405.00,197.32 468.00,300.00 510.00,368.45 657.00,94.64 720.00,197.32" fill="none" stroke="#6687a8" stroke-width="2"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#6687a8"/>
+<circle cx="90.00" cy="197.32" r="2.3" fill="#6687a8"/>
+<circle cx="153.00" cy="300.00" r="2.3" fill="#6687a8"/>
+<circle cx="195.00" cy="368.45" r="2.3" fill="#6687a8"/>
+<circle cx="216.00" cy="402.68" r="2.3" fill="#6687a8"/>
+<circle cx="405.00" cy="197.32" r="2.3" fill="#6687a8"/>
+<circle cx="468.00" cy="300.00" r="2.3" fill="#6687a8"/>
+<circle cx="510.00" cy="368.45" r="2.3" fill="#6687a8"/>
+<circle cx="657.00" cy="94.64" r="2.3" fill="#6687a8"/>
+<circle cx="720.00" cy="197.32" r="2.3" fill="#6687a8"/>
+<line x1="738" y1="156" x2="756" y2="156" stroke="#6687a8" stroke-width="3"/>
+<text x="762" y="160" font-family="Arial" font-size="10">trailing_ma5 analytical phase</text>
+<text x="90" y="562" font-family="Arial" font-size="10">Phase is unavailable at exact response roots and unresolved output amplitudes.</text>
+</svg>

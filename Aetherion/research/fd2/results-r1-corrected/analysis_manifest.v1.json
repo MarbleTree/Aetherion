@@ -1,0 +1,1097 @@
+{
+  "acceptedPrerequisites": {
+    "cp2_4": {
+      "identity": "aetherion.a2.long-history-cp2-4-cross-family-synthesis.v1:bff16e73febd84bab6fdddbe34c5823620b0f48fcd09467cc253fdf0ec8baaad",
+      "manifestSha256": "23d1d738a724a1b5de4e156cf8bc97430f5936e9caf5063246164066d84a05c1",
+      "reportBytes": 10003,
+      "reportSha256": "9623008885e40ad659e977ced5e9bd8dd30a82c1a7b66451c88b297769dcaa3b",
+      "tables": {
+        "frozen_control_response.csv.gz": {
+          "bytes": 11156,
+          "contentBytes": 546468,
+          "contentSha256": "36c6d11a5ff6b1f22b32ae5c288c3f77b14124670e32945fb64a26308f9686dd",
+          "path": "frozen_control_response.csv.gz",
+          "rowCount": 892,
+          "sha256": "09b839daf9e1994c8923a63cdacd26ecc14a1393569f70ccb3fb837d7651c1e9"
+        },
+        "ideal_frequency_response.csv.gz": {
+          "bytes": 47617,
+          "contentBytes": 216559,
+          "contentSha256": "9f4d691f712b027ce2d052146f00aae020ec0cfd95d03c71c3163f1908b1e5c1",
+          "path": "ideal_frequency_response.csv.gz",
+          "rowCount": 1052,
+          "sha256": "d7b3f91b50440b5d0e27d535e9ba602d48577a8ff24d850045a484a69ddb3536"
+        }
+      }
+    },
+    "fd1": {
+      "identity": "aetherion.a2.fd1.fft-mathematical-controls.v1:9c128cd6c523beda4ea840477927b5ed33769aa4e3f1bde513544bf4884034f2",
+      "manifestSha256": "0222f07ebe490fc9833a26649ec00cdcf03c3a6b87e77777ea61aff8fa7260f2",
+      "reportBytes": 8172,
+      "reportSha256": "3c79e123229518fe864d83dfc7db3f4bf330cfbb59e1596cdef3fc13a3644aca"
+    },
+    "fixtureAssociations": {
+      "L04": {
+        "acceptedExperimentIdentity": "aetherion.a2.segmented-manifest.v1:942bcb31de3b8b8e0f888b80dd534cc0eac13acfedab181d375b0694b5e2fd3c",
+        "acceptedExperimentManifestSha256": "ae534ee58ce17111520cbaafe28ef1c484066ad75d40091afe6a4a93cc064cdc",
+        "datasetFingerprint": "aetherion.a1.historical-import.v1:266f88fdc4baa754a4861a68322f0e64d3e4932738863bbeef752df27224247c",
+        "fixtureManifestIdentity": "aetherion.a2.segmented-manifest.v1:942bcb31de3b8b8e0f888b80dd534cc0eac13acfedab181d375b0694b5e2fd3c",
+        "fixtureManifestSha256": "ae534ee58ce17111520cbaafe28ef1c484066ad75d40091afe6a4a93cc064cdc",
+        "sourceFile": "L04.csv",
+        "sourceIdentity": "aetherion.a1.historical-import.v1:266f88fdc4baa754a4861a68322f0e64d3e4932738863bbeef752df27224247c",
+        "sourceSha256": "060ad968f29b4127f71742ab205da2e4e90cf76eb6431f102ce8c042ad90387f"
+      },
+      "L05": {
+        "acceptedExperimentIdentity": "aetherion.a2.segmented-manifest.v1:2138e0e6e5403e5d8a3ca933f5913791e4c6815bfd9f59d05aa31c7f3565143e",
+        "acceptedExperimentManifestSha256": "e6184c1e59b83c0457ad65b8c48d143444134ea586324e0b866c2dbaafd15f10",
+        "datasetFingerprint": "aetherion.a1.historical-import.v1:d69dfd562756d5dcb1bfa9204bfd7749c392b58fee49b261686ead7f923abe70",
+        "fixtureManifestIdentity": "aetherion.a2.segmented-manifest.v1:2138e0e6e5403e5d8a3ca933f5913791e4c6815bfd9f59d05aa31c7f3565143e",
+        "fixtureManifestSha256": "e6184c1e59b83c0457ad65b8c48d143444134ea586324e0b866c2dbaafd15f10",
+        "sourceFile": "L05.csv",
+        "sourceIdentity": "aetherion.a1.historical-import.v1:d69dfd562756d5dcb1bfa9204bfd7749c392b58fee49b261686ead7f923abe70",
+        "sourceSha256": "267950511f8382902ecbd5bbe417f935d4b08fa7798689586c61544296f1380a"
+      },
+      "L06": {
+        "acceptedExperimentIdentity": "aetherion.a2.segmented-manifest.v1:fea1a5525a3570c6875efda76f31b0c550bc0e26b9d53e1ca2ef67b0d60e5bbd",
+        "acceptedExperimentManifestSha256": "d1f050b9a91da04adc0d7c8b28177c779a60b54caf8440ebde7a1e747fafbb9d",
+        "datasetFingerprint": "aetherion.a1.historical-import.v1:918675ca52d92553183613a02271740a2a09f5fa38d1078125c90c29c911365a",
+        "fixtureManifestIdentity": "aetherion.a2.segmented-manifest.v1:fea1a5525a3570c6875efda76f31b0c550bc0e26b9d53e1ca2ef67b0d60e5bbd",
+        "fixtureManifestSha256": "d1f050b9a91da04adc0d7c8b28177c779a60b54caf8440ebde7a1e747fafbb9d",
+        "sourceFile": "L06.csv",
+        "sourceIdentity": "aetherion.a1.historical-import.v1:918675ca52d92553183613a02271740a2a09f5fa38d1078125c90c29c911365a",
+        "sourceSha256": "8920c3b7706f17a36589c6389ebed1ffcd1f04b07109ce9516c8ec5e51ca691a"
+      }
+    },
+    "fixtureManifestSha256": "707ed89d9c4bf32232cbe62b42bde983ab0be0258a72d4f711a8a8a22f907aaa",
+    "sessionDateListSha256": "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6",
+    "sourceManifestSha256": "de2cf7ed9319b7a614a9dc9ab8ffcb782683f8030aa09c27698d9ffc7bcaae65",
+    "verification": {
+      "cp2_4": "accepted-complete-exact-report-copy-verified",
+      "cp2_4HistoricalGates": "recorded-evidence-validated-not-rerun",
+      "fd1": "accepted-complete-exact-report-copy-verified",
+      "historicalPrerequisitePipelinesRerun": false
+    }
+  },
+  "analysisIdentity": "aetherion.a2.fd2.smoothing-spectral-preservation.v1:11eb7799fc21c57e18baea25e9886d9c77f49704568df56fdf3fff2e1d038708",
+  "analysisSummary": {
+    "allResponsesPassed": true,
+    "allRootsPassed": true,
+    "allSeriesPassed": true,
+    "analyticSeriesCount": 40,
+    "fixtureCoordinateCount": 120,
+    "fixtureCoordinateRows": 480,
+    "fixtureSeriesCount": 12,
+    "fullSpectrumBins": 2800,
+    "maximumCenteredOscillatoryResidual": 5.002220859751105e-12,
+    "maximumCoefficientError": 1.5046516369289237e-11,
+    "maximumCp24ReferenceError": 2.2887833992611187e-16,
+    "maximumEnergyPartitionResidual": 2.849276370398002e-10,
+    "maximumIdealRootNumericalResidual": 1.0467283057891834e-16,
+    "maximumReconstructionError": 8.526512829121202e-13,
+    "maximumResponseError": 3.8346951832000264e-14,
+    "maximumRootResidualAmplitude": 1.2679359996300346e-16,
+    "maximumTotalEnergyResidual": 2.3283064365386963e-10,
+    "responseRows": 48,
+    "rootChecks": 4,
+    "seriesCount": 52
+  },
+  "candidateStatus": "candidate-awaiting-architectural-review",
+  "correctsCandidate": {
+    "analysisIdentity": "aetherion.a2.fd2.smoothing-spectral-preservation.v1:05a2f691c4c6905812959897e515dc4bd0b2952855d369564e20f014b6d87a2a",
+    "manifestSha256": "df32b9f1757bd06a5bba7b033c6e57e0737b4ec5c599d2d7ad17cfd1191d5fc0",
+    "reportSha256": "bc4809187894b4493005de659226237f3920589304e9f2088a6d884579001439",
+    "responseMetricsSha256": "01f85f01ad4f1a3a76a038622ba7b2f375e6cc32da2799f0ef49ad76f68ad6af"
+  },
+  "expectations": {
+    "bytes": 13377,
+    "path": "Aetherion/docs/evidence/FD2/EXPECTATIONS_V1.md",
+    "revision": "878a225f34c192186d222c9c8c5ad2428cf2562b",
+    "sha256": "f367cb4384d08cd5d53b986e3a594063e94c0f4757ad01cb8f8b90285ca0285a"
+  },
+  "identityMaterial": {
+    "acceptedPrerequisites": {
+      "cp2_4": {
+        "identity": "aetherion.a2.long-history-cp2-4-cross-family-synthesis.v1:bff16e73febd84bab6fdddbe34c5823620b0f48fcd09467cc253fdf0ec8baaad",
+        "manifestSha256": "23d1d738a724a1b5de4e156cf8bc97430f5936e9caf5063246164066d84a05c1",
+        "reportBytes": 10003,
+        "reportSha256": "9623008885e40ad659e977ced5e9bd8dd30a82c1a7b66451c88b297769dcaa3b",
+        "tables": {
+          "frozen_control_response.csv.gz": {
+            "bytes": 11156,
+            "contentBytes": 546468,
+            "contentSha256": "36c6d11a5ff6b1f22b32ae5c288c3f77b14124670e32945fb64a26308f9686dd",
+            "path": "frozen_control_response.csv.gz",
+            "rowCount": 892,
+            "sha256": "09b839daf9e1994c8923a63cdacd26ecc14a1393569f70ccb3fb837d7651c1e9"
+          },
+          "ideal_frequency_response.csv.gz": {
+            "bytes": 47617,
+            "contentBytes": 216559,
+            "contentSha256": "9f4d691f712b027ce2d052146f00aae020ec0cfd95d03c71c3163f1908b1e5c1",
+            "path": "ideal_frequency_response.csv.gz",
+            "rowCount": 1052,
+            "sha256": "d7b3f91b50440b5d0e27d535e9ba602d48577a8ff24d850045a484a69ddb3536"
+          }
+        }
+      },
+      "fd1": {
+        "identity": "aetherion.a2.fd1.fft-mathematical-controls.v1:9c128cd6c523beda4ea840477927b5ed33769aa4e3f1bde513544bf4884034f2",
+        "manifestSha256": "0222f07ebe490fc9833a26649ec00cdcf03c3a6b87e77777ea61aff8fa7260f2",
+        "reportBytes": 8172,
+        "reportSha256": "3c79e123229518fe864d83dfc7db3f4bf330cfbb59e1596cdef3fc13a3644aca"
+      },
+      "fixtureAssociations": {
+        "L04": {
+          "acceptedExperimentIdentity": "aetherion.a2.segmented-manifest.v1:942bcb31de3b8b8e0f888b80dd534cc0eac13acfedab181d375b0694b5e2fd3c",
+          "acceptedExperimentManifestSha256": "ae534ee58ce17111520cbaafe28ef1c484066ad75d40091afe6a4a93cc064cdc",
+          "datasetFingerprint": "aetherion.a1.historical-import.v1:266f88fdc4baa754a4861a68322f0e64d3e4932738863bbeef752df27224247c",
+          "fixtureManifestIdentity": "aetherion.a2.segmented-manifest.v1:942bcb31de3b8b8e0f888b80dd534cc0eac13acfedab181d375b0694b5e2fd3c",
+          "fixtureManifestSha256": "ae534ee58ce17111520cbaafe28ef1c484066ad75d40091afe6a4a93cc064cdc",
+          "sourceFile": "L04.csv",
+          "sourceIdentity": "aetherion.a1.historical-import.v1:266f88fdc4baa754a4861a68322f0e64d3e4932738863bbeef752df27224247c",
+          "sourceSha256": "060ad968f29b4127f71742ab205da2e4e90cf76eb6431f102ce8c042ad90387f"
+        },
+        "L05": {
+          "acceptedExperimentIdentity": "aetherion.a2.segmented-manifest.v1:2138e0e6e5403e5d8a3ca933f5913791e4c6815bfd9f59d05aa31c7f3565143e",
+          "acceptedExperimentManifestSha256": "e6184c1e59b83c0457ad65b8c48d143444134ea586324e0b866c2dbaafd15f10",
+          "datasetFingerprint": "aetherion.a1.historical-import.v1:d69dfd562756d5dcb1bfa9204bfd7749c392b58fee49b261686ead7f923abe70",
+          "fixtureManifestIdentity": "aetherion.a2.segmented-manifest.v1:2138e0e6e5403e5d8a3ca933f5913791e4c6815bfd9f59d05aa31c7f3565143e",
+          "fixtureManifestSha256": "e6184c1e59b83c0457ad65b8c48d143444134ea586324e0b866c2dbaafd15f10",
+          "sourceFile": "L05.csv",
+          "sourceIdentity": "aetherion.a1.historical-import.v1:d69dfd562756d5dcb1bfa9204bfd7749c392b58fee49b261686ead7f923abe70",
+          "sourceSha256": "267950511f8382902ecbd5bbe417f935d4b08fa7798689586c61544296f1380a"
+        },
+        "L06": {
+          "acceptedExperimentIdentity": "aetherion.a2.segmented-manifest.v1:fea1a5525a3570c6875efda76f31b0c550bc0e26b9d53e1ca2ef67b0d60e5bbd",
+          "acceptedExperimentManifestSha256": "d1f050b9a91da04adc0d7c8b28177c779a60b54caf8440ebde7a1e747fafbb9d",
+          "datasetFingerprint": "aetherion.a1.historical-import.v1:918675ca52d92553183613a02271740a2a09f5fa38d1078125c90c29c911365a",
+          "fixtureManifestIdentity": "aetherion.a2.segmented-manifest.v1:fea1a5525a3570c6875efda76f31b0c550bc0e26b9d53e1ca2ef67b0d60e5bbd",
+          "fixtureManifestSha256": "d1f050b9a91da04adc0d7c8b28177c779a60b54caf8440ebde7a1e747fafbb9d",
+          "sourceFile": "L06.csv",
+          "sourceIdentity": "aetherion.a1.historical-import.v1:918675ca52d92553183613a02271740a2a09f5fa38d1078125c90c29c911365a",
+          "sourceSha256": "8920c3b7706f17a36589c6389ebed1ffcd1f04b07109ce9516c8ec5e51ca691a"
+        }
+      },
+      "fixtureManifestSha256": "707ed89d9c4bf32232cbe62b42bde983ab0be0258a72d4f711a8a8a22f907aaa",
+      "sessionDateListSha256": "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6",
+      "sourceManifestSha256": "de2cf7ed9319b7a614a9dc9ab8ffcb782683f8030aa09c27698d9ffc7bcaae65",
+      "verification": {
+        "cp2_4": "accepted-complete-exact-report-copy-verified",
+        "cp2_4HistoricalGates": "recorded-evidence-validated-not-rerun",
+        "fd1": "accepted-complete-exact-report-copy-verified",
+        "historicalPrerequisitePipelinesRerun": false
+      }
+    },
+    "analysisSummary": {
+      "allResponsesPassed": true,
+      "allRootsPassed": true,
+      "allSeriesPassed": true,
+      "analyticSeriesCount": 40,
+      "fixtureCoordinateCount": 120,
+      "fixtureCoordinateRows": 480,
+      "fixtureSeriesCount": 12,
+      "fullSpectrumBins": 2800,
+      "maximumCenteredOscillatoryResidual": 5.002220859751105e-12,
+      "maximumCoefficientError": 1.5046516369289237e-11,
+      "maximumCp24ReferenceError": 2.2887833992611187e-16,
+      "maximumEnergyPartitionResidual": 2.849276370398002e-10,
+      "maximumIdealRootNumericalResidual": 1.0467283057891834e-16,
+      "maximumReconstructionError": 8.526512829121202e-13,
+      "maximumResponseError": 3.8346951832000264e-14,
+      "maximumRootResidualAmplitude": 1.2679359996300346e-16,
+      "maximumTotalEnergyResidual": 2.3283064365386963e-10,
+      "responseRows": 48,
+      "rootChecks": 4,
+      "seriesCount": 52
+    },
+    "candidateStatus": "candidate-awaiting-architectural-review",
+    "correctsCandidate": {
+      "analysisIdentity": "aetherion.a2.fd2.smoothing-spectral-preservation.v1:05a2f691c4c6905812959897e515dc4bd0b2952855d369564e20f014b6d87a2a",
+      "manifestSha256": "df32b9f1757bd06a5bba7b033c6e57e0737b4ec5c599d2d7ad17cfd1191d5fc0",
+      "reportSha256": "bc4809187894b4493005de659226237f3920589304e9f2088a6d884579001439",
+      "responseMetricsSha256": "01f85f01ad4f1a3a76a038622ba7b2f375e6cc32da2799f0ef49ad76f68ad6af"
+    },
+    "expectations": {
+      "bytes": 13377,
+      "path": "Aetherion/docs/evidence/FD2/EXPECTATIONS_V1.md",
+      "revision": "878a225f34c192186d222c9c8c5ad2428cf2562b",
+      "sha256": "f367cb4384d08cd5d53b986e3a594063e94c0f4757ad01cb8f8b90285ca0285a"
+    },
+    "implementation": {
+      "branch": "draft/FD2",
+      "codeFiles": [
+        {
+          "bytes": 133713,
+          "path": "Aetherion/research/fd2/analysis.py",
+          "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+          "sha256": "8ecc8a38bc7a9c3f67950769d0469c6e85542453eae25a671296f57be15c9447"
+        },
+        {
+          "bytes": 17957,
+          "path": "Aetherion/research/fd2/analysis_tests.py",
+          "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+          "sha256": "c414e4d772ca6a4ccad1426df6d6bee9aaf25b83a73bcaa62b0c1e50756b44ec"
+        },
+        {
+          "bytes": 3117,
+          "path": "Aetherion/research/fd2/runner/Program.cs",
+          "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+          "sha256": "ce5e96d5d234284806f5ad56ae80b614c6292dc4e048a1feb52e660c181214ea"
+        },
+        {
+          "bytes": 394,
+          "path": "Aetherion/research/fd2/runner/Aetherion.FD2.Runner.csproj",
+          "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+          "sha256": "006cbf1dac51b6deda809fea10c969f42ad700e5c44d92ede613fd9a464324a0"
+        }
+      ],
+      "dotnetVersion": "11.0.100",
+      "fftBackend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+      "mathNetVersion": "5.0.0",
+      "pythonVersion": "3.14.6",
+      "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+      "tensorSpaceApi": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+      "tensorSpaceFiles": [
+        {
+          "bytes": 13756,
+          "path": "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs",
+          "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+          "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+        },
+        {
+          "bytes": 1178,
+          "path": "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs",
+          "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+          "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+        },
+        {
+          "bytes": 306,
+          "path": "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs",
+          "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+          "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+        },
+        {
+          "bytes": 8565,
+          "path": "TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs",
+          "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+          "sha256": "71b00842ac039802669d35d87882d19b76f0f6992865b977b0c63b0a04644cab"
+        },
+        {
+          "bytes": 2593,
+          "path": "TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs",
+          "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+          "sha256": "114bf8c1caaace1c37b3a845c90b9f5c6495bcd96ba4294a41a5e67236878c85"
+        },
+        {
+          "bytes": 4100,
+          "path": "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs",
+          "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+          "sha256": "6f6e534ea590880bb7df2bf584020588b43f0ee1c38ccdf2f5066fc64d4e4c80"
+        },
+        {
+          "bytes": 1085,
+          "path": "TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj",
+          "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+          "sha256": "aef429871041fcb05215e22910043102d77479bb6ab3899c77666dfbde7d0956"
+        }
+      ],
+      "tensorSpaceSourceRevision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+      "workingTreeAtExecution": "clean-before-execution"
+    },
+    "inventory": {
+      "chartSources": {
+        "accepted_fixture_comparison.svg": [
+          "fixture_coordinates.csv.gz"
+        ],
+        "energy_partition.svg": [
+          "series_metrics.csv.gz"
+        ],
+        "exact_roots_signed_response.svg": [
+          "response_metrics.csv.gz"
+        ],
+        "matched_waveforms.svg": [
+          "series_samples.csv.gz"
+        ],
+        "measured_analytical_amplitude.svg": [
+          "response_metrics.csv.gz"
+        ],
+        "measured_analytical_phase.svg": [
+          "response_metrics.csv.gz"
+        ],
+        "oscillatory_amplitude_spectra.svg": [
+          "complex_spectra.csv.gz"
+        ]
+      },
+      "charts": [
+        {
+          "bytes": 25962,
+          "path": "matched_waveforms.svg",
+          "sha256": "4ac96540e675c120305ae29e426ed11a2b01887ea3a3feaba600af391dd57823",
+          "sources": [
+            "series_samples.csv.gz"
+          ]
+        },
+        {
+          "bytes": 17719,
+          "path": "oscillatory_amplitude_spectra.svg",
+          "sha256": "b2084649bbe1c98f7b09fb701b4a0f9ca703c160fd0aa69141f4365c23eb671c",
+          "sources": [
+            "complex_spectra.csv.gz"
+          ]
+        },
+        {
+          "bytes": 10122,
+          "path": "measured_analytical_amplitude.svg",
+          "sha256": "834077adbc984ed5b7db5c4c57125cda9b12d83838e1a759a7e0c845994eeae6",
+          "sources": [
+            "response_metrics.csv.gz"
+          ]
+        },
+        {
+          "bytes": 7691,
+          "path": "measured_analytical_phase.svg",
+          "sha256": "8868fe1eb82e9899c9cf820eed93afc0de58c44c3e2a273c8a70b424f4d4d42b",
+          "sources": [
+            "response_metrics.csv.gz"
+          ]
+        },
+        {
+          "bytes": 4582,
+          "path": "energy_partition.svg",
+          "sha256": "ef7de06067849027d8191fe1516f81fe9986aa0d71e3886a2b95a00ceba3937b",
+          "sources": [
+            "series_metrics.csv.gz"
+          ]
+        },
+        {
+          "bytes": 9709,
+          "path": "exact_roots_signed_response.svg",
+          "sha256": "15cef7984ca30b749cff691b67fbfd14c005e2a971a7c5c2740aeaf181c2ba41",
+          "sources": [
+            "response_metrics.csv.gz"
+          ]
+        },
+        {
+          "bytes": 38298,
+          "path": "accepted_fixture_comparison.svg",
+          "sha256": "f07c9f4cd811f1adc8149043858551b8b47918a489a4bf36662c92ba5fa01d24",
+          "sources": [
+            "fixture_coordinates.csv.gz"
+          ]
+        }
+      ],
+      "tables": [
+        {
+          "bytes": 1359,
+          "contentBytes": 6378,
+          "contentSha256": "d69d0fd22bbb24b63747c426d0d7238430ae0b420931770fd8480a77b4bcf002",
+          "header": [
+            "signalId",
+            "sourceKind",
+            "formula",
+            "sampleCount",
+            "componentsJson",
+            "coordinateConvention",
+            "warmupMethod",
+            "sourceFile",
+            "sourceSha256",
+            "sourceIdentity",
+            "datasetFingerprint",
+            "fixtureManifestIdentity",
+            "fixtureManifestSha256",
+            "sourceManifestSha256",
+            "acceptedExperimentIdentity",
+            "acceptedExperimentManifestSha256"
+          ],
+          "path": "input_inventory.csv.gz",
+          "rowCount": 13,
+          "sha256": "149d532801479f431f47bea658497f0f0cbe8158204e5093b3cd5ff0583ea03b"
+        },
+        {
+          "bytes": 40829,
+          "contentBytes": 402519,
+          "contentSha256": "21ef55ee63347496a697a3118f4a41e10c61796d01f6c93d1b72859f8e2798fa",
+          "header": [
+            "signalId",
+            "sourceKind",
+            "method",
+            "analysisIndex",
+            "coordinate",
+            "inputValue",
+            "outputValue",
+            "sourceFile",
+            "sourceCsvRow",
+            "sessionDate",
+            "dataAvailableAtUtc",
+            "providerRevisionId",
+            "warmupCoordinates",
+            "warmupValues",
+            "warmupPhysicalSourceRows",
+            "warmupAvailabilityTimestamps"
+          ],
+          "path": "series_samples.csv.gz",
+          "rowCount": 2800,
+          "sha256": "41e68519b5080c741653374cdce11c4dcabe4a35a229668e3621d7deb05d8bbe"
+        },
+        {
+          "bytes": 159480,
+          "contentBytes": 684087,
+          "contentSha256": "34194526467e328868f4c5715788f53f8a3e708f9b99eb664731ca9f67428deb",
+          "header": [
+            "signalId",
+            "method",
+            "sampleCount",
+            "binIndex",
+            "signedCyclesPerObservation",
+            "angularFrequencyRadiansPerObservation",
+            "tensorReal",
+            "tensorImaginary",
+            "directReal",
+            "directImaginary",
+            "coefficientAbsoluteError",
+            "oneSidedAmplitude",
+            "phaseRadians",
+            "phaseStatus",
+            "spectralEnergyPerBin",
+            "isDc",
+            "isNyquist"
+          ],
+          "path": "complex_spectra.csv.gz",
+          "rowCount": 2800,
+          "sha256": "ed73df21bf9e8c4c8bd9a5225c8274af10ca3a5547e5a3dee201c43a5c1e20a3"
+        },
+        {
+          "bytes": 8055,
+          "contentBytes": 23293,
+          "contentSha256": "f17b5a85d5ea173d2f2f9b29a6d06687a055d55c3ccb70c8bdef7d329d305d23",
+          "header": [
+            "signalId",
+            "method",
+            "sampleCount",
+            "maxCoefficientError",
+            "coefficientTolerance",
+            "maxReconstructionError",
+            "meanReconstructionError",
+            "reconstructionRmse",
+            "relativeL2Error",
+            "maxImaginaryResidual",
+            "timeEnergy",
+            "spectralEnergy",
+            "dcEnergy",
+            "oscillatoryEnergy",
+            "centeredTimeEnergy",
+            "meanSquarePower",
+            "oscillatoryMeanSquarePower",
+            "totalEnergyResidual",
+            "energyPartitionResidual",
+            "centeredOscillatoryResidual",
+            "energyTolerance",
+            "outputInputTotalEnergyRatio",
+            "outputInputDcEnergyRatio",
+            "outputInputOscillatoryEnergyRatio",
+            "reconstructionStatus",
+            "energyStatus",
+            "acceptanceStatus"
+          ],
+          "path": "series_metrics.csv.gz",
+          "rowCount": 52,
+          "sha256": "d1ecd2e0c88d57e10b6e5aaff1924b7b9effcdcb8daa47b4803938a2f694e8c4"
+        },
+        {
+          "bytes": 7126,
+          "contentBytes": 44493,
+          "contentSha256": "7901493780eac6ad8e6163371c1c3140ac7c0da07dfaa11dd5f31d489a35cad7",
+          "header": [
+            "signalId",
+            "component",
+            "method",
+            "frequencyCyclesPerObservation",
+            "angularFrequencyRadiansPerObservation",
+            "binIndex",
+            "inputCoefficientResolved",
+            "inputCoefficientReal",
+            "inputCoefficientImaginary",
+            "outputCoefficientReal",
+            "outputCoefficientImaginary",
+            "measuredGainReal",
+            "measuredGainImaginary",
+            "measuredGainAmplitude",
+            "amplitudeRetention",
+            "measuredSignedRealGain",
+            "measuredGainPhaseRadians",
+            "inputAmplitude",
+            "outputAmplitude",
+            "inputPhaseRadians",
+            "outputPhaseRadians",
+            "wrappedPhaseDisplacementRadians",
+            "idealGainReal",
+            "idealGainImaginary",
+            "idealSignedRealGain",
+            "signedResponseBranch",
+            "idealAmplitude",
+            "idealPhaseRadians",
+            "idealGroupDelaySamples",
+            "groupDelayInterpretation",
+            "frequencyBinStatus",
+            "rootResidualAmplitude",
+            "idealRootNumericalResidual",
+            "responseAbsoluteError",
+            "cp24Reference",
+            "cp24ReferenceAbsoluteError",
+            "responseStatus",
+            "phaseStatus",
+            "rootStatus"
+          ],
+          "path": "response_metrics.csv.gz",
+          "rowCount": 48,
+          "sha256": "a074ce78ecb48649fa2955c86ceb9471e5991aa528780fe2adafa0fc992a6c40"
+        },
+        {
+          "bytes": 17536,
+          "contentBytes": 423946,
+          "contentSha256": "bf5e61e52afeb8999f7d7e8d3d14afc8bb657c46247757243e4d764744780d2e",
+          "header": [
+            "fixtureId",
+            "sourceFile",
+            "sourceSha256",
+            "sourceIdentity",
+            "datasetFingerprint",
+            "fixtureManifestIdentity",
+            "fixtureManifestSha256",
+            "sourceManifestSha256",
+            "acceptedExperimentIdentity",
+            "acceptedExperimentManifestSha256",
+            "scheduledSessionOrdinal",
+            "eligibleObservationCoordinate",
+            "physicalSourceRow",
+            "sessionDate",
+            "dataAvailableAtUtc",
+            "providerRevisionId",
+            "warmupOrdinals",
+            "warmupPhysicalSourceRows",
+            "warmupValues",
+            "warmupAvailabilityTimestamps",
+            "transformation",
+            "supportCount",
+            "inputClose",
+            "outputClose",
+            "availabilityBoundaryUtc"
+          ],
+          "path": "fixture_coordinates.csv.gz",
+          "rowCount": 480,
+          "sha256": "80dc09a8728bf3c74160f640fff5a2dd68f24da2825e9c317b574b6b32422118"
+        }
+      ]
+    },
+    "schema": "aetherion.a2.fd2.manifest.v1",
+    "schemaVersion": 1,
+    "selection": {
+      "controls": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07",
+        "C08",
+        "C09",
+        "C10"
+      ],
+      "detrending": false,
+      "fixtureCoordinateCount": 120,
+      "fixtureCoordinateMethodRows": 480,
+      "fixtureOrdinals": {
+        "first": 400,
+        "last": 439,
+        "warmup": [
+          396,
+          397,
+          398,
+          399
+        ]
+      },
+      "fixtures": [
+        "L04",
+        "L05",
+        "L06"
+      ],
+      "forwardDft": "unnormalized; exp(-i2πkn/N)",
+      "frequencyUnit": "cycles per observation",
+      "inverseReference": "direct O(N²) IDFT; 1/N",
+      "methods": [
+        "identity",
+        "trailing_ma2",
+        "trailing_ma3",
+        "trailing_ma5"
+      ],
+      "phaseThreshold": "1e-12*max(1,max(abs(x)))",
+      "responseRowCount": 48,
+      "retainDc": true,
+      "rootFrequencies": {
+        "MA2": [
+          0.5
+        ],
+        "MA3": [
+          0.3333333333333333
+        ],
+        "MA5": [
+          0.2,
+          0.4
+        ]
+      },
+      "seriesCount": 52,
+      "tolerances": {
+        "coefficientAndReconstruction": "64*2^-52*N*max(1,sum(abs(x)))",
+        "complexResponse": 1e-11,
+        "cp24Response": 1e-12,
+        "energy": "64*2^-52*N*max(1,sum(x^2))",
+        "rootAmplitude": "1e-11*max(1,max(abs(x)))"
+      },
+      "window": "rectangular",
+      "zeroPadding": false
+    },
+    "startingAcceptedMainRevision": "f8a163f88b4139e47aead06c05e3386289a53e0c"
+  },
+  "implementation": {
+    "branch": "draft/FD2",
+    "codeFiles": [
+      {
+        "bytes": 133713,
+        "path": "Aetherion/research/fd2/analysis.py",
+        "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+        "sha256": "8ecc8a38bc7a9c3f67950769d0469c6e85542453eae25a671296f57be15c9447"
+      },
+      {
+        "bytes": 17957,
+        "path": "Aetherion/research/fd2/analysis_tests.py",
+        "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+        "sha256": "c414e4d772ca6a4ccad1426df6d6bee9aaf25b83a73bcaa62b0c1e50756b44ec"
+      },
+      {
+        "bytes": 3117,
+        "path": "Aetherion/research/fd2/runner/Program.cs",
+        "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+        "sha256": "ce5e96d5d234284806f5ad56ae80b614c6292dc4e048a1feb52e660c181214ea"
+      },
+      {
+        "bytes": 394,
+        "path": "Aetherion/research/fd2/runner/Aetherion.FD2.Runner.csproj",
+        "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+        "sha256": "006cbf1dac51b6deda809fea10c969f42ad700e5c44d92ede613fd9a464324a0"
+      }
+    ],
+    "dotnetVersion": "11.0.100",
+    "fftBackend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+    "mathNetVersion": "5.0.0",
+    "pythonVersion": "3.14.6",
+    "revision": "7fd5a8a67fa716a05dfb497628522f028be83743",
+    "tensorSpaceApi": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+    "tensorSpaceFiles": [
+      {
+        "bytes": 13756,
+        "path": "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs",
+        "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+        "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+      },
+      {
+        "bytes": 1178,
+        "path": "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs",
+        "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+        "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+      },
+      {
+        "bytes": 306,
+        "path": "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs",
+        "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+        "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+      },
+      {
+        "bytes": 8565,
+        "path": "TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs",
+        "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+        "sha256": "71b00842ac039802669d35d87882d19b76f0f6992865b977b0c63b0a04644cab"
+      },
+      {
+        "bytes": 2593,
+        "path": "TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs",
+        "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+        "sha256": "114bf8c1caaace1c37b3a845c90b9f5c6495bcd96ba4294a41a5e67236878c85"
+      },
+      {
+        "bytes": 4100,
+        "path": "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs",
+        "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+        "sha256": "6f6e534ea590880bb7df2bf584020588b43f0ee1c38ccdf2f5066fc64d4e4c80"
+      },
+      {
+        "bytes": 1085,
+        "path": "TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj",
+        "revision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+        "sha256": "aef429871041fcb05215e22910043102d77479bb6ab3899c77666dfbde7d0956"
+      }
+    ],
+    "tensorSpaceSourceRevision": "f8a163f88b4139e47aead06c05e3386289a53e0c",
+    "workingTreeAtExecution": "clean-before-execution"
+  },
+  "inventory": {
+    "chartSources": {
+      "accepted_fixture_comparison.svg": [
+        "fixture_coordinates.csv.gz"
+      ],
+      "energy_partition.svg": [
+        "series_metrics.csv.gz"
+      ],
+      "exact_roots_signed_response.svg": [
+        "response_metrics.csv.gz"
+      ],
+      "matched_waveforms.svg": [
+        "series_samples.csv.gz"
+      ],
+      "measured_analytical_amplitude.svg": [
+        "response_metrics.csv.gz"
+      ],
+      "measured_analytical_phase.svg": [
+        "response_metrics.csv.gz"
+      ],
+      "oscillatory_amplitude_spectra.svg": [
+        "complex_spectra.csv.gz"
+      ]
+    },
+    "charts": [
+      {
+        "bytes": 25962,
+        "path": "matched_waveforms.svg",
+        "sha256": "4ac96540e675c120305ae29e426ed11a2b01887ea3a3feaba600af391dd57823",
+        "sources": [
+          "series_samples.csv.gz"
+        ]
+      },
+      {
+        "bytes": 17719,
+        "path": "oscillatory_amplitude_spectra.svg",
+        "sha256": "b2084649bbe1c98f7b09fb701b4a0f9ca703c160fd0aa69141f4365c23eb671c",
+        "sources": [
+          "complex_spectra.csv.gz"
+        ]
+      },
+      {
+        "bytes": 10122,
+        "path": "measured_analytical_amplitude.svg",
+        "sha256": "834077adbc984ed5b7db5c4c57125cda9b12d83838e1a759a7e0c845994eeae6",
+        "sources": [
+          "response_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 7691,
+        "path": "measured_analytical_phase.svg",
+        "sha256": "8868fe1eb82e9899c9cf820eed93afc0de58c44c3e2a273c8a70b424f4d4d42b",
+        "sources": [
+          "response_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 4582,
+        "path": "energy_partition.svg",
+        "sha256": "ef7de06067849027d8191fe1516f81fe9986aa0d71e3886a2b95a00ceba3937b",
+        "sources": [
+          "series_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 9709,
+        "path": "exact_roots_signed_response.svg",
+        "sha256": "15cef7984ca30b749cff691b67fbfd14c005e2a971a7c5c2740aeaf181c2ba41",
+        "sources": [
+          "response_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 38298,
+        "path": "accepted_fixture_comparison.svg",
+        "sha256": "f07c9f4cd811f1adc8149043858551b8b47918a489a4bf36662c92ba5fa01d24",
+        "sources": [
+          "fixture_coordinates.csv.gz"
+        ]
+      }
+    ],
+    "tables": [
+      {
+        "bytes": 1359,
+        "contentBytes": 6378,
+        "contentSha256": "d69d0fd22bbb24b63747c426d0d7238430ae0b420931770fd8480a77b4bcf002",
+        "header": [
+          "signalId",
+          "sourceKind",
+          "formula",
+          "sampleCount",
+          "componentsJson",
+          "coordinateConvention",
+          "warmupMethod",
+          "sourceFile",
+          "sourceSha256",
+          "sourceIdentity",
+          "datasetFingerprint",
+          "fixtureManifestIdentity",
+          "fixtureManifestSha256",
+          "sourceManifestSha256",
+          "acceptedExperimentIdentity",
+          "acceptedExperimentManifestSha256"
+        ],
+        "path": "input_inventory.csv.gz",
+        "rowCount": 13,
+        "sha256": "149d532801479f431f47bea658497f0f0cbe8158204e5093b3cd5ff0583ea03b"
+      },
+      {
+        "bytes": 40829,
+        "contentBytes": 402519,
+        "contentSha256": "21ef55ee63347496a697a3118f4a41e10c61796d01f6c93d1b72859f8e2798fa",
+        "header": [
+          "signalId",
+          "sourceKind",
+          "method",
+          "analysisIndex",
+          "coordinate",
+          "inputValue",
+          "outputValue",
+          "sourceFile",
+          "sourceCsvRow",
+          "sessionDate",
+          "dataAvailableAtUtc",
+          "providerRevisionId",
+          "warmupCoordinates",
+          "warmupValues",
+          "warmupPhysicalSourceRows",
+          "warmupAvailabilityTimestamps"
+        ],
+        "path": "series_samples.csv.gz",
+        "rowCount": 2800,
+        "sha256": "41e68519b5080c741653374cdce11c4dcabe4a35a229668e3621d7deb05d8bbe"
+      },
+      {
+        "bytes": 159480,
+        "contentBytes": 684087,
+        "contentSha256": "34194526467e328868f4c5715788f53f8a3e708f9b99eb664731ca9f67428deb",
+        "header": [
+          "signalId",
+          "method",
+          "sampleCount",
+          "binIndex",
+          "signedCyclesPerObservation",
+          "angularFrequencyRadiansPerObservation",
+          "tensorReal",
+          "tensorImaginary",
+          "directReal",
+          "directImaginary",
+          "coefficientAbsoluteError",
+          "oneSidedAmplitude",
+          "phaseRadians",
+          "phaseStatus",
+          "spectralEnergyPerBin",
+          "isDc",
+          "isNyquist"
+        ],
+        "path": "complex_spectra.csv.gz",
+        "rowCount": 2800,
+        "sha256": "ed73df21bf9e8c4c8bd9a5225c8274af10ca3a5547e5a3dee201c43a5c1e20a3"
+      },
+      {
+        "bytes": 8055,
+        "contentBytes": 23293,
+        "contentSha256": "f17b5a85d5ea173d2f2f9b29a6d06687a055d55c3ccb70c8bdef7d329d305d23",
+        "header": [
+          "signalId",
+          "method",
+          "sampleCount",
+          "maxCoefficientError",
+          "coefficientTolerance",
+          "maxReconstructionError",
+          "meanReconstructionError",
+          "reconstructionRmse",
+          "relativeL2Error",
+          "maxImaginaryResidual",
+          "timeEnergy",
+          "spectralEnergy",
+          "dcEnergy",
+          "oscillatoryEnergy",
+          "centeredTimeEnergy",
+          "meanSquarePower",
+          "oscillatoryMeanSquarePower",
+          "totalEnergyResidual",
+          "energyPartitionResidual",
+          "centeredOscillatoryResidual",
+          "energyTolerance",
+          "outputInputTotalEnergyRatio",
+          "outputInputDcEnergyRatio",
+          "outputInputOscillatoryEnergyRatio",
+          "reconstructionStatus",
+          "energyStatus",
+          "acceptanceStatus"
+        ],
+        "path": "series_metrics.csv.gz",
+        "rowCount": 52,
+        "sha256": "d1ecd2e0c88d57e10b6e5aaff1924b7b9effcdcb8daa47b4803938a2f694e8c4"
+      },
+      {
+        "bytes": 7126,
+        "contentBytes": 44493,
+        "contentSha256": "7901493780eac6ad8e6163371c1c3140ac7c0da07dfaa11dd5f31d489a35cad7",
+        "header": [
+          "signalId",
+          "component",
+          "method",
+          "frequencyCyclesPerObservation",
+          "angularFrequencyRadiansPerObservation",
+          "binIndex",
+          "inputCoefficientResolved",
+          "inputCoefficientReal",
+          "inputCoefficientImaginary",
+          "outputCoefficientReal",
+          "outputCoefficientImaginary",
+          "measuredGainReal",
+          "measuredGainImaginary",
+          "measuredGainAmplitude",
+          "amplitudeRetention",
+          "measuredSignedRealGain",
+          "measuredGainPhaseRadians",
+          "inputAmplitude",
+          "outputAmplitude",
+          "inputPhaseRadians",
+          "outputPhaseRadians",
+          "wrappedPhaseDisplacementRadians",
+          "idealGainReal",
+          "idealGainImaginary",
+          "idealSignedRealGain",
+          "signedResponseBranch",
+          "idealAmplitude",
+          "idealPhaseRadians",
+          "idealGroupDelaySamples",
+          "groupDelayInterpretation",
+          "frequencyBinStatus",
+          "rootResidualAmplitude",
+          "idealRootNumericalResidual",
+          "responseAbsoluteError",
+          "cp24Reference",
+          "cp24ReferenceAbsoluteError",
+          "responseStatus",
+          "phaseStatus",
+          "rootStatus"
+        ],
+        "path": "response_metrics.csv.gz",
+        "rowCount": 48,
+        "sha256": "a074ce78ecb48649fa2955c86ceb9471e5991aa528780fe2adafa0fc992a6c40"
+      },
+      {
+        "bytes": 17536,
+        "contentBytes": 423946,
+        "contentSha256": "bf5e61e52afeb8999f7d7e8d3d14afc8bb657c46247757243e4d764744780d2e",
+        "header": [
+          "fixtureId",
+          "sourceFile",
+          "sourceSha256",
+          "sourceIdentity",
+          "datasetFingerprint",
+          "fixtureManifestIdentity",
+          "fixtureManifestSha256",
+          "sourceManifestSha256",
+          "acceptedExperimentIdentity",
+          "acceptedExperimentManifestSha256",
+          "scheduledSessionOrdinal",
+          "eligibleObservationCoordinate",
+          "physicalSourceRow",
+          "sessionDate",
+          "dataAvailableAtUtc",
+          "providerRevisionId",
+          "warmupOrdinals",
+          "warmupPhysicalSourceRows",
+          "warmupValues",
+          "warmupAvailabilityTimestamps",
+          "transformation",
+          "supportCount",
+          "inputClose",
+          "outputClose",
+          "availabilityBoundaryUtc"
+        ],
+        "path": "fixture_coordinates.csv.gz",
+        "rowCount": 480,
+        "sha256": "80dc09a8728bf3c74160f640fff5a2dd68f24da2825e9c317b574b6b32422118"
+      }
+    ]
+  },
+  "report": {
+    "bytes": 13065,
+    "copyRelativePath": "Aetherion/docs/evidence/FD2/FD2_SCIENTIFIC_REPORT_R1_CORRECTED.md",
+    "path": "FD2_SCIENTIFIC_REPORT_R1.md",
+    "sha256": "8663f1417f75b7cf8f584eb6c9ac78b32e15ed42f22f5d5aa000a1aa185eb7a4"
+  },
+  "schema": "aetherion.a2.fd2.manifest.v1",
+  "schemaVersion": 1,
+  "selection": {
+    "controls": [
+      "C01",
+      "C02",
+      "C03",
+      "C04",
+      "C05",
+      "C06",
+      "C07",
+      "C08",
+      "C09",
+      "C10"
+    ],
+    "detrending": false,
+    "fixtureCoordinateCount": 120,
+    "fixtureCoordinateMethodRows": 480,
+    "fixtureOrdinals": {
+      "first": 400,
+      "last": 439,
+      "warmup": [
+        396,
+        397,
+        398,
+        399
+      ]
+    },
+    "fixtures": [
+      "L04",
+      "L05",
+      "L06"
+    ],
+    "forwardDft": "unnormalized; exp(-i2πkn/N)",
+    "frequencyUnit": "cycles per observation",
+    "inverseReference": "direct O(N²) IDFT; 1/N",
+    "methods": [
+      "identity",
+      "trailing_ma2",
+      "trailing_ma3",
+      "trailing_ma5"
+    ],
+    "phaseThreshold": "1e-12*max(1,max(abs(x)))",
+    "responseRowCount": 48,
+    "retainDc": true,
+    "rootFrequencies": {
+      "MA2": [
+        0.5
+      ],
+      "MA3": [
+        0.3333333333333333
+      ],
+      "MA5": [
+        0.2,
+        0.4
+      ]
+    },
+    "seriesCount": 52,
+    "tolerances": {
+      "coefficientAndReconstruction": "64*2^-52*N*max(1,sum(abs(x)))",
+      "complexResponse": 1e-11,
+      "cp24Response": 1e-12,
+      "energy": "64*2^-52*N*max(1,sum(x^2))",
+      "rootAmplitude": "1e-11*max(1,max(abs(x)))"
+    },
+    "window": "rectangular",
+    "zeroPadding": false
+  },
+  "startingAcceptedMainRevision": "f8a163f88b4139e47aead06c05e3386289a53e0c"
+}
