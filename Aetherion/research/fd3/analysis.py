@@ -1020,7 +1020,7 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 		abs_sum = sum(abs(x) for x in weighted)
 		coefficient_tolerance = 64 * EPSILON * length * max(1.0, abs_sum)
 		amplitude_tolerance = 64 * EPSILON * length * max(1.0, abs_sum) / wsum
-		spec_energy = 0.0
+		spectral_energies = []
 		max_amplitude_error = 0.0
 		for k, row in enumerate(sr):
 			coeff = complex(float(row["tensorReal"]), float(row["tensorImaginary"]))
@@ -1049,7 +1049,8 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 				raise ValueError(f"FD3 corrected amplitude mismatch: {sid}/k{k}")
 			if abs(float(row["spectralEnergy"]) - energy) > 64 * EPSILON * length * max(1.0, time_energy):
 				raise ValueError(f"FD3 energy normalization mismatch: {sid}/k{k}")
-			spec_energy += float(row["spectralEnergy"])
+			spectral_energies.append(float(row["spectralEnergy"]))
+		spec_energy = sum(spectral_energies)
 		energy_error = abs(spec_energy - time_energy)
 		energy_tolerance = 64 * EPSILON * length * max(1.0, time_energy)
 		if energy_error > energy_tolerance:
