@@ -762,7 +762,7 @@ def create_charts(package: Path, experiments: list[dict], spectra: list[dict], c
 		fixture_rows_by_series.setdefault(row["seriesId"], []).append(row)
 	fixture_curves = [(by_id[sid]["fixtureId"] + " " + by_id[sid]["window"].replace("periodic_", "periodic ")
 		+ f"; source {fixture_rows_by_series[sid][0]['sourceFile']}",
-		[(float(row["coordinate"]), float(row["rawInput"])) for row in sample_by[sid]]) for sid in fixture_ids]
+		[(float(row["coordinate"]), float(row["weightedValue"])) for row in sample_by[sid]]) for sid in fixture_ids]
 	chart = svg_two_panel_chart("Endpoint disturbance weights and accepted fixture windows",
 		CHART_SOURCES["fixtures_endpoint_disturbance.svg"],
 		("Endpoint disturbance at latest coordinate (window start 0)", "local observation index", boundary_curves),
