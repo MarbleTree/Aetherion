@@ -734,8 +734,20 @@ def create_charts(package: Path, experiments: list[dict], spectra: list[dict], c
 	add("window_leakage_amplitude.svg", "Window leakage and measured amplitude", CHART_SOURCES["window_leakage_amplitude.svg"],
 		"frequency (cycles/observation); normalized amplitude", leakage_series)
 	pad_series = [x["seriesId"] for x in experiments if x["wp"] == "WP4" and x["label"].startswith("offbin")]
-	add("zero_padding_observation_history.svg", "Zero-padding densifies FFT grid, not observation history", CHART_SOURCES["zero_padding_observation_history.svg"],
-		"frequency (cycles/observation); N=64 observed, L varies", pad_series)
+	pad_curves = [(f"N=64, L={by_id[sid]['fftLength']}; f={float(by_id[sid]['frequencies'][0]):.5f}",
+		[(float(row["frequencyCyclesPerObservation"]), float(row["oneSidedAmplitude"])) for row in spec_by[sid]])
+		for sid in pad_series]
+	actual_curves = [(f"N={by_id[sid]['observationCount']}, L=N; f=0.06250",
+		[(float(row["frequencyCyclesPerObservation"]), float(row["oneSidedAmplitude"])) for row in spec_by[sid]])
+		for sid in resolution_series]
+	chart = svg_two_panel_chart("Zero-padding versus increased observation history",
+		CHART_SOURCES["zero_padding_observation_history.svg"],
+		("Measured spectra; N=64 fixed, appended zero padding changes L", "frequency (cycles/observation)", pad_curves),
+		("Measured spectra; fixed physical f=1/16, observed N increases", "frequency (cycles/observation)", actual_curves))
+	(package / "zero_padding_observation_history.svg").write_text(chart, encoding="utf-8", newline="\n")
+	charts["zero_padding_observation_history.svg"] = {"path": "zero_padding_observation_history.svg",
+		"sha256": sha256(chart.encode()), "bytes": len(chart.encode()),
+		"sources": list(CHART_SOURCES["zero_padding_observation_history.svg"])}
 	origin_series = [x["seriesId"] for x in experiments if x["wp"] == "WP5" and x["label"].startswith("offbin")]
 	origin_waveforms = [(f"start {by_id[sid]['start']}; {by_id[sid]['window'].replace('periodic_', 'periodic ')}",
 		[(int(row["localIndex"]), float(row["rawInput"])) for row in sample_by[sid]]) for sid in origin_series]
