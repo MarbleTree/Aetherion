@@ -1043,7 +1043,7 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 			raw_estimator_amplitude = factor * abs(coeff) / length
 			if abs(float(row["tensorEstimatorAmplitude"]) - raw_estimator_amplitude) > amplitude_tolerance:
 				raise ValueError(f"FD3 raw TensorSpace amplitude mismatch: {sid}/k{k}")
-			amp_error = abs(float(row["oneSidedAmplitude"]) - amp)
+			amp_error = abs(float(row["oneSidedAmplitude"]) - float(row["tensorEstimatorAmplitude"]) * length / wsum)
 			max_amplitude_error = max(max_amplitude_error, amp_error)
 			if amp_error > amplitude_tolerance:
 				raise ValueError(f"FD3 corrected amplitude mismatch: {sid}/k{k}")
