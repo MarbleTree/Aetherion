@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500.0" y="34" text-anchor="middle" font-family="Arial" font-size="21">Measured versus analytical amplitude response</text>
+<line x1="90" y1="70.00" x2="720" y2="70.00" stroke="#d8dde3"/>
+<text x="78" y="74.00" text-anchor="end" font-family="Arial" font-size="11">1.06</text>
+<line x1="90" y1="162.00" x2="720" y2="162.00" stroke="#d8dde3"/>
+<text x="78" y="166.00" text-anchor="end" font-family="Arial" font-size="11">0.836</text>
+<line x1="90" y1="254.00" x2="720" y2="254.00" stroke="#d8dde3"/>
+<text x="78" y="258.00" text-anchor="end" font-family="Arial" font-size="11">0.612</text>
+<line x1="90" y1="346.00" x2="720" y2="346.00" stroke="#d8dde3"/>
+<text x="78" y="350.00" text-anchor="end" font-family="Arial" font-size="11">0.388</text>
+<line x1="90" y1="438.00" x2="720" y2="438.00" stroke="#d8dde3"/>
+<text x="78" y="442.00" text-anchor="end" font-family="Arial" font-size="11">0.164</text>
+<line x1="90" y1="530.00" x2="720" y2="530.00" stroke="#d8dde3"/>
+<text x="78" y="534.00" text-anchor="end" font-family="Arial" font-size="11">-0.06</text>
+<line x1="90" y1="70" x2="90" y2="530" stroke="#333"/>
+<line x1="90" y1="530" x2="720" y2="530" stroke="#333"/>
+<text x="405.0" y="590" text-anchor="middle" font-family="Arial" font-size="14">Frequency (cycles/observation)</text>
+<text transform="translate(24 300.0) rotate(-90)" text-anchor="middle" font-family="Arial" font-size="14">Amplitude retention</text>
+<polyline points="90.00,94.64 90.00,94.64 153.00,94.64 195.00,94.64 216.00,94.64 342.00,94.64 405.00,94.64 468.00,94.64 510.00,94.64 594.00,94.64 657.00,94.64 720.00,94.64" fill="none" stroke="#2455a4" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="153.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="195.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="216.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="342.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="405.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="468.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="510.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="594.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="657.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<circle cx="720.00" cy="94.64" r="2.3" fill="#2455a4"/>
+<line x1="738" y1="66" x2="756" y2="66" stroke="#2455a4" stroke-width="3"/>
+<text x="762" y="70" font-family="Arial" font-size="10">identity measured</text>
+<polyline points="90.00,94.64 90.00,94.64 153.00,94.64 195.00,94.64 216.00,94.64 342.00,94.64 405.00,94.64 468.00,94.64 510.00,94.64 594.00,94.64 657.00,94.64 720.00,94.64" fill="none" stroke="#e06c2f" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="153.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="195.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="216.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="342.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="405.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="468.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="510.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="594.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="657.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<circle cx="720.00" cy="94.64" r="2.3" fill="#e06c2f"/>
+<line x1="738" y1="84" x2="756" y2="84" stroke="#e06c2f" stroke-width="3"/>
+<text x="762" y="88" font-family="Arial" font-size="10">identity analytical</text>
+<polyline points="90.00,94.64 90.00,94.64 153.00,99.70 195.00,108.64 216.00,114.74 342.00,173.08 405.00,214.94 468.00,263.95 510.00,300.00 594.00,378.44 657.00,441.11 720.00,505.36" fill="none" stroke="#2c8c62" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#2c8c62"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#2c8c62"/>
+<circle cx="153.00" cy="99.70" r="2.3" fill="#2c8c62"/>
+<circle cx="195.00" cy="108.64" r="2.3" fill="#2c8c62"/>
+<circle cx="216.00" cy="114.74" r="2.3" fill="#2c8c62"/>
+<circle cx="342.00" cy="173.08" r="2.3" fill="#2c8c62"/>
+<circle cx="405.00" cy="214.94" r="2.3" fill="#2c8c62"/>
+<circle cx="468.00" cy="263.95" r="2.3" fill="#2c8c62"/>
+<circle cx="510.00" cy="300.00" r="2.3" fill="#2c8c62"/>
+<circle cx="594.00" cy="378.44" r="2.3" fill="#2c8c62"/>
+<circle cx="657.00" cy="441.11" r="2.3" fill="#2c8c62"/>
+<circle cx="720.00" cy="505.36" r="2.3" fill="#2c8c62"/>
+<line x1="738" y1="102" x2="756" y2="102" stroke="#2c8c62" stroke-width="3"/>
+<text x="762" y="106" font-family="Arial" font-size="10">trailing_ma2 measured</text>
+<polyline points="90.00,94.64 90.00,94.64 153.00,99.70 195.00,108.64 216.00,114.74 342.00,173.08 405.00,214.94 468.00,263.95 510.00,300.00 594.00,378.44 657.00,441.11 720.00,505.36" fill="none" stroke="#9b4d96" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#9b4d96"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#9b4d96"/>
+<circle cx="153.00" cy="99.70" r="2.3" fill="#9b4d96"/>
+<circle cx="195.00" cy="108.64" r="2.3" fill="#9b4d96"/>
+<circle cx="216.00" cy="114.74" r="2.3" fill="#9b4d96"/>
+<circle cx="342.00" cy="173.08" r="2.3" fill="#9b4d96"/>
+<circle cx="405.00" cy="214.94" r="2.3" fill="#9b4d96"/>
+<circle cx="468.00" cy="263.95" r="2.3" fill="#9b4d96"/>
+<circle cx="510.00" cy="300.00" r="2.3" fill="#9b4d96"/>
+<circle cx="594.00" cy="378.44" r="2.3" fill="#9b4d96"/>
+<circle cx="657.00" cy="441.11" r="2.3" fill="#9b4d96"/>
+<circle cx="720.00" cy="505.36" r="2.3" fill="#9b4d96"/>
+<line x1="738" y1="120" x2="756" y2="120" stroke="#9b4d96" stroke-width="3"/>
+<text x="762" y="124" font-family="Arial" font-size="10">trailing_ma2 analytical</text>
+<polyline points="90.00,94.64 90.00,94.64 153.00,108.04 195.00,131.33 216.00,146.94 342.00,283.84 405.00,368.45 468.00,453.06 510.00,505.36 594.00,420.75 657.00,381.85 720.00,368.45" fill="none" stroke="#b13f4b" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#b13f4b"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#b13f4b"/>
+<circle cx="153.00" cy="108.04" r="2.3" fill="#b13f4b"/>
+<circle cx="195.00" cy="131.33" r="2.3" fill="#b13f4b"/>
+<circle cx="216.00" cy="146.94" r="2.3" fill="#b13f4b"/>
+<circle cx="342.00" cy="283.84" r="2.3" fill="#b13f4b"/>
+<circle cx="405.00" cy="368.45" r="2.3" fill="#b13f4b"/>
+<circle cx="468.00" cy="453.06" r="2.3" fill="#b13f4b"/>
+<circle cx="510.00" cy="505.36" r="2.3" fill="#b13f4b"/>
+<circle cx="594.00" cy="420.75" r="2.3" fill="#b13f4b"/>
+<circle cx="657.00" cy="381.85" r="2.3" fill="#b13f4b"/>
+<circle cx="720.00" cy="368.45" r="2.3" fill="#b13f4b"/>
+<line x1="738" y1="138" x2="756" y2="138" stroke="#b13f4b" stroke-width="3"/>
+<text x="762" y="142" font-family="Arial" font-size="10">trailing_ma3 measured</text>
+<polyline points="90.00,94.64 90.00,94.64 153.00,108.04 195.00,131.33 216.00,146.94 342.00,283.84 405.00,368.45 468.00,453.06 510.00,505.36 594.00,420.75 657.00,381.85 720.00,368.45" fill="none" stroke="#6687a8" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#6687a8"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#6687a8"/>
+<circle cx="153.00" cy="108.04" r="2.3" fill="#6687a8"/>
+<circle cx="195.00" cy="131.33" r="2.3" fill="#6687a8"/>
+<circle cx="216.00" cy="146.94" r="2.3" fill="#6687a8"/>
+<circle cx="342.00" cy="283.84" r="2.3" fill="#6687a8"/>
+<circle cx="405.00" cy="368.45" r="2.3" fill="#6687a8"/>
+<circle cx="468.00" cy="453.06" r="2.3" fill="#6687a8"/>
+<circle cx="510.00" cy="505.36" r="2.3" fill="#6687a8"/>
+<circle cx="594.00" cy="420.75" r="2.3" fill="#6687a8"/>
+<circle cx="657.00" cy="381.85" r="2.3" fill="#6687a8"/>
+<circle cx="720.00" cy="368.45" r="2.3" fill="#6687a8"/>
+<line x1="738" y1="156" x2="756" y2="156" stroke="#6687a8" stroke-width="3"/>
+<text x="762" y="160" font-family="Arial" font-size="10">trailing_ma3 analytical</text>
+<polyline points="90.00,94.64 90.00,94.64 153.00,134.06 195.00,198.80 216.00,239.54 342.00,505.36 405.00,423.21 468.00,403.82 510.00,423.21 594.00,505.36 657.00,446.55 720.00,423.21" fill="none" stroke="#9a7a22" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#9a7a22"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#9a7a22"/>
+<circle cx="153.00" cy="134.06" r="2.3" fill="#9a7a22"/>
+<circle cx="195.00" cy="198.80" r="2.3" fill="#9a7a22"/>
+<circle cx="216.00" cy="239.54" r="2.3" fill="#9a7a22"/>
+<circle cx="342.00" cy="505.36" r="2.3" fill="#9a7a22"/>
+<circle cx="405.00" cy="423.21" r="2.3" fill="#9a7a22"/>
+<circle cx="468.00" cy="403.82" r="2.3" fill="#9a7a22"/>
+<circle cx="510.00" cy="423.21" r="2.3" fill="#9a7a22"/>
+<circle cx="594.00" cy="505.36" r="2.3" fill="#9a7a22"/>
+<circle cx="657.00" cy="446.55" r="2.3" fill="#9a7a22"/>
+<circle cx="720.00" cy="423.21" r="2.3" fill="#9a7a22"/>
+<line x1="738" y1="174" x2="756" y2="174" stroke="#9a7a22" stroke-width="3"/>
+<text x="762" y="178" font-family="Arial" font-size="10">trailing_ma5 measured</text>
+<polyline points="90.00,94.64 90.00,94.64 153.00,134.06 195.00,198.80 216.00,239.54 342.00,505.36 405.00,423.21 468.00,403.82 510.00,423.21 594.00,505.36 657.00,446.55 720.00,423.21" fill="none" stroke="#48525e" stroke-width="2"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#48525e"/>
+<circle cx="90.00" cy="94.64" r="2.3" fill="#48525e"/>
+<circle cx="153.00" cy="134.06" r="2.3" fill="#48525e"/>
+<circle cx="195.00" cy="198.80" r="2.3" fill="#48525e"/>
+<circle cx="216.00" cy="239.54" r="2.3" fill="#48525e"/>
+<circle cx="342.00" cy="505.36" r="2.3" fill="#48525e"/>
+<circle cx="405.00" cy="423.21" r="2.3" fill="#48525e"/>
+<circle cx="468.00" cy="403.82" r="2.3" fill="#48525e"/>
+<circle cx="510.00" cy="423.21" r="2.3" fill="#48525e"/>
+<circle cx="594.00" cy="505.36" r="2.3" fill="#48525e"/>
+<circle cx="657.00" cy="446.55" r="2.3" fill="#48525e"/>
+<circle cx="720.00" cy="423.21" r="2.3" fill="#48525e"/>
+<line x1="738" y1="192" x2="756" y2="192" stroke="#48525e" stroke-width="3"/>
+<text x="762" y="196" font-family="Arial" font-size="10">trailing_ma5 analytical</text>
+</svg>
