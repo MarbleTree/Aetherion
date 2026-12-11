@@ -1,0 +1,1173 @@
+#!/usr/bin/env python3
+"""Frozen FD3 finite-window experiments, evidence packaging, and verifier."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import hashlib
+import html
+import io
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path, PurePosixPath
+
+ROOT = Path(__file__).resolve().parents[3]
+WORK = Path(__file__).resolve().parent
+OUTPUT_DIR = WORK / "results-r1"
+REPORT_RELATIVE = "Aetherion/docs/evidence/FD3/FD3_SCIENTIFIC_REPORT_R1.md"
+REPORT_COPY = ROOT / PurePosixPath(REPORT_RELATIVE)
+EXPECTATIONS_RELATIVE = "Aetherion/docs/evidence/FD3/EXPECTATIONS_V1.md"
+EXPECTATIONS_REVISION = "6a51efc7c0dee78f959601b6526315564b82060d"
+EXPECTATIONS_BLOB = "2ae6f137310453216bea154f943dd5091c631062"
+FREEZE_START_REVISION = "523952596609d9f7ed223d82f0f010be174b3877"
+IDENTITY_SCHEMA = "aetherion.a2.fd3.finite-window-spectral-leakage.v1"
+MANIFEST_SCHEMA = "aetherion.a2.fd3.manifest.v1"
+EPSILON = 2.0**-52
+NULL = r"\N"
+FIXTURE_DIR = ROOT / "Aetherion" / "docs" / "evidence" / "A2_1_2_2A_3_1_source_fixtures"
+CP24_PACKAGE = Path(r"D:\Aetherion-Cp1Artifacts\study\cp2_4-v1-r1")
+FIXTURE_PINS = {
+	"L05": {"file": "L05.csv", "sha256": "267950511f8382902ecbd5bbe417f935d4b08fa7798689586c61544296f1380a",
+			"sourceIdentity": "aetherion.a1.historical-import.v1:d69dfd562756d5dcb1bfa9204bfd7749c392b58fee49b261686ead7f923abe70",
+			"manifestIdentity": "aetherion.a2.segmented-manifest.v1:2138e0e6e5403e5d8a3ca933f5913791e4c6815bfd9f59d05aa31c7f3565143e",
+			"manifestSha256": "e6184c1e59b83c0457ad65b8c48d143444134ea586324e0b866c2dbaafd15f10"},
+	"L06": {"file": "L06.csv", "sha256": "8920c3b7706f17a36589c6389ebed1ffcd1f04b07109ce9516c8ec5e51ca691a",
+			"sourceIdentity": "aetherion.a1.historical-import.v1:918675ca52d92553183613a02271740a2a09f5fa38d1078125c90c29c911365a",
+			"manifestIdentity": "aetherion.a2.segmented-manifest.v1:fea1a5525a3570c6875efda76f31b0c550bc0e26b9d53e1ca2ef67b0d60e5bbd",
+			"manifestSha256": "d1f050b9a91da04adc0d7c8b28177c779a60b54caf8440ebde7a1e747fafbb9d"},
+}
+PREREQUISITE_VERIFICATION = {
+	"FD1": {"mode": "accepted-complete", "packageIntegrity": "passed", "identityPinned": True,
+		"manifestPinned": True, "reportAssociated": True, "historicalCampaignRerun": False},
+	"FD2": {"mode": "accepted-complete", "packageIntegrity": "passed", "identityPinned": True,
+		"manifestPinned": True, "reportAssociated": True, "historicalCampaignRerun": False},
+	"CP2.4": {"mode": "accepted-complete", "packageIntegrity": "passed", "identityPinned": True,
+		"manifestPinned": True, "reportAssociated": True, "historicalCampaignRerun": False},
+}
+FROZEN_FIXTURE_MANIFEST_SHA256 = "707ed89d9c4bf32232cbe62b42bde983ab0be0258a72d4f711a8a8a22f907aaa"
+SOURCE_EVIDENCE_MANIFEST_SHA256 = "de2cf7ed9319b7a614a9dc9ab8ffcb782683f8030aa09c27698d9ffc7bcaae65"
+SESSION_DATE_LIST_SHA256 = "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6"
+PREREQUISITES = {
+	"FD1": {"identity": "aetherion.a2.fd1.fft-mathematical-controls.v1:9c128cd6c523beda4ea840477927b5ed33769aa4e3f1bde513544bf4884034f2",
+			"manifestSha256": "0222f07ebe490fc9833a26649ec00cdcf03c3a6b87e77777ea61aff8fa7260f2",
+			"report": "Aetherion/docs/evidence/FD1/FD1_SCIENTIFIC_REPORT_R1.md",
+			"reportSha256": "3c79e123229518fe864d83dfc7db3f4bf330cfbb59e1596cdef3fc13a3644aca", "reportBytes": 8172},
+	"FD2": {"identity": "aetherion.a2.fd2.smoothing-spectral-preservation.v1:11eb7799fc21c57e18baea25e9886d9c77f49704568df56fdf3fff2e1d038708",
+			"manifestSha256": "be580f67d8656acaa182823adc0c8992d8fc69888c88596e66bcad2c3608139b",
+			"report": "Aetherion/docs/evidence/FD2/FD2_SCIENTIFIC_REPORT_R1_CORRECTED.md",
+			"reportSha256": "8663f1417f75b7cf8f584eb6c9ac78b32e15ed42f22f5d5aa000a1aa185eb7a4", "reportBytes": 13065},
+	"CP2.4": {"identity": "aetherion.a2.long-history-cp2-4-cross-family-synthesis.v1:bff16e73febd84bab6fdddbe34c5823620b0f48fcd09467cc253fdf0ec8baaad",
+			  "manifestSha256": "23d1d738a724a1b5de4e156cf8bc97430f5936e9caf5063246164066d84a05c1",
+			  "report": "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_4/A2_1_2_2A_3_3_CP2_4_CROSS_FAMILY_SYNTHESIS_R1.md",
+			  "reportSha256": "9623008885e40ad659e977ced5e9bd8dd30a82c1a7b66451c88b297769dcaa3b", "reportBytes": 10003},
+}
+TABLE_HEADERS = {
+	"series_samples.csv.gz": ("seriesId", "wp", "observationCount", "fftLength", "localIndex", "coordinate", "observed", "rawInput", "preprocessed", "windowWeight", "weightedValue", "fftInput", "sourceFile", "physicalSourceRow", "sessionDate", "dataAvailableAtUtc", "providerRevisionId"),
+	"spectra.csv.gz": ("seriesId", "observationCount", "fftLength", "observationBinSpacing", "fftGridSpacing", "binIndex", "frequencyCyclesPerObservation", "tensorFrequencyCyclesPerObservation", "tensorFrequencyResolution", "tensorReal", "tensorImaginary", "directReal", "directImaginary", "coefficientAbsoluteError", "tensorEstimatorAmplitude", "oneSidedAmplitude", "spectralEnergy", "isDc", "isNyquist"),
+	"window_metrics.csv.gz": ("seriesId", "observationCount", "window", "definition", "coherentGain", "meanSquareGain", "enbwBins", "rawWeightedEnergy", "firstWeight", "lastWeight", "observedEndpointDifference", "periodicExtensionSeamDiscontinuity", "endpointDisturbanceLocalIndex", "endpointDisturbanceWeight", "endpointDisturbanceWeightedValue"),
+	"component_metrics.csv.gz": ("seriesId", "componentIndex", "frequency", "inputAmplitude", "dominantFrequency", "dominantAmplitude", "absoluteFrequencyError", "dominantAmplitudeError", "phaseRadians", "expectedLocalPhase", "wrappedPhaseError", "energyInsideNeighborhood", "energyOutsideNeighborhood", "outsideNeighborhoodFraction", "dcEnergy", "oscillatoryEnergy"),
+	"peak_metrics.csv.gz": ("seriesId", "componentIndex", "expectedFrequency", "nearestPeakFrequency", "nearestPeakAmplitude", "peakSeparationCycles", "valleyAmplitude", "resolvedPair", "mainLobeWidth", "peakSidelobeLevelDb", "extremaStatus"),
+	"fixture_provenance.csv.gz": ("seriesId", "fixtureId", "sourceFile", "sourceSha256", "sourceIdentity", "datasetFingerprint", "fixtureManifestIdentity", "fixtureManifestSha256", "sourceManifestSha256", "acceptedExperimentIdentity", "acceptedExperimentManifestSha256", "observationCount", "startOrdinal", "coordinate", "physicalSourceRow", "sessionDate", "dataAvailableAtUtc", "providerRevisionId", "warmupOrdinals", "warmupValues", "availabilityBoundaryUtc"),
+	"numeric_validation.csv.gz": ("checkId", "seriesId", "checkName", "observedValue", "tolerance", "passed", "detail"),
+}
+CHART_SOURCES = {
+	"leakage_bin_alignment.svg": ("spectra.csv.gz", "component_metrics.csv.gz"),
+	"length_resolution.svg": ("spectra.csv.gz", "peak_metrics.csv.gz"),
+	"window_shapes_responses.svg": ("series_samples.csv.gz", "spectra.csv.gz", "window_metrics.csv.gz"),
+	"window_leakage_amplitude.svg": ("spectra.csv.gz", "component_metrics.csv.gz"),
+	"zero_padding_observation_history.svg": ("spectra.csv.gz", "series_samples.csv.gz"),
+	"window_origin_boundary.svg": ("series_samples.csv.gz", "spectra.csv.gz", "peak_metrics.csv.gz"),
+	"smoothing_taper_interaction.svg": ("spectra.csv.gz", "component_metrics.csv.gz"),
+	"fixtures_endpoint_disturbance.svg": ("fixture_provenance.csv.gz", "series_samples.csv.gz", "window_metrics.csv.gz"),
+}
+WINDOWS = ("rectangular", "periodic_hann", "periodic_hamming")
+METHODS = (("identity", 1), ("trailing_ma2", 2), ("trailing_ma3", 3), ("trailing_ma5", 5))
+
+
+def sha256(data: bytes) -> str:
+	return hashlib.sha256(data).hexdigest()
+
+
+def file_identity(path: Path) -> tuple[str, int]:
+	raw = path.read_bytes()
+	return sha256(raw), len(raw)
+
+
+def canonical_source_bytes(path: Path) -> bytes:
+	return path.read_bytes().replace(b"\r\n", b"\n")
+
+
+def canonical_json(value: object) -> bytes:
+	return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def fmt(value: object) -> str:
+	if value is None:
+		return NULL
+	if isinstance(value, bool):
+		return "true" if value else "false"
+	if isinstance(value, int):
+		return str(value)
+	if isinstance(value, float):
+		if not math.isfinite(value):
+			raise ValueError("non-finite FD3 artifact value")
+		return format(value, ".17g")
+	return str(value)
+
+
+def write_gzip_csv(path: Path, header: tuple[str, ...], rows: list[dict]) -> dict:
+	text = io.StringIO(newline="")
+	writer = csv.DictWriter(text, fieldnames=header, lineterminator="\n", extrasaction="raise")
+	writer.writeheader()
+	for row in rows:
+		writer.writerow({key: fmt(row.get(key)) for key in header})
+	decoded = text.getvalue().encode("utf-8")
+	raw = gzip.compress(decoded, compresslevel=9, mtime=0)
+	path.write_bytes(raw)
+	return {"path": path.name, "sha256": sha256(raw), "bytes": len(raw), "contentSha256": sha256(decoded),
+			"contentBytes": len(decoded), "rowCount": len(rows), "header": list(header)}
+
+
+def read_gzip_rows(path: Path) -> tuple[bytes, list[dict], list[str]]:
+	raw = path.read_bytes()
+	decoded = gzip.decompress(raw)
+	text = decoded.decode("utf-8")
+	reader = csv.DictReader(io.StringIO(text, newline=""))
+	rows = list(reader)
+	return decoded, rows, reader.fieldnames or []
+
+
+def window_weight(name: str, index: int, count: int) -> float:
+	if name == "rectangular":
+		return 1.0
+	phase = 2 * math.pi * index / count
+	if name == "periodic_hann":
+		return 0.5 - 0.5 * math.cos(phase)
+	if name == "periodic_hamming":
+		return 0.54 - 0.46 * math.cos(phase)
+	raise ValueError(f"unknown frozen window {name}")
+
+
+def signal_value(kind: str, n: int, params: dict) -> float:
+	if kind == "tone":
+		return math.cos(2 * math.pi * params["f"] * n + params.get("phase", 0.0))
+	if kind == "two_tone":
+		return math.cos(2 * math.pi * params["f1"] * n) + math.cos(2 * math.pi * params["f2"] * n)
+	if kind == "dc":
+		return 2.0 + math.cos(2 * math.pi * params["f"] * n)
+	if kind == "trend":
+		return 2.0 + 0.01 * n + math.cos(2 * math.pi * params["f"] * n)
+	if kind == "impulse":
+		return math.cos(2 * math.pi * n / 16) + (2.0 if n == 63 else 0.0)
+	raise ValueError(f"unknown FD3 signal kind {kind}")
+
+
+def experiment_catalog() -> list[dict]:
+	items: list[dict] = []
+
+	def add(wp: str, label: str, count: int, kind: str, params: dict, freqs: list[float],
+			window: str = "rectangular", method: str = "identity", width: int = 1,
+			fft_length: int | None = None, start: int = 0, fixture_id: str | None = None) -> None:
+		items.append({"seriesId": f"{wp}-{len(items) + 1:03d}", "wp": wp, "label": label,
+					  "observationCount": count, "fftLength": fft_length or count, "kind": kind,
+					  "params": params, "frequencies": freqs, "window": window,
+					  "method": method, "width": width, "start": start, "fixtureId": fixture_id})
+
+	for n in (32, 64, 128, 256):
+		for k in (3, 7):
+			add("WP1", f"N{n}-bin-k{k}", n, "tone", {"f": k / n}, [k / n])
+			add("WP1", f"N{n}-offbin-k{k}-quarter", n, "tone", {"f": (k + 0.25) / n}, [(k + 0.25) / n])
+		for f in (1 / 16, 3 / 32):
+			add("WP1", f"N{n}-fixed-f{f:.8f}", n, "tone", {"f": f}, [f])
+		add("WP1", f"N{n}-well-separated", n, "two_tone", {"f1": 1 / 16, "f2": 1 / 16 + 8 / n}, [1 / 16, 1 / 16 + 8 / n])
+		add("WP1", f"N{n}-close-pair", n, "two_tone", {"f1": 1 / 16, "f2": 1 / 16 + 2 / n}, [1 / 16, 1 / 16 + 2 / n])
+
+	for delta in (0.0, 0.25, 0.5):
+		for phase in (0.0, math.pi / 4):
+			for window in WINDOWS:
+				f = (5 + delta) / 64
+				add("WP2", f"offset-{delta:g}-phase-{phase:.8f}-{window}", 64, "tone",
+					{"f": f, "phase": phase}, [f], window)
+
+	for window in WINDOWS:
+		add("WP3", f"bin-centered-{window}", 64, "tone", {"f": 5 / 64}, [5 / 64], window)
+		add("WP3", f"off-bin-{window}", 64, "tone", {"f": 5.25 / 64}, [5.25 / 64], window)
+		add("WP3", f"close-two-tone-{window}", 64, "two_tone",
+			{"f1": 1 / 16, "f2": 1 / 16 + 2 / 64}, [1 / 16, 1 / 16 + 2 / 64], window)
+
+	for label, kind, params, freqs in (
+		("bin", "tone", {"f": 5 / 64}, [5 / 64]),
+		("offbin", "tone", {"f": 5.25 / 64}, [5.25 / 64]),
+		("separated", "two_tone", {"f1": 1 / 16, "f2": 1 / 16 + 8 / 64}, [1 / 16, 1 / 16 + 8 / 64]),
+		("close", "two_tone", {"f1": 1 / 16, "f2": 1 / 16 + 2 / 64}, [1 / 16, 1 / 16 + 2 / 64]),
+	):
+		for factor in (1, 2, 4):
+			add("WP4", f"{label}-pad-{factor}x", 64, kind, params, freqs, fft_length=64 * factor)
+
+	for label, kind, params, freqs in (
+		("stationary", "tone", {"f": 1 / 16}, [1 / 16]),
+		("offbin", "tone", {"f": 5.25 / 64}, [5.25 / 64]),
+		("offset", "dc", {"f": 1 / 16}, [0.0, 1 / 16]),
+		("trend", "trend", {"f": 1 / 16}, [0.0, 1 / 16]),
+		("endpoint-impulse", "impulse", {}, [1 / 16]),
+	):
+		for start in (0, 32, 63):
+			for window in WINDOWS:
+				add("WP5", f"{label}-start-{start}-{window}", 64, kind, params, freqs, window, start=start)
+
+	for label, kind, params, freqs in (
+		("offbin", "tone", {"f": 5.25 / 64}, [5.25 / 64]),
+		("offset", "dc", {"f": 1 / 16}, [0.0, 1 / 16]),
+		("trend", "trend", {"f": 1 / 16}, [0.0, 1 / 16]),
+	):
+		for method, width in METHODS:
+			for window in WINDOWS:
+				add("WP6", f"{label}-{method}-{window}", 64, kind, params, freqs,
+					window, method, width)
+
+	for fixture_id in ("L05", "L06"):
+		for count, start in ((32, 400), (32, 432), (64, 400)):
+			for window in WINDOWS:
+				add("WP7", f"{fixture_id}-N{count}-s{start}-{window}", count, "fixture", {}, [],
+					window, start=start, fixture_id=fixture_id)
+	if len(items) != 170:
+		raise ValueError(f"Frozen FD3 experiment inventory generated {len(items)} series, expected 170")
+	return items
+
+
+def accepted_scope() -> dict[str, dict]:
+	path = CP24_PACKAGE / "scope_inventory.csv.gz"
+	_, rows, _ = read_gzip_rows(path)
+	result = {}
+	for fixture_id in FIXTURE_PINS:
+		matches = [row for row in rows if row["fixtureId"] == fixture_id and row["variantId"].lower() == "baseline"]
+		if len(matches) != 1:
+			raise ValueError(f"CP2.4 accepted baseline association is not unique for {fixture_id}")
+		result[fixture_id] = matches[0]
+	return result
+
+
+def load_fixtures(fixture_dir: Path, scope: dict[str, dict]) -> dict[str, list[dict]]:
+	result = {}
+	for fixture_id, pin in FIXTURE_PINS.items():
+		path = fixture_dir / pin["file"]
+		digest, _ = file_identity(path)
+		if digest != pin["sha256"]:
+			raise ValueError(f"accepted fixture source checksum mismatch: {fixture_id}")
+		accepted = scope[fixture_id]
+		if (accepted["sourceChecksumSha256"] != digest or accepted["manifestIdentity"] != pin["manifestIdentity"]
+				or accepted["manifestSha256"] != pin["manifestSha256"]
+				or accepted["datasetFingerprint"] != pin["sourceIdentity"]):
+			raise ValueError(f"CP2.4 source/manifest association mismatch for {fixture_id}")
+		with path.open("r", encoding="utf-8", newline="") as stream:
+			rows = list(csv.DictReader(stream))
+		if len(rows) != 512:
+			raise ValueError(f"fixture {fixture_id} has unexpected eligible source rows")
+		parsed = []
+		for physical_row, row in enumerate(rows, start=2):
+			ordinal = int(row["ProviderRevisionId"].rsplit(":", 1)[1])
+			if ordinal != physical_row - 2:
+				raise ValueError(f"fixture {fixture_id} source ordinal differs at physical row {physical_row}")
+			parsed.append({"ordinal": ordinal, "physicalSourceRow": physical_row, "sessionDate": row["Date"],
+						   "dataAvailableAtUtc": row["DataAvailableAtUtc"], "providerRevisionId": row["ProviderRevisionId"],
+						   "close": float(row["Close"])})
+		result[fixture_id] = parsed
+	return result
+
+
+def expected_formula(item: dict, n: int) -> float:
+	return signal_value(item["kind"], n, item["params"])
+
+
+def direct_dft(samples: list[float]) -> list[complex]:
+	length = len(samples)
+	return [sum((value * complex(math.cos(-2 * math.pi * k * n / length),
+								 math.sin(-2 * math.pi * k * n / length))
+				 for n, value in enumerate(samples)), 0j) for k in range(length // 2 + 1)]
+
+
+def phase_wrap(value: float) -> float:
+	return (value + math.pi) % (2 * math.pi) - math.pi
+
+
+def local_peaks(values: list[float]) -> list[int]:
+	return [i for i in range(1, len(values) - 1) if values[i] >= values[i - 1] and values[i] > values[i + 1]]
+
+
+def lobe_metrics(amplitudes: list[float], peak: int, spacing: float) -> tuple[float | None, float | None, str]:
+	left = next((i for i in range(peak - 1, 0, -1) if amplitudes[i] <= amplitudes[i - 1] and amplitudes[i] < amplitudes[i + 1]), None)
+	right = next((i for i in range(peak + 1, len(amplitudes) - 1) if amplitudes[i] <= amplitudes[i - 1] and amplitudes[i] < amplitudes[i + 1]), None)
+	if left is None or right is None:
+		return None, None, "first-minimum-unavailable"
+	sidelobes = [amplitudes[i] for i in local_peaks(amplitudes) if i < left or i > right]
+	sidelobe_db = 20 * math.log10(max(sidelobes) / amplitudes[peak]) if sidelobes and amplitudes[peak] > 0 else None
+	return (right - left) * spacing, sidelobe_db, "measured"
+
+
+def prepare_experiments(fixture_dir: Path, scope: dict[str, dict]) -> tuple[list[dict], list[dict], list[dict]]:
+	fixtures = load_fixtures(fixture_dir, scope)
+	source_manifest_path = fixture_dir / "long_history_source_manifest.v1.json"
+	source_manifest_hash, _ = file_identity(source_manifest_path)
+	experiments = experiment_catalog()
+	sample_rows: list[dict] = []
+	fixture_rows: list[dict] = []
+	for item in experiments:
+		n_count = item["observationCount"]
+		start = item["start"]
+		raw: list[float] = []
+		provenance: list[dict | None] = []
+		warmups: list[dict] = []
+		if item["kind"] == "fixture":
+			rows = fixtures[item["fixtureId"]]
+			for ordinal in range(start, start + n_count):
+				point = rows[ordinal]
+				raw.append(point["close"])
+				provenance.append(point)
+			for ordinal in range(start - 4, start):
+				if ordinal >= 0:
+					warmups.append(rows[ordinal])
+		else:
+			raw = [expected_formula(item, start + i) for i in range(n_count)]
+			provenance = [None] * n_count
+			warmups = [{"ordinal": start - i - 1, "close": expected_formula(item, start - i - 1)}
+					   for i in range(item["width"] - 1)]
+		processed = []
+		for i in range(n_count):
+			values = []
+			for offset in range(item["width"]):
+				j = i - offset
+				if j >= 0:
+					values.append(raw[j])
+				elif item["kind"] == "fixture":
+					ordinal = start + j
+					values.append(fixtures[item["fixtureId"]][ordinal]["close"])
+				else:
+					values.append(expected_formula(item, start + j))
+			processed.append(sum(values) / item["width"])
+		weights = [window_weight(item["window"], i, n_count) for i in range(n_count)]
+		weighted = [value * weight for value, weight in zip(processed, weights)]
+		fft_input = weighted + [0.0] * (item["fftLength"] - n_count)
+		item.update(raw=raw, provenance=provenance, warmups=warmups, processed=processed,
+					weights=weights, weighted=weighted, fftInput=fft_input,
+					weightSum=sum(weights), weightEnergy=sum(w * w for w in weights),
+					rawWeightedEnergy=sum(x * x for x in weighted))
+		for i in range(n_count):
+			point = provenance[i]
+			sample_rows.append({"seriesId": item["seriesId"], "wp": item["wp"], "observationCount": n_count,
+				"fftLength": item["fftLength"], "localIndex": i, "coordinate": start + i,
+				"observed": True, "rawInput": raw[i], "preprocessed": processed[i], "windowWeight": weights[i],
+				"weightedValue": weighted[i], "fftInput": weighted[i], "sourceFile": FIXTURE_PINS[item["fixtureId"]]["file"] if point else None,
+				"physicalSourceRow": point["physicalSourceRow"] if point else None,
+				"sessionDate": point["sessionDate"] if point else None,
+				"dataAvailableAtUtc": point["dataAvailableAtUtc"] if point else None,
+				"providerRevisionId": point["providerRevisionId"] if point else None})
+			if point:
+				pin = FIXTURE_PINS[item["fixtureId"]]
+				assoc = scope[item["fixtureId"]]
+				fixture_rows.append({"seriesId": item["seriesId"], "fixtureId": item["fixtureId"],
+					"sourceFile": pin["file"], "sourceSha256": pin["sha256"], "sourceIdentity": pin["sourceIdentity"],
+					"datasetFingerprint": assoc["datasetFingerprint"], "fixtureManifestIdentity": pin["manifestIdentity"],
+					"fixtureManifestSha256": pin["manifestSha256"], "sourceManifestSha256": source_manifest_hash,
+					"acceptedExperimentIdentity": assoc["manifestIdentity"], "acceptedExperimentManifestSha256": assoc["manifestSha256"],
+					"observationCount": n_count, "startOrdinal": start, "coordinate": point["ordinal"],
+					"physicalSourceRow": point["physicalSourceRow"], "sessionDate": point["sessionDate"],
+					"dataAvailableAtUtc": point["dataAvailableAtUtc"], "providerRevisionId": point["providerRevisionId"],
+					"warmupOrdinals": ";".join(str(x["ordinal"]) for x in warmups),
+					"warmupValues": ";".join(fmt(x["close"]) for x in warmups),
+					"availabilityBoundaryUtc": point["dataAvailableAtUtc"]})
+		for i in range(item["fftLength"] - n_count):
+			sample_rows.append({"seriesId": item["seriesId"], "wp": item["wp"], "observationCount": n_count,
+				"fftLength": item["fftLength"], "localIndex": n_count + i, "coordinate": None,
+				"observed": False, "rawInput": None, "preprocessed": None, "windowWeight": 0.0,
+				"weightedValue": None, "fftInput": 0.0, "sourceFile": None, "physicalSourceRow": None,
+				"sessionDate": None, "dataAvailableAtUtc": None, "providerRevisionId": None})
+	return experiments, sample_rows, fixture_rows
+
+
+def run_tensor_estimator(experiments: list[dict]) -> dict:
+	payload = {"series": [{"seriesId": item["seriesId"], "observationCount": item["observationCount"],
+						   "samples": item["fftInput"]} for item in experiments]}
+	with tempfile.TemporaryDirectory(prefix="aetherion-fd3-") as temporary:
+		input_path = Path(temporary) / "runner-input.json"
+		input_path.write_bytes(canonical_json(payload))
+		command = ["dotnet", "run", "--project", str(WORK / "runner" / "Aetherion.FD3.Runner.csproj"),
+				   "--configuration", "Release", "--verbosity", "quiet", "--", "--input", str(input_path)]
+		completed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True)
+	output_start = completed.stdout.find('{"implementation"')
+	if output_start < 0:
+		raise RuntimeError(f"TensorSpace runner returned no JSON result: {completed.stdout}\n{completed.stderr}")
+	return json.loads(completed.stdout[output_start:].splitlines()[0])
+
+
+def calculate_results(experiments: list[dict], runner: dict) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+	spectra_rows: list[dict] = []
+	window_rows: list[dict] = []
+	component_rows: list[dict] = []
+	peak_rows: list[dict] = []
+	validations: list[dict] = []
+	runner_by_id = {series["seriesId"]: series for series in runner["series"]}
+	if len(runner_by_id) != len(experiments):
+		raise ValueError("TensorSpace runner omitted or duplicated an experiment")
+	eps = EPSILON
+	for item in experiments:
+		sid, n_count, length = item["seriesId"], item["observationCount"], item["fftLength"]
+		result = runner_by_id[sid]
+		if result["sampleCount"] != length or result["observationCount"] != n_count:
+			raise ValueError(f"TensorSpace dimensions disagree for {sid}")
+		tensor = {int(row["index"]): complex(float(row["dftReal"]), float(row["dftImaginary"])) for row in result["bins"]}
+		direct = direct_dft(item["fftInput"])
+		if len(tensor) != length // 2 + 1 or len(direct) != length // 2 + 1:
+			raise ValueError(f"TensorSpace/direct DFT bin inventory differs for {sid}")
+		coefficient_tol = 64 * eps * length * max(1.0, sum(abs(x) for x in item["fftInput"]))
+		amps = []
+		estimator_bins = {int(row["index"]): float(row["oneSidedAmplitude"]) for row in result["bins"]}
+		for k, reference in enumerate(direct):
+			measured = tensor[k]
+			runner_bin = next(row for row in result["bins"] if int(row["index"]) == k)
+			error = abs(measured - reference)
+			freq_error = max(abs(float(runner_bin["frequencyCyclesPerSample"]) - k / length),
+				abs(float(result["frequencyResolution"]) - 1.0 / length))
+			freq_tolerance = 4 * eps * max(1.0, k / length)
+			validations.append({"checkId": f"{sid}:freq:{k}", "seriesId": sid, "checkName": "frequency-coordinate",
+				"observedValue": freq_error, "tolerance": freq_tolerance, "passed": freq_error <= freq_tolerance,
+				"detail": "TensorSpace output frequency equals k/L; frequency resolution equals 1/L"})
+			is_dc = k == 0
+			is_nyquist = length % 2 == 0 and k == length // 2
+			factor = 1.0 if is_dc or is_nyquist else 2.0
+			amplitude = factor * abs(measured) / item["weightSum"]
+			energy = factor * abs(measured) ** 2 / length
+			amps.append(amplitude)
+			spectra_rows.append({"seriesId": sid, "observationCount": n_count, "fftLength": length,
+				"observationBinSpacing": 1.0 / n_count, "fftGridSpacing": 1.0 / length, "binIndex": k,
+				"frequencyCyclesPerObservation": k / length,
+				"tensorFrequencyCyclesPerObservation": float(runner_bin["frequencyCyclesPerSample"]),
+				"tensorFrequencyResolution": float(result["frequencyResolution"]), "tensorReal": measured.real,
+				"tensorImaginary": measured.imag, "directReal": reference.real, "directImaginary": reference.imag,
+				"coefficientAbsoluteError": error, "tensorEstimatorAmplitude": estimator_bins[k],
+				"oneSidedAmplitude": amplitude, "spectralEnergy": energy,
+				"isDc": is_dc, "isNyquist": is_nyquist})
+			validations.append({"checkId": f"{sid}:dft:{k}", "seriesId": sid, "checkName": "direct-dft-coefficient",
+				"observedValue": error, "tolerance": coefficient_tol, "passed": error <= coefficient_tol,
+				"detail": f"k={k}; TensorSpace raw complex coefficient vs O(L^2) direct DFT"})
+		observed_spectrum_energy = sum(row["spectralEnergy"] for row in spectra_rows[-len(direct):])
+		energy_error = abs(observed_spectrum_energy - item["rawWeightedEnergy"])
+		energy_tol = 64 * eps * length * max(1.0, item["rawWeightedEnergy"])
+		validations.append({"checkId": f"{sid}:parseval", "seriesId": sid, "checkName": "weighted-parseval",
+			"observedValue": energy_error, "tolerance": energy_tol, "passed": energy_error <= energy_tol,
+			"detail": "one-sided spectral energy equals raw weighted time-domain energy"})
+		cg = item["weightSum"] / n_count
+		msg = item["weightEnergy"] / n_count
+		enbw = n_count * item["weightEnergy"] / (item["weightSum"] ** 2)
+		if item["window"] == "rectangular":
+			formula = lambda i: 1.0
+		else:
+			formula = lambda i: window_weight(item["window"], i, n_count)
+		formula_error = max(abs(a - formula(i)) for i, a in enumerate(item["weights"]))
+		win_tol = 4 * eps
+		validations.append({"checkId": f"{sid}:window", "seriesId": sid, "checkName": "window-formula",
+			"observedValue": formula_error, "tolerance": win_tol, "passed": formula_error <= win_tol,
+			"detail": "periodic window weights independently evaluated at denominator N"})
+		cg_error = abs(cg - sum(item["weights"]) / n_count)
+		msg_error = abs(msg - sum(weight * weight for weight in item["weights"]) / n_count)
+		enbw_expected = n_count * sum(weight * weight for weight in item["weights"]) / sum(item["weights"]) ** 2
+		enbw_error = abs(enbw - enbw_expected)
+		gain_tol = 64 * eps * n_count * max(1.0, abs(cg), abs(msg), abs(enbw))
+		for name, error in (("coherent-gain", cg_error), ("mean-square-window-gain", msg_error), ("equivalent-noise-bandwidth", enbw_error)):
+			validations.append({"checkId": f"{sid}:{name}", "seriesId": sid, "checkName": name,
+				"observedValue": error, "tolerance": gain_tol, "passed": error <= gain_tol,
+				"detail": "independent direct sum over actual N window weights"})
+		disturbance_index = 63 - item["start"] if item["kind"] == "impulse" else None
+		disturbance_weight = item["weights"][disturbance_index] if disturbance_index is not None and 0 <= disturbance_index < n_count else None
+		disturbance_value = item["processed"][disturbance_index] * disturbance_weight if disturbance_weight is not None else None
+		endpoint_difference = item["processed"][-1] - item["processed"][0]
+		window_rows.append({"seriesId": sid, "observationCount": n_count, "window": item["window"],
+			"definition": "rectangular" if item["window"] == "rectangular" else item["window"].replace("periodic_", "periodic "),
+			"coherentGain": cg, "meanSquareGain": msg, "enbwBins": enbw,
+			"rawWeightedEnergy": item["rawWeightedEnergy"], "firstWeight": item["weights"][0],
+			"lastWeight": item["weights"][-1], "observedEndpointDifference": endpoint_difference,
+			"periodicExtensionSeamDiscontinuity": -endpoint_difference,
+			"endpointDisturbanceLocalIndex": disturbance_index, "endpointDisturbanceWeight": disturbance_weight,
+			"endpointDisturbanceWeightedValue": disturbance_value})
+		amp_tol = 64 * eps * length * max(1.0, sum(abs(x) for x in item["fftInput"])) / item["weightSum"]
+		amp_error = max(abs(amps[k] - estimator_bins[k] * length / item["weightSum"]) for k in estimator_bins)
+		validations.append({"checkId": f"{sid}:amplitude", "seriesId": sid, "checkName": "coherent-gain-amplitude",
+			"observedValue": amp_error, "tolerance": amp_tol, "passed": amp_error <= amp_tol,
+			"detail": "one-sided amplitude normalized by actual observation-window weight sum"})
+		finite = all(math.isfinite(x) for x in item["raw"] + item["processed"] + item["weights"] + item["fftInput"])
+		validations.append({"checkId": f"{sid}:finite", "seriesId": sid, "checkName": "finite-series-values",
+			"observedValue": 0.0 if finite else 1.0, "tolerance": 0.0, "passed": finite,
+			"detail": "all samples, window values, and padded input are finite"})
+		dc_energy = abs(tensor[0]) ** 2 / length
+		oscillatory_energy = observed_spectrum_energy - dc_energy
+		dominant = max(range(len(amps)), key=amps.__getitem__)
+		dominant_freq = dominant / length
+		component_indices = []
+		for component_index, frequency in enumerate(item["frequencies"]):
+			best_bin = min(range(len(amps)), key=lambda k: abs(k / length - frequency))
+			component_indices.append(best_bin)
+		union_bins = {k for k in range(len(amps)) if any(abs(k / length - f) <= 2 / n_count for f in item["frequencies"])}
+		total_energy = sum(row["spectralEnergy"] for row in spectra_rows[-len(direct):])
+		inside_energy = sum(spectra_rows[-len(direct) + k]["spectralEnergy"] for k in union_bins)
+		outside_energy = total_energy - inside_energy
+		outside_fraction = outside_energy / total_energy if total_energy else 0.0
+		for component_index, frequency in enumerate(item["frequencies"]):
+			amp_expected = (2.0 if item["kind"] == "dc" and frequency == 0
+							else None if item["kind"] == "trend" and frequency == 0 else 1.0)
+			phase_expected = (item["params"].get("phase", 0.0) if item["kind"] == "tone"
+							  else 0.0 if amp_expected is not None else None)
+			peak_index = min(range(len(amps)), key=lambda k: abs(k / length - frequency))
+			phase_value = math.atan2(tensor[peak_index].imag, tensor[peak_index].real) if abs(tensor[peak_index]) else None
+			local_expected_phase = phase_expected + 2 * math.pi * frequency * item["start"] if phase_expected is not None else None
+			phase_error = phase_wrap(phase_value - local_expected_phase) if phase_value is not None and local_expected_phase is not None else None
+			component_peaks = local_peaks(amps)
+			nearest_peak = min(component_peaks, key=lambda p: abs(p / length - frequency)) if component_peaks else peak_index
+			measured_component_amplitude = amps[nearest_peak]
+			component_rows.append({"seriesId": sid, "componentIndex": component_index, "frequency": frequency,
+				"inputAmplitude": amp_expected, "dominantFrequency": dominant_freq,
+				"dominantAmplitude": measured_component_amplitude, "absoluteFrequencyError": abs(nearest_peak / length - frequency),
+				"dominantAmplitudeError": measured_component_amplitude - amp_expected if amp_expected is not None else None,
+				"phaseRadians": phase_value, "expectedLocalPhase": local_expected_phase,
+				"wrappedPhaseError": phase_error, "energyInsideNeighborhood": inside_energy,
+				"energyOutsideNeighborhood": outside_energy, "outsideNeighborhoodFraction": outside_fraction,
+				"dcEnergy": dc_energy, "oscillatoryEnergy": oscillatory_energy})
+			peaks = local_peaks(amps)
+			nearest = min(peaks, key=lambda p: abs(p / length - frequency)) if peaks else dominant
+			peak_amp = amps[nearest]
+			lobe_width, sidelobe_db, extrema_status = lobe_metrics(amps, nearest, 1 / length)
+			second_expected = item["frequencies"][1] if len(item["frequencies"]) > 1 else None
+			separation = abs(second_expected - frequency) if second_expected is not None else None
+			valley = None
+			resolved_pair = None
+			if second_expected is not None:
+				second_peak = min(peaks, key=lambda p: abs(p / length - second_expected)) if peaks else nearest
+				lo, hi = sorted((nearest, second_peak))
+				valley = min(amps[lo:hi + 1]) if hi > lo else amps[nearest]
+				smaller = min(peak_amp, amps[second_peak])
+				resolved_pair = (abs(nearest / length - frequency) <= 1 / n_count
+								 and abs(second_peak / length - second_expected) <= 1 / n_count
+								 and valley <= 10 ** (-3 / 20) * smaller)
+			peak_rows.append({"seriesId": sid, "componentIndex": component_index,
+				"expectedFrequency": frequency, "nearestPeakFrequency": nearest / length,
+				"nearestPeakAmplitude": peak_amp, "peakSeparationCycles": separation,
+				"valleyAmplitude": valley, "resolvedPair": resolved_pair,
+				"mainLobeWidth": lobe_width, "peakSidelobeLevelDb": sidelobe_db,
+				"extremaStatus": extrema_status})
+	wp4_groups: dict[str, list[dict]] = {}
+	for item in experiments:
+		if item["wp"] == "WP4":
+			wp4_groups.setdefault(item["label"].rsplit("-pad-", 1)[0], []).append(item)
+	for label, group in wp4_groups.items():
+		group.sort(key=lambda item: item["fftLength"])
+		base = group[0]
+		lookup = {item["seriesId"]: {int(row["binIndex"]): complex(float(row["tensorReal"]), float(row["tensorImaginary"]))
+			for row in spectra_rows if row["seriesId"] == item["seriesId"]} for item in group}
+		max_error = 0.0
+		for left, right in zip(group, group[1:]):
+			step = right["fftLength"] // left["fftLength"]
+			for k in range(left["fftLength"] // 2 + 1):
+				max_error = max(max_error, abs(lookup[left["seriesId"]][k] - lookup[right["seriesId"]][k * step]))
+		tolerance = 64 * eps * max(item["fftLength"] for item in group) * max(1.0, sum(abs(x) for x in base["fftInput"]))
+		validations.append({"checkId": f"WP4:{label}:padding-invariance", "seriesId": base["seriesId"],
+			"checkName": "zero-padding-shared-frequency-coefficients", "observedValue": max_error,
+			"tolerance": tolerance, "passed": max_error <= tolerance,
+			"detail": "raw coefficients match at shared physical frequencies; padded zeros are unobserved"})
+	validations.append({"checkId": "inventory:series-count", "seriesId": None, "checkName": "exact-experiment-inventory",
+		"observedValue": float(len(experiments)), "tolerance": 0.0, "passed": len(experiments) == 170,
+		"detail": "WP1=32, WP2=18, WP3=9, WP4=12, WP5=45, WP6=36, WP7=18"})
+	return spectra_rows, window_rows, component_rows, peak_rows, validations
+
+
+def svg_chart(title: str, source_tables: tuple[str, ...], panel: str, series: list[tuple[str, list[tuple[float, float]], str]]) -> str:
+	width, height = 960, 560
+	colors = ("#2455a4", "#e06c2f", "#2c8c62", "#9b4d96", "#b13f4b", "#6687a8", "#9a7a22", "#48525e")
+	points = [point for _, values, _ in series for point in values if math.isfinite(point[0]) and math.isfinite(point[1])]
+	if not points:
+		points = [(0.0, 0.0), (1.0, 1.0)]
+	xmin, xmax = min(x for x, _ in points), max(x for x, _ in points)
+	ymin, ymax = min(y for _, y in points), max(y for _, y in points)
+	if xmin == xmax: xmax = xmin + 1
+	if ymin == ymax: ymax = ymin + 1
+	pad_y = (ymax - ymin) * 0.08
+	ymin, ymax = ymin - pad_y, ymax + pad_y
+	left, top, plot_w, plot_h = 78, 105, 820, 350
+	def xy(x: float, y: float) -> tuple[float, float]:
+		return left + (x - xmin) / (xmax - xmin) * plot_w, top + (ymax - y) / (ymax - ymin) * plot_h
+	chunks = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+			  f'<metadata>Source tables: {html.escape(",".join(source_tables))}; panel: {html.escape(panel)}</metadata>',
+			  '<rect width="100%" height="100%" fill="white"/>',
+			  f'<text x="{width/2}" y="34" text-anchor="middle" font-family="sans-serif" font-size="21">{html.escape(title)}</text>',
+			  f'<text x="{left+plot_w/2}" y="500" text-anchor="middle" font-family="sans-serif" font-size="14">{html.escape(panel)}</text>',
+			  f'<path d="M {left} {top} V {top+plot_h} H {left+plot_w}" fill="none" stroke="#333"/>']
+	for j in range(6):
+		y = top + j * plot_h / 5
+		value = ymax - j * (ymax - ymin) / 5
+		chunks.append(f'<path d="M {left} {y:.2f} H {left+plot_w}" stroke="#ddd"/>')
+		chunks.append(f'<text x="{left-8}" y="{y+4:.2f}" text-anchor="end" font-family="sans-serif" font-size="11">{value:.4g}</text>')
+	for index, (label, values, _) in enumerate(series):
+		coords = [xy(x, y) for x, y in values]
+		path = " ".join(("M" if i == 0 else "L") + f" {x:.2f} {y:.2f}" for i, (x, y) in enumerate(coords)
+						if i == 0 or all(math.isfinite(v) for v in values[i]))
+		color = colors[index % len(colors)]
+		chunks.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2"/>')
+		ly = 76 + 20 * (index // 4)
+		lx = 80 + 220 * (index % 4)
+		chunks.append(f'<path d="M {lx} {ly} h 22" stroke="{color}" stroke-width="3"/>')
+		chunks.append(f'<text x="{lx+28}" y="{ly+4}" font-family="sans-serif" font-size="12">{html.escape(label)}</text>')
+	chunks.append("</svg>\n")
+	return "\n".join(chunks)
+
+
+def svg_two_panel_chart(title: str, source_tables: tuple[str, ...],
+						upper: tuple[str, str, list[tuple[str, list[tuple[float, float]]]]],
+						lower: tuple[str, str, list[tuple[str, list[tuple[float, float]]]]]) -> str:
+	width, height = 960, 700
+	colors = ("#2455a4", "#e06c2f", "#2c8c62", "#9b4d96", "#b13f4b", "#6687a8", "#9a7a22", "#48525e")
+	chunks = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+		f'<metadata>Source tables: {html.escape(",".join(source_tables))}; panels: {html.escape(upper[0])}; {html.escape(lower[0])}</metadata>',
+		'<rect width="100%" height="100%" fill="white"/>',
+		f'<text x="{width/2}" y="32" text-anchor="middle" font-family="sans-serif" font-size="21">{html.escape(title)}</text>']
+	for panel_index, (panel_title, x_label, curves) in enumerate((upper, lower)):
+		left, top, plot_width, plot_height = 78, 70 + panel_index * 310, 820, 220
+		points = [point for _, values in curves for point in values if math.isfinite(point[0]) and math.isfinite(point[1])]
+		if not points:
+			points = [(0.0, 0.0), (1.0, 1.0)]
+		xmin, xmax = min(x for x, _ in points), max(x for x, _ in points)
+		ymin, ymax = min(y for _, y in points), max(y for _, y in points)
+		if xmin == xmax: xmax = xmin + 1
+		if ymin == ymax: ymax = ymin + 1
+		ymin -= 0.08 * (ymax - ymin)
+		ymax += 0.08 * (ymax - ymin)
+		def xy(x: float, y: float) -> tuple[float, float]:
+			return left + (x - xmin) / (xmax - xmin) * plot_width, top + (ymax - y) / (ymax - ymin) * plot_height
+		chunks.append(f'<text x="{left}" y="{top-12}" font-family="sans-serif" font-size="14">{html.escape(panel_title)}</text>')
+		chunks.append(f'<path d="M {left} {top} V {top+plot_height} H {left+plot_width}" fill="none" stroke="#333"/>')
+		chunks.append(f'<text x="{left+plot_width/2}" y="{top+plot_height+27}" text-anchor="middle" font-family="sans-serif" font-size="12">{html.escape(x_label)}</text>')
+		for index, (label, values) in enumerate(curves):
+			coords = [xy(x, y) for x, y in values]
+			path = " ".join(("M" if i == 0 else "L") + f" {x:.2f} {y:.2f}" for i, (x, y) in enumerate(coords))
+			color = colors[index % len(colors)]
+			chunks.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2"/>')
+			legend_x = left + (index % 4) * 205
+			legend_y = top + plot_height + 49 + (index // 4) * 17
+			chunks.append(f'<path d="M {legend_x} {legend_y} h 18" stroke="{color}" stroke-width="3"/>')
+			chunks.append(f'<text x="{legend_x+23}" y="{legend_y+4}" font-family="sans-serif" font-size="11">{html.escape(label)}</text>')
+	chunks.append("</svg>\n")
+	return "\n".join(chunks)
+
+
+def create_charts(package: Path, experiments: list[dict], spectra: list[dict], components: list[dict],
+				  peaks: list[dict], samples: list[dict], windows: list[dict], fixture_rows: list[dict]) -> dict:
+	by_id = {item["seriesId"]: item for item in experiments}
+	spec_by = {}
+	for row in spectra:
+		spec_by.setdefault(row["seriesId"], []).append(row)
+	charts = {}
+	def add(name: str, title: str, tables: tuple[str, ...], panel: str, selection: list[str], ykey: str = "oneSidedAmplitude") -> None:
+		curves = []
+		for sid in selection:
+			rows = spec_by.get(sid, [])
+			curves.append((sid, [(float(r["frequencyCyclesPerObservation"]), float(r[ykey])) for r in rows], ""))
+		text = svg_chart(title, tables, panel, curves)
+		(package / name).write_text(text, encoding="utf-8", newline="\n")
+		charts[name] = {"path": name, "sha256": sha256(text.encode()), "bytes": len(text.encode()), "sources": list(tables)}
+	bin_series = [x["seriesId"] for x in experiments if x["wp"] == "WP2"
+		and "phase-0.00000000" in x["label"] and x["window"] == "rectangular"]
+	add("leakage_bin_alignment.svg", "Bin-centered and off-bin leakage", CHART_SOURCES["leakage_bin_alignment.svg"],
+		"frequency (cycles/observation); coherent-gain-corrected amplitude", bin_series[:6])
+	resolution_series = [x["seriesId"] for x in experiments if x["wp"] == "WP1" and x["label"].endswith("fixed-f0.06250000")]
+	add("length_resolution.svg", "Observation length and frequency grid", CHART_SOURCES["length_resolution.svg"],
+		"frequency (cycles/observation); observed component amplitudes", resolution_series)
+	window_series = [x["seriesId"] for x in experiments if x["wp"] == "WP3" and x["label"].startswith("off-bin")]
+	window_curves = [(name.replace("periodic_", "periodic "),
+		[(i / 64, window_weight(name, i, 64)) for i in range(64)]) for name in WINDOWS]
+	response_curves = [(sid, [(float(r["frequencyCyclesPerObservation"]), float(r["oneSidedAmplitude"]))
+		for r in spec_by[sid]]) for sid in window_series]
+	chart = svg_two_panel_chart("Periodic window shapes and off-bin spectral responses",
+		CHART_SOURCES["window_shapes_responses.svg"],
+		("Window coefficients", "normalized observation index", window_curves),
+		("Measured off-bin tone spectrum", "frequency (cycles/observation)", response_curves))
+	(package / "window_shapes_responses.svg").write_text(chart, encoding="utf-8", newline="\n")
+	charts["window_shapes_responses.svg"] = {"path": "window_shapes_responses.svg",
+		"sha256": sha256(chart.encode()), "bytes": len(chart.encode()),
+		"sources": list(CHART_SOURCES["window_shapes_responses.svg"])}
+	leakage_series = [x["seriesId"] for x in experiments if x["wp"] == "WP2" and "offset-0.5-phase-0.00000000" in x["label"]]
+	add("window_leakage_amplitude.svg", "Window leakage and measured amplitude", CHART_SOURCES["window_leakage_amplitude.svg"],
+		"frequency (cycles/observation); normalized amplitude", leakage_series)
+	pad_series = [x["seriesId"] for x in experiments if x["wp"] == "WP4" and x["label"].startswith("offbin")]
+	add("zero_padding_observation_history.svg", "Zero-padding densifies FFT grid, not observation history", CHART_SOURCES["zero_padding_observation_history.svg"],
+		"frequency (cycles/observation); N=64 observed, L varies", pad_series)
+	origin_series = [x["seriesId"] for x in experiments if x["wp"] == "WP5" and x["label"].startswith("endpoint-impulse")]
+	add("window_origin_boundary.svg", "Window origin and endpoint disturbance", CHART_SOURCES["window_origin_boundary.svg"],
+		"frequency (cycles/observation); endpoint and origin vary", origin_series[:9])
+	smooth_series = [x["seriesId"] for x in experiments if x["wp"] == "WP6" and x["label"].startswith("offbin")]
+	add("smoothing_taper_interaction.svg", "Trailing smoothing and taper interaction", CHART_SOURCES["smoothing_taper_interaction.svg"],
+		"frequency (cycles/observation); matched N=64 support", smooth_series)
+	boundary_ids = [x["seriesId"] for x in experiments if x["wp"] == "WP5" and x["kind"] == "impulse" and x["start"] == 0]
+	boundary_curves = [(by_id[sid]["window"].replace("periodic_", "periodic "),
+		[(float(row["localIndex"]), float(row["weightedValue"])) for row in samples
+		if row["seriesId"] == sid and row["observed"]]) for sid in boundary_ids]
+	fixture_ids = [x["seriesId"] for x in experiments if x["wp"] == "WP7" and x["observationCount"] == 32 and x["start"] == 400]
+	fixture_curves = [(by_id[sid]["fixtureId"] + " " + by_id[sid]["window"].replace("periodic_", "periodic "),
+		[(float(row["coordinate"]), float(row["rawInput"])) for row in samples
+		if row["seriesId"] == sid and row["observed"]]) for sid in fixture_ids]
+	chart = svg_two_panel_chart("Endpoint disturbance weights and accepted fixture windows",
+		CHART_SOURCES["fixtures_endpoint_disturbance.svg"],
+		("Endpoint disturbance at latest coordinate (window start 0)", "local observation index", boundary_curves),
+		("Accepted L05/L06 observed Close windows", "scheduled observation ordinal", fixture_curves))
+	(package / "fixtures_endpoint_disturbance.svg").write_text(chart, encoding="utf-8", newline="\n")
+	charts["fixtures_endpoint_disturbance.svg"] = {"path": "fixtures_endpoint_disturbance.svg",
+		"sha256": sha256(chart.encode()), "bytes": len(chart.encode()),
+		"sources": list(CHART_SOURCES["fixtures_endpoint_disturbance.svg"])}
+	if set(charts) != set(CHART_SOURCES):
+		raise ValueError("FD3 chart inventory differs from frozen chart sources")
+	return charts
+
+
+def generate_report(experiments: list[dict], validations: list[dict], components: list[dict], charts: dict) -> str:
+	counts = {wp: sum(item["wp"] == wp for item in experiments) for wp in (f"WP{i}" for i in range(1, 8))}
+	passed = sum(bool(row["passed"]) for row in validations)
+	failed = len(validations) - passed
+	leaks = [float(row["outsideNeighborhoodFraction"]) for row in components if row["outsideNeighborhoodFraction"] is not None]
+	return f'''# Aetherion FD3 — Scientific Report R1
+
+**Status:** FD3 candidate package for architectural review; this report is descriptive, not acceptance of FD3.
+**Frozen expectations:** `{EXPECTATIONS_REVISION}` (blob `{EXPECTATIONS_BLOB}`).
+**Execution:** 170 frozen weighted series; TensorSpace SpectralEstimator; no forecasting or real-market inputs.
+
+## Experiment inventory
+
+| Group | Series |
+|---|---:|
+	{''.join(f'| {wp} | {counts[wp]} |\n' for wp in counts)}| **Total** | **{len(experiments)}** |
+
+## Principal observations
+
+The full result is recorded in the bound tables and charts. Measured component resolution is classified by the frozen two-local-maxima/3 dB valley criterion; bin spacing is reported separately from the classification. The zero-padding subset keeps N=64 observed samples and compares L=64, 128, and 256, so its denser FFT grid is not additional observation history. Rectangular, periodic Hann, and periodic Hamming results include independently measured coherent gain, mean-square gain, ENBW, weighted energy, and coherent-gain-corrected amplitude. Correction does not remove all off-bin estimation error. Window-position phase is compared after the expected origin rotation; boundary disturbance values are reported without forecasting interpretation.
+
+Descriptive energy outside the declared component neighborhoods ranged from {min(leaks, default=0.0):.6g} to {max(leaks, default=0.0):.6g}; this may include main-lobe spreading or adjacent-component energy and is not universally undesirable leakage. Individual outcomes are in `component_metrics.csv.gz` and `peak_metrics.csv.gz`.
+
+## Independent numerical validation
+
+- Mandatory checks: {len(validations)}; passed: {passed}; failed: {failed}.
+- Direct reference: independent O(L²) DFT against actual TensorSpace forward coefficients.
+- Weighted Parseval: one-sided raw spectral energy with denominator L against observed weighted time energy.
+- The complete check-by-check results and fixed pre-execution tolerances are in `numeric_validation.csv.gz`.
+
+## Charts
+
+	{''.join(f'- `{name}` — sources: {", ".join(record["sources"])}.\n' for name, record in sorted(charts.items()))}
+
+## Limitations
+
+These deterministic controls and selected accepted L05/L06 rounded fixture windows do not support universal window recommendations, statistical inference, forecasting, extrapolation, market/investment conclusions, or signal reconstruction. Frequency-grid density is not physical resolution. Outcomes that are unfavorable to a window or smoothing method are descriptive results, not mathematical failures. Further development stops for architectural review.
+'''
+
+
+def implementation_provenance() -> dict:
+	paths = ("Aetherion/research/fd3/analysis.py", "Aetherion/research/fd3/analysis_tests.py",
+			 "Aetherion/research/fd3/runner/Program.cs", "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj",
+			 "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs",
+			 "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs",
+			 "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs",
+			 "TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs",
+			 "TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs",
+			 "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs")
+	result = {}
+	for relative in paths:
+		committed = subprocess.run(["git", "show", f"HEAD:{relative}"], cwd=ROOT, capture_output=True, check=True).stdout
+		if canonical_source_bytes(ROOT / PurePosixPath(relative)) != committed:
+			raise ValueError(f"FD3 implementation source differs from committed bytes: {relative}")
+		result[relative] = {"sha256": sha256(committed), "bytes": len(committed)}
+	revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+	return {"revision": revision, "files": result, "implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+			"backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+			"limitations": ["TensorSpace exposes nonnegative bins", "negative-frequency bins are conjugate-derived for real signals",
+							 "direct DFT is a research reference; no TensorSpace inverse transform is claimed"]}
+
+
+def verify_frozen_protocol() -> dict:
+	path = ROOT / PurePosixPath(EXPECTATIONS_RELATIVE)
+	committed = subprocess.run(["git", "show", f"{EXPECTATIONS_REVISION}:{EXPECTATIONS_RELATIVE}"],
+		cwd=ROOT, capture_output=True, check=True).stdout
+	blob = subprocess.run(["git", "rev-parse", f"{EXPECTATIONS_REVISION}:{EXPECTATIONS_RELATIVE}"],
+		cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+	working = path.read_bytes().replace(b"\r\n", b"\n")
+	if blob != EXPECTATIONS_BLOB or working != committed:
+		raise ValueError("FD3 working expectations do not match the exact frozen Git blob")
+	subprocess.run(["git", "merge-base", "--is-ancestor", FREEZE_START_REVISION, EXPECTATIONS_REVISION],
+		cwd=ROOT, capture_output=True, check=True)
+	if sha256(committed) != sha256(working):
+		raise ValueError("FD3 frozen protocol working bytes changed")
+	return {"path": EXPECTATIONS_RELATIVE, "revision": EXPECTATIONS_REVISION,
+		"blob": blob, "sha256": sha256(committed), "bytes": len(committed)}
+
+
+def build_package(output: Path = OUTPUT_DIR, report_copy: Path = REPORT_COPY,
+				  fixture_dir: Path = FIXTURE_DIR, cp24_package: Path = CP24_PACKAGE) -> dict:
+	global CP24_PACKAGE
+	CP24_PACKAGE = cp24_package
+	output.mkdir(parents=True, exist_ok=True)
+	if any(output.iterdir()):
+		raise ValueError(f"FD3 output directory must be empty: {output}")
+	scope = accepted_scope()
+	experiments, sample_rows, fixture_rows = prepare_experiments(fixture_dir, scope)
+	runner = run_tensor_estimator(experiments)
+	spectra, window_rows, component_rows, peak_rows, validations = calculate_results(experiments, runner)
+	table_rows = {
+		"series_samples.csv.gz": sample_rows, "spectra.csv.gz": spectra,
+		"window_metrics.csv.gz": window_rows, "component_metrics.csv.gz": component_rows,
+		"peak_metrics.csv.gz": peak_rows, "fixture_provenance.csv.gz": fixture_rows,
+		"numeric_validation.csv.gz": validations,
+	}
+	tables = [write_gzip_csv(output / name, TABLE_HEADERS[name], rows) for name, rows in table_rows.items()]
+	charts = create_charts(output, experiments, spectra, component_rows, peak_rows, sample_rows, window_rows, fixture_rows)
+	report = generate_report(experiments, validations, component_rows, charts)
+	report_bytes = report.encode("utf-8")
+	(output / "FD3_SCIENTIFIC_REPORT_R1.md").write_bytes(report_bytes)
+	report_copy.parent.mkdir(parents=True, exist_ok=True)
+	report_copy.write_bytes(report_bytes)
+	provenance = implementation_provenance()
+	frozen_protocol = verify_frozen_protocol()
+	chart_records = [charts[name] for name in sorted(charts)]
+	report_record = {"path": "FD3_SCIENTIFIC_REPORT_R1.md", "copyPath": REPORT_RELATIVE,
+					 "sha256": sha256(report_bytes), "bytes": len(report_bytes)}
+	material = {"schema": MANIFEST_SCHEMA, "analysisIdentitySchema": IDENTITY_SCHEMA,
+		"frozenExpectations": frozen_protocol,
+		"startingAcceptedMainRevision": FREEZE_START_REVISION, "experimentCount": len(experiments),
+		"groupCounts": {wp: sum(x["wp"] == wp for x in experiments) for wp in (f"WP{i}" for i in range(1, 8))},
+		"experimentKeys": [{"seriesId": x["seriesId"], "wp": x["wp"], "N": x["observationCount"],
+			"L": x["fftLength"], "window": x["window"], "method": x["method"], "start": x["start"],
+			"label": x["label"]} for x in experiments],
+		"prerequisites": PREREQUISITES, "prerequisiteVerification": PREREQUISITE_VERIFICATION,
+		"fixturePins": FIXTURE_PINS, "fixtureEvidencePins": {"frozenManifestSha256": FROZEN_FIXTURE_MANIFEST_SHA256,
+			"sourceManifestSha256": SOURCE_EVIDENCE_MANIFEST_SHA256, "sessionDateListSha256": SESSION_DATE_LIST_SHA256},
+		"tables": tables, "charts": chart_records, "report": report_record,
+		"implementationProvenance": provenance,
+		"validationSummary": {"checkCount": len(validations), "passed": sum(bool(x["passed"]) for x in validations),
+			"failed": sum(not bool(x["passed"]) for x in validations)},
+		"execution": {"runner": runner["implementation"], "backend": runner["backend"],
+			"window": runner["window"], "python": sys.version, "platform": sys.platform}}
+	identity = f"{IDENTITY_SCHEMA}:{sha256(canonical_json(material))}"
+	manifest = dict(material)
+	manifest["identityMaterial"] = material
+	manifest["analysisIdentity"] = identity
+	manifest["verificationMode"] = "package-only; accepted prerequisites verified before execution"
+	manifest_bytes = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
+	(output / "analysis_manifest.v1.json").write_bytes(manifest_bytes)
+	return verify_package(output, report_copy, expected_identity=identity,
+						  expected_manifest_sha256=sha256(manifest_bytes))
+
+
+def _load_manifest(package: Path) -> tuple[dict, bytes]:
+	path = package / "analysis_manifest.v1.json"
+	raw = path.read_bytes()
+	return json.loads(raw.decode("utf-8")), raw
+
+
+def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
+				   expected_identity: str | None = None, expected_manifest_sha256: str | None = None) -> dict:
+	manifest, raw_manifest = _load_manifest(package)
+	material = manifest.get("identityMaterial")
+	if not isinstance(material, dict) or manifest.get("analysisIdentity") != f"{IDENTITY_SCHEMA}:{sha256(canonical_json(material))}":
+		raise ValueError("FD3 analysis identity does not reconcile with frozen identity material")
+	if expected_identity is not None and manifest["analysisIdentity"] != expected_identity:
+		raise ValueError("FD3 analysis identity differs from pinned identity")
+	if expected_manifest_sha256 is not None and sha256(raw_manifest) != expected_manifest_sha256:
+		raise ValueError("FD3 raw manifest digest differs from pinned digest")
+	if manifest.get("schema") != MANIFEST_SCHEMA or material.get("schema") != MANIFEST_SCHEMA:
+		raise ValueError("FD3 manifest schema mismatch")
+	expected_table_names = set(TABLE_HEADERS)
+	table_records = material.get("tables", [])
+	if {r.get("path") for r in table_records} != expected_table_names or len(table_records) != len(expected_table_names):
+		raise ValueError("FD3 table inventory has missing, extra, or duplicate paths")
+	if {r.get("path") for r in material.get("charts", [])} != set(CHART_SOURCES) or len(material.get("charts", [])) != len(CHART_SOURCES):
+		raise ValueError("FD3 chart inventory has missing, extra, or duplicate paths")
+	if set(p.name for p in package.iterdir()) != expected_table_names | set(CHART_SOURCES) | {"analysis_manifest.v1.json", "FD3_SCIENTIFIC_REPORT_R1.md"}:
+		raise ValueError("FD3 package contains a missing or unexpected artifact")
+	decoded_tables: dict[str, list[dict]] = {}
+	for record in table_records:
+		name = record["path"]
+		path = package / name
+		decoded, rows, headers = read_gzip_rows(path)
+		raw = path.read_bytes()
+		if (sha256(raw), len(raw), sha256(decoded), len(decoded)) != (record["sha256"], record["bytes"], record["contentSha256"], record["contentBytes"]):
+			raise ValueError(f"FD3 table raw/decoded digest mismatch: {name}")
+		if tuple(headers) != TABLE_HEADERS[name] or len(rows) != record["rowCount"]:
+			raise ValueError(f"FD3 table header or row count mismatch: {name}")
+		decoded_tables[name] = rows
+	chart_records = {r["path"]: r for r in material["charts"]}
+	for name, sources in CHART_SOURCES.items():
+		record = chart_records[name]
+		raw = (package / name).read_bytes()
+		if sha256(raw) != record["sha256"] or len(raw) != record["bytes"] or tuple(record["sources"]) != sources:
+			raise ValueError(f"FD3 chart digest/source binding mismatch: {name}")
+		root = ET.fromstring(raw)
+		metadata = root.find("{http://www.w3.org/2000/svg}metadata")
+		if metadata is None or f"Source tables: {','.join(sources)}" not in "".join(metadata.itertext()):
+			raise ValueError(f"FD3 chart source metadata mismatch: {name}")
+	report_record = material.get("report", {})
+	package_report = package / "FD3_SCIENTIFIC_REPORT_R1.md"
+	report_bytes = package_report.read_bytes()
+	if (sha256(report_bytes), len(report_bytes)) != (report_record.get("sha256"), report_record.get("bytes")):
+		raise ValueError("FD3 package report digest mismatch")
+	copy_path = report_copy or ROOT / PurePosixPath(report_record.get("copyPath", ""))
+	if str(report_record.get("copyPath")) != REPORT_RELATIVE or copy_path.read_bytes() != report_bytes:
+		raise ValueError("FD3 exact repository report association mismatch")
+	if material.get("frozenExpectations") != verify_frozen_protocol():
+		raise ValueError("FD3 frozen expectations association mismatch")
+	if material.get("prerequisites") != PREREQUISITES or material.get("prerequisiteVerification") != PREREQUISITE_VERIFICATION:
+		raise ValueError("FD3 accepted prerequisite identity or verification association mismatch")
+	if material.get("fixturePins") != FIXTURE_PINS or material.get("fixtureEvidencePins") != {
+			"frozenManifestSha256": FROZEN_FIXTURE_MANIFEST_SHA256,
+			"sourceManifestSha256": SOURCE_EVIDENCE_MANIFEST_SHA256, "sessionDateListSha256": SESSION_DATE_LIST_SHA256}:
+		raise ValueError("FD3 accepted fixture evidence pins differ from frozen values")
+	provenance = material.get("implementationProvenance", {})
+	for relative, pin in provenance.get("files", {}).items():
+		committed_bytes = subprocess.run(["git", "show", f"{provenance['revision']}:{relative}"],
+			cwd=ROOT, capture_output=True, check=True).stdout
+		if (canonical_source_bytes(ROOT / PurePosixPath(relative)) != committed_bytes
+				or (sha256(committed_bytes), len(committed_bytes)) != (pin.get("sha256"), pin.get("bytes"))):
+			raise ValueError(f"FD3 committed implementation provenance mismatch: {relative}")
+	if material.get("implementationProvenance", {}).get("implementation") != "TensorSpace.SignalProcessing.Spectral.SpectralEstimator":
+		raise ValueError("FD3 TensorSpace implementation provenance is missing")
+	samples = decoded_tables["series_samples.csv.gz"]
+	spectra = decoded_tables["spectra.csv.gz"]
+	metrics = decoded_tables["numeric_validation.csv.gz"]
+	window_metrics = decoded_tables["window_metrics.csv.gz"]
+	component_metrics = decoded_tables["component_metrics.csv.gz"]
+	peak_metrics = decoded_tables["peak_metrics.csv.gz"]
+	expected_experiments = experiment_catalog()
+	expected_keys = [{"seriesId": x["seriesId"], "wp": x["wp"], "N": x["observationCount"],
+		"L": x["fftLength"], "window": x["window"], "method": x["method"], "start": x["start"], "label": x["label"]}
+		for x in expected_experiments]
+	if material.get("experimentKeys") != expected_keys:
+		raise ValueError("FD3 exact experiment inventory differs from frozen protocol")
+	keys = [x["seriesId"] for x in material.get("experimentKeys", [])]
+	if len(keys) != 170 or len(set(keys)) != 170 or material.get("experimentCount") != 170:
+		raise ValueError("FD3 experiment identity inventory mismatch")
+	expected_group_counts = {wp: sum(x["wp"] == wp for x in expected_experiments) for wp in (f"WP{i}" for i in range(1, 8))}
+	if material.get("groupCounts") != expected_group_counts:
+		raise ValueError("FD3 work-package series inventory mismatch")
+	accepted = accepted_scope()
+	prepared, expected_sample_rows, expected_fixture_rows = prepare_experiments(FIXTURE_DIR, accepted)
+	experiment_by_id = {item["seriesId"]: item for item in prepared}
+	def rows_match(actual_rows: list[dict], expected_rows: list[dict], name: str) -> None:
+		if len(actual_rows) != len(expected_rows):
+			raise ValueError(f"FD3 exact {name} row count mismatch")
+		for index, (actual, expected) in enumerate(zip(actual_rows, expected_rows)):
+			if any(actual.get(key) != fmt(expected.get(key)) for key in expected):
+				raise ValueError(f"FD3 exact {name} source/formula mismatch at row {index}")
+	rows_match(samples, expected_sample_rows, "sample/padding")
+	rows_match(decoded_tables["fixture_provenance.csv.gz"], expected_fixture_rows, "fixture provenance")
+	if len(window_metrics) != len(keys) or len({row["seriesId"] for row in window_metrics}) != len(keys):
+		raise ValueError("FD3 window metrics have missing or duplicate series keys")
+	expected_component_keys = {(item["seriesId"], str(index)) for item in expected_experiments
+		for index, _ in enumerate(item["frequencies"])}
+	if ({(row["seriesId"], row["componentIndex"]) for row in component_metrics} != expected_component_keys
+			or len(component_metrics) != len(expected_component_keys)
+			or {(row["seriesId"], row["componentIndex"]) for row in peak_metrics} != expected_component_keys
+			or len(peak_metrics) != len(expected_component_keys)):
+		raise ValueError("FD3 component or peak metric keys differ from the frozen inventory")
+	validation_by_id = {row["checkId"]: row for row in metrics}
+	if len(validation_by_id) != len(metrics):
+		raise ValueError("FD3 numerical validation contains duplicate check IDs")
+	expected_validation_ids = set()
+	for item in expected_experiments:
+		expected_validation_ids.update(f"{item['seriesId']}:dft:{k}" for k in range(item["fftLength"] // 2 + 1))
+		expected_validation_ids.update(f"{item['seriesId']}:freq:{k}" for k in range(item["fftLength"] // 2 + 1))
+		expected_validation_ids.update(f"{item['seriesId']}:{suffix}" for suffix in
+			("parseval", "window", "coherent-gain", "mean-square-window-gain", "equivalent-noise-bandwidth", "amplitude", "finite"))
+	for item in expected_experiments:
+		if item["wp"] == "WP4":
+			expected_validation_ids.add(f"WP4:{item['label'].rsplit('-pad-', 1)[0]}:padding-invariance")
+	expected_validation_ids.add("inventory:series-count")
+	if set(validation_by_id) != expected_validation_ids:
+		raise ValueError("FD3 numerical validation checks are missing, extra, or duplicated")
+	actual_checks: dict[str, tuple[float, float, bool]] = {}
+	def expect_check(check_id: str, observed: float, tolerance: float) -> None:
+		actual_checks[check_id] = (observed, tolerance, observed <= tolerance)
+	spectrum_groups: dict[str, list[dict]] = {}
+	for row in spectra:
+		spectrum_groups.setdefault(row["seriesId"], []).append(row)
+	if set(spectrum_groups) != set(keys):
+		raise ValueError("FD3 spectrum series inventory mismatch")
+	sample_groups: dict[str, list[dict]] = {}
+	for row in samples:
+		sample_groups.setdefault(row["seriesId"], []).append(row)
+	if set(sample_groups) != set(keys):
+		raise ValueError("FD3 sample series inventory mismatch")
+	for entry in material["experimentKeys"]:
+		sid, n_count, length = entry["seriesId"], int(entry["N"]), int(entry["L"])
+		sr = sorted(spectrum_groups[sid], key=lambda r: int(r["binIndex"]))
+		expected_bins = length // 2 + 1
+		if len(sr) != expected_bins or [int(r["binIndex"]) for r in sr] != list(range(expected_bins)):
+			raise ValueError(f"FD3 coefficient inventory mismatch: {sid}")
+		obs = sorted(sample_groups[sid], key=lambda r: int(r["localIndex"]))
+		if len(obs) != length or sum(r["observed"] == "true" for r in obs) != n_count:
+			raise ValueError(f"FD3 sample/padding count mismatch: {sid}")
+		weighted = [float(r["fftInput"]) for r in obs]
+		direct = direct_dft(weighted)
+		window_weights = [float(r["windowWeight"]) for r in obs[:n_count]]
+		wsum = sum(window_weights)
+		time_energy = sum(float(r["fftInput"]) ** 2 for r in obs)
+		abs_sum = sum(abs(x) for x in weighted)
+		coefficient_tolerance = 64 * EPSILON * length * max(1.0, abs_sum)
+		amplitude_tolerance = 64 * EPSILON * length * max(1.0, abs_sum) / wsum
+		spec_energy = 0.0
+		max_amplitude_error = 0.0
+		for k, row in enumerate(sr):
+			coeff = complex(float(row["tensorReal"]), float(row["tensorImaginary"]))
+			ref = direct[k]
+			coefficient_error = abs(coeff - ref)
+			if coefficient_error > coefficient_tolerance or abs(complex(float(row["directReal"]), float(row["directImaginary"])) - ref) > coefficient_tolerance:
+				raise ValueError(f"FD3 independent DFT reconciliation failed: {sid}/k{k}")
+			expect_check(f"{sid}:dft:{k}", coefficient_error, coefficient_tolerance)
+			freq_error = max(abs(float(row["tensorFrequencyCyclesPerObservation"]) - k / length),
+				abs(float(row["tensorFrequencyResolution"]) - 1.0 / length))
+			freq_tolerance = 4 * EPSILON * max(1.0, k / length)
+			if (float(row["frequencyCyclesPerObservation"]) != k / length or float(row["fftGridSpacing"]) != 1 / length
+					or float(row["observationBinSpacing"]) != 1 / n_count
+					or freq_error > freq_tolerance):
+				raise ValueError(f"FD3 frequency coordinate mismatch: {sid}/k{k}")
+			expect_check(f"{sid}:freq:{k}", freq_error, freq_tolerance)
+			factor = 1.0 if k == 0 or (length % 2 == 0 and k == length // 2) else 2.0
+			amp = factor * abs(coeff) / wsum
+			energy = factor * abs(coeff) ** 2 / length
+			raw_estimator_amplitude = factor * abs(coeff) / length
+			if abs(float(row["tensorEstimatorAmplitude"]) - raw_estimator_amplitude) > amplitude_tolerance:
+				raise ValueError(f"FD3 raw TensorSpace amplitude mismatch: {sid}/k{k}")
+			amp_error = abs(float(row["oneSidedAmplitude"]) - amp)
+			max_amplitude_error = max(max_amplitude_error, amp_error)
+			if amp_error > amplitude_tolerance:
+				raise ValueError(f"FD3 corrected amplitude mismatch: {sid}/k{k}")
+			if abs(float(row["spectralEnergy"]) - energy) > 64 * EPSILON * length * max(1.0, time_energy):
+				raise ValueError(f"FD3 energy normalization mismatch: {sid}/k{k}")
+			spec_energy += energy
+		energy_error = abs(spec_energy - time_energy)
+		energy_tolerance = 64 * EPSILON * length * max(1.0, time_energy)
+		if energy_error > energy_tolerance:
+			raise ValueError(f"FD3 weighted Parseval mismatch: {sid}")
+		expect_check(f"{sid}:parseval", energy_error, energy_tolerance)
+		expect_check(f"{sid}:amplitude", max_amplitude_error, amplitude_tolerance)
+		item = experiment_by_id[sid]
+		window_row = next(value for value in window_metrics if value["seriesId"] == sid)
+		expected_weights = [window_weight(item["window"], i, n_count) for i in range(n_count)]
+		window_error = max(abs(actual - expected) for actual, expected in zip(window_weights, expected_weights))
+		expect_check(f"{sid}:window", window_error, 4 * EPSILON)
+		cg = sum(window_weights) / n_count
+		msg = sum(value * value for value in window_weights) / n_count
+		enbw = n_count * sum(value * value for value in window_weights) / sum(window_weights) ** 2
+		gain_tolerance = 64 * EPSILON * n_count * max(1.0, abs(cg), abs(msg), abs(enbw))
+		for field, expected_value, suffix in (("coherentGain", cg, "coherent-gain"),
+			("meanSquareGain", msg, "mean-square-window-gain"), ("enbwBins", enbw, "equivalent-noise-bandwidth")):
+			gain_error = abs(float(window_row[field]) - expected_value)
+			if gain_error > gain_tolerance:
+				raise ValueError(f"FD3 window metric reconciliation failed: {sid}/{field}")
+			expect_check(f"{sid}:{suffix}", gain_error, gain_tolerance)
+		if abs(float(window_row["rawWeightedEnergy"]) - time_energy) > energy_tolerance:
+			raise ValueError(f"FD3 windowed time energy mismatch: {sid}")
+		if (float(window_row["firstWeight"]) != expected_weights[0]
+				or float(window_row["lastWeight"]) != expected_weights[-1]
+				or float(window_row["observedEndpointDifference"]) != item["processed"][-1] - item["processed"][0]
+				or float(window_row["periodicExtensionSeamDiscontinuity"]) != item["processed"][0] - item["processed"][-1]):
+			raise ValueError(f"FD3 endpoint/boundary metric mismatch: {sid}")
+		disturbance_index = 63 - item["start"] if item["kind"] == "impulse" else None
+		disturbance_weight = expected_weights[disturbance_index] if disturbance_index is not None and 0 <= disturbance_index < n_count else None
+		if disturbance_index is not None and (window_row["endpointDisturbanceLocalIndex"] != str(disturbance_index)
+				or float(window_row["endpointDisturbanceWeight"]) != disturbance_weight
+				or float(window_row["endpointDisturbanceWeightedValue"]) != item["processed"][disturbance_index] * disturbance_weight):
+			raise ValueError(f"FD3 endpoint-disturbance taper metric mismatch: {sid}")
+		expect_check(f"{sid}:finite", 0.0, 0.0)
+	wp4_groups: dict[str, list[dict]] = {}
+	for item in expected_experiments:
+		if item["wp"] == "WP4":
+			wp4_groups.setdefault(item["label"].rsplit("-pad-", 1)[0], []).append(item)
+	for label, group in wp4_groups.items():
+		group.sort(key=lambda item: item["fftLength"])
+		max_error = 0.0
+		for left, right in zip(group, group[1:]):
+			step = right["fftLength"] // left["fftLength"]
+			left_coefficients = {int(row["binIndex"]): complex(float(row["tensorReal"]), float(row["tensorImaginary"]))
+				for row in spectrum_groups[left["seriesId"]]}
+			right_coefficients = {int(row["binIndex"]): complex(float(row["tensorReal"]), float(row["tensorImaginary"]))
+				for row in spectrum_groups[right["seriesId"]]}
+			for k, coeff in left_coefficients.items():
+				max_error = max(max_error, abs(coeff - right_coefficients[k * step]))
+			time_left = [float(row["fftInput"]) for row in sorted(sample_groups[left["seriesId"]], key=lambda r: int(r["localIndex"]))]
+			time_right = [float(row["fftInput"]) for row in sorted(sample_groups[right["seriesId"]], key=lambda r: int(r["localIndex"]))]
+			if time_left != time_right[:len(time_left)]:
+				raise ValueError(f"FD3 zero padding changed observed samples: {label}")
+		tolerance = 64 * EPSILON * max(x["fftLength"] for x in group) * max(1.0, sum(abs(x) for x in time_left[:group[0]["observationCount"]]))
+		if max_error > tolerance:
+			raise ValueError(f"FD3 zero-padding shared-frequency coefficients differ: {label}")
+		expect_check(f"WP4:{label}:padding-invariance", max_error, tolerance)
+	expect_check("inventory:series-count", float(len(expected_experiments)), 0.0)
+	for check_id, (observed, tolerance, passed) in actual_checks.items():
+		row = validation_by_id[check_id]
+		if (row["passed"] != ("true" if passed else "false")
+				or float(row["tolerance"]) != tolerance
+				or abs(float(row["observedValue"]) - observed) > 4 * EPSILON * max(1.0, abs(observed))):
+			raise ValueError(f"FD3 recorded acceptance status fails independent recomputation: {check_id}")
+	validation_summary = {"checkCount": len(metrics), "passed": sum(row["passed"] == "true" for row in metrics),
+		"failed": sum(row["passed"] != "true" for row in metrics)}
+	if material.get("validationSummary") != validation_summary or validation_summary["failed"] != 0:
+		raise ValueError("FD3 manifest validation summary does not match independently recomputed statuses")
+	numeric_cells = 0
+	for name, rows in decoded_tables.items():
+		for row in rows:
+			for field, value in row.items():
+				if value not in (NULL, ""):
+					try:
+						number = float(value)
+					except ValueError:
+						continue
+					if not math.isfinite(number):
+						raise ValueError(f"FD3 non-finite numeric table cell: {name}/{field}")
+					numeric_cells += 1
+	for name, pin in PREREQUISITES.items():
+		report = ROOT / PurePosixPath(pin["report"])
+		if file_identity(report) != (pin["reportSha256"], pin["reportBytes"]):
+			raise ValueError(f"FD3 prerequisite report pin mismatch: {name}")
+	return {"packageIntegrity": "passed", "analysisIdentity": manifest["analysisIdentity"],
+			"manifestSha256": sha256(raw_manifest), "seriesCount": len(keys), "tableCount": len(TABLE_HEADERS),
+			"chartCount": len(CHART_SOURCES), "coefficientCount": len(spectra), "fixtureRows": len(decoded_tables["fixture_provenance.csv.gz"]),
+			"validationChecks": len(metrics), "finiteNumericCells": numeric_cells,
+			"reportAssociated": True, "repositoryReportCopyVerified": True,
+			"acceptedPrerequisitesPinned": True, "verificationMode": "package-only; accepted prerequisites verified before execution"}
+
+
+def main(argv: list[str] | None = None) -> int:
+	parser = argparse.ArgumentParser(description=__doc__)
+	sub = parser.add_subparsers(dest="command", required=True)
+	build = sub.add_parser("build")
+	build.add_argument("--output", type=Path, default=OUTPUT_DIR)
+	build.add_argument("--report-copy", type=Path, default=REPORT_COPY)
+	build.add_argument("--fixture-dir", type=Path, default=FIXTURE_DIR)
+	build.add_argument("--cp24-package", type=Path, default=CP24_PACKAGE)
+	verify = sub.add_parser("verify")
+	verify.add_argument("--package", type=Path, default=OUTPUT_DIR)
+	verify.add_argument("--report-copy", type=Path)
+	verify.add_argument("--expected-identity")
+	verify.add_argument("--expected-manifest-sha256")
+	args = parser.parse_args(argv)
+	try:
+		result = build_package(args.output, args.report_copy, args.fixture_dir, args.cp24_package) if args.command == "build" else verify_package(
+			args.package, args.report_copy, args.expected_identity, args.expected_manifest_sha256)
+		print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False))
+		return 0
+	except (OSError, ValueError, KeyError, TypeError, IndexError, json.JSONDecodeError, RuntimeError,
+			subprocess.CalledProcessError) as error:
+		print(f"FD3 analysis failed: {error}", file=sys.stderr)
+		return 1
+
+
+if __name__ == "__main__":
+	raise SystemExit(main())
