@@ -306,8 +306,15 @@ class FD2VerifierTests(unittest.TestCase):
 		temporary, package = self.copy_case()
 		with temporary:
 			manifest = json.loads((package / "analysis_manifest.v1.json").read_text(encoding="utf-8"))
+			old_identity = manifest["analysisIdentity"]
 			manifest["identityMaterial"]["analysisSummary"]["maximumResponseError"] += 1.0
 			self.write_manifest(package, manifest)
+			manifest = json.loads((package / "analysis_manifest.v1.json").read_text(encoding="utf-8"))
+			report_path = package / manifest["report"]["path"]
+			report = report_path.read_bytes().replace(old_identity.encode(), manifest["analysisIdentity"].encode())
+			report_path.write_bytes(report)
+			manifest["report"].update(sha256=analysis.sha256(report), bytes=len(report))
+			(package / "analysis_manifest.v1.json").write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
 			with self.assertRaisesRegex(ValueError, "summary does not independently reconcile"):
 				analysis.verify_package(package)
 
@@ -343,7 +350,7 @@ class FD2VerifierTests(unittest.TestCase):
 			def mutate(rows):
 				rows[0]["scheduledSessionOrdinal"] = "399"
 			self.rewrite_table(package, "fixture_coordinates.csv.gz", mutate)
-			with self.assertRaisesRegex(ValueError, "fixture support/inventory"):
+			with self.assertRaisesRegex(ValueError, "fixture coordinate primary-key"):
 				analysis.verify_package(package)
 
 	def test_fixture_warmup_must_match_accepted_source_csv(self) -> None:
