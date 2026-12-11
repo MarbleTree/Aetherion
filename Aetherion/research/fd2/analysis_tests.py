@@ -4,11 +4,14 @@
 from __future__ import annotations
 
 import csv
+import copy
 import gzip
 import io
 import json
 import math
+import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,12 +29,21 @@ class FD2MathematicsTests(unittest.TestCase):
 		self.assertEqual(analysis.trailing(samples, warmup, 5), [6.0, 9.6])
 
 	def test_ideal_response_has_exact_ma_roots_and_dc_limit(self) -> None:
-		self.assertAlmostEqual(abs(analysis.ideal_response(2, 0.5)), 0.0, delta=1e-15)
-		self.assertAlmostEqual(abs(analysis.ideal_response(3, 1 / 3)), 0.0, delta=1e-15)
-		self.assertAlmostEqual(abs(analysis.ideal_response(5, 0.2)), 0.0, delta=1e-15)
-		self.assertAlmostEqual(abs(analysis.ideal_response(5, 0.4)), 0.0, delta=1e-15)
+		for width, frequency in ((2, 0.5), (3, 1 / 3), (5, 0.2), (5, 0.4)):
+			self.assertTrue(analysis.is_exact_response_root(width, frequency))
+			self.assertLessEqual(abs(analysis.raw_ideal_response(width, frequency)), analysis.ROOT_TOLERANCE)
+			self.assertEqual(analysis.ideal_response(width, frequency), 0j)
+			self.assertEqual(analysis.ideal_signed_response(width, frequency), 0.0)
 		for width in (1, 2, 3, 5):
 			self.assertEqual(analysis.ideal_response(width, 0), 1 + 0j)
+		self.assertEqual(analysis.ideal_response(1, 0.5), 1 + 0j)
+
+	def test_near_root_frequency_is_not_canonicalized_as_exact_root(self) -> None:
+		for width, root in ((2, 0.5), (3, 1 / 3), (5, 0.2), (5, 0.4)):
+			near = math.nextafter(root, 0.0)
+			self.assertFalse(analysis.is_exact_response_root(width, near))
+			self.assertNotEqual(analysis.ideal_response(width, near), 0j)
+			self.assertEqual(analysis.ideal_response(width, near), analysis.raw_ideal_response(width, near))
 
 	def test_signed_negative_branch_is_not_magnitude_only(self) -> None:
 		ma3 = analysis.ideal_response(3, 0.4)
@@ -51,7 +63,6 @@ class FD2MathematicsTests(unittest.TestCase):
 		self.assertEqual(len(signal["samples"]), 40)
 		self.assertEqual([component["bin"] for component in signal["components"]], [0, 2, 10])
 		self.assertAlmostEqual(signal["samples"][0], 100.0)
-
 
 class FD2VerifierTests(unittest.TestCase):
 	@classmethod
@@ -105,6 +116,99 @@ class FD2VerifierTests(unittest.TestCase):
 		self.assertEqual(result["seriesCount"], 52)
 		self.assertEqual(result["fixtureCoordinateCount"], 120)
 		self.assertEqual(result["fixtureCoordinateRows"], 480)
+
+	def test_root_phase_is_unavailable_and_measured_residual_is_retained(self) -> None:
+		with gzip.open(self.package / "response_metrics.csv.gz", "rt", encoding="utf-8", newline="") as stream:
+			rows = list(csv.DictReader(stream))
+		roots = [row for row in rows if row["rootStatus"] != "not-applicable"]
+		self.assertEqual(len(roots), 4)
+		for row in roots:
+			self.assertEqual((row["idealGainReal"], row["idealGainImaginary"], row["idealSignedRealGain"], row["idealAmplitude"]), ("0", "0", "0", "0"))
+			self.assertEqual(row["idealPhaseRadians"], analysis.NULL)
+			self.assertNotEqual(row["idealRootNumericalResidual"], analysis.NULL)
+			self.assertNotEqual(row["measuredGainAmplitude"], analysis.NULL)
+			self.assertEqual(row["measuredGainPhaseRadians"], analysis.NULL)
+			self.assertEqual(row["phaseStatus"], "unavailable-output-unresolved")
+			self.assertEqual(row["rootStatus"], "passed")
+
+	def test_historical_provenance_missing_empty_duplicate_and_invalid_associations_are_rejected(self) -> None:
+		revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=analysis.ROOT, check=True, capture_output=True, text=True).stdout.strip()
+		valid = analysis.implementation_provenance(revision)
+		analysis.verify_implementation_provenance(valid)
+		cases = []
+		missing = copy.deepcopy(valid)
+		missing["codeFiles"].pop()
+		cases.append(missing)
+		empty = copy.deepcopy(valid)
+		empty["tensorSpaceFiles"] = []
+		cases.append(empty)
+		duplicate = copy.deepcopy(valid)
+		duplicate["codeFiles"][1]["path"] = duplicate["codeFiles"][0]["path"]
+		cases.append(duplicate)
+		invalid = copy.deepcopy(valid)
+		invalid["tensorSpaceFiles"][0]["revision"] = "not-a-commit"
+		cases.append(invalid)
+		for provenance in cases:
+			with self.subTest(provenance=provenance), self.assertRaises(ValueError):
+				analysis.verify_implementation_provenance(provenance)
+		expectation = analysis.historical_blob(analysis.EXPECTATIONS_REVISION, analysis.EXPECTATIONS_RELATIVE)
+		record = {"path": analysis.EXPECTATIONS_RELATIVE, "revision": analysis.EXPECTATIONS_REVISION,
+			"sha256": analysis.sha256(expectation), "bytes": len(expectation)}
+		analysis.verify_expectations_association(record)
+		for field, value in (("path", "../expectations.md"), ("revision", "not-a-commit"), ("sha256", "0" * 64)):
+			invalid_record = copy.deepcopy(record)
+			invalid_record[field] = value
+			with self.subTest(expectationField=field), self.assertRaises(ValueError):
+				analysis.verify_expectations_association(invalid_record)
+
+	def test_response_inventory_duplicate_and_missing_combinations_are_rejected(self) -> None:
+		for mutate in (
+			lambda rows: rows[1].update(method=rows[0]["method"]),
+			lambda rows: rows[0].update(component="not-frozen"),
+		):
+			temporary, package = self.copy_case()
+			with temporary:
+				self.rewrite_table(package, "response_metrics.csv.gz", mutate)
+				with self.assertRaisesRegex(ValueError, "analytical response primary-key"):
+					analysis.verify_package(package)
+
+	def test_cp24_reference_error_is_recomputed_from_accepted_operands(self) -> None:
+		temporary, package = self.copy_case()
+		with temporary:
+			def mutate(rows):
+				row = next(item for item in rows if item["cp24Reference"] != analysis.NULL)
+				row["cp24ReferenceAbsoluteError"] = "0.125"
+			self.rewrite_table(package, "response_metrics.csv.gz", mutate)
+			with self.assertRaisesRegex(ValueError, "CP2.4 reference association or independently recomputed operand error"):
+				analysis.verify_package(package)
+
+	def test_cp24_reference_association_and_response_operands_are_recomputed(self) -> None:
+		for field, replacement, message in (
+			("cp24Reference", "{}", "CP2.4 reference association"),
+			("inputCoefficientReal", "12345", "response coefficient operands"),
+		):
+			temporary, package = self.copy_case()
+			with temporary:
+				def mutate(rows):
+					row = next(item for item in rows if item["cp24Reference"] != analysis.NULL)
+					row[field] = replacement
+				self.rewrite_table(package, "response_metrics.csv.gz", mutate)
+				with self.assertRaisesRegex(ValueError, message):
+					analysis.verify_package(package)
+
+	def test_manifest_inventory_duplicate_and_missing_records_are_rejected(self) -> None:
+		for change in ("duplicate", "missing"):
+			temporary, package = self.copy_case()
+			with temporary:
+				manifest = json.loads((package / "analysis_manifest.v1.json").read_text(encoding="utf-8"))
+				tables = manifest["identityMaterial"]["inventory"]["tables"]
+				if change == "duplicate":
+					tables[1] = copy.deepcopy(tables[0])
+				else:
+					tables.pop()
+				self.write_manifest(package, manifest)
+				with self.assertRaisesRegex(ValueError, "table inventory"):
+					analysis.verify_package(package)
 
 	def test_identity_material_tampering_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
@@ -194,8 +298,32 @@ class FD2VerifierTests(unittest.TestCase):
 			with self.assertRaisesRegex(ValueError, "status is not independently derived"):
 				analysis.verify_package(package)
 
+	def test_scientifically_failed_status_is_rejected_even_when_recorded_failed(self) -> None:
+		with self.assertRaisesRegex(ValueError, "independently recomputed energy check failed"):
+			analysis.require_candidate_check_passed("energy", "failed", "failed")
+
+	def test_incorrect_manifest_summary_is_rejected_after_identity_rebinding(self) -> None:
+		temporary, package = self.copy_case()
+		with temporary:
+			manifest = json.loads((package / "analysis_manifest.v1.json").read_text(encoding="utf-8"))
+			manifest["identityMaterial"]["analysisSummary"]["maximumResponseError"] += 1.0
+			self.write_manifest(package, manifest)
+			with self.assertRaisesRegex(ValueError, "summary does not independently reconcile"):
+				analysis.verify_package(package)
+
+	def test_overflowed_manifest_json_number_is_rejected(self) -> None:
+		temporary, package = self.copy_case()
+		with temporary:
+			path = package / "analysis_manifest.v1.json"
+			text = path.read_text(encoding="utf-8")
+			text, count = re.subn(r'("maximumResponseError"\s*:\s*)[0-9.eE+-]+', r"\g<1>1e10000", text, count=1)
+			self.assertEqual(count, 1)
+			path.write_text(text, encoding="utf-8", newline="\n")
+			with self.assertRaisesRegex(ValueError, "non-finite or overflowed manifest number"):
+				analysis.verify_package(package)
+
 	def test_unsafe_artifact_path_is_rejected(self) -> None:
-		for value in ("../outside.csv", "C:/outside.csv", "nested\\file.csv", "./normalized.csv"):
+		for value in ("../outside.csv", "C:/outside.csv", "nested\\file.csv", "./normalized.csv", None):
 			with self.subTest(path=value), self.assertRaisesRegex(ValueError, "unsafe FD2 artifact path"):
 				analysis.safe_artifact_path(value)
 
@@ -216,6 +344,16 @@ class FD2VerifierTests(unittest.TestCase):
 				rows[0]["scheduledSessionOrdinal"] = "399"
 			self.rewrite_table(package, "fixture_coordinates.csv.gz", mutate)
 			with self.assertRaisesRegex(ValueError, "fixture support/inventory"):
+				analysis.verify_package(package)
+
+	def test_fixture_warmup_must_match_accepted_source_csv(self) -> None:
+		temporary, package = self.copy_case()
+		with temporary:
+			def mutate(rows):
+				row = next(item for item in rows if item["transformation"] == "trailing_ma2" and item["scheduledSessionOrdinal"] == "400")
+				row["warmupValues"] = "999999"
+			self.rewrite_table(package, "fixture_coordinates.csv.gz", mutate)
+			with self.assertRaisesRegex(ValueError, "warm-up provenance differs from accepted source CSV"):
 				analysis.verify_package(package)
 
 
