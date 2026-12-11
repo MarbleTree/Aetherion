@@ -560,6 +560,14 @@ def calculate_results(experiments: list[dict], runner: dict) -> tuple[list[dict]
 				"valleyAmplitude": valley, "resolvedPair": resolved_pair,
 				"mainLobeWidth": lobe_width, "peakSidelobeLevelDb": sidelobe_db,
 				"extremaStatus": extrema_status})
+		if not item["frequencies"]:
+			non_dc_peak = max(range(1, len(amps)), key=amps.__getitem__)
+			lobe_width, sidelobe_db, extrema_status = lobe_metrics(amps, non_dc_peak, 1 / length)
+			peak_rows.append({"seriesId": sid, "componentIndex": -1, "expectedFrequency": None,
+				"nearestPeakFrequency": non_dc_peak / length, "nearestPeakAmplitude": amps[non_dc_peak],
+				"peakSeparationCycles": None, "valleyAmplitude": None, "resolvedPair": None,
+				"mainLobeWidth": lobe_width, "peakSidelobeLevelDb": sidelobe_db,
+				"extremaStatus": "descriptive-non-dc-maximum; no analytical target"})
 	wp4_groups: dict[str, list[dict]] = {}
 	for item in experiments:
 		if item["wp"] == "WP4":
@@ -597,7 +605,7 @@ def svg_chart(title: str, source_tables: tuple[str, ...], panel: str, series: li
 	if ymin == ymax: ymax = ymin + 1
 	pad_y = (ymax - ymin) * 0.08
 	ymin, ymax = ymin - pad_y, ymax + pad_y
-	left, top, plot_w, plot_h = 78, 105, 820, 350
+	left, top, plot_w, plot_h = 78, 105 + 18 * max(0, (len(series) - 1) // 4), 820, 350
 	def xy(x: float, y: float) -> tuple[float, float]:
 		return left + (x - xmin) / (xmax - xmin) * plot_w, top + (ymax - y) / (ymax - ymin) * plot_h
 	chunks = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
@@ -669,12 +677,33 @@ def create_charts(package: Path, experiments: list[dict], spectra: list[dict], c
 	spec_by = {}
 	for row in spectra:
 		spec_by.setdefault(row["seriesId"], []).append(row)
+	sample_by = {}
+	for row in samples:
+		if row["observed"]:
+			sample_by.setdefault(row["seriesId"], []).append(row)
+	window_by = {row["seriesId"]: row for row in windows}
+	peak_by_key = {(row["seriesId"], int(row["componentIndex"])): row for row in peaks}
+	component_by_id = {}
+	for row in components:
+		component_by_id.setdefault(row["seriesId"], []).append(row)
 	charts = {}
 	def add(name: str, title: str, tables: tuple[str, ...], panel: str, selection: list[str], ykey: str = "oneSidedAmplitude") -> None:
 		curves = []
 		for sid in selection:
 			rows = spec_by.get(sid, [])
-			curves.append((sid, [(float(r["frequencyCyclesPerObservation"]), float(r[ykey])) for r in rows], ""))
+			item = by_id[sid]
+			label = f"{item['wp']} N{item['observationCount']}/L{item['fftLength']}"
+			if item["wp"] in ("WP2", "WP3", "WP6"):
+				label += f" {item['window'].replace('periodic_', '')}"
+			if item["wp"] == "WP6":
+				label += f" {item['method']}"
+			peak = peak_by_key.get((sid, 0))
+			if peak is not None and peak["resolvedPair"] is not None:
+				label += f" resolved={str(bool(peak['resolvedPair'])).lower()}"
+			component = next(iter(component_by_id.get(sid, [])), None)
+			if component is not None and component["outsideNeighborhoodFraction"] is not None:
+				label += f" outside={float(component['outsideNeighborhoodFraction']):.3g}"
+			curves.append((label, [(float(r["frequencyCyclesPerObservation"]), float(r[ykey])) for r in rows], ""))
 		text = svg_chart(title, tables, panel, curves)
 		(package / name).write_text(text, encoding="utf-8", newline="\n")
 		charts[name] = {"path": name, "sha256": sha256(text.encode()), "bytes": len(text.encode()), "sources": list(tables)}
@@ -686,10 +715,13 @@ def create_charts(package: Path, experiments: list[dict], spectra: list[dict], c
 	add("length_resolution.svg", "Observation length and frequency grid", CHART_SOURCES["length_resolution.svg"],
 		"frequency (cycles/observation); observed component amplitudes", resolution_series)
 	window_series = [x["seriesId"] for x in experiments if x["wp"] == "WP3" and x["label"].startswith("off-bin")]
-	window_curves = [(name.replace("periodic_", "periodic "),
-		[(i / 64, window_weight(name, i, 64)) for i in range(64)]) for name in WINDOWS]
-	response_curves = [(sid, [(float(r["frequencyCyclesPerObservation"]), float(r["oneSidedAmplitude"]))
-		for r in spec_by[sid]]) for sid in window_series]
+	window_curves = [(by_id[sid]["window"].replace("periodic_", "periodic ")
+		+ f"; CG={float(window_by[sid]['coherentGain']):.3f}, ENBW={float(window_by[sid]['enbwBins']):.3f}",
+		[(int(row["localIndex"]) / 64, float(row["windowWeight"])) for row in sample_by[sid]]) for sid in window_series]
+	response_curves = [(f"{by_id[sid]['window'].replace('periodic_', '')}; corrected peak="
+		+ f"{float(next(row for row in component_by_id[sid] if int(row['componentIndex']) == 0)['dominantAmplitude']):.3f}",
+		[(float(r["frequencyCyclesPerObservation"]), float(r["oneSidedAmplitude"])) for r in spec_by[sid]])
+		for sid in window_series]
 	chart = svg_two_panel_chart("Periodic window shapes and off-bin spectral responses",
 		CHART_SOURCES["window_shapes_responses.svg"],
 		("Window coefficients", "normalized observation index", window_curves),
@@ -704,20 +736,33 @@ def create_charts(package: Path, experiments: list[dict], spectra: list[dict], c
 	pad_series = [x["seriesId"] for x in experiments if x["wp"] == "WP4" and x["label"].startswith("offbin")]
 	add("zero_padding_observation_history.svg", "Zero-padding densifies FFT grid, not observation history", CHART_SOURCES["zero_padding_observation_history.svg"],
 		"frequency (cycles/observation); N=64 observed, L varies", pad_series)
-	origin_series = [x["seriesId"] for x in experiments if x["wp"] == "WP5" and x["label"].startswith("endpoint-impulse")]
-	add("window_origin_boundary.svg", "Window origin and endpoint disturbance", CHART_SOURCES["window_origin_boundary.svg"],
-		"frequency (cycles/observation); endpoint and origin vary", origin_series[:9])
+	origin_series = [x["seriesId"] for x in experiments if x["wp"] == "WP5" and x["label"].startswith("offbin")]
+	origin_waveforms = [(f"start {by_id[sid]['start']}; {by_id[sid]['window'].replace('periodic_', 'periodic ')}",
+		[(int(row["localIndex"]), float(row["rawInput"])) for row in sample_by[sid]]) for sid in origin_series]
+	origin_spectra = [(f"start {by_id[sid]['start']}; peak={float(peak_by_key[(sid, 0)]['nearestPeakFrequency']):.4f}",
+		[(float(row["frequencyCyclesPerObservation"]), float(row["oneSidedAmplitude"])) for row in spec_by[sid]])
+		for sid in origin_series]
+	chart = svg_two_panel_chart("Off-bin observation-window origin sensitivity",
+		CHART_SOURCES["window_origin_boundary.svg"],
+		("Measured local waveforms; absolute origin changes", "local observation index", origin_waveforms),
+		("Measured one-sided spectra; peak labels use peak_metrics", "frequency (cycles/observation)", origin_spectra))
+	(package / "window_origin_boundary.svg").write_text(chart, encoding="utf-8", newline="\n")
+	charts["window_origin_boundary.svg"] = {"path": "window_origin_boundary.svg", "sha256": sha256(chart.encode()),
+		"bytes": len(chart.encode()), "sources": list(CHART_SOURCES["window_origin_boundary.svg"])}
 	smooth_series = [x["seriesId"] for x in experiments if x["wp"] == "WP6" and x["label"].startswith("offbin")]
 	add("smoothing_taper_interaction.svg", "Trailing smoothing and taper interaction", CHART_SOURCES["smoothing_taper_interaction.svg"],
 		"frequency (cycles/observation); matched N=64 support", smooth_series)
 	boundary_ids = [x["seriesId"] for x in experiments if x["wp"] == "WP5" and x["kind"] == "impulse" and x["start"] == 0]
-	boundary_curves = [(by_id[sid]["window"].replace("periodic_", "periodic "),
-		[(float(row["localIndex"]), float(row["weightedValue"])) for row in samples
-		if row["seriesId"] == sid and row["observed"]]) for sid in boundary_ids]
+	boundary_curves = [(by_id[sid]["window"].replace("periodic_", "periodic ")
+		+ f"; final weight={float(window_by[sid]['lastWeight']):.4f}",
+		[(float(row["localIndex"]), float(row["weightedValue"])) for row in sample_by[sid]]) for sid in boundary_ids]
 	fixture_ids = [x["seriesId"] for x in experiments if x["wp"] == "WP7" and x["observationCount"] == 32 and x["start"] == 400]
-	fixture_curves = [(by_id[sid]["fixtureId"] + " " + by_id[sid]["window"].replace("periodic_", "periodic "),
-		[(float(row["coordinate"]), float(row["rawInput"])) for row in samples
-		if row["seriesId"] == sid and row["observed"]]) for sid in fixture_ids]
+	fixture_rows_by_series = {}
+	for row in fixture_rows:
+		fixture_rows_by_series.setdefault(row["seriesId"], []).append(row)
+	fixture_curves = [(by_id[sid]["fixtureId"] + " " + by_id[sid]["window"].replace("periodic_", "periodic ")
+		+ f"; source {fixture_rows_by_series[sid][0]['sourceFile']}",
+		[(float(row["coordinate"]), float(row["rawInput"])) for row in sample_by[sid]]) for sid in fixture_ids]
 	chart = svg_two_panel_chart("Endpoint disturbance weights and accepted fixture windows",
 		CHART_SOURCES["fixtures_endpoint_disturbance.svg"],
 		("Endpoint disturbance at latest coordinate (window start 0)", "local observation index", boundary_curves),
@@ -731,43 +776,110 @@ def create_charts(package: Path, experiments: list[dict], spectra: list[dict], c
 	return charts
 
 
-def generate_report(experiments: list[dict], validations: list[dict], components: list[dict], charts: dict) -> str:
+def generate_report(experiments: list[dict], validations: list[dict], components: list[dict],
+					peaks: list[dict], windows: list[dict], charts: dict) -> str:
 	counts = {wp: sum(item["wp"] == wp for item in experiments) for wp in (f"WP{i}" for i in range(1, 8))}
 	passed = sum(bool(row["passed"]) for row in validations)
 	failed = len(validations) - passed
-	leaks = [float(row["outsideNeighborhoodFraction"]) for row in components if row["outsideNeighborhoodFraction"] is not None]
+	by_id = {item["seriesId"]: item for item in experiments}
+	fixed = [row for row in components if by_id[row["seriesId"]]["wp"] == "WP1"
+		and "fixed-f0.06250000" in by_id[row["seriesId"]]["label"]]
+	fixed_max_frequency_error = max((float(row["absoluteFrequencyError"]) for row in fixed), default=0.0)
+	fixed_max_amplitude_error = max((abs(float(row["dominantAmplitudeError"])) for row in fixed
+		if row["dominantAmplitudeError"] is not None), default=0.0)
+	pair_rows = [row for row in peaks if by_id[row["seriesId"]]["wp"] == "WP1"
+		and by_id[row["seriesId"]]["kind"] == "two_tone" and int(row["componentIndex"]) == 0]
+	resolved_pairs = sum(bool(row["resolvedPair"]) for row in pair_rows)
+	half_bin = [row for row in components if by_id[row["seriesId"]]["wp"] == "WP2"
+		and "offset-0.5-phase-0.00000000" in by_id[row["seriesId"]]["label"]]
+	wp2_table = "\n".join(f"| {by_id[row['seriesId']]['window']} | {float(row['dominantAmplitude']):.6f} | {float(row['outsideNeighborhoodFraction']):.6f} |"
+		for row in half_bin)
+	pad = [row for row in peaks if by_id[row["seriesId"]]["wp"] == "WP4"
+		and by_id[row["seriesId"]]["label"].startswith("offbin") and int(row["componentIndex"]) == 0]
+	pad_table = "\n".join(f"| {by_id[row['seriesId']]['fftLength']} | {float(row['nearestPeakFrequency']):.8f} | {1/by_id[row['seriesId']]['observationCount']:.8f} | {1/by_id[row['seriesId']]['fftLength']:.8f} |"
+		for row in sorted(pad, key=lambda row: by_id[row["seriesId"]]["fftLength"]))
+	wp6 = [row for row in components if by_id[row["seriesId"]]["wp"] == "WP6"
+		and "offbin" in by_id[row["seriesId"]]["label"] and by_id[row["seriesId"]]["window"] == "rectangular"
+		and row["frequency"] != 0]
+	wp6_table = "\n".join(f"| {by_id[row['seriesId']]['method']} | {float(row['dominantAmplitude']):.6f} |"
+		for row in wp6)
+	fixture_rows = [row for row in peaks if int(row["componentIndex"]) == -1]
+	fixture_selected = [row for row in fixture_rows if by_id[row["seriesId"]]["observationCount"] == 32
+		and by_id[row["seriesId"]]["start"] == 400]
+	fixture_table = "\n".join(f"| {by_id[row['seriesId']]['fixtureId']} | {by_id[row['seriesId']]['window']} | {float(row['nearestPeakFrequency']):.6f} | {float(row['nearestPeakAmplitude']):.6f} |"
+		for row in fixture_selected)
+	boundary = [row for row in windows if by_id[row["seriesId"]]["wp"] == "WP5"
+		and by_id[row["seriesId"]]["kind"] == "impulse" and by_id[row["seriesId"]]["window"] == "periodic_hann"]
+	boundary_table = "\n".join(f"| {by_id[row['seriesId']]['start']} | {row['endpointDisturbanceLocalIndex']} | {float(row['endpointDisturbanceWeight']):.6f} | {float(row['endpointDisturbanceWeightedValue']):.6f} |"
+		for row in boundary)
+	stationary = [row for row in components if by_id[row["seriesId"]]["wp"] == "WP5"
+		and by_id[row["seriesId"]]["label"].startswith("stationary")]
+	max_stationary_phase_error = max((abs(float(row["wrappedPhaseError"])) for row in stationary
+		if row["wrappedPhaseError"] is not None), default=0.0)
+	chart_lines = "\n".join(f"- `{name}` — sources: {', '.join(record['sources'])}." for name, record in sorted(charts.items()))
 	return f'''# Aetherion FD3 — Scientific Report R1
 
 **Status:** FD3 candidate package for architectural review; this report is descriptive, not acceptance of FD3.
 **Frozen expectations:** `{EXPECTATIONS_REVISION}` (blob `{EXPECTATIONS_BLOB}`).
-**Execution:** 170 frozen weighted series; TensorSpace SpectralEstimator; no forecasting or real-market inputs.
+**Execution:** 170 frozen weighted series; actual TensorSpace `SpectralEstimator`; no forecasting or real-market inputs.
 
 ## Experiment inventory
 
 | Group | Series |
 |---|---:|
-	{''.join(f'| {wp} | {counts[wp]} |\n' for wp in counts)}| **Total** | **{len(experiments)}** |
+{''.join(f'| {wp} | {counts[wp]} |\n' for wp in counts)}| **Total** | **{len(experiments)}** |
 
-## Principal observations
+## Principal scientific findings
 
-The full result is recorded in the bound tables and charts. Measured component resolution is classified by the frozen two-local-maxima/3 dB valley criterion; bin spacing is reported separately from the classification. The zero-padding subset keeps N=64 observed samples and compares L=64, 128, and 256, so its denser FFT grid is not additional observation history. Rectangular, periodic Hann, and periodic Hamming results include independently measured coherent gain, mean-square gain, ENBW, weighted energy, and coherent-gain-corrected amplitude. Correction does not remove all off-bin estimation error. Window-position phase is compared after the expected origin rotation; boundary disturbance values are reported without forecasting interpretation.
+- **Frequency grid versus observed resolution:** the fixed physical `f=1/16` WP1 control remained at that frequency for N=32, 64, 128, and 256; the maximum measured frequency and amplitude errors were {fixed_max_frequency_error:.3g} and {fixed_max_amplitude_error:.3g}. The frozen two-peak/3 dB-valley criterion classified {resolved_pairs}/{len(pair_rows)} tested two-tone windows (including the selected 2/N close spacing) as resolved. These outcomes characterize the chosen amplitudes/windows, not a universal resolution limit.
+- **Off-bin leakage and taper:** for the N=64 half-bin, zero-phase tone, corrected dominant amplitudes and energy outside the fixed ±2/N neighborhood were:
 
-Descriptive energy outside the declared component neighborhoods ranged from {min(leaks, default=0.0):.6g} to {max(leaks, default=0.0):.6g}; this may include main-lobe spreading or adjacent-component energy and is not universally undesirable leakage. Individual outcomes are in `component_metrics.csv.gz` and `peak_metrics.csv.gz`.
+| Window | Corrected peak amplitude | Outside-neighborhood energy fraction |
+|---|---:|---:|
+{wp2_table}
 
-## Independent numerical validation
+  The neighborhood fraction includes main-lobe spreading; tapering also broadens the main lobe. Coherent-gain correction does not eliminate the off-bin amplitude error. Phase sensitivity across the declared offsets/phases is retained in `component_metrics.csv.gz`.
+- **Zero-padding:** with N=64 held fixed, the off-bin dominant peak was:
+
+| FFT length L | Detected peak frequency | Observation spacing 1/N | FFT grid spacing 1/L |
+|---:|---:|---:|---:|
+{pad_table}
+
+  The shared-frequency coefficients and weighted energy reconcile; the denser grid does not add observed history.
+- **Origin and endpoint:** for the stationary N=64 control, the maximum phase error after the expected origin rotation was {max_stationary_phase_error:.3g} radians. For the disturbance at coordinate 63 under periodic Hann:
+
+| Start | Disturbance local index | Weight | Weighted contribution |
+|---:|---:|---:|---:|
+{boundary_table}
+
+  The periodic Hann endpoint weight suppresses the latest sample; this is a finite-window effect, not a forecast conclusion.
+- **Trailing smoothing interaction:** for the off-bin N=64 control with the rectangular taper, corrected dominant amplitudes were:
+
+| Preprocessing | Corrected peak amplitude |
+|---|---:|
+{wp6_table}
+
+  The other taper/method combinations and DC/oscillatory partitions are reported separately. These values do not rank preprocessing methods.
+- **Accepted fixture demonstration:** selected L05/L06 N=32 windows at ordinal 400 have these descriptive non-DC maximum bins (no ideal component target is imposed):
+
+| Fixture | Window | Dominant non-DC frequency | Corrected amplitude |
+|---|---|---:|---:|
+{fixture_table}
+
+## Numerical validation
 
 - Mandatory checks: {len(validations)}; passed: {passed}; failed: {failed}.
-- Direct reference: independent O(L²) DFT against actual TensorSpace forward coefficients.
-- Weighted Parseval: one-sided raw spectral energy with denominator L against observed weighted time energy.
-- The complete check-by-check results and fixed pre-execution tolerances are in `numeric_validation.csv.gz`.
+- TensorSpace's raw complex coefficients were compared with an independent direct O(L²) DFT; negative frequencies are conjugate-derived for real signals only. The estimator's rectangular amplitude normalization was kept distinct from the final observation-window-sum correction.
+- Weighted Parseval uses raw (not coherent-gain-corrected) coefficients and denominator L; DC and oscillatory energy are separately retained.
+- The complete check inventory, tolerances frozen before execution, and independently recomputed statuses are in `numeric_validation.csv.gz`.
 
 ## Charts
 
-	{''.join(f'- `{name}` — sources: {", ".join(record["sources"])}.\n' for name, record in sorted(charts.items()))}
+{chart_lines}
 
 ## Limitations
 
-These deterministic controls and selected accepted L05/L06 rounded fixture windows do not support universal window recommendations, statistical inference, forecasting, extrapolation, market/investment conclusions, or signal reconstruction. Frequency-grid density is not physical resolution. Outcomes that are unfavorable to a window or smoothing method are descriptive results, not mathematical failures. Further development stops for architectural review.
+Results describe only the frozen deterministic controls and selected accepted, rounded L05/L06 fixture windows. Frequency-grid density is not physical resolution; the tested pair separations do not establish general resolving power. The energy outside declared neighborhoods is descriptive, not a universal leakage penalty. No result supports universal window selection, statistical inference, forecasting, extrapolation, market/investment conclusions, or signal reconstruction. Unfavorable taper/smoothing outcomes remain valid descriptive results. Stop for architectural review before FD3 acceptance or FD4.
 '''
 
 
@@ -829,7 +941,9 @@ def build_package(output: Path = OUTPUT_DIR, report_copy: Path = REPORT_COPY,
 	}
 	tables = [write_gzip_csv(output / name, TABLE_HEADERS[name], rows) for name, rows in table_rows.items()]
 	charts = create_charts(output, experiments, spectra, component_rows, peak_rows, sample_rows, window_rows, fixture_rows)
-	report = generate_report(experiments, validations, component_rows, charts)
+	report = generate_report(
+		experiments, validations, component_rows, peak_rows, window_rows, charts
+	)
 	report_bytes = report.encode("utf-8")
 	(output / "FD3_SCIENTIFIC_REPORT_R1.md").write_bytes(report_bytes)
 	report_copy.parent.mkdir(parents=True, exist_ok=True)
@@ -970,10 +1084,12 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 		raise ValueError("FD3 window metrics have missing or duplicate series keys")
 	expected_component_keys = {(item["seriesId"], str(index)) for item in expected_experiments
 		for index, _ in enumerate(item["frequencies"])}
+	expected_peak_keys = expected_component_keys | {(item["seriesId"], "-1") for item in expected_experiments
+		if item["kind"] == "fixture"}
 	if ({(row["seriesId"], row["componentIndex"]) for row in component_metrics} != expected_component_keys
 			or len(component_metrics) != len(expected_component_keys)
-			or {(row["seriesId"], row["componentIndex"]) for row in peak_metrics} != expected_component_keys
-			or len(peak_metrics) != len(expected_component_keys)):
+			or {(row["seriesId"], row["componentIndex"]) for row in peak_metrics} != expected_peak_keys
+			or len(peak_metrics) != len(expected_peak_keys)):
 		raise ValueError("FD3 component or peak metric keys differ from the frozen inventory")
 	validation_by_id = {row["checkId"]: row for row in metrics}
 	if len(validation_by_id) != len(metrics):
@@ -998,6 +1114,17 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 		spectrum_groups.setdefault(row["seriesId"], []).append(row)
 	if set(spectrum_groups) != set(keys):
 		raise ValueError("FD3 spectrum series inventory mismatch")
+	peak_by_key = {(row["seriesId"], row["componentIndex"]): row for row in peak_metrics}
+	for item in expected_experiments:
+		if item["kind"] == "fixture":
+			non_dc_rows = [row for row in spectrum_groups[item["seriesId"]] if int(row["binIndex"]) > 0]
+			maximum = max(non_dc_rows, key=lambda row: float(row["oneSidedAmplitude"]))
+			descriptive = peak_by_key[(item["seriesId"], "-1")]
+			if (float(descriptive["nearestPeakFrequency"]) != float(maximum["frequencyCyclesPerObservation"])
+					or float(descriptive["nearestPeakAmplitude"]) != float(maximum["oneSidedAmplitude"])
+					or descriptive["expectedFrequency"] != NULL
+					or descriptive["extremaStatus"] != "descriptive-non-dc-maximum; no analytical target"):
+				raise ValueError(f"FD3 descriptive fixture spectral peak mismatch: {item['seriesId']}")
 	sample_groups: dict[str, list[dict]] = {}
 	for row in samples:
 		sample_groups.setdefault(row["seriesId"], []).append(row)
