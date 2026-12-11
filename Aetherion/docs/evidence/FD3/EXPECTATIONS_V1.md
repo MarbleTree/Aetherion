@@ -2,7 +2,7 @@
 
 - **Version:** 1
 - **Status:** Frozen before FD3 numerical execution.
-- **Pre-execution correction:** The endpoint-disturbance windows use starts 0, 32, and 63 so the disturbance at coordinate 63 is respectively the final, interior, and first observed sample. This corrected text was committed before numerical execution; no FD3 outcome had been inspected.
+- **Pre-execution corrections:** The endpoint-disturbance windows use starts 0, 32, and 63 so the disturbance at coordinate 63 is respectively the final, interior, and first observed sample. Each fixture window also retains its four immediately preceding eligible source rows as warm-up provenance; Identity does not consume them. These clarifications were committed before numerical execution; no FD3 outcome had been inspected.
 - **Starting accepted-main revision:** `523952596609d9f7ed223d82f0f010be174b3877`.
 - **Working branch:** `draft/FD3`.
 - **Authorization:** Bounded deterministic synthetic finite-window characterization. Stop for architectural review after the candidate package. No forecasting, real-market data, production/UI/API/database changes, new TensorSpace Fourier API, or FD4 is authorized.
@@ -39,7 +39,7 @@ Use 5 input families, starts `s ∈ {0,32,63}`, and all 3 windows. The local obs
 
 **WP6 — smoothing interaction (36 series, N=64):** Use three inputs `T(5.25/64,0)`, `DC(1/16)`, and `TR(1/16)`, four preprocessing methods `{identity, trailing MA-2, trailing MA-3, trailing MA-5}`, and all three windows. For width m, compute `y[n]=(1/m)Σ(j=0..m−1)x[n−j]` using the analytical signal at preceding integer coordinates. Produce exactly n=0..63 for every method, with m−1 valid preceding input samples as warm-up; apply the window only after preprocessing. Keep DC and oscillatory energy separate; ratios may exceed one for a finite window.
 
-**WP7 — accepted fixtures (18 series):** For each of L05 and L06 use `(N,start ordinal) ∈ {(32,400),(32,432),(64,400)}` and each of the three windows; Identity only. Read actual eligible `Close` observations at ordinals `start..start+N−1`; retain source physical rows, dates, availability timestamps, provider revision, source and manifest identities/digests, CP2.4 accepted experiment/source identity, and input coordinates. Do not substitute ideal formulas for rounded fixture values. Do not use any preceding synthetic or fixture observation outside the accepted source.
+**WP7 — accepted fixtures (18 series):** For each of L05 and L06 use `(N,start ordinal) ∈ {(32,400),(32,432),(64,400)}` and each of the three windows; Identity only. Read actual eligible `Close` observations at ordinals `start..start+N−1`; retain source physical rows, dates, availability timestamps, provider revision, source and manifest identities/digests, CP2.4 accepted experiment/source identity, and input coordinates. Also retain ordinals `start−4..start−1` as actual eligible historical warm-up provenance (Identity consumes none). Do not substitute ideal formulas for rounded fixture values. Do not use any preceding synthetic or fixture observation outside the accepted source.
 
 ## 3. Preprocessing, windows, FFT and normalization
 
