@@ -11,7 +11,6 @@ import json
 import math
 import re
 import shutil
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,6 +77,10 @@ class FD2VerifierTests(unittest.TestCase):
 		return temporary, package
 
 	@staticmethod
+	def verify_unpinned(package: Path, report_copy: Path | None = None):
+		return analysis.verify_package(package, report_copy, expected_identity=None, expected_manifest_sha256=None)
+
+	@staticmethod
 	def write_manifest(package: Path, manifest: dict) -> None:
 		material = manifest["identityMaterial"]
 		identity = f"{analysis.IDENTITY_SCHEMA}:{analysis.sha256(analysis.canonical_json(material))}"
@@ -112,10 +115,27 @@ class FD2VerifierTests(unittest.TestCase):
 		result = analysis.verify_package(self.package, analysis.REPORT_COPY)
 		self.assertEqual(result["packageIntegrity"], "passed")
 		self.assertEqual(result["verificationMode"], "package-only; accepted prerequisites validated as recorded evidence, not rerun")
+		self.assertFalse(result["acceptedComplete"])
+		self.assertTrue(result["acceptedPackageIdentityPinned"])
+		self.assertTrue(result["acceptedManifestDigestPinned"])
 		self.assertTrue(result["repositoryReportCopyVerified"])
 		self.assertEqual(result["seriesCount"], 52)
 		self.assertEqual(result["fixtureCoordinateCount"], 120)
 		self.assertEqual(result["fixtureCoordinateRows"], 480)
+
+	def test_accepted_complete_pins_identity_manifest_and_exact_report(self) -> None:
+		result = analysis.verify_package(self.package, analysis.REPORT_COPY, accepted_complete=True)
+		self.assertEqual(result["verificationMode"], "accepted-complete")
+		self.assertTrue(result["acceptedComplete"])
+		self.assertTrue(result["acceptedReportPinned"])
+		with self.assertRaisesRegex(ValueError, "pinned accepted identity"):
+			analysis.verify_package(self.package, analysis.REPORT_COPY, accepted_complete=True, expected_identity="wrong")
+		with self.assertRaisesRegex(ValueError, "pinned accepted manifest digest"):
+			analysis.verify_package(self.package, analysis.REPORT_COPY, accepted_complete=True, expected_manifest_sha256="0" * 64)
+		with self.assertRaisesRegex(ValueError, "exact accepted report copy"):
+			analysis.verify_package(self.package, accepted_complete=True)
+		with self.assertRaisesRegex(ValueError, "exact accepted report copy"):
+			analysis.verify_package(self.package, self.package / "FD2_SCIENTIFIC_REPORT_R1.md", accepted_complete=True)
 
 	def test_root_phase_is_unavailable_and_measured_residual_is_retained(self) -> None:
 		with gzip.open(self.package / "response_metrics.csv.gz", "rt", encoding="utf-8", newline="") as stream:
@@ -132,8 +152,8 @@ class FD2VerifierTests(unittest.TestCase):
 			self.assertEqual(row["rootStatus"], "passed")
 
 	def test_historical_provenance_missing_empty_duplicate_and_invalid_associations_are_rejected(self) -> None:
-		revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=analysis.ROOT, check=True, capture_output=True, text=True).stdout.strip()
-		valid = analysis.implementation_provenance(revision)
+		valid = analysis.implementation_provenance(analysis.ACCEPTED_IMPLEMENTATION_REVISION)
+		valid["branch"] = "draft/FD2"
 		analysis.verify_implementation_provenance(valid)
 		cases = []
 		missing = copy.deepcopy(valid)
@@ -170,7 +190,7 @@ class FD2VerifierTests(unittest.TestCase):
 			with temporary:
 				self.rewrite_table(package, "response_metrics.csv.gz", mutate)
 				with self.assertRaisesRegex(ValueError, "analytical response primary-key"):
-					analysis.verify_package(package)
+					self.verify_unpinned(package)
 
 	def test_cp24_reference_error_is_recomputed_from_accepted_operands(self) -> None:
 		temporary, package = self.copy_case()
@@ -180,7 +200,7 @@ class FD2VerifierTests(unittest.TestCase):
 				row["cp24ReferenceAbsoluteError"] = "0.125"
 			self.rewrite_table(package, "response_metrics.csv.gz", mutate)
 			with self.assertRaisesRegex(ValueError, "CP2.4 reference association or independently recomputed operand error"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_cp24_reference_association_and_response_operands_are_recomputed(self) -> None:
 		for field, replacement, message in (
@@ -194,7 +214,7 @@ class FD2VerifierTests(unittest.TestCase):
 					row[field] = replacement
 				self.rewrite_table(package, "response_metrics.csv.gz", mutate)
 				with self.assertRaisesRegex(ValueError, message):
-					analysis.verify_package(package)
+					self.verify_unpinned(package)
 
 	def test_manifest_inventory_duplicate_and_missing_records_are_rejected(self) -> None:
 		for change in ("duplicate", "missing"):
@@ -208,7 +228,7 @@ class FD2VerifierTests(unittest.TestCase):
 					tables.pop()
 				self.write_manifest(package, manifest)
 				with self.assertRaisesRegex(ValueError, "table inventory"):
-					analysis.verify_package(package)
+					self.verify_unpinned(package)
 
 	def test_identity_material_tampering_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
@@ -218,19 +238,19 @@ class FD2VerifierTests(unittest.TestCase):
 			manifest["identityMaterial"]["candidateStatus"] = "accepted"
 			path.write_text(json.dumps(manifest), encoding="utf-8")
 			with self.assertRaisesRegex(ValueError, "identity material"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_missing_and_extra_artifacts_are_rejected(self) -> None:
 		temporary, package = self.copy_case()
 		with temporary:
 			(package / "matched_waveforms.svg").unlink()
 			with self.assertRaisesRegex(ValueError, "missing or extra"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 		temporary, package = self.copy_case()
 		with temporary:
 			(package / "unexpected.txt").write_text("extra", encoding="utf-8")
 			with self.assertRaisesRegex(ValueError, "missing or extra"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_raw_table_digest_mismatch_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
@@ -240,7 +260,7 @@ class FD2VerifierTests(unittest.TestCase):
 			raw[-1] ^= 0x01
 			path.write_bytes(raw)
 			with self.assertRaisesRegex((ValueError, OSError), "raw table digest"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_decoded_table_digest_mismatch_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
@@ -254,7 +274,7 @@ class FD2VerifierTests(unittest.TestCase):
 			table.update(sha256=analysis.sha256(raw), bytes=len(raw))
 			self.write_manifest(package, manifest)
 			with self.assertRaisesRegex(ValueError, "decoded table digest"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_malformed_table_header_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
@@ -269,7 +289,7 @@ class FD2VerifierTests(unittest.TestCase):
 			table.update(sha256=analysis.sha256(raw), bytes=len(raw), contentSha256=analysis.sha256(content), contentBytes=len(content))
 			self.write_manifest(package, manifest)
 			with self.assertRaisesRegex(ValueError, "schema/header"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_chart_source_association_mismatch_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
@@ -280,7 +300,7 @@ class FD2VerifierTests(unittest.TestCase):
 			chart["sources"] = ["fixture_coordinates.csv.gz"]
 			self.write_manifest(package, manifest)
 			with self.assertRaisesRegex(ValueError, "chart-source association"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_nonfinite_numeric_table_value_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
@@ -289,14 +309,14 @@ class FD2VerifierTests(unittest.TestCase):
 				rows[0]["outputValue"] = "NaN"
 			self.rewrite_table(package, "series_samples.csv.gz", mutate)
 			with self.assertRaisesRegex(ValueError, "non-finite"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_inconsistent_energy_acceptance_status_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
 		with temporary:
 			self.rewrite_table(package, "series_metrics.csv.gz", lambda rows: rows[0].update(acceptanceStatus="failed"))
 			with self.assertRaisesRegex(ValueError, "status is not independently derived"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_scientifically_failed_status_is_rejected_even_when_recorded_failed(self) -> None:
 		with self.assertRaisesRegex(ValueError, "independently recomputed energy check failed"):
@@ -316,7 +336,7 @@ class FD2VerifierTests(unittest.TestCase):
 			manifest["report"].update(sha256=analysis.sha256(report), bytes=len(report))
 			(package / "analysis_manifest.v1.json").write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
 			with self.assertRaisesRegex(ValueError, "summary does not independently reconcile"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_overflowed_manifest_json_number_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
@@ -327,7 +347,7 @@ class FD2VerifierTests(unittest.TestCase):
 			self.assertEqual(count, 1)
 			path.write_text(text, encoding="utf-8", newline="\n")
 			with self.assertRaisesRegex(ValueError, "non-finite or overflowed manifest number"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_unsafe_artifact_path_is_rejected(self) -> None:
 		for value in ("../outside.csv", "C:/outside.csv", "nested\\file.csv", "./normalized.csv", None):
@@ -338,11 +358,11 @@ class FD2VerifierTests(unittest.TestCase):
 		temporary, package = self.copy_case()
 		with temporary:
 			with self.assertRaisesRegex(ValueError, "exact repository report-copy path/bytes"):
-				analysis.verify_package(package, package / "FD2_SCIENTIFIC_REPORT_R1.md")
+				self.verify_unpinned(package, package / "FD2_SCIENTIFIC_REPORT_R1.md")
 			report = package / "FD2_SCIENTIFIC_REPORT_R1.md"
 			report.write_bytes(report.read_bytes() + b"tamper")
 			with self.assertRaisesRegex(ValueError, "package report copy digest"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_fixture_support_tampering_is_rejected(self) -> None:
 		temporary, package = self.copy_case()
@@ -351,7 +371,7 @@ class FD2VerifierTests(unittest.TestCase):
 				rows[0]["scheduledSessionOrdinal"] = "399"
 			self.rewrite_table(package, "fixture_coordinates.csv.gz", mutate)
 			with self.assertRaisesRegex(ValueError, "fixture coordinate primary-key"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 	def test_fixture_warmup_must_match_accepted_source_csv(self) -> None:
 		temporary, package = self.copy_case()
@@ -361,7 +381,7 @@ class FD2VerifierTests(unittest.TestCase):
 				row["warmupValues"] = "999999"
 			self.rewrite_table(package, "fixture_coordinates.csv.gz", mutate)
 			with self.assertRaisesRegex(ValueError, "warm-up provenance differs from accepted source CSV"):
-				analysis.verify_package(package)
+				self.verify_unpinned(package)
 
 
 if __name__ == "__main__":

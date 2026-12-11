@@ -78,6 +78,11 @@ ORIGINAL_REPORT_SHA256 = "bc4809187894b4493005de659226237f3920589304e9f2088a6d88
 ORIGINAL_REPORT_BYTES = 11675
 ORIGINAL_RESPONSE_TABLE_SHA256 = "01f85f01ad4f1a3a76a038622ba7b2f375e6cc32da2799f0ef49ad76f68ad6af"
 ORIGINAL_REPORT_PACKAGE_NAME = "FD2_SCIENTIFIC_REPORT_R1.md"
+ACCEPTED_ANALYSIS_IDENTITY = "aetherion.a2.fd2.smoothing-spectral-preservation.v1:11eb7799fc21c57e18baea25e9886d9c77f49704568df56fdf3fff2e1d038708"
+ACCEPTED_MANIFEST_SHA256 = "be580f67d8656acaa182823adc0c8992d8fc69888c88596e66bcad2c3608139b"
+ACCEPTED_REPORT_SHA256 = "8663f1417f75b7cf8f584eb6c9ac78b32e15ed42f22f5d5aa000a1aa185eb7a4"
+ACCEPTED_REPORT_BYTES = 13065
+ACCEPTED_IMPLEMENTATION_REVISION = "7fd5a8a67fa716a05dfb497628522f028be83743"
 RESPONSE_CORRECTION_FIELDS = {
 	"idealGainReal", "idealGainImaginary", "idealSignedRealGain", "signedResponseBranch", "idealAmplitude",
 	"idealPhaseRadians", "idealGroupDelaySamples", "responseAbsoluteError", "cp24Reference", "cp24ReferenceAbsoluteError",
@@ -1541,7 +1546,9 @@ def recompute_package_science(input_rows: list[dict], sample_rows: list[dict], s
 				raise ValueError(f"FD2 fixture trailing output differs from accepted source support: {fixture}/{ordinal}/{row['transformation']}")
 
 
-def verify_package(package: Path, report_copy: Path | None = None, expected_identity: str | None = None, expected_manifest_sha256: str | None = None) -> dict:
+def verify_package(package: Path, report_copy: Path | None = None, accepted_complete: bool = False,
+				   expected_identity: str | None = ACCEPTED_ANALYSIS_IDENTITY,
+				   expected_manifest_sha256: str | None = ACCEPTED_MANIFEST_SHA256) -> dict:
 	manifest_path = package / "analysis_manifest.v1.json"
 	raw_manifest = manifest_path.read_bytes()
 	manifest = json.loads(raw_manifest.decode("utf-8"), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"invalid JSON numeric constant {value}")))
@@ -1555,9 +1562,16 @@ def verify_package(package: Path, report_copy: Path | None = None, expected_iden
 	if identity != manifest.get("analysisIdentity") or material != {key: value for key, value in manifest.items() if key not in ("analysisIdentity", "identityMaterial", "report")}:
 		raise ValueError("FD2 duplicated manifest identity material does not reconcile")
 	if expected_identity is not None and expected_identity != identity:
-		raise ValueError("FD2 expected analysis identity mismatch")
+		raise ValueError("FD2 pinned accepted identity mismatch")
 	if expected_manifest_sha256 is not None and expected_manifest_sha256 != sha256(raw_manifest):
-		raise ValueError("FD2 expected manifest digest mismatch")
+		raise ValueError("FD2 pinned accepted manifest digest mismatch")
+	if accepted_complete:
+		if expected_identity != ACCEPTED_ANALYSIS_IDENTITY or expected_manifest_sha256 != ACCEPTED_MANIFEST_SHA256:
+			raise ValueError("FD2 accepted-complete verification requires pinned accepted identity and manifest digest")
+		if report_copy is None or report_copy.resolve() != REPORT_COPY.resolve():
+			raise ValueError("FD2 accepted-complete verification requires exact accepted report copy")
+	if material.get("implementation", {}).get("revision") != ACCEPTED_IMPLEMENTATION_REVISION:
+		raise ValueError("FD2 accepted implementation revision association mismatch")
 	if material.get("candidateStatus") != "candidate-awaiting-architectural-review" or material.get("correctsCandidate") != {
 		"analysisIdentity": ORIGINAL_ANALYSIS_IDENTITY, "manifestSha256": ORIGINAL_MANIFEST_SHA256,
 		"responseMetricsSha256": ORIGINAL_RESPONSE_TABLE_SHA256, "reportSha256": ORIGINAL_REPORT_SHA256,
@@ -1617,6 +1631,8 @@ def verify_package(package: Path, report_copy: Path | None = None, expected_iden
 	report_record = manifest.get("report", {})
 	if report_record.get("copyRelativePath") != REPORT_RELATIVE:
 		raise ValueError("FD2 report-copy path association mismatch")
+	if accepted_complete and (report_record.get("sha256") != ACCEPTED_REPORT_SHA256 or report_record.get("bytes") != ACCEPTED_REPORT_BYTES):
+		raise ValueError("FD2 accepted report digest or byte length differs from pinned evidence")
 	report_rel = safe_artifact_path(report_record.get("path", ""))
 	report = package / report_rel
 	report_bytes = report.read_bytes()
@@ -1629,6 +1645,8 @@ def verify_package(package: Path, report_copy: Path | None = None, expected_iden
 	text = report_bytes.decode("utf-8")
 	if identity not in text or "acceptance is not claimed" not in text:
 		raise ValueError("FD2 scientific report identity association or candidate status is missing")
+	if accepted_complete and (sha256(report_copy.read_bytes()) != ACCEPTED_REPORT_SHA256 or len(report_copy.read_bytes()) != ACCEPTED_REPORT_BYTES):
+		raise ValueError("FD2 accepted repository report copy differs from pinned bytes")
 	summary = material.get("analysisSummary", {})
 	metric_rows = table_data["series_metrics.csv.gz"]
 	response_rows = table_data["response_metrics.csv.gz"]
@@ -1673,7 +1691,11 @@ def verify_package(package: Path, report_copy: Path | None = None, expected_iden
 			"seriesCount": summary["seriesCount"], "fullSpectrumBins": len(table_data["complex_spectra.csv.gz"]),
 			"fixtureCoordinateCount": summary["fixtureCoordinateCount"], "fixtureCoordinateRows": len(table_data["fixture_coordinates.csv.gz"]), "responseRows": len(table_data["response_metrics.csv.gz"]),
 			"rootChecks": summary["rootChecks"], "reportAssociated": report_copy is not None,
-			"repositoryReportCopyVerified": report_copy is not None, "verificationMode": "package-only; accepted prerequisites validated as recorded evidence, not rerun"}
+			"repositoryReportCopyVerified": report_copy is not None, "acceptedComplete": accepted_complete,
+			"acceptedPackageIdentityPinned": expected_identity == ACCEPTED_ANALYSIS_IDENTITY,
+			"acceptedManifestDigestPinned": expected_manifest_sha256 == ACCEPTED_MANIFEST_SHA256,
+			"acceptedReportPinned": accepted_complete,
+			"verificationMode": "accepted-complete" if accepted_complete else "package-only; accepted prerequisites validated as recorded evidence, not rerun"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1686,15 +1708,16 @@ def main(argv: list[str] | None = None) -> int:
 	build.add_argument("--accepted-package", type=Path, default=CP24_DIR)
 	verify = sub.add_parser("verify")
 	verify.add_argument("--package", type=Path, default=OUTPUT_DIR)
+	verify.add_argument("--accepted-complete", action="store_true")
 	verify.add_argument("--report-copy", type=Path)
-	verify.add_argument("--expected-identity")
-	verify.add_argument("--expected-manifest-sha256")
+	verify.add_argument("--expected-identity", default=ACCEPTED_ANALYSIS_IDENTITY)
+	verify.add_argument("--expected-manifest-sha256", default=ACCEPTED_MANIFEST_SHA256)
 	args = parser.parse_args(argv)
 	try:
 		if args.command == "build":
 			result = build_package(args.output, args.report_copy, args.fixture_dir, args.accepted_package)
 		else:
-			result = verify_package(args.package, args.report_copy, args.expected_identity, args.expected_manifest_sha256)
+			result = verify_package(args.package, args.report_copy, args.accepted_complete, args.expected_identity, args.expected_manifest_sha256)
 		print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False))
 		return 0
 	except (OSError, ValueError, KeyError, TypeError, IndexError, json.JSONDecodeError, RuntimeError, subprocess.CalledProcessError) as error:
