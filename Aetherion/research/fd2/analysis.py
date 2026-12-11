@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[3]
 WORK = Path(__file__).resolve().parent
@@ -829,7 +829,8 @@ def build_package(output: Path, report_copy: Path, fixture_dir: Path, accepted_p
 
 def safe_artifact_path(value: str) -> Path:
 	candidate = PurePosixPath(value)
-	if candidate.is_absolute() or ".." in candidate.parts or "\\" in value or not candidate.parts or candidate.as_posix() != value:
+	windows_candidate = PureWindowsPath(value)
+	if candidate.is_absolute() or windows_candidate.is_absolute() or windows_candidate.drive or ".." in candidate.parts or "\\" in value or not candidate.parts or candidate.as_posix() != value:
 		raise ValueError(f"unsafe FD2 artifact path: {value}")
 	return Path(*candidate.parts)
 
