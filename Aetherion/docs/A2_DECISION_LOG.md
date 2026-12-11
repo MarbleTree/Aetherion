@@ -33,6 +33,7 @@
 - Accepted report copy: `Aetherion/docs/evidence/FD2/FD2_SCIENTIFIC_REPORT_R1_CORRECTED.md`; SHA-256 `8663f1417f75b7cf8f584eb6c9ac78b32e15ed42f22f5d5aa000a1aa185eb7a4`; 13,065 bytes. Historical implementation Git-object provenance is pinned to `7fd5a8a67fa716a05dfb497628522f028be83743`.
 - Accepted-complete mode requires the exact package identity, manifest digest, and report copy/path/digest/length. Package-only mode remains distinct and does not claim fresh prerequisite research. Frozen report/package content and its historical candidate wording are not altered.
 - Finalization gates pass: focused tests 29/29; package-only and accepted-complete verification; original-candidate preservation; historical implementation provenance; Release runner build with zero warnings/errors. The original and corrected scientific artifacts remain preserved and reconciled as recorded.
+- Final acceptance commit `7aa4cf8884b0c7e87df2da5da9aa06cd913912d7` was merged non-fast-forward and pushed to `main` as `5a3a4b9c025ff751aae291e3f55944186b31e217`. The 29-test suite, package-only verifier, accepted-complete verifier, source provenance and preservation checks passed again from merged `main`.
 - FD2 is accepted; no FD3 work is authorized without separate approval. No forecast, real-market, investment, or production inference is implied.
 
 ## Current A2.1.2.2a.3.0 disposition — CF1 accepted; CP2 condition satisfied
