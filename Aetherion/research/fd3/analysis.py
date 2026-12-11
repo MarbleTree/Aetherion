@@ -428,7 +428,7 @@ def calculate_results(experiments: list[dict], runner: dict) -> tuple[list[dict]
 			raise ValueError(f"TensorSpace/direct DFT bin inventory differs for {sid}")
 		coefficient_tol = 64 * eps * length * max(1.0, sum(abs(x) for x in item["fftInput"]))
 		amps = []
-		estimator_bins = {int(row["index"]): float(row["oneSidedAmplitude"]) for row in result["bins"]}
+		estimator_bins = {int(row["index"]): float(row["estimatorAmplitude"]) for row in result["bins"]}
 		for k, reference in enumerate(direct):
 			measured = tensor[k]
 			runner_bin = next(row for row in result["bins"] if int(row["index"]) == k)
