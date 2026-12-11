@@ -991,8 +991,8 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 	if set(validation_by_id) != expected_validation_ids:
 		raise ValueError("FD3 numerical validation checks are missing, extra, or duplicated")
 	actual_checks: dict[str, tuple[float, float, bool]] = {}
-	def expect_check(check_id: str, observed: float, tolerance: float) -> None:
-		actual_checks[check_id] = (observed, tolerance, observed <= tolerance)
+	def expect_check(check_id: str, observed: float, tolerance: float, passed: bool | None = None) -> None:
+		actual_checks[check_id] = (observed, tolerance, observed <= tolerance if passed is None else passed)
 	spectrum_groups: dict[str, list[dict]] = {}
 	for row in spectra:
 		spectrum_groups.setdefault(row["seriesId"], []).append(row)
@@ -1109,7 +1109,7 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 		if max_error > tolerance:
 			raise ValueError(f"FD3 zero-padding shared-frequency coefficients differ: {label}")
 		expect_check(f"WP4:{label}:padding-invariance", max_error, tolerance)
-	expect_check("inventory:series-count", float(len(expected_experiments)), 0.0)
+	expect_check("inventory:series-count", float(len(expected_experiments)), 0.0, len(expected_experiments) == 170)
 	for check_id, (observed, tolerance, passed) in actual_checks.items():
 		row = validation_by_id[check_id]
 		if (row["passed"] != ("true" if passed else "false")
