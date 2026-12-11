@@ -261,7 +261,7 @@ def make_runner_input(inputs: list[dict]) -> tuple[list[dict], list[dict], list[
 						else:
 							consumed.append({"coordinate": str(prior["ordinal"]), "value": prior["close"], "physicalSourceRow": prior["physicalSourceRow"], "dataAvailableAtUtc": prior["dataAvailableAtUtc"]})
 					else:
-						consumed.append(warmups[offset])
+						consumed.append(warmups[-(i - offset - 1) - 1])
 				sample_rows.append({"signalId": signal["signalId"], "sourceKind": signal["sourceKind"], "method": method,
 					"analysisIndex": i, "coordinate": coordinates[i], "inputValue": input_value, "outputValue": transformed[i],
 					"sourceFile": source.get("file"), "sourceCsvRow": point["physicalSourceRow"] if point else None,
