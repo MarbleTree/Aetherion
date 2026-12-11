@@ -59,8 +59,8 @@ Console.WriteLine(JsonSerializer.Serialize(new RunnerResult(
 
 sealed record RunnerInput(RunnerSeries[] Series);
 sealed record RunnerSeries(string SignalId, string Method, double[] Samples, string[] Coordinates, WarmupRecord[] Warmup);
-sealed record WarmupRecord(string Coordinate, double Value, int PhysicalSourceRow, string SessionDate,
-    string DataAvailableAtUtc, string ProviderRevisionId);
+sealed record WarmupRecord(string Coordinate, double Value, int? PhysicalSourceRow, string? SessionDate,
+    string? DataAvailableAtUtc, string? ProviderRevisionId);
 sealed record RunnerBin(int Index, double FrequencyCyclesPerSample, double DftReal, double DftImaginary,
     double OneSidedAmplitude);
 sealed record RunnerOutputSeries(string SignalId, string Method, double[] Samples, string[] Coordinates,

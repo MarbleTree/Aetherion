@@ -762,7 +762,9 @@ def build_package(output: Path, report_copy: Path, fixture_dir: Path, accepted_p
 	with tempfile.TemporaryDirectory(prefix="fd2-runner-") as temporary:
 		input_path = Path(temporary) / "input.json"
 		input_path.write_text(json.dumps({"series": prepared}, separators=(",", ":"), allow_nan=False), encoding="utf-8", newline="\n")
-		completed = subprocess.run(["dotnet", "run", "--no-build", "--configuration", "Release", "--project", str(runner_project), "--", "--input", str(input_path)], cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8")
+		completed = subprocess.run(["dotnet", "run", "--no-build", "--configuration", "Release", "--project", str(runner_project), "--", "--input", str(input_path)], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+		if completed.returncode != 0:
+			raise RuntimeError(f"TensorSpace FD2 runner failed ({completed.returncode}): {completed.stderr.strip()}")
 		runner = json.loads(completed.stdout)
 	if runner.get("implementation") != implementation["tensorSpaceApi"] or runner.get("backend") != implementation["fftBackend"] or runner.get("window") != "Rectangular" or len(runner.get("series", [])) != 52:
 		raise ValueError("TensorSpace FD2 runner identity or fixed series inventory differs")
