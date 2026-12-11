@@ -420,7 +420,7 @@ def calculate_results(experiments: list[dict], runner: dict) -> tuple[list[dict]
 	for item in experiments:
 		sid, n_count, length = item["seriesId"], item["observationCount"], item["fftLength"]
 		result = runner_by_id[sid]
-		if result["sampleCount"] != length or result["observationCount"] != n_count:
+		if result["fftLength"] != length or result["observationCount"] != n_count:
 			raise ValueError(f"TensorSpace dimensions disagree for {sid}")
 		tensor = {int(row["index"]): complex(float(row["dftReal"]), float(row["dftImaginary"])) for row in result["bins"]}
 		direct = direct_dft(item["fftInput"])
