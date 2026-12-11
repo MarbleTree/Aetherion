@@ -2,7 +2,7 @@
 
 - **Version:** 1
 - **Status:** Frozen before FD3 numerical execution.
-- **Pre-execution corrections:** The endpoint-disturbance windows use starts 0, 32, and 63 so the disturbance at coordinate 63 is respectively the final, interior, and first observed sample. Each fixture window also retains its four immediately preceding eligible source rows as warm-up provenance; Identity does not consume them. These clarifications were committed before numerical execution; no FD3 outcome had been inspected.
+- **Pre-execution corrections:** The endpoint-disturbance windows use starts 0, 32, and 63 so the disturbance at coordinate 63 is respectively the final, interior, and first observed sample. Each fixture window also retains its four immediately preceding eligible source rows as warm-up provenance; Identity does not consume them. Frequency coordinates and resolution use tolerance `4ε·max(1,k/L)`. These clarifications were committed before numerical execution; no FD3 outcome had been inspected.
 - **Starting accepted-main revision:** `523952596609d9f7ed223d82f0f010be174b3877`.
 - **Working branch:** `draft/FD3`.
 - **Authorization:** Bounded deterministic synthetic finite-window characterization. Stop for architectural review after the candidate package. No forecasting, real-market data, production/UI/API/database changes, new TensorSpace Fourier API, or FD4 is authorized.
@@ -72,7 +72,7 @@ Amplitude error is measured against each known input amplitude after the frozen 
 Freeze binary64 `ε=2^−52`. Before execution, fix these checks; do not widen them:
 
 1. Exactly 170 series with the per-WP counts and parameter keys above; unique keys, expected N/L/window/method/coordinate inventory, valid warm-up and fixture provenance, and no extra/missing artifacts.
-2. Every TensorSpace coefficient agrees with independent direct O(L²) DFT at tolerance `64 ε L max(1, Σ|z[n]|)`. Check all nonnegative bins, their frequency coordinates, and real-input conjugate symmetry for derived negative bins at the same bound.
+2. Every TensorSpace coefficient agrees with independent direct O(L²) DFT at tolerance `64 ε L max(1, Σ|z[n]|)`. Check all nonnegative bins and real-input conjugate symmetry for derived negative bins at the same bound. TensorSpace frequency coordinates `k/L` and reported resolution `1/L` agree within `4 ε max(1,k/L)`.
 3. Window samples agree with the exact frozen formulas within `4 ε`; independently reconcile CG, MSG, and ENBW to direct sums within `64 ε N max(1,|expected|)`. Check `ENBW_bins = N·MSG/(N·CG²)` within the same relative-scaled tolerance.
 4. One-sided amplitude agrees with direct normalization within `64 ε L max(1,Σ|z[n]|)/W`. Check DC/Nyquist factors separately; unavailable phase is null, not zero.
 5. Parseval weighted energy and one-sided/two-sided spectral partitions reconcile within `64 ε L max(1,Σz[n]²)`. Zero-padding preserves observation values, weighted energy, and raw coefficient evaluation at shared frequencies within the direct-DFT tolerance; it changes FFT grid spacing to `1/L` but never observation count or observation-based spacing.
