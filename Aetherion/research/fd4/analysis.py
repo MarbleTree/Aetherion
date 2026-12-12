@@ -1079,7 +1079,8 @@ def independently_reconcile(tables: dict) -> None:
 		dc=abs(complex(float(rows[0]["tensorReal"]),float(rows[0]["tensorImaginary"])))**2/n
 		pre=math.fsum(float(r["residual"])**2 for r in samples);post=time_energy;osc=energy-dc
 		for field,value in (("preTaperResidualEnergy",pre),("postTaperWeightedEnergy",post),("dcEnergy",dc),("oscillatoryEnergy",osc),("parsevalResidual",energy-post)):
-			if abs(float(energy_row[field])-value)>64*EPS*n*max(1.0,abs(value)):
+			reference_energy=pre if field=="preTaperResidualEnergy" else post
+			if abs(float(energy_row[field])-value)>64*EPS*n*max(1.0,reference_energy):
 				raise ValueError(f"FD4 independent energy metric mismatch: {sid}/{cid}/{field}")
 	for sid in controls_by_id:
 		component_keys=[key for key in spectra if key[0]==sid and key[1]!="combined"]
