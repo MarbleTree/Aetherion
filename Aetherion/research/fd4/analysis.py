@@ -792,7 +792,7 @@ def render_chart(name: str, tables: dict) -> bytes:
 			sid=f"A02-identity-{treatment}-rectangular"
 			rows=sorted((r for r in tables["spectra.csv.gz"] if r["seriesId"]==sid and r["componentId"]=="combined" and r["binIndex"]!="0"),key=lambda r:int(r["binIndex"]))
 			if rows: series.append((treatment,[(float(r["frequency"]),float(r["oneSidedAmplitude"])) for r in rows]))
-		fit_slopes=[r for r in tables["fit_metrics.csv.gz"] if r["seriesId"].startswith("A02-identity-") and r["componentId"]=="trend"]
+		fit_slopes=[r for r in tables["fit_metrics.csv.gz"] if r["seriesId"].startswith("A02-identity-") and r["componentId"]=="trend" and r["fittedSlope"] is not None]
 		subtitle=f"Window-fitted trend slopes: {', '.join(r['treatment']+' '+r['fittedSlope'] for r in fit_slopes)}."
 		xlabel="Frequency (cycles/observation)";ylabel="Measured amplitude; level/trend/periodic mixture"
 	elif name=="smoothing_mixed_components.svg":
