@@ -29,6 +29,28 @@ SUPPLEMENT_REPORT = ROOT / "Aetherion/docs/evidence/FD4/FD4_LONG_PERIOD_SUPPLEME
 PRIMARY_SCHEMA = "aetherion.a2.fd4.final-review-corrections.v1"
 SUPPLEMENT_SCHEMA = "aetherion.a2.fd4.long-period-final-review-corrections.v1"
 MANIFEST_NAME = "correction_manifest.v1.json"
+ACCEPTED_PRIMARY_IDENTITY = "aetherion.a2.fd4.final-review-corrections.v1:fad2367a1b85e1fff3a76ed016b1fe5776524cef64aa7096f29740eef804afa1"
+ACCEPTED_PRIMARY_MANIFEST_SHA256 = "e8db810cf7142c0e050a8906d1deaa1296d1bcd845bfc2ee65cb78bd4c2f7ab2"
+ACCEPTED_SUPPLEMENT_IDENTITY = "aetherion.a2.fd4.long-period-final-review-corrections.v1:2ba27eb30a2960ae4f3ec86b7745d89d8c8a9240cc9440b3beb914c37950711f"
+ACCEPTED_SUPPLEMENT_MANIFEST_SHA256 = "85ac91f31193038c1c0eadd05918f6fa17169ac240c228c2a1ce2988578ebb76"
+ACCEPTED_PRIMARY_REPORT_PATH = "Aetherion/docs/evidence/FD4/FD4_SCIENTIFIC_REPORT_R2_CORRECTED.md"
+ACCEPTED_PRIMARY_REPORT_SHA256 = "28a8c2bede4f0e8d4b476883ade0d7816fe87f271a2acf81f8681114fa5a866f"
+ACCEPTED_PRIMARY_REPORT_BYTES = 4194
+ACCEPTED_SUPPLEMENT_REPORT_PATH = "Aetherion/docs/evidence/FD4/FD4_LONG_PERIOD_SUPPLEMENT_R2_CORRECTED.md"
+ACCEPTED_SUPPLEMENT_REPORT_SHA256 = "07c0f4e17ac83433baf6e4bdba02e05eb083071a562b9a1bff970f5c8c82fad9"
+ACCEPTED_SUPPLEMENT_REPORT_BYTES = 5212
+ORIGINAL_PRIMARY_IDENTITY = "aetherion.a2.fd4.mixed-irregular-signal-analysis.v1:a3d8d5cb622612c831e856e5a2ffad3abb558143abaf0fed1d8cb07ac4343d6c"
+ORIGINAL_PRIMARY_MANIFEST_SHA256 = "885d2a82c8fac226ce6a5d189a4926eed3417a0db943dbf9541d4b1c367ab76c"
+ORIGINAL_SUPPLEMENT_IDENTITY = "aetherion.a2.fd4.long-period-supplement.v1:5e8ec4db95494c1c5ed96025369550c0372a6c8badb32372c6b523790547bb97"
+ORIGINAL_SUPPLEMENT_MANIFEST_SHA256 = "d501422b5ba266645f27516dedaccea3296b5db512ad50cfbe8e18c3c675ee6a"
+ORIGINAL_PRIMARY_REPORT_PATH = "Aetherion/docs/evidence/FD4/FD4_SCIENTIFIC_REPORT_R1.md"
+ORIGINAL_PRIMARY_REPORT_SHA256 = "e120f3c755c0d9b4e23b7da999c552d181ab6f33913d03184c67dac5bf5e35b7"
+ORIGINAL_PRIMARY_REPORT_BYTES = 5420
+ORIGINAL_SUPPLEMENT_REPORT_PATH = "Aetherion/docs/evidence/FD4/FD4_LONG_PERIOD_SUPPLEMENT_R1.md"
+ORIGINAL_SUPPLEMENT_REPORT_SHA256 = "de2c1de70d3a64ee3e1ca00502ad891297a7cd2ab39e765137219501d145c836"
+ORIGINAL_SUPPLEMENT_REPORT_BYTES = 3631
+HISTORICAL_PRIMARY_IMPLEMENTATION_REVISION = "1124ab1ae8defb2122c932de8160844f741a275d"
+HISTORICAL_CORRECTION_IMPLEMENTATION_REVISION = "9bcc5cc0948ad69ded16a7ac5a295924a720befc"
 
 SPECTRAL_AUDIT_HEADER = (
 	"seriesId", "componentId", "fftLength", "binIndex", "frequencyReference", "recordedFrequency",
@@ -100,7 +122,7 @@ def verify_protocol() -> dict:
 	return {"path": PROTOCOL_PATH, "revision": PROTOCOL_REVISION, "blob": blob, "sha256": analysis.sha256(content), "bytes": len(content)}
 
 
-def implementation_provenance(revision: str | None = None) -> dict:
+def implementation_provenance(revision: str | None = None, verify_working_tree: bool = True) -> dict:
 	if revision is None:
 		revision = str(_git("rev-parse", "HEAD")).strip()
 	files = (
@@ -114,9 +136,10 @@ def implementation_provenance(revision: str | None = None) -> dict:
 	records = {}
 	for relative in files:
 		committed = _git("show", f"{revision}:{relative}", text=False)
-		current = (ROOT / Path(*relative.split("/"))).read_bytes().replace(b"\r\n", b"\n")
-		if current != committed.replace(b"\r\n", b"\n"):
-			raise ValueError(f"FD4 final-review implementation differs from its historical Git object: {relative}")
+		if verify_working_tree:
+			current = (ROOT / Path(*relative.split("/"))).read_bytes().replace(b"\r\n", b"\n")
+			if current != committed.replace(b"\r\n", b"\n"):
+				raise ValueError(f"FD4 final-review implementation differs from its historical Git object: {relative}")
 		records[relative] = {"sha256": analysis.sha256(committed), "bytes": len(committed)}
 	subprocess.run(["git", "merge-base", "--is-ancestor", PROTOCOL_REVISION, revision], cwd=ROOT, capture_output=True, check=True)
 	return {"revision": revision, "files": records, "mode": "read-only derivation from recorded FD4 samples and spectra; no TensorSpace execution"}
@@ -424,11 +447,158 @@ def _source_record(source: Path, manifest_name: str, verify_result: dict) -> dic
 def verify_sources() -> dict:
 	primary = analysis.verify_package(PRIMARY_SOURCE)
 	supplement = analysis.verify_long_period_supplement(SUPPLEMENT_SOURCE)
-	if (primary["analysisIdentity"], primary["manifestSha256"]) != ("aetherion.a2.fd4.mixed-irregular-signal-analysis.v1:a3d8d5cb622612c831e856e5a2ffad3abb558143abaf0fed1d8cb07ac4343d6c", "885d2a82c8fac226ce6a5d189a4926eed3417a0db943dbf9541d4b1c367ab76c"):
+	if (primary["analysisIdentity"], primary["manifestSha256"]) != (ORIGINAL_PRIMARY_IDENTITY, ORIGINAL_PRIMARY_MANIFEST_SHA256):
 		raise ValueError("FD4 preserved primary source package pin mismatch")
-	if (supplement["analysisIdentity"], supplement["manifestSha256"]) != ("aetherion.a2.fd4.long-period-supplement.v1:5e8ec4db95494c1c5ed96025369550c0372a6c8badb32372c6b523790547bb97", "d501422b5ba266645f27516dedaccea3296b5db512ad50cfbe8e18c3c675ee6a"):
+	if (supplement["analysisIdentity"], supplement["manifestSha256"]) != (ORIGINAL_SUPPLEMENT_IDENTITY, ORIGINAL_SUPPLEMENT_MANIFEST_SHA256):
 		raise ValueError("FD4 preserved supplemental source package pin mismatch")
 	return {"primary": primary, "supplement": supplement}
+
+
+def _assert_manifest_pin(manifest: dict, raw_manifest: bytes, identity: str, manifest_sha256: str, label: str) -> None:
+	if manifest.get("analysisIdentity") != identity:
+		raise ValueError(f"FD4 accepted {label} identity mismatch")
+	if analysis.sha256(raw_manifest) != manifest_sha256:
+		raise ValueError(f"FD4 accepted {label} manifest digest mismatch")
+
+
+def _accepted_manifest(package: Path, identity: str, manifest_sha256: str, label: str) -> dict:
+	path = package / MANIFEST_NAME
+	raw = path.read_bytes()
+	manifest = json.loads(raw.decode("utf-8"), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"invalid JSON numeric constant {value}")))
+	if not isinstance(manifest, dict):
+		raise ValueError(f"FD4 accepted {label} manifest must be an object")
+	analysis.finite_tree(manifest)
+	_assert_manifest_pin(manifest, raw, identity, manifest_sha256, label)
+	return manifest
+
+
+def _require_exact_path(actual: Path | str | None, expected: Path, label: str) -> None:
+	if actual is None or Path(actual).resolve() != expected.resolve():
+		raise ValueError(f"FD4 accepted {label} requires the exact repository report path")
+
+
+def _verify_report_record(manifest: dict, package: Path, path: str, sha256: str, byte_count: int, label: str) -> bytes:
+	material = manifest.get("identityMaterial")
+	if not isinstance(material, dict):
+		raise ValueError(f"FD4 accepted {label} identity material is missing")
+	report = material.get("report")
+	expected = {"path": path, "sha256": sha256, "bytes": byte_count, "packageCopy": Path(path).name}
+	if report != expected:
+		raise ValueError(f"FD4 accepted {label} report record mismatch")
+	report_bytes = (package / report["packageCopy"]).read_bytes()
+	if (analysis.sha256(report_bytes), len(report_bytes)) != (sha256, byte_count):
+		raise ValueError(f"FD4 accepted {label} report digest or byte count mismatch")
+	return report_bytes
+
+
+def _require_accepted_pair(primary_identity: str, supplement_identity: str,
+						   primary_source_identity: str, primary_source_sha256: str,
+						   supplement_source_identity: str, supplement_source_sha256: str,
+						   supplement_base_identity: str, supplement_base_sha256: str) -> None:
+	actual = (primary_identity, supplement_identity, primary_source_identity, primary_source_sha256,
+			  supplement_source_identity, supplement_source_sha256, supplement_base_identity, supplement_base_sha256)
+	expected = (ACCEPTED_PRIMARY_IDENTITY, ACCEPTED_SUPPLEMENT_IDENTITY, ORIGINAL_PRIMARY_IDENTITY,
+			   ORIGINAL_PRIMARY_MANIFEST_SHA256, ORIGINAL_SUPPLEMENT_IDENTITY, ORIGINAL_SUPPLEMENT_MANIFEST_SHA256,
+			   ORIGINAL_PRIMARY_IDENTITY, ORIGINAL_PRIMARY_MANIFEST_SHA256)
+	if actual != expected:
+		raise ValueError("FD4 accepted primary/supplemental package pairing mismatch")
+
+
+def _verify_original_source_history(package: Path, identity: str, manifest_sha256: str, report_path: str,
+								report_sha256: str, report_bytes: int, label: str) -> dict:
+	manifest_path = package / ("analysis_manifest.v1.json" if package == PRIMARY_SOURCE else "supplement_manifest.v1.json")
+	raw = manifest_path.read_bytes()
+	manifest = json.loads(raw.decode("utf-8"), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"invalid JSON numeric constant {value}")))
+	analysis.finite_tree(manifest)
+	_assert_manifest_pin(manifest, raw, identity, manifest_sha256, label)
+	material = manifest.get("identityMaterial")
+	if not isinstance(material, dict) or material.get("implementationProvenance", {}).get("revision") != HISTORICAL_PRIMARY_IMPLEMENTATION_REVISION:
+		raise ValueError(f"FD4 historical {label} implementation revision mismatch")
+	report_data = _verify_report_record(manifest, package, report_path, report_sha256, report_bytes, label)
+	repository_report = ROOT / Path(*report_path.split("/"))
+	if repository_report.read_bytes() != report_data:
+		raise ValueError(f"FD4 historical {label} repository report association mismatch")
+	return {"analysisIdentity": identity, "manifestSha256": manifest_sha256,
+			"implementationRevision": HISTORICAL_PRIMARY_IMPLEMENTATION_REVISION,
+			"reportPath": report_path, "reportSha256": report_sha256, "reportBytes": report_bytes,
+			"packageIntegrity": "passed", "reportAssociated": True}
+
+
+def _validate_corrected_pair(primary_manifest: dict, supplement_manifest: dict) -> None:
+	primary_material = primary_manifest.get("identityMaterial")
+	supplement_material = supplement_manifest.get("identityMaterial")
+	if not isinstance(primary_material, dict) or not isinstance(supplement_material, dict):
+		raise ValueError("FD4 accepted primary/supplemental package pairing mismatch")
+	primary_source = primary_material.get("sourcePackage")
+	supplement_source = supplement_material.get("sourcePackage")
+	if not isinstance(primary_source, dict) or not isinstance(supplement_source, dict):
+		raise ValueError("FD4 accepted primary/supplemental package pairing mismatch")
+	_require_accepted_pair(
+		primary_manifest.get("analysisIdentity"), supplement_manifest.get("analysisIdentity"),
+		primary_source.get("analysisIdentity"), primary_source.get("manifestSha256"),
+		supplement_source.get("analysisIdentity"), supplement_source.get("manifestSha256"),
+		supplement_source.get("baseIdentity"), supplement_source.get("baseManifestSha256"),
+	)
+
+
+def verify_accepted(primary_package: Path = PRIMARY_OUTPUT, supplement_package: Path = SUPPLEMENT_OUTPUT,
+					accepted_complete: bool = False, primary_report_copy: Path | None = None,
+					supplement_report_copy: Path | None = None) -> dict:
+	primary_manifest = _accepted_manifest(primary_package, ACCEPTED_PRIMARY_IDENTITY, ACCEPTED_PRIMARY_MANIFEST_SHA256, "primary")
+	supplement_manifest = _accepted_manifest(supplement_package, ACCEPTED_SUPPLEMENT_IDENTITY, ACCEPTED_SUPPLEMENT_MANIFEST_SHA256, "supplement")
+	_validate_corrected_pair(primary_manifest, supplement_manifest)
+	primary_report_bytes = _verify_report_record(primary_manifest, primary_package, ACCEPTED_PRIMARY_REPORT_PATH,
+													 ACCEPTED_PRIMARY_REPORT_SHA256, ACCEPTED_PRIMARY_REPORT_BYTES, "primary")
+	supplement_report_bytes = _verify_report_record(supplement_manifest, supplement_package, ACCEPTED_SUPPLEMENT_REPORT_PATH,
+														 ACCEPTED_SUPPLEMENT_REPORT_SHA256, ACCEPTED_SUPPLEMENT_REPORT_BYTES, "supplement")
+	for manifest in (primary_manifest, supplement_manifest):
+		provenance = manifest.get("identityMaterial", {}).get("implementationProvenance")
+		if not isinstance(provenance, dict) or provenance.get("revision") != HISTORICAL_CORRECTION_IMPLEMENTATION_REVISION:
+			raise ValueError("FD4 accepted correction implementation revision mismatch")
+		expected_provenance = implementation_provenance(HISTORICAL_CORRECTION_IMPLEMENTATION_REVISION, verify_working_tree=False)
+		if provenance != expected_provenance:
+			raise ValueError("FD4 accepted correction historical Git-object provenance mismatch")
+	if accepted_complete:
+		primary_report_copy = primary_report_copy or PRIMARY_REPORT
+		supplement_report_copy = supplement_report_copy or SUPPLEMENT_REPORT
+		_require_exact_path(primary_report_copy, PRIMARY_REPORT, "primary")
+		_require_exact_path(supplement_report_copy, SUPPLEMENT_REPORT, "supplement")
+		if primary_report_copy.read_bytes() != primary_report_bytes or supplement_report_copy.read_bytes() != supplement_report_bytes:
+			raise ValueError("FD4 accepted-complete exact repository report bytes mismatch")
+	elif primary_report_copy is not None or supplement_report_copy is not None:
+		raise ValueError("FD4 package-only verification does not take repository report copies")
+
+	sources = verify_sources()
+	original_primary = _verify_original_source_history(
+		PRIMARY_SOURCE, ORIGINAL_PRIMARY_IDENTITY, ORIGINAL_PRIMARY_MANIFEST_SHA256,
+		ORIGINAL_PRIMARY_REPORT_PATH, ORIGINAL_PRIMARY_REPORT_SHA256, ORIGINAL_PRIMARY_REPORT_BYTES, "primary source",
+	)
+	original_supplement = _verify_original_source_history(
+		SUPPLEMENT_SOURCE, ORIGINAL_SUPPLEMENT_IDENTITY, ORIGINAL_SUPPLEMENT_MANIFEST_SHA256,
+		ORIGINAL_SUPPLEMENT_REPORT_PATH, ORIGINAL_SUPPLEMENT_REPORT_SHA256, ORIGINAL_SUPPLEMENT_REPORT_BYTES, "supplement source",
+	)
+	primary = verify_overlay(primary_package, report_copy=primary_report_copy,
+							 verify_repository_report=accepted_complete, verified_sources=sources)
+	supplement = verify_overlay(supplement_package, True, report_copy=supplement_report_copy,
+								 verify_repository_report=accepted_complete, verified_sources=sources)
+	if (primary["analysisIdentity"], primary["manifestSha256"]) != (ACCEPTED_PRIMARY_IDENTITY, ACCEPTED_PRIMARY_MANIFEST_SHA256):
+		raise ValueError("FD4 accepted primary verification result pin mismatch")
+	if (supplement["analysisIdentity"], supplement["manifestSha256"]) != (ACCEPTED_SUPPLEMENT_IDENTITY, ACCEPTED_SUPPLEMENT_MANIFEST_SHA256):
+		raise ValueError("FD4 accepted supplement verification result pin mismatch")
+	return {
+		"accepted": True,
+		"acceptedComplete": accepted_complete,
+		"verificationMode": "accepted-complete" if accepted_complete else "package-only",
+		"candidateStatusFieldsPreserved": True,
+		"primary": primary,
+		"supplement": supplement,
+		"originalPrimary": original_primary,
+		"originalSupplement": original_supplement,
+		"originalEvidencePreserved": True,
+		"historicalPrimaryImplementationRevision": HISTORICAL_PRIMARY_IMPLEMENTATION_REVISION,
+		"historicalCorrectionImplementationRevision": HISTORICAL_CORRECTION_IMPLEMENTATION_REVISION,
+		"prerequisiteVerification": "FD1/FD2/CP2.4 accepted pins verified as recorded evidence without rerunning; accepted FD3 packages freshly verified as prerequisites",
+	}
 
 
 def _svg_target_comparison(title: str, groups: list[tuple[str, list[tuple[str, float | None]]]]) -> bytes:
@@ -683,8 +853,9 @@ def _verify_overlay_artifacts(package: Path, supplement: bool, material: dict) -
 	return {"expectedDerived": expected_derived, "tableMap": table_map}
 
 
-def verify_overlay(package: Path, supplement: bool = False, report_copy: Path | None = None) -> dict:
-	verified = verify_sources()
+def verify_overlay(package: Path, supplement: bool = False, report_copy: Path | None = None,
+				   verify_repository_report: bool = True, verified_sources: dict | None = None) -> dict:
+	verified = verified_sources or verify_sources()
 	source_result = verified["supplement" if supplement else "primary"]
 	source_dir, _, default_report, schema, source_manifest_name, _, configs, changed_chart = _package_contract(supplement)
 	manifest_path = package / MANIFEST_NAME
@@ -695,7 +866,9 @@ def verify_overlay(package: Path, supplement: bool = False, report_copy: Path | 
 	if material.get("analysisIdentitySchema") != schema or material.get("candidateStatus") != "corrected-candidate-awaiting-architectural-review":
 		raise ValueError("FD4 corrected candidate/schema association mismatch")
 	if material.get("frozenCorrectionExpectations") != verify_protocol(): raise ValueError("FD4 corrected frozen protocol association mismatch")
-	if material.get("implementationProvenance") != implementation_provenance(material["implementationProvenance"]["revision"]):
+	if material.get("implementationProvenance", {}).get("revision") != HISTORICAL_CORRECTION_IMPLEMENTATION_REVISION:
+		raise ValueError("FD4 corrected historical implementation revision mismatch")
+	if material.get("implementationProvenance") != implementation_provenance(material["implementationProvenance"]["revision"], verify_working_tree=False):
 		raise ValueError("FD4 corrected historical implementation association mismatch")
 	source = _source_record(source_dir, source_manifest_name, source_result)
 	if supplement:
@@ -730,10 +903,18 @@ def verify_overlay(package: Path, supplement: bool = False, report_copy: Path | 
 	report = material.get("report")
 	if not isinstance(report, dict) or set(report) != {"path", "sha256", "bytes", "packageCopy"} or Path(report["packageCopy"]).name != report["packageCopy"]:
 		raise ValueError("FD4 corrected report record malformed")
+	expected_report_path = str(default_report.relative_to(ROOT)).replace("\\", "/")
+	if report["path"] != expected_report_path:
+		raise ValueError("FD4 corrected report path differs from its fixed package association")
 	report_bytes = (package / report["packageCopy"]).read_bytes()
-	associated = report_copy or default_report
-	if associated.resolve() != (ROOT / Path(*report["path"].split("/"))).resolve() or associated.read_bytes() != report_bytes or analysis.sha256(report_bytes) != report["sha256"] or len(report_bytes) != report["bytes"]:
+	if analysis.sha256(report_bytes) != report["sha256"] or len(report_bytes) != report["bytes"]:
 		raise ValueError("FD4 corrected exact report association mismatch")
+	if verify_repository_report:
+		associated = report_copy or default_report
+		if associated.resolve() != default_report.resolve() or associated.read_bytes() != report_bytes:
+			raise ValueError("FD4 corrected exact report association mismatch")
+	elif report_copy is not None:
+		raise ValueError("FD4 package-only verification must not accept a repository report copy")
 	expected_files = set(analysis.TABLE_HEADERS) | {"spectral_reference_audit.csv.gz", "refined_component_metrics.csv.gz", "refined_peak_metrics.csv.gz"} | set(chart_sources) | {MANIFEST_NAME, report["packageCopy"]}
 	actual_files = {path.name for path in package.iterdir() if path.is_file()}
 	if any(path.is_dir() for path in package.iterdir()) or actual_files != expected_files:
@@ -741,7 +922,7 @@ def verify_overlay(package: Path, supplement: bool = False, report_copy: Path | 
 	stats = material["inventory"]
 	if stats != {"configurationCount": len(configs), "tensorSpaceEvaluationCount": source_result["tensorSpaceForwardEvaluationCount"], "spectralAuditRowCount": len(artifacts["expectedDerived"]["spectral_reference_audit.csv.gz"]), "spectralAuditPassedCount": sum(row["passed"] for row in artifacts["expectedDerived"]["spectral_reference_audit.csv.gz"]), "componentRecordCount": len(artifacts["expectedDerived"]["refined_component_metrics.csv.gz"]), "peakRecordCount": len(artifacts["expectedDerived"]["refined_peak_metrics.csv.gz"])}:
 		raise ValueError("FD4 corrected exact inventory mismatch")
-	return {"packageIntegrity": "passed", "analysisIdentity": manifest["analysisIdentity"], "manifestSha256": analysis.sha256(manifest_path.read_bytes()), "configurationCount": stats["configurationCount"], "tensorSpaceEvaluationCount": stats["tensorSpaceEvaluationCount"], "spectralAuditRowCount": stats["spectralAuditRowCount"], "spectralAuditPassedCount": stats["spectralAuditPassedCount"], "componentRecordCount": stats["componentRecordCount"], "peakRecordCount": stats["peakRecordCount"], "chartCount": len(chart_records), "reportAssociated": True}
+	return {"packageIntegrity": "passed", "analysisIdentity": manifest["analysisIdentity"], "manifestSha256": analysis.sha256(manifest_path.read_bytes()), "configurationCount": stats["configurationCount"], "tensorSpaceEvaluationCount": stats["tensorSpaceEvaluationCount"], "spectralAuditRowCount": stats["spectralAuditRowCount"], "spectralAuditPassedCount": stats["spectralAuditPassedCount"], "componentRecordCount": stats["componentRecordCount"], "peakRecordCount": stats["peakRecordCount"], "chartCount": len(chart_records), "reportAssociated": verify_repository_report}
 
 
 def verify() -> dict:
@@ -752,9 +933,21 @@ def main(argv: list[str] | None = None) -> int:
 	parser = argparse.ArgumentParser(description=__doc__); sub = parser.add_subparsers(dest="command", required=True)
 	sub.add_parser("build"); check = sub.add_parser("verify")
 	check.add_argument("--primary", type=Path, default=PRIMARY_OUTPUT); check.add_argument("--supplement", type=Path, default=SUPPLEMENT_OUTPUT)
+	accepted = sub.add_parser("verify-accepted")
+	accepted.add_argument("--primary-package", type=Path, default=PRIMARY_OUTPUT)
+	accepted.add_argument("--supplement-package", type=Path, default=SUPPLEMENT_OUTPUT)
+	accepted.add_argument("--accepted-complete", action="store_true")
+	accepted.add_argument("--primary-report-copy", type=Path)
+	accepted.add_argument("--supplement-report-copy", type=Path)
 	args = parser.parse_args(argv)
 	try:
-		result = build() if args.command == "build" else {"primary": verify_overlay(args.primary), "supplement": verify_overlay(args.supplement, True)}
+		if args.command == "build":
+			result = build()
+		elif args.command == "verify":
+			result = {"primary": verify_overlay(args.primary), "supplement": verify_overlay(args.supplement, True)}
+		else:
+			result = verify_accepted(args.primary_package, args.supplement_package, args.accepted_complete,
+									 args.primary_report_copy, args.supplement_report_copy)
 		print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)); return 0
 	except (OSError, ValueError, KeyError, TypeError, IndexError, json.JSONDecodeError, subprocess.CalledProcessError) as error:
 		print(f"FD4 final-review correction failed: {error}", file=sys.stderr); return 1

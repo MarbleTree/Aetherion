@@ -313,6 +313,39 @@ class FD4FinalReviewDefinitionTests(unittest.TestCase):
 		self.assertEqual(row["contaminationRatioAvailability"],"target_coefficient_unresolved")
 
 
+class FD4AcceptanceContractTests(unittest.TestCase):
+	def test_accepted_primary_identity_pin_rejects_wrong_identity(self) -> None:
+		with self.assertRaisesRegex(ValueError, "accepted primary identity mismatch"):
+			final_review._assert_manifest_pin({"analysisIdentity": "unaccepted"}, b"manifest",
+				final_review.ACCEPTED_PRIMARY_IDENTITY, final_review.ACCEPTED_PRIMARY_MANIFEST_SHA256, "primary")
+
+	def test_accepted_primary_manifest_pin_rejects_wrong_digest(self) -> None:
+		with self.assertRaisesRegex(ValueError, "accepted primary manifest digest mismatch"):
+			final_review._assert_manifest_pin({"analysisIdentity": final_review.ACCEPTED_PRIMARY_IDENTITY}, b"changed",
+				final_review.ACCEPTED_PRIMARY_IDENTITY, final_review.ACCEPTED_PRIMARY_MANIFEST_SHA256, "primary")
+
+	def test_accepted_complete_report_requires_exact_approved_path(self) -> None:
+		with self.assertRaisesRegex(ValueError, "requires the exact repository report path"):
+			final_review._require_exact_path(final_review.SUPPLEMENT_REPORT, final_review.PRIMARY_REPORT, "primary")
+
+	def test_accepted_primary_and_supplemental_pairing_rejects_swapped_packages(self) -> None:
+		with self.assertRaisesRegex(ValueError, "primary/supplemental package pairing mismatch"):
+			final_review._require_accepted_pair(
+				final_review.ACCEPTED_SUPPLEMENT_IDENTITY, final_review.ACCEPTED_PRIMARY_IDENTITY,
+				final_review.ORIGINAL_PRIMARY_IDENTITY, final_review.ORIGINAL_PRIMARY_MANIFEST_SHA256,
+				final_review.ORIGINAL_SUPPLEMENT_IDENTITY, final_review.ORIGINAL_SUPPLEMENT_MANIFEST_SHA256,
+				final_review.ORIGINAL_PRIMARY_IDENTITY, final_review.ORIGINAL_PRIMARY_MANIFEST_SHA256,
+			)
+
+	def test_accepted_primary_and_supplemental_pairing_accepts_pinned_base(self) -> None:
+		final_review._require_accepted_pair(
+			final_review.ACCEPTED_PRIMARY_IDENTITY, final_review.ACCEPTED_SUPPLEMENT_IDENTITY,
+			final_review.ORIGINAL_PRIMARY_IDENTITY, final_review.ORIGINAL_PRIMARY_MANIFEST_SHA256,
+			final_review.ORIGINAL_SUPPLEMENT_IDENTITY, final_review.ORIGINAL_SUPPLEMENT_MANIFEST_SHA256,
+			final_review.ORIGINAL_PRIMARY_IDENTITY, final_review.ORIGINAL_PRIMARY_MANIFEST_SHA256,
+		)
+
+
 class FD4FinalReviewNegativeTests(unittest.TestCase):
 	@classmethod
 	def setUpClass(cls) -> None:

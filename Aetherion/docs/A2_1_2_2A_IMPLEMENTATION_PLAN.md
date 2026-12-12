@@ -328,3 +328,9 @@ F1–F4 were implemented in separate corrected R1, identity `aetherion.a2.long-h
 ### Final acceptance
 
 Architectural approval at reviewed revision `690334ce2496944ec78475d5671bd14e867b22ec` designates R1 as the accepted package. Its identity, manifest SHA-256, 10,003-byte report SHA-256 and exact report-copy path are pinned in the standalone verifier. Package-only and pinned accepted-complete verification pass; 21 focused tests pass. Acceptance-related source changes do not invalidate historical implementation provenance. The accepted branch was merged into `main` at no-fast-forward merge commit `356cb74`. CP2.4 completes the current synthetic time-domain characterization stage; no further milestone or frequency-domain implementation is authorized without separate approval.
+
+## FD4 — Mixed and irregular signal analysis (accepted and complete)
+
+FD4 was separately authorized after CP2.4 and is accepted at reviewed revision `787c9efd76e29f8f097daa8ca0c53bcdd45e6f17`. The corrected primary and long-period evidence packages are pinned in the A2 roadmap and decision log. Acceptance reconciles 168 primary/eight supplemental configurations, 1,127 recorded TensorSpace forward evaluations, 224,128 original numerical checks, 1,127 spectral-reference audits, 455 refined component records, and 971 refined peak records. F1–F5 were resolved without new experimental execution; the original R1 evidence remains unchanged.
+
+FD4 establishes descriptive finite-window behavior, not an automatic preprocessing choice or real-market inference. The open FD5 architectural question is how selection/reconstruction should distinguish the smoothed signal, untapered residual, tapered residual, and reconstruction of the original signal. FD4 acceptance does not authorize FD5 implementation or new experiments; a separate architectural decision and frozen protocol are required.
