@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="620" viewBox="0 0 1080 620">
+<title>smoothing mixed components</title>
+<text x="100" y="38" font-size="23">smoothing mixed components</text>
+<text x="100" y="65" font-size="12">Descriptive outcomes; components and combined signals are overlaid, not stacked. identity causal component range 2.3522. trailing_ma2 causal component range 2.1763. trailing_ma3 causal component range 1.8929. trailing_ma5 causal component range 1.1357.</text>
+<line x1="100" y1="525" x2="1045" y2="525" stroke="#222"/>
+<line x1="100" y1="100" x2="100" y2="525" stroke="#222"/>
+<line x1="100.00" y1="100" x2="100.00" y2="525" stroke="#dddddd"/>
+<text x="82.00" y="547" font-size="11">1</text>
+<line x1="100" y1="525.00" x2="1045" y2="525.00" stroke="#dddddd"/>
+<text x="35" y="529.00" font-size="11">0.4962</text>
+<line x1="336.25" y1="100" x2="336.25" y2="525" stroke="#dddddd"/>
+<text x="318.25" y="547" font-size="11">2</text>
+<line x1="100" y1="418.75" x2="1045" y2="418.75" stroke="#dddddd"/>
+<text x="35" y="422.75" font-size="11">0.6743</text>
+<line x1="572.50" y1="100" x2="572.50" y2="525" stroke="#dddddd"/>
+<text x="554.50" y="547" font-size="11">3</text>
+<line x1="100" y1="312.50" x2="1045" y2="312.50" stroke="#dddddd"/>
+<text x="35" y="316.50" font-size="11">0.8523</text>
+<line x1="808.75" y1="100" x2="808.75" y2="525" stroke="#dddddd"/>
+<text x="790.75" y="547" font-size="11">4</text>
+<line x1="100" y1="206.25" x2="1045" y2="206.25" stroke="#dddddd"/>
+<text x="35" y="210.25" font-size="11">1.03</text>
+<line x1="1045.00" y1="100" x2="1045.00" y2="525" stroke="#dddddd"/>
+<text x="1027.00" y="547" font-size="11">5</text>
+<line x1="100" y1="100.00" x2="1045" y2="100.00" stroke="#dddddd"/>
+<text x="35" y="104.00" font-size="11">1.209</text>
+<text x="380.0" y="595" font-size="14">Causal smoothing method width (observations)</text>
+<text x="15" y="310.0" font-size="14" transform="rotate(-90 15 310.0)">Coherent-gain-corrected detected amplitude</text>
+<circle cx="100.00" cy="129.31" r="5" fill="#32688e"/>
+<line x1="810" y1="84" x2="830" y2="84" stroke="#32688e" stroke-width="2"/>
+<text x="836" y="88" font-size="11">identity</text>
+<circle cx="336.25" cy="182.69" r="5" fill="#e07a5f"/>
+<line x1="810" y1="101" x2="830" y2="101" stroke="#e07a5f" stroke-width="2"/>
+<text x="836" y="105" font-size="11">trailing_ma2</text>
+<circle cx="572.50" cy="268.10" r="5" fill="#3d9970"/>
+<line x1="810" y1="118" x2="830" y2="118" stroke="#3d9970" stroke-width="2"/>
+<text x="836" y="122" font-size="11">trailing_ma3</text>
+<circle cx="1045.00" cy="495.69" r="5" fill="#735da5"/>
+<line x1="810" y1="135" x2="830" y2="135" stroke="#735da5" stroke-width="2"/>
+<text x="836" y="139" font-size="11">trailing_ma5</text>
+</svg>
