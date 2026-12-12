@@ -1,0 +1,109 @@
+# Aetherion FD5.0 — Implementation Plan and Approval Gates
+
+**Status: FD5.0 documentation proposal; architectural review pending.** No numerical or software implementation is authorized. This plan records a candidate sequence only. Every FD5.1–FD5.5 step needs its own explicit authorization after its relevant review and protocol freeze.
+
+## 1. Milestone sequence and stop gates
+
+| Milestone | Proposed scope | Required evidence / gate | Authorization state |
+|---|---|---|---|
+| **FD5.0 — Architecture and protocol** | Representation domains, selection/reconstruction contracts, metrics, bounded inventory, dependencies, adversarial cases and provenance rules. | Four proposed documents; roadmap/decision/migration entries; consistency and Git-diff checks; reviewed documentation commit. Protocol remains draft until architectural approval and a separate explicit freeze. | Design preparation authorized. No experiment or implementation. |
+| **FD5.1 — Mathematical reconstruction controls** | After separate authorization, validate DFT/IDFT normalization and full/selected reconstruction on frozen mathematical controls, direct reference, conjugate pairing, endpoint and energy accounting. | Frozen expectations V1; exact known-answer tolerances; accepted prerequisites pinned; direct reference and independent verifier; exact package/report association. Stop for architectural review. | Not authorized. |
+| **FD5.2 — Frequency component selection** | After separate authorization, evaluate deterministic CS0–CS4 eligibility, ties, energy accounting, zero-energy and insufficient-component behavior on the approved controls. | Frozen selection definitions and exact inventory; selection verifier independently recomputes keys/order/energy/status; CS4 restricted to synthetic controls. Stop for architectural review. | Not authorized. |
+| **FD5.3 — Preprocessing and reconstruction** | After separate authorization, compare `P/S/D/R/W` and RT1–RT4 across approved causal transforms, level/trend removal and tapers; compare RM1/RM2/RM3 only where supported. | Frozen matched support/domain cohorts, warm-up, taper convention, restoration semantics, conditioning policy and no-inverse-windowing rule; independent numeric audits. Stop for architectural review. | Not authorized. |
+| **FD5.4 — Dynamic fidelity and endpoints** | After separate authorization, execute approved first/second-difference, turning-point, endpoint, window-length and endpoint-shift comparisons. | Frozen metric/flat/tie/turn-matching rules and support availability; independent metric verifier; no predictive interpretation. Stop for architectural review. | Not authorized. |
+| **FD5.5 — Scientific synthesis and final acceptance** | After separate authorization, synthesize all accepted FD5 packages, evidence limits, disagreements and open questions; finalize acceptance candidate. | All package and historical provenance gates; exact source/report associations; complete deviations/negative outcomes; independent final review and explicit architectural acceptance. | Not authorized. |
+
+No gate is inherited merely because the previous milestone passes. Approval of the FD5.0 architecture is not protocol freeze or numerical execution authority.
+
+## 2. Bounded execution inventory and scope controls
+
+The proposed protocol enumerates 18 accepted analytic definitions (FD1 C01/C02/C03/C05/C06/C07/C08/C09 plus FD4 A01/A04a/A04b/A04c/A05/A07/A08/A09/A09b/A10), one additional FD4 A02 trend/mixed definition used only in its declared contrasts, and the four accepted FD4 source fixture windows L10–L13 at coordinates 400–431. It proposes a finite, non-Cartesian total of **105 analysis configurations**, specified by group and exact expansion in `FD5_EXPERIMENTAL_PROTOCOL_DRAFT.md`. This number is a draft arithmetic invariant requiring independent check before any freeze; it is not an implemented inventory or evidence count.
+
+The only accepted observation-derived fixture windows proposed are L10–L13 with actual eligible coordinates and warm-up. No new fixture file, synthetic artifact, market input, or source sample is to be created during FD5.0. Any future fixture load must be read-only and independently verify accepted source row, date, availability, checksum, accepted identity, and warm-up association before inclusion.
+
+The design intentionally avoids multiplying every input by every transform, preprocessing choice, taper, selector, and reconstruction method. Each group answers a bounded contrast: exact reconstruction, window effect, trend/level restoration, causal smoothing, accepted-fixture demonstration, selector behavior, direct-vs-bin harmonic fitting, or endpoint shift. No post-outcome expansion is allowed; an added cell requires a protocol amendment, new freeze, and authorization.
+
+## 3. Implementation and evidence responsibilities (future only)
+
+### FD5.1: mathematical controls
+
+- Implement or adapt only a research-runner direct complex DFT/IDFT reference, independently validated from TensorSpace coefficients. It must not be presented as a TensorSpace API or production implementation.
+- Reuse the unchanged public `SpectralEstimator` for forward FFT output and verify its one-sided complex coefficients against a direct reference.
+- Establish `N`, odd/even endpoint rules, complex scaling, inverse `1/N`, conjugate reconstruction, real-valued residuals, and Parseval using known controls.
+- Keep full-spectrum CS0 separate from selected approximations. Include output-specific statuses and immutable raw input references.
+- Stop if the public estimator's conventions or the accepted source association do not match the predeclared contract; do not silently substitute another FFT implementation.
+
+### FD5.2: component selection
+
+- Implement selectors only after CS0 reconstruction controls pass and selection contracts are frozen.
+- Independently recompute sorted candidate groups, tie order, conjugate closure, endpoint policy, selected-energy denominator and zero/insufficient status.
+- Keep direct frequencies separate from FFT bins. CS4 is available only for fixture-declared synthetic truth. No selector may use reconstruction error, future samples, or later metric outcomes to change selection.
+- Preserve all unselected components and rejected reasons; no automatic method choice or tuning loop.
+
+### FD5.3: representations and reconstruction
+
+- Preserve all `P/S/D/R/w/W/X` values separately and verify `S=D+R`, `W=wR`, plus inverse outputs.
+- RM1 compares to `W`; RM2 compares to `R`; RM3 fits the untapered `R` on matched support; RT3 restores `D` once. RT4 is valid only on compatible common support and is not an inverse-smoothing claim.
+- Do not divide by zero/near-zero taper coefficients. No pointwise inverse tapering or silent endpoint drop.
+- RM3 uses existing `HarmonicRegressor` only for distinct interior frequencies and reports its intercept, rank, singular values/condition diagnostics and fit status. Nyquist fit is unsupported; the FFT reconstruction path remains available.
+- If scientific needs require public inverse FFT/full-spectrum/endpoint-regression capabilities, stop and prepare a separate TensorSpace architectural dependency proposal rather than implementing a duplicate production algorithm in Aetherion.
+
+### FD5.4: dynamics and sensitivity
+
+- Compute first/second differences, direction status/confusion, turning-point matches, endpoint value/slope and sensitivity only on frozen support.
+- Retain flat/undefined/unmatched statuses and denominators. Window-length comparisons identify nested support; shifted endpoints retain absolute and local coordinate maps.
+- No inference, significance, or transfer from synthetic controls to market data.
+
+### FD5.5: synthesis
+
+- Preserve source and package candidates; create corrected overlays only if a predeclared discrepancy requires one, never rewriting accepted bytes.
+- Separate mandatory numerical correctness from descriptive outcomes and from any quality comparison. Report null/error statuses and failures.
+- Verify exact package identity, raw manifest digest, all artifact and table hashes/lengths, exact report-copy path/bytes, source fixture pins and historical implementation Git objects. Package-only mode must not claim historical prerequisites were freshly rerun. Accepted-complete mode checks the approved exact report associations.
+- Confirm preservation by byte/digest comparison and explicit Git path inventory; maintain original and correction packages in separate paths. No evidence identity is reused for different content.
+
+## 4. Prerequisite and preservation matrix
+
+| Prerequisite | Allowed use in FD5 work | Preservation requirement |
+|---|---|---|
+| CP2.4 accepted synthesis and frequency-domain proposal | Source analytical response, family definitions, source-to-fixture associations and previously recorded constraints. | Verify accepted identity/manifest/report association; no new CP2.4 synthesis or reinterpretation. |
+| FD1 accepted mathematical controls | Forward/inverse normalization, full-complex direct-reference conventions, exact C controls and direct-IDFT limitation. | Keep packages/reports/protocol/fixtures unchanged; treat prior verification as recorded unless a later gate explicitly requires accepted-complete verification. |
+| FD2 accepted smoothing/spectral preservation | Trailing MA-2/3/5 formulas, root/signed-response controls, source fixture warm-up and matched support precedent. | Preserve source/corrected packages, exact report copies, identities and manifests. |
+| FD3 accepted finite-window/leakage controls and supplement | Taper, window-length, endpoint/origin and zero-padding boundaries. | Keep original and corrected packages, source coefficients and supplemental control unchanged. |
+| FD4 accepted corrected primary and long-period supplement | Mixed/irregular/impulse/partial-cycle analytical definitions; source fixture windows L10–L13; target-vs-combined and trend-loss limitations. | Preserve original R1, corrected overlays and exact accepted reports/manifests/source tables/historical provenance; no retroactive addition of reconstruction results. |
+| TensorSpace current public API | Reuse unchanged spectral estimator, windows, preprocessing and eligible harmonic refit. | Record exact package/source revision; no source, public API, package or test edits in FD5.0. |
+
+An accepted package pin and a fresh prerequisite execution are different facts. A verifier must say which occurred. Do not claim accepted-complete prerequisite reruns merely because package manifests are present.
+
+## 5. Acceptance gates for the FD5.0 documentation candidate
+
+All must pass before commit/push:
+
+1. Exactly the four requested FD5 documents exist under `Aetherion/docs/` and are marked proposed/draft/pending review.
+2. A2 roadmap, decision log and migration log record FD5.0 design-review pending, its limitations, and the stop-before-FD5.1 condition.
+3. No accepted evidence package, report, protocol, fixture, manifest, historical report, source or TensorSpace file is changed.
+4. No experiment or fixture-generation command is run, no numerical output is written, and no numerical implementation is introduced.
+5. The proposed inventory is internally consistent: case definitions, support, counts, configuration groups and method applicability reconcile; contradictions block freeze.
+6. Cross-document equations agree on units, coordinate origin, transform order, normalized DFT, conjugate pairs, `D/R/W` support, taper/domain distinctions, DC/Nyquist, and status behavior.
+7. Proposed metric formulas and null/status rules agree with every RT/RM/CS contract.
+8. The TensorSpace capability assessment matches inspected public APIs; no API dependency is misrepresented as existing.
+9. Git diff is documentation-only, expected file inventory only, no unrelated user changes; exact `git diff --check` passes.
+10. Commit is created on the authorized branch and pushed to `origin` only after confirming remote `main`/tracking state has not advanced unexpectedly. Do not force-push or rewrite history. If the remote advanced, stop and reconcile safely rather than overwrite.
+
+## 6. Open architectural questions
+
+1. Is the stated 105-configuration non-Cartesian proposal balanced and necessary, or should the architect narrow/expand it before freeze?
+2. Are FD1 Cxx and FD4 Axx mathematical definitions sufficient as reusable fixtures, or must later execution consume only accepted serialized rows to avoid regeneration?
+3. Are L10–L13 accepted source mappings suitable for a reconstruction cohort with `N=32` and MA-5 warm-up, given source-availability and historical provenance constraints?
+4. Is the numerical coefficient threshold `64 ε N max(1,Σ|x|)` suitable for candidate eligibility, separate from significance? Should selection use a different numerical-availability rule?
+5. Should CS2 default band `0<f≤2/N`, CS3 targets 0.90/0.99, CS1 K=1/2, and one-observation turning-point match tolerance be approved as fixed controls or revised before freeze?
+6. Is RM3's always-present intercept and unsupported Nyquist acceptable for this research boundary, or should a separate TensorSpace proposal cover configurable intercept/Nyquist terms?
+7. Should RT4 for smoothed signals remain a discrepancy-only metric, and which original-versus-transformed comparisons are scientifically meaningful on shared support?
+8. Should RT3/OLS fit trend use the current centered-support projection only, or are more explicit level-plus-slope removal semantics required?
+9. Are machine-precision references sufficient for all numerical gates, while reconstruction/dynamic fidelity remains descriptive rather than enforcing one global threshold?
+10. Which FD5.x milestones may reuse already accepted spectrum rows as read-only operands, and what exact proof is required before skipping fresh TensorSpace execution?
+11. What canonical FD5 study identity namespace, report/package association and artifact schema should be approved before FD5.1 freeze?
+12. Should a future TensorSpace dependency proposal be opened only if later acceptance gates demonstrate a concrete reusable gap, or should RM3 endpoint support be resolved before FD5.2?
+
+## 7. Completion boundary
+
+FD5.0 is complete only as a reviewable documentation candidate. After its commit/push, report the commit SHA, changed documents, unresolved decisions, TensorSpace dependency assessment, and proposed next milestone. Then stop. Do not start FD5.1, freeze the protocol, generate fixtures, run experiments, modify TensorSpace, or continue without architectural approval and explicit authorization.
