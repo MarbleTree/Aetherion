@@ -2,6 +2,8 @@
 
 **Status: DRAFT — not frozen.** Prepared under FD5.0 design authorization only. No fixtures are generated, no numerical experiments are run, and no scientific output is created by this document. Freeze only after architectural approval, immutable pre-execution commit, and separate authorization for the relevant FD5.x milestone. This draft authorizes neither FD5.1 nor any later milestone.
 
+**Acceptance update:** FD5.0 is accepted at `952d8074fb242c69c5c96a13695f1846685045a9`. This broad study draft remains unfrozen and grants no authority; FD5.1 mathematical controls are governed exclusively by the separately frozen `FD5_1_FROZEN_PROTOCOL.md`. FD5.2 and later remain unauthorized.
+
 ## 1. Research question, exclusions and evidence policy
 
 Determine how deterministic component-selection rules and finite-window reconstructions behave on bounded synthetic controls, under matched signal domains and explicit endpoints. Measure numerical fidelity, dynamic fidelity, endpoint behavior, and preprocessing sensitivity. Do not forecast, infer real-market behavior, analyze investments, optimize a method, or make superiority claims.

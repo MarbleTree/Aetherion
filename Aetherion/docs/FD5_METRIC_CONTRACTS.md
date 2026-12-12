@@ -2,6 +2,8 @@
 
 **Status: architecture approved in principle; final protocol approval pending.** These contracts remain proposed, not frozen or implemented. FD5.0 performs no metric computation. Any future numerical run must freeze the exact metric version, domains, support, tolerances, flat/phase/turn definitions, and status vocabulary before outcomes.
 
+**Acceptance update:** FD5.0 is accepted at `952d8074fb242c69c5c96a13695f1846685045a9`. The broader FD5 metrics remain proposed for later milestones; FD5.1's exact pointwise metrics, tolerances, schemas, and statuses are frozen only in `FD5_1_FROZEN_PROTOCOL.md`.
+
 ## 1. Common metric record and support rules
 
 Every metric result is keyed by `(study, fixture/source, support, transform, removed-component method, taper, selector, reconstruction track, reconstruction method, metric ID/version)`. It records target and estimate representation IDs, units, ordered support key/hash, coordinate origin, observation count, numerator, denominator, tolerance/threshold, output value, availability status, and a reason when null.

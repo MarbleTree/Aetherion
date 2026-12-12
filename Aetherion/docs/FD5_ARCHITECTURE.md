@@ -1,6 +1,6 @@
 # Aetherion FD5.0 — Frequency Component Selection and Signal Reconstruction Architecture
 
-**Status: scientific architecture approved in principle; final protocol approval pending.** FD5.0 remains documentation-only. The reconciled protocol is not frozen and authorizes no numerical execution, fixture generation, TensorSpace change, production/research implementation, forecasting, or real-market analysis. FD5.1–FD5.5 each require separate authorization.
+**Status: FD5.0 accepted at `952d8074fb242c69c5c96a13695f1846685045a9`.** The broader architecture remains a design reference; the exact FD5.1 mathematical-control subset is frozen in `FD5_1_FROZEN_PROTOCOL.md` and authorized only as specified there. FD5.2–FD5.5 remain unauthorized.
 
 ## Purpose and governing boundaries
 

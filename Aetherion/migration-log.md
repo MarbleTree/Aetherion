@@ -1023,7 +1023,7 @@
 - **Verification modes:** Package-only pins both accepted identities/digests and independently recomputes package evidence without depending on repository copies of the corrected reports. Accepted-complete additionally requires exact approved report paths and byte/hash associations. Both original package gates, all original-to-corrected preservation checks, frozen expectations, exact inventories, and historical Git-object provenance pass. FD1/FD2/CP2.4 remain recorded/pinned prerequisites; FD3 packages are freshly verified prerequisites.
 - **Build and boundary:** All 48 focused FD4 tests pass. The FD4 runner Release build succeeds with zero warnings/errors. Mean removal eliminates constant-level contamination in applicable controls; local linear detrending may attenuate genuine long-period components. Cleaner spectra are not necessarily more faithful reconstructions. The meaning and use of smoothed input, untapered residual, tapered residual, and original-signal reconstruction remain an open FD5 architectural question. No FD5 implementation is authorized.
 
-## 2026-12-12 — FD5.0 architecture and experimental protocol preparation
+## 2026-12-12 — FD5.0 architecture and experimental protocol preparation (historical pre-review state)
 
 - **Authorization and status:** After accepted FD4 main merge `3a4e119da391440dcbf873a6fda86f64d5e168c6`, FD5.0 documentation preparation is authorized. Architecture review is pending; the experimental protocol remains a draft and is not frozen.
 - **Documents:** Added `Aetherion/docs/FD5_ARCHITECTURE.md`, `FD5_EXPERIMENTAL_PROTOCOL_DRAFT.md`, `FD5_METRIC_CONTRACTS.md`, and `FD5_IMPLEMENTATION_PLAN.md`; updated A2 roadmap and decision log with the review-pending state and stop boundary.
@@ -1033,7 +1033,7 @@
 - **Validation:** Documentation consistency, configuration-count reconciliation, expected-path Git diff, and `git diff --check` are required before commit. No numerical tests or build are appropriate for this documentation-only milestone.
 - **Stop:** Proposed next milestone is FD5.1 mathematical reconstruction controls, but work stops after FD5.0 review submission and awaits architectural approval.
 
-## FD5.0-R1 — architectural review refinements
+## FD5.0-R1 — architectural review refinements (historical)
 
 - **Status:** Documentation-only refinements to the FD5.0 design proposal, following architectural review of `68385ad0`. The protocol remains draft, not frozen; FD5.1–FD5.5 remain unauthorized.
 - **F1/F2 — output and baseline reconciliation:** Added the exact G0–G9 method/target matrix and RT4 status dispositions; added the A02 no-removal CS0 baseline and matched RT1/RT2/RT3 branches for no-removal, mean removal and linear detrending. Configurations and method outputs are counted independently.
@@ -1042,7 +1042,7 @@
 - **R1 inventory snapshot (superseded by R2):** 126 configurations and 256 method outputs (RT1=99, RT2=139, RT3=18; RT4 219 available, 24 unavailable, 13 not applicable). The manifest/schema proposal is `aetherion.a2.fd5.reconstruction-study.v1`, version 1; these were draft counts, not executed evidence.
 - **Preservation and stop:** Accepted evidence, identities, manifests, reports, fixtures, TensorSpace sources and historical provenance remain untouched. No numerical experiment, fixture generation, production/research algorithm, TensorSpace edit, protocol freeze, forecasting or real-market analysis was performed. Stop for architectural review; do not begin FD5.1.
 
-## FD5.0-R2 — final protocol reconciliation candidate
+## FD5.0-R2 — final protocol reconciliation candidate (historical pre-acceptance state)
 
 - **Review state:** Architecture, scientific scope and numerical policies are approved in principle. This documentation-only revision is pending final architectural approval; protocol remains unfrozen, and FD5.1 execution remains unauthorized.
 - **F6 — canonical keys:** Independently enumerated G0–G9 identities. Four G6 CS1 entries alias existing G5 keys; only four G6 direct-known keys are new. Final totals: 122 unique configurations, 71 forward spectrum evaluations, 122 selector results. Method branches and cohort memberships do not inflate configuration counts.
@@ -1050,3 +1050,10 @@
 - **Output/status totals:** 262 unique method outputs (RT1=99, RT2=139, RT3=24), plus 262 RT4 comparison records (225 available, 24 incompatible-domain, 13 not applicable). Turning-point matching maximizes cardinality before minimizing displacement and deterministic tie-break, with one-observation inclusive tolerance.
 - **FD5.1 candidate:** Proposed exact scope is the 18 G0 rectangular/Identity/`D=0`/CS0 controls and 36 RM1/RM2 outputs. Exact evidence tables, counts and mandatory numerical checks are documented in the implementation plan; no freeze or execution has occurred.
 - **Preservation and stop:** No accepted evidence, TensorSpace source, fixtures or implementations were modified or generated; no experiment was run. Stop for final architectural approval. Do not begin FD5.1.
+
+## FD5.0 acceptance and FD5.1 protocol freeze authorization
+
+- **Acceptance:** FD5.0 revision `952d8074fb242c69c5c96a13695f1846685045a9` is accepted and complete; F1–F7 are closed at the design level. The accepted R2 commit and its historical provenance remain unchanged.
+- **FD5.1-A:** Finalized `Aetherion/docs/FD5_1_FROZEN_PROTOCOL.md` before implementation. It freezes the exact accepted analytical definitions and source blobs, 18 configurations/fresh estimator calls/CS0 results, 36 RM1/RM2 outputs, 36 available RT4 records, nine table schemas and row counts, 469 validation rows, tolerances, manifest and verification modes.
+- **Authorization:** FD5.1 protocol freeze, research-only implementation, numerical execution, evidence generation and independent verification are authorized only within the frozen protocol. No FD5.2+ work, TensorSpace modification, forecasting, or real-market analysis is authorized.
+- **Preservation and gate:** Accepted evidence remains read-only. Commit this protocol before implementation, then commit implementation before evidence execution; run focused tests and Release builds, deterministic reproduction and both verifier modes. Commit/push the review candidate and stop for architectural review.
