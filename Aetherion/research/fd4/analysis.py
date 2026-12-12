@@ -1117,7 +1117,7 @@ def verify_descriptive_metrics(configs: dict, sample_groups: dict, spectra: dict
 	for sid,config in configs.items():
 		tones=config["control"].get("tones",[]) if config["control"] else []
 		expected_metric_ids={f"periodic_{i}" for i in range(1,len(tones)+1)} if tones else {"no_periodic_target"}
-		if config["control"] is not None and config["control"].get("level") is not None:
+		if config["control"] is not None:
 			expected_metric_ids.add("level")
 		if {cid for series_id,cid in component_rows if series_id==sid}!=expected_metric_ids:
 			raise ValueError(f"FD4 exact component-metric inventory mismatch: {sid}")
