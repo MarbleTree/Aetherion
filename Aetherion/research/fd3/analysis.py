@@ -2132,7 +2132,9 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 			if abs(float(row["tensorEstimatorAmplitude"]) - raw_estimator_amplitude) > amplitude_tolerance:
 				raise ValueError(f"FD3 raw TensorSpace amplitude mismatch: {sid}/k{k}")
 			amp_error = abs(float(row["oneSidedAmplitude"]) - amp)
-			max_amplitude_error = max(max_amplitude_error, amp_error)
+			acceptance_amp_error = abs(float(row["oneSidedAmplitude"])
+				- float(row["tensorEstimatorAmplitude"]) * length / wsum)
+			max_amplitude_error = max(max_amplitude_error, acceptance_amp_error)
 			if amp_error > amplitude_tolerance:
 				raise ValueError(f"FD3 corrected amplitude mismatch: {sid}/k{k}")
 			if abs(float(row["spectralEnergy"]) - energy) > 64 * EPSILON * length * max(1.0, time_energy):
