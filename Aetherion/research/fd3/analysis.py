@@ -1629,10 +1629,9 @@ def endpoint_disturbance_rows(samples: list[dict]) -> list[dict]:
 	return rows
 
 
-def _write_corrected_report(original_report: bytes, supplement: dict, supplement_manifest_sha256: str,
+def _write_corrected_report(original_report: bytes, supplement_manifest: dict, supplement_manifest_sha256: str,
 							endpoint_rows: list[dict], peak_corrections: list[dict],
 							old_peak_sha256: str, new_peak_sha256: str) -> bytes:
-	supplement_manifest, _ = _load_manifest(SUPPLEMENT_OUTPUT_DIR)
 	resolution_rows = read_gzip_rows(SUPPLEMENT_OUTPUT_DIR / "supplemental_resolution.csv.gz")[1]
 	resolution_table = "\n".join(f"| {int(row['observationCount'])} | {float(row['separationObservationBins']):.3f} | {float(row['detectedPeak1Frequency']):.8f} | {float(row['detectedPeak2Frequency']):.8f} | {float(row['interveningValleyAmplitude']):.8g} | {row['resolvedPair']} |" for row in resolution_rows)
 	hann_rows = [row for row in endpoint_rows if row["window"] == "periodic_hann"]
@@ -1651,7 +1650,7 @@ The separately frozen supplement uses exactly four lengths for the same fixed pa
 |---:|---:|---:|---:|---:|:---:|
 {resolution_table}
 
-Supplement protocol revision `{SUPPLEMENT_EXPECTATIONS_REVISION}` (blob `{SUPPLEMENT_EXPECTATIONS_BLOB}`); supplemental package identity `{supplement['analysisIdentity']}`, manifest SHA-256 `{supplement_manifest_sha256}`. These four outcomes are descriptive; no specific resolution result was required.
+Supplement protocol revision `{SUPPLEMENT_EXPECTATIONS_REVISION}` (blob `{SUPPLEMENT_EXPECTATIONS_BLOB}`); supplemental package identity `{supplement_manifest['analysisIdentity']}`, manifest SHA-256 `{supplement_manifest_sha256}`. These four outcomes are descriptive; no specific resolution result was required.
 
 ### Fixture DC spreading and endpoint disturbance accounting
 
@@ -1694,7 +1693,7 @@ def build_corrected_package(output: Path = CORRECTED_OUTPUT_DIR,
 	peak_record = write_gzip_csv(output / "peak_metrics.csv.gz", TABLE_HEADERS["peak_metrics.csv.gz"], corrected_peaks)
 	supplement_manifest, supplement_raw = _load_manifest(supplement_package)
 	original_report = (OUTPUT_DIR / "FD3_SCIENTIFIC_REPORT_R1.md").read_bytes()
-	report_bytes = _write_corrected_report(original_report, supplement_manifest["identityMaterial"],
+	report_bytes = _write_corrected_report(original_report, supplement_manifest,
 		sha256(supplement_raw), endpoint_rows, peak_corrections,
 		original_tables["peak_metrics.csv.gz"]["sha256"], peak_record["sha256"])
 	report_name = "FD3_SCIENTIFIC_REPORT_R2.md"
