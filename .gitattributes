@@ -64,3 +64,13 @@
 /Aetherion/research/fd3/results-r2-corrected/**/*.gz binary !eol
 /Aetherion/research/fd3/supplemental-fixed-r1/** text eol=lf
 /Aetherion/research/fd3/supplemental-fixed-r1/**/*.gz binary !eol
+
+# FD4 package digests bind exact artifact bytes; preserve textual LF and gzip bytes.
+/Aetherion/research/fd4/results-r1/** text eol=lf
+/Aetherion/research/fd4/results-r1/**/*.gz binary !eol
+/Aetherion/research/fd4/results-long-period-r1/** text eol=lf
+/Aetherion/research/fd4/results-long-period-r1/**/*.gz binary !eol
+/Aetherion/research/fd4/results-r2-corrected/** text eol=lf
+/Aetherion/research/fd4/results-r2-corrected/**/*.gz binary !eol
+/Aetherion/research/fd4/results-long-period-r2-corrected/** text eol=lf
+/Aetherion/research/fd4/results-long-period-r2-corrected/**/*.gz binary !eol

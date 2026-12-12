@@ -1,10 +1,10 @@
 # Aetherion A2.1.2.2a.3.3 CP2.4 — Frequency-Domain Investigation Proposal
 
-**Status:** proposal only for any work beyond accepted FD3. FD3 is complete, but this document does not authorize further implementation, FFT execution, new fixture generation, D09 queries, production numerical execution, forecasting, or use of real-market data. Separate architectural authorization and a separately frozen protocol are required before any future study.
+**Status:** FD4 is accepted and complete. This remains a non-authorizing proposal for possible future FD5 work; it does not authorize FD5 implementation, additional FFT execution, new fixture generation, D09 queries, production numerical execution, forecasting, or use of real-market data. Any future milestone requires separate architectural authorization and a separately frozen protocol.
 
 ## Purpose and boundary
 
-The accepted CP2.4 synthesis supplies an analytical reference for Identity and trailing simple moving averages of widths 2, 3, and 5, plus previously accepted finite-window control evidence. A subsequent study could investigate how a specified finite observation series is represented in the frequency domain and how a selected set of components reconstructs it. It must remain distinct from the ideal filter-response calculation: an FFT of finite, rounded, trended and boundary-mapped records is not the ideal response itself.
+The accepted CP2.4 synthesis supplies an analytical reference for Identity and trailing simple moving averages of widths 2, 3, and 5. Accepted FD4 now adds mixed/irregular analytical controls, local mean/OLS treatment, taper interaction, target attribution, and a separately accepted long-period supplement. A subsequent FD5 study could investigate frequency-component selection and reconstruction, while distinguishing finite observation behavior from the ideal filter response: an FFT of finite, rounded, trended and boundary-mapped records is not the ideal response itself.
 
 ## Decisions required before preregistration
 
@@ -21,4 +21,8 @@ The accepted CP2.4 synthesis supplies an analytical reference for Identity and t
 
 A future preregistered proposal should require deterministic input identities and byte-preservation gates, synthetic analytical controls with known periods and phases, independent normalization and reconstruction checks, status-preserving denominators, and adversarial tests for coordinate gaps and boundary handling. It should retain units and support, distinguish ideal analytical response from rounded finite-window estimates, report all frozen controls and deviations, and avoid significance, superiority, preferred-transform, causal, market or investment claims unless separately authorized and justified.
 
-The scope, fixtures, transformations, algorithm, output schemas, validation thresholds, package identity rules, and report associations remain undecided pending architectural review. No experiment should begin until those decisions are frozen and the authorization boundary is updated.
+## FD4 acceptance disposition and FD5 boundary
+
+FD4 is accepted and complete with 168 primary plus eight supplemental configurations, 1,127 recorded TensorSpace forward evaluations, 224,128 original numerical checks, 1,127 spectral-reference audits, 455 refined component records, and 971 refined peak records. Mean-centering eliminates constant-level contamination in the applicable controls; local linear detrending may attenuate genuine long-period components. Target preservation and combined-signal interference are distinct, and a cleaner spectrum need not be a more faithful reconstruction.
+
+An open FD5 architectural question is how component selection/reconstruction should treat the smoothed signal, untapered residual, tapered residual, and reconstruction of the original signal, including their coordinates, support, and amplitude conventions. The remaining scope, fixtures, transformations, algorithm, output schemas, validation thresholds, package identities, and report associations must be decided and frozen under separate authorization. This update records no FD5 approval and authorizes no experiment.
