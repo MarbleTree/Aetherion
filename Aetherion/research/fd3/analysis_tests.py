@@ -278,6 +278,7 @@ class FD3CorrectionPackageTests(unittest.TestCase):
 			self.assertAlmostEqual(float(row["weightedIsolatedDisturbanceContribution"]),
 				2 * float(row["windowWeight"]), places=15)
 		report = analysis.CORRECTED_REPORT_COPY.read_text(encoding="utf-8")
+		self.assertTrue(report.startswith("# Aetherion FD3 — Corrected Scientific Report R2"))
 		self.assertIn("multiplying a nonzero constant level by a nonconstant window", report)
 		self.assertIn("Mean-centered versus raw-level fixture analysis", report)
 

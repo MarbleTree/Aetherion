@@ -1664,7 +1664,15 @@ For the isolated endpoint disturbance, the table below separates the weighted to
 
 Mean-centered versus raw-level fixture analysis is recorded only as a proposed FD4 research question; no FD4 implementation is authorized. All original FD3 tolerances remain unchanged. The only added corrected-package table is `endpoint_disturbance_metrics.csv.gz`, which records this decomposition; original R1 table bytes, chart bytes, and measured TensorSpace coefficients are preserved exactly.
 '''
-	return original_report.decode("utf-8") + addition
+	preface = '''# Aetherion FD3 — Corrected Scientific Report R2
+
+**Status:** Corrected FD3 candidate for architectural review; not FD3 acceptance.
+**Report handling:** The original R1 report body is reproduced verbatim below, followed by the targeted F1–F5 correction addendum.
+
+---
+
+'''
+	return preface + original_report.decode("utf-8") + addition
 
 
 def build_corrected_package(output: Path = CORRECTED_OUTPUT_DIR,
