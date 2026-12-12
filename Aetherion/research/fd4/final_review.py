@@ -537,11 +537,14 @@ def _write_report(path: Path, source: dict, stats: dict, refined: list[dict], su
 			"V1 amplitude retention is the combined-signal coherent-gain-corrected assigned-bin amplitude divided by the original designated amplitude; it includes interference and is not target-only preservation. The separate target ratio uses the target component's verified complex coefficient at that same assigned bin. For off-bin controls, assigned-bin amplitude is distinct from the direct-frequency coefficient/amplitude at the exact physical frequency.",
 			"No original derived measurement was changed; target-only preservation, threshold-aware availability, and complex non-target contribution are additional fields. Every original source table is copied byte-for-byte.",
 		]
-	methods = ("identity", "trailing_ma2", "trailing_ma3", "trailing_ma5")
-	for method in methods:
+		methods = ("identity", "trailing_ma2", "trailing_ma3", "trailing_ma5")
+		for method in methods:
 			row = next(item for item in refined if item["seriesId"] == f"A01-{method}-raw-rectangular" and item["componentId"] == "periodic_1")
-			result.append(f"- `{method}`: target-component/original amplitude `{float(row['targetAmplitudeRelativeToOriginal']):.8g}`; combined-signal/original amplitude `{float(row['combinedAmplitudeRelativeToOriginal']):.8g}`; assigned bin `{row['assignedBinIndex']}`, qualifying local peak `{row['qualifyingLocalPeakBinIndex']}`.")
-	result.extend([
+			def show(field: str) -> str:
+				value = row[field]
+				return "unavailable" if value is None else format(float(value), ".8g")
+			result.append(f"- `{method}`: target-component/original amplitude `{show('targetAmplitudeRelativeToOriginal')}`; combined-signal/original amplitude `{show('combinedAmplitudeRelativeToOriginal')}`; assigned bin `{row['assignedBinIndex']}`, qualifying local peak `{row['qualifyingLocalPeakBinIndex']}`.")
+		result.extend([
 			"", "A cleaner spectrum is not necessarily a more faithful reconstruction: target attenuation, non-target complex interference, and peak shape are separate. Target-component assigned-bin amplitude is a finite-window measurement, not exact recovery of the underlying physical amplitude for off-bin or partial-cycle controls.",
 			"", "## Scope and verification", "",
 			f"The preserved primary evidence remains {stats['configurationCount']} configurations, 1,079 historical TensorSpace evaluations, and eight charts. {stats['spectralAuditPassedCount']}/{stats['spectralAuditRowCount']} spectral rows, all descriptive component records, and the complete local-peak inventories were independently reconciled. The corrected A01 chart separates transformed-target and combined-signal amplitude ratios; all unaffected charts and source tables remain byte-identical.",
