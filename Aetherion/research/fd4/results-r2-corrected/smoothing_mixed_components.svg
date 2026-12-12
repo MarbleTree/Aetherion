@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="620" viewBox="0 0 1160 620">
+<title>A01 smoothing: target preservation vs combined signal</title>
+<text x="105" y="38" font-size="23">A01 smoothing: target preservation vs combined signal</text>
+<text x="105" y="66" font-size="12">Coherent-gain-corrected assigned-bin amplitude relative to designated input amplitude; target and combined are separate.</text>
+<line x1="105" y1="520" x2="1110" y2="520" stroke="#222"/>
+<line x1="105" y1="105" x2="105" y2="520" stroke="#222"/>
+<line x1="105" y1="520.00" x2="1110" y2="520.00" stroke="#ddd"/>
+<text x="40" y="524.00" font-size="11">-0.08</text>
+<line x1="105" y1="416.25" x2="1110" y2="416.25" stroke="#ddd"/>
+<text x="40" y="420.25" font-size="11">0.21</text>
+<line x1="105" y1="312.50" x2="1110" y2="312.50" stroke="#ddd"/>
+<text x="40" y="316.50" font-size="11">0.5</text>
+<line x1="105" y1="208.75" x2="1110" y2="208.75" stroke="#ddd"/>
+<text x="40" y="212.75" font-size="11">0.79</text>
+<line x1="105" y1="105.00" x2="1110" y2="105.00" stroke="#ddd"/>
+<text x="40" y="109.00" font-size="11">1.08</text>
+<polyline points="230.62,133.62 481.88,160.85 733.12,203.48 984.38,318.64" fill="none" stroke="#32688e" stroke-width="2"/>
+<circle cx="230.62" cy="133.62" r="4" fill="#32688e"/>
+<circle cx="481.88" cy="160.85" r="4" fill="#32688e"/>
+<circle cx="733.12" cy="203.48" r="4" fill="#32688e"/>
+<circle cx="984.38" cy="318.64" r="4" fill="#32688e"/>
+<text x="200.62" y="544" font-size="10">identity</text>
+<text x="451.88" y="544" font-size="10">trailing_ma2</text>
+<text x="703.12" y="544" font-size="10">trailing_ma3</text>
+<text x="954.38" y="544" font-size="10">trailing_ma5</text>
+<polyline points="230.62,145.73 481.88,172.40 733.12,215.08 984.38,328.81" fill="none" stroke="#e07a5f" stroke-width="2"/>
+<circle cx="230.62" cy="145.73" r="4" fill="#e07a5f"/>
+<circle cx="481.88" cy="172.40" r="4" fill="#e07a5f"/>
+<circle cx="733.12" cy="215.08" r="4" fill="#e07a5f"/>
+<circle cx="984.38" cy="328.81" r="4" fill="#e07a5f"/>
+<text x="200.62" y="544" font-size="10">identity</text>
+<text x="451.88" y="544" font-size="10">trailing_ma2</text>
+<text x="703.12" y="544" font-size="10">trailing_ma3</text>
+<text x="954.38" y="544" font-size="10">trailing_ma5</text>
+<line x1="860" y1="84" x2="880" y2="84" stroke="#32688e" stroke-width="2"/>
+<text x="886" y="88" font-size="11">target component</text>
+<line x1="860" y1="101" x2="880" y2="101" stroke="#e07a5f" stroke-width="2"/>
+<text x="886" y="105" font-size="11">combined signal</text>
+<text x="460.0" y="595" font-size="14">Frozen configuration order</text>
+<text x="18" y="310.0" font-size="14" transform="rotate(-90 18 310.0)">Amplitude ratio</text>
+</svg>

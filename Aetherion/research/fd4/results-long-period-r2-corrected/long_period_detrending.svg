@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="620" viewBox="0 0 1160 620">
+<title>A09/A09b partial-cycle: target component vs combined signal</title>
+<text x="105" y="38" font-size="23">A09/A09b partial-cycle: target component vs combined signal</text>
+<text x="105" y="66" font-size="12">Coherent-gain-corrected assigned-bin amplitude relative to designated input amplitude; target and combined are separate.</text>
+<line x1="105" y1="520" x2="1110" y2="520" stroke="#222"/>
+<line x1="105" y1="105" x2="105" y2="520" stroke="#222"/>
+<line x1="105" y1="520.00" x2="1110" y2="520.00" stroke="#ddd"/>
+<text x="40" y="524.00" font-size="11">-0.1216</text>
+<line x1="105" y1="416.25" x2="1110" y2="416.25" stroke="#ddd"/>
+<text x="40" y="420.25" font-size="11">0.3191</text>
+<line x1="105" y1="312.50" x2="1110" y2="312.50" stroke="#ddd"/>
+<text x="40" y="316.50" font-size="11">0.7598</text>
+<line x1="105" y1="208.75" x2="1110" y2="208.75" stroke="#ddd"/>
+<text x="40" y="212.75" font-size="11">1.2</text>
+<line x1="105" y1="105.00" x2="1110" y2="105.00" stroke="#ddd"/>
+<text x="40" y="109.00" font-size="11">1.641</text>
+<polyline points="230.62,293.23 481.88,377.58 733.12,391.86 984.38,382.86" fill="none" stroke="#32688e" stroke-width="2"/>
+<circle cx="230.62" cy="293.23" r="4" fill="#32688e"/>
+<circle cx="481.88" cy="377.58" r="4" fill="#32688e"/>
+<circle cx="733.12" cy="391.86" r="4" fill="#32688e"/>
+<circle cx="984.38" cy="382.86" r="4" fill="#32688e"/>
+<text x="200.62" y="544" font-size="10">raw</text>
+<text x="451.88" y="544" font-size="10">OLS</text>
+<text x="703.12" y="544" font-size="10">MA-5 + OLS</text>
+<text x="954.38" y="544" font-size="10">OLS + Hann</text>
+<polyline points="230.62,361.25 481.88,377.58 733.12,391.86 984.38,382.86" fill="none" stroke="#e07a5f" stroke-width="2"/>
+<circle cx="230.62" cy="361.25" r="4" fill="#e07a5f"/>
+<circle cx="481.88" cy="377.58" r="4" fill="#e07a5f"/>
+<circle cx="733.12" cy="391.86" r="4" fill="#e07a5f"/>
+<circle cx="984.38" cy="382.86" r="4" fill="#e07a5f"/>
+<text x="200.62" y="544" font-size="10">raw</text>
+<text x="451.88" y="544" font-size="10">OLS</text>
+<text x="703.12" y="544" font-size="10">MA-5 + OLS</text>
+<text x="954.38" y="544" font-size="10">OLS + Hann</text>
+<polyline points="230.62,320.39 481.88,348.79 733.12,341.11 984.38,285.63" fill="none" stroke="#3d9970" stroke-width="2"/>
+<circle cx="230.62" cy="320.39" r="4" fill="#3d9970"/>
+<circle cx="481.88" cy="348.79" r="4" fill="#3d9970"/>
+<circle cx="733.12" cy="341.11" r="4" fill="#3d9970"/>
+<circle cx="984.38" cy="285.63" r="4" fill="#3d9970"/>
+<text x="200.62" y="544" font-size="10">raw</text>
+<text x="451.88" y="544" font-size="10">OLS</text>
+<text x="703.12" y="544" font-size="10">MA-5 + OLS</text>
+<text x="954.38" y="544" font-size="10">OLS + Hann</text>
+<polyline points="230.62,133.62 481.88,348.79 733.12,341.11 984.38,285.63" fill="none" stroke="#735da5" stroke-width="2"/>
+<circle cx="230.62" cy="133.62" r="4" fill="#735da5"/>
+<circle cx="481.88" cy="348.79" r="4" fill="#735da5"/>
+<circle cx="733.12" cy="341.11" r="4" fill="#735da5"/>
+<circle cx="984.38" cy="285.63" r="4" fill="#735da5"/>
+<text x="200.62" y="544" font-size="10">raw</text>
+<text x="451.88" y="544" font-size="10">OLS</text>
+<text x="703.12" y="544" font-size="10">MA-5 + OLS</text>
+<text x="954.38" y="544" font-size="10">OLS + Hann</text>
+<line x1="860" y1="84" x2="880" y2="84" stroke="#32688e" stroke-width="2"/>
+<text x="886" y="88" font-size="11">A09 target component</text>
+<line x1="860" y1="101" x2="880" y2="101" stroke="#e07a5f" stroke-width="2"/>
+<text x="886" y="105" font-size="11">A09 combined signal</text>
+<line x1="860" y1="118" x2="880" y2="118" stroke="#3d9970" stroke-width="2"/>
+<text x="886" y="122" font-size="11">A09b target component</text>
+<line x1="860" y1="135" x2="880" y2="135" stroke="#735da5" stroke-width="2"/>
+<text x="886" y="139" font-size="11">A09b combined signal</text>
+<text x="460.0" y="595" font-size="14">Frozen configuration order</text>
+<text x="18" y="310.0" font-size="14" transform="rotate(-90 18 310.0)">Amplitude ratio</text>
+</svg>

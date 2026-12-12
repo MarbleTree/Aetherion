@@ -1,0 +1,878 @@
+{
+  "analysisIdentity": "aetherion.a2.fd4.long-period-final-review-corrections.v1:2ba27eb30a2960ae4f3ec86b7745d89d8c8a9240cc9440b3beb914c37950711f",
+  "analysisIdentitySchema": "aetherion.a2.fd4.long-period-final-review-corrections.v1",
+  "candidateStatus": "corrected-candidate-awaiting-architectural-review",
+  "charts": [
+    {
+      "bytes": 4123,
+      "path": "long_period_detrending.svg",
+      "sha256": "2b98ef7fcbe8079b32fa9af68ad1811dd3a757807fdc0571ef0e68c698143784",
+      "sources": [
+        "refined_component_metrics.csv.gz"
+      ]
+    }
+  ],
+  "frozenCorrectionExpectations": {
+    "blob": "c5c79954667560cebd3fdef401db205e681b1cef",
+    "bytes": 10424,
+    "path": "Aetherion/docs/evidence/FD4/FINAL_REVIEW_CORRECTION_EXPECTATIONS_V1.md",
+    "revision": "6d9d2b9b61b2418fbf3607b5c7a0ab4c048ffd4a",
+    "sha256": "1cddb89590d6c8121efbe12fe0812f4c40729638fb4e955b7d565fd53878ae66"
+  },
+  "frozenSourceExpectations": {
+    "primary": {
+      "blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "revision": "d3b1e8bdb8b129a7ab55130b6a1af2efc5325506"
+    },
+    "supplement": {
+      "blob": "88b8c286af4e85383f77ce8ca46e4d2830ca9405",
+      "revision": "4208ae86e9367d3649a7dd28fe1f570492f0fb33"
+    }
+  },
+  "identityMaterial": {
+    "analysisIdentitySchema": "aetherion.a2.fd4.long-period-final-review-corrections.v1",
+    "candidateStatus": "corrected-candidate-awaiting-architectural-review",
+    "charts": [
+      {
+        "bytes": 4123,
+        "path": "long_period_detrending.svg",
+        "sha256": "2b98ef7fcbe8079b32fa9af68ad1811dd3a757807fdc0571ef0e68c698143784",
+        "sources": [
+          "refined_component_metrics.csv.gz"
+        ]
+      }
+    ],
+    "frozenCorrectionExpectations": {
+      "blob": "c5c79954667560cebd3fdef401db205e681b1cef",
+      "bytes": 10424,
+      "path": "Aetherion/docs/evidence/FD4/FINAL_REVIEW_CORRECTION_EXPECTATIONS_V1.md",
+      "revision": "6d9d2b9b61b2418fbf3607b5c7a0ab4c048ffd4a",
+      "sha256": "1cddb89590d6c8121efbe12fe0812f4c40729638fb4e955b7d565fd53878ae66"
+    },
+    "frozenSourceExpectations": {
+      "primary": {
+        "blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+        "revision": "d3b1e8bdb8b129a7ab55130b6a1af2efc5325506"
+      },
+      "supplement": {
+        "blob": "88b8c286af4e85383f77ce8ca46e4d2830ca9405",
+        "revision": "4208ae86e9367d3649a7dd28fe1f570492f0fb33"
+      }
+    },
+    "implementationProvenance": {
+      "files": {
+        "Aetherion/research/fd4/analysis.py": {
+          "bytes": 130562,
+          "sha256": "aa9b427fbedac9f82a3163d21f8b2af48a72c52d63887f5f5303db48d08e7869"
+        },
+        "Aetherion/research/fd4/analysis_tests.py": {
+          "bytes": 25685,
+          "sha256": "61a8a9e4696a2a0a1bf93f5278e96844dd929b0926c472b0438b69360ee14c6b"
+        },
+        "Aetherion/research/fd4/final_review.py": {
+          "bytes": 58884,
+          "sha256": "6a3737a791033ba2ff45694dbbabb4042077c9d028f1603b590ebd4875b81548"
+        },
+        "Aetherion/research/fd4/runner/Aetherion.FD4.Runner.csproj": {
+          "bytes": 499,
+          "sha256": "4b51084b667128d1d187e212a2cc93a82a33fc5a5693b28bd3a9e4635344981b"
+        },
+        "Aetherion/research/fd4/runner/Program.cs": {
+          "bytes": 2414,
+          "sha256": "a087894657ebd87aaf0167f4a3d3447076eaa6c6b532a5b95e01d71b49b17392"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs": {
+          "bytes": 13756,
+          "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs": {
+          "bytes": 306,
+          "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs": {
+          "bytes": 1178,
+          "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+        }
+      },
+      "mode": "read-only derivation from recorded FD4 samples and spectra; no TensorSpace execution",
+      "revision": "9bcc5cc0948ad69ded16a7ac5a295924a720befc"
+    },
+    "inventory": {
+      "componentRecordCount": 16,
+      "configurationCount": 8,
+      "peakRecordCount": 8,
+      "spectralAuditPassedCount": 48,
+      "spectralAuditRowCount": 48,
+      "tensorSpaceEvaluationCount": 48
+    },
+    "report": {
+      "bytes": 5212,
+      "packageCopy": "FD4_LONG_PERIOD_SUPPLEMENT_R2_CORRECTED.md",
+      "path": "Aetherion/docs/evidence/FD4/FD4_LONG_PERIOD_SUPPLEMENT_R2_CORRECTED.md",
+      "sha256": "07c0f4e17ac83433baf6e4bdba02e05eb083071a562b9a1bff970f5c8c82fad9"
+    },
+    "schema": "aetherion.a2.fd4.final-review-correction-manifest.v1",
+    "sourcePackage": {
+      "analysisIdentity": "aetherion.a2.fd4.long-period-supplement.v1:5e8ec4db95494c1c5ed96025369550c0372a6c8badb32372c6b523790547bb97",
+      "baseIdentity": "aetherion.a2.fd4.mixed-irregular-signal-analysis.v1:a3d8d5cb622612c831e856e5a2ffad3abb558143abaf0fed1d8cb07ac4343d6c",
+      "baseManifestSha256": "885d2a82c8fac226ce6a5d189a4926eed3417a0db943dbf9541d4b1c367ab76c",
+      "componentEvaluationCount": 48,
+      "manifestSha256": "d501422b5ba266645f27516dedaccea3296b5db512ad50cfbe8e18c3c675ee6a",
+      "packagePath": "Aetherion/research/fd4/results-long-period-r1",
+      "primaryConfigurationCount": 8,
+      "report": {
+        "bytes": 3631,
+        "packageCopy": "FD4_LONG_PERIOD_SUPPLEMENT_R1.md",
+        "path": "Aetherion/docs/evidence/FD4/FD4_LONG_PERIOD_SUPPLEMENT_R1.md",
+        "sha256": "de2c1de70d3a64ee3e1ca00502ad891297a7cd2ab39e765137219501d145c836"
+      },
+      "tensorSpaceForwardEvaluationCount": 48
+    },
+    "tables": [
+      {
+        "bytes": 253,
+        "contentBytes": 958,
+        "contentSha256": "0b96bf854c79259557e2e4558c42c5e9c7e2fe6bf2fd4b243055c70723183319",
+        "header": [
+          "seriesId",
+          "controlId",
+          "observationCount",
+          "startCoordinate",
+          "method",
+          "treatment",
+          "window",
+          "fixtureId",
+          "componentCount",
+          "componentEvaluationCount"
+        ],
+        "path": "control_inventory.csv.gz",
+        "rowCount": 8,
+        "sha256": "b2821115f5b810b28f0f048c4568b3053ca06a1aa54b72c0d1aa7e6e85abe515"
+      },
+      {
+        "bytes": 77388,
+        "contentBytes": 608067,
+        "contentSha256": "ba1cd80f4e04f5c5350f18b578b9bc088cfadbe1539984aa8cb8203a8ac17422",
+        "header": [
+          "seriesId",
+          "componentId",
+          "componentKind",
+          "localIndex",
+          "coordinate",
+          "original",
+          "smoothed",
+          "removedComponent",
+          "residual",
+          "windowWeight",
+          "weightedValue",
+          "sourceRow",
+          "availableAtUtc"
+        ],
+        "path": "series_samples.csv.gz",
+        "rowCount": 4608,
+        "sha256": "4ce8295d12cf63f4924e66ad802fae510987a35be6b346a556269614062edcca"
+      },
+      {
+        "bytes": 87780,
+        "contentBytes": 458771,
+        "contentSha256": "03293263f9d38921f727ff4b9a4447b8cddbc8605cd11b4002761a1589e3bfcb",
+        "header": [
+          "seriesId",
+          "componentId",
+          "binIndex",
+          "frequency",
+          "tensorFrequency",
+          "frequencyResolution",
+          "tensorReal",
+          "tensorImaginary",
+          "directReal",
+          "directImaginary",
+          "coefficientError",
+          "oneSidedAmplitude",
+          "coherentGain",
+          "coherentGainCorrectedAmplitude",
+          "spectralEnergy",
+          "isDc",
+          "isNyquist"
+        ],
+        "path": "spectra.csv.gz",
+        "rowCount": 2352,
+        "sha256": "68e048d2136a91cbfd240d366ab93feed5ed2b71274dd2a8225ebb6177a6159c"
+      },
+      {
+        "bytes": 1303,
+        "contentBytes": 5216,
+        "contentSha256": "6f97c22a040fa9c01f0075e6a87e98f6872ef3399a679d0d7b21234a7b92e8ca",
+        "header": [
+          "seriesId",
+          "componentId",
+          "physicalFrequency",
+          "directFrequencyReal",
+          "directFrequencyImaginary",
+          "directFrequencyAmplitude",
+          "detectedBinFrequency",
+          "frequencyEstimationError",
+          "peakAmplitude",
+          "amplitudeError",
+          "coherentGainCorrectedAmplitude",
+          "amplitudeRetention",
+          "detectedPeakSeparation",
+          "wrappedPhaseError",
+          "neighborhoodEnergy",
+          "complexContaminationRatio",
+          "dcAmplitude",
+          "dcEnergy",
+          "nonDcEnergy",
+          "apparentLowFrequencyPeakFrequency",
+          "apparentLowFrequencyPeakAmplitude",
+          "remainingLevelContamination",
+          "detected",
+          "unmatchedPeakCount",
+          "resolutionStatus",
+          "unavailableReason"
+        ],
+        "path": "component_metrics.csv.gz",
+        "rowCount": 16,
+        "sha256": "b76853eb5e73ab3e4e6ed3445bafbb8f7b6f3768797ac698035e6d3fbc2b0104"
+      },
+      {
+        "bytes": 1247,
+        "contentBytes": 7188,
+        "contentSha256": "a510207541b9034b1ed7cb0782dbc4a3ec5a362111676d8f9f123670a98a9b33",
+        "header": [
+          "seriesId",
+          "componentId",
+          "treatment",
+          "removedMean",
+          "fittedInterceptAtZero",
+          "fittedCenteredIntercept",
+          "fittedSlope",
+          "coordinateOrigin",
+          "fitCount",
+          "residualSum",
+          "centeredFirstMoment",
+          "reconciliationMaxError",
+          "fitStatus"
+        ],
+        "path": "fit_metrics.csv.gz",
+        "rowCount": 48,
+        "sha256": "f2eb6c8e9d9ad6ae96d40f911b9e39ed6d5a1c53db94012948be355a3053388f"
+      },
+      {
+        "bytes": 1332,
+        "contentBytes": 7026,
+        "contentSha256": "c921ff60e39e99953f2f24f06e1338c4ecf650af2d1161cba94776345789c798",
+        "header": [
+          "seriesId",
+          "componentId",
+          "preTaperResidualEnergy",
+          "postTaperWeightedEnergy",
+          "dcEnergy",
+          "oscillatoryEnergy",
+          "parsevalResidual",
+          "crossTermEnergy",
+          "crossTermStatus",
+          "endpointDisturbanceRetention"
+        ],
+        "path": "energy_metrics.csv.gz",
+        "rowCount": 48,
+        "sha256": "c30041647c0866a01db0717b4167daa8c2d0519f6216871d20ad460f4dfd9226"
+      },
+      {
+        "bytes": 335,
+        "contentBytes": 1007,
+        "contentSha256": "22b8015a39c607920e398629e4c024d4f489b0111981a1c8bae50b0aeaf9dcb7",
+        "header": [
+          "seriesId",
+          "peakIndex",
+          "peakFrequency",
+          "peakAmplitude",
+          "matchedComponentId",
+          "unmatched",
+          "peakCount",
+          "resolutionStatus"
+        ],
+        "path": "peak_metrics.csv.gz",
+        "rowCount": 8,
+        "sha256": "0c53ccd1b720b5cd29a5d1a7fdf32120a71007cea1690c0dcb95ae50c3f0a7e5"
+      },
+      {
+        "bytes": 204,
+        "contentBytes": 335,
+        "contentSha256": "8180f730f6900f7e2286e160fc0b655b80c05405d595177890bbb18db5e718e4",
+        "header": [
+          "seriesId",
+          "fixtureId",
+          "sourceFile",
+          "sourceSha256",
+          "sourceIdentity",
+          "datasetFingerprint",
+          "fixtureManifestIdentity",
+          "fixtureManifestSha256",
+          "sourceManifestSha256",
+          "acceptedExperimentIdentity",
+          "acceptedExperimentManifestSha256",
+          "coordinate",
+          "physicalSourceRow",
+          "sessionDate",
+          "dataAvailableAtUtc",
+          "providerRevisionId",
+          "warmupOrdinals",
+          "warmupValues",
+          "availabilityBoundaryUtc"
+        ],
+        "path": "fixture_provenance.csv.gz",
+        "rowCount": 0,
+        "sha256": "bb464f11d25b073255f4dc5db9350d15c90e47c94912e61433f39c0ba05f67c0"
+      },
+      {
+        "bytes": 62497,
+        "contentBytes": 2046669,
+        "contentSha256": "576e2beac453d6905aab83368841ac454d56c755f97e5ba5249c806df519e394",
+        "header": [
+          "checkId",
+          "seriesId",
+          "checkName",
+          "observedValue",
+          "tolerance",
+          "passed",
+          "detail"
+        ],
+        "path": "numeric_validation.csv.gz",
+        "rowCount": 9852,
+        "sha256": "85d4f21e2ef7d217ffbc457cb3b39cf1c3f7ce9e1e3a7a8110abc837ca397695"
+      },
+      {
+        "bytes": 2333,
+        "contentBytes": 14803,
+        "contentSha256": "8e3a28868fcdcfb4e922e834f3f06d4487f6640213d0e09b6be66b7455718885",
+        "header": [
+          "seriesId",
+          "componentId",
+          "fftLength",
+          "binIndex",
+          "frequencyReference",
+          "recordedFrequency",
+          "recordedTensorFrequency",
+          "frequencyResolutionReference",
+          "recordedFrequencyResolution",
+          "directRealReference",
+          "directImaginaryReference",
+          "recordedDirectReal",
+          "recordedDirectImaginary",
+          "coefficientErrorReference",
+          "recordedCoefficientError",
+          "coefficientTolerance",
+          "coherentGainReference",
+          "recordedCoherentGain",
+          "oneSidedAmplitudeReference",
+          "recordedOneSidedAmplitude",
+          "correctedAmplitudeReference",
+          "recordedCorrectedAmplitude",
+          "spectralEnergyReference",
+          "recordedSpectralEnergy",
+          "isDcReference",
+          "recordedIsDc",
+          "isNyquistReference",
+          "recordedIsNyquist",
+          "passed"
+        ],
+        "path": "spectral_reference_audit.csv.gz",
+        "rowCount": 48,
+        "sha256": "630e204e1c88bb35d3b313feac6f53d0bba28c55de1b3c41d0e0643ae5cb41ab"
+      },
+      {
+        "bytes": 2393,
+        "contentBytes": 10916,
+        "contentSha256": "a4c2ac19c443bed1aa6066714a99a27cf078405d679c7e99d1e143711a552721",
+        "header": [
+          "seriesId",
+          "componentId",
+          "physicalFrequency",
+          "directFrequencyReal",
+          "directFrequencyImaginary",
+          "directFrequencyAmplitude",
+          "detectedBinFrequency",
+          "frequencyEstimationError",
+          "peakAmplitude",
+          "amplitudeError",
+          "coherentGainCorrectedAmplitude",
+          "amplitudeRetention",
+          "detectedPeakSeparation",
+          "wrappedPhaseError",
+          "neighborhoodEnergy",
+          "complexContaminationRatio",
+          "dcAmplitude",
+          "dcEnergy",
+          "nonDcEnergy",
+          "apparentLowFrequencyPeakFrequency",
+          "apparentLowFrequencyPeakAmplitude",
+          "remainingLevelContamination",
+          "detected",
+          "unmatchedPeakCount",
+          "resolutionStatus",
+          "unavailableReason",
+          "assignedBinIndex",
+          "qualifyingLocalPeakBinIndex",
+          "targetCoefficientMagnitude",
+          "combinedCoefficientMagnitude",
+          "targetNumericalThreshold",
+          "combinedNumericalThreshold",
+          "targetCoefficientNumericallyResolved",
+          "combinedCoefficientNumericallyResolved",
+          "detectionStatus",
+          "multiComponentResolutionClassification",
+          "targetAssignedBinAmplitude",
+          "targetAmplitudeRelativeToOriginal",
+          "combinedAmplitudeRelativeToOriginal",
+          "nonTargetContributionReal",
+          "nonTargetContributionImaginary",
+          "nonTargetContributionMagnitude",
+          "targetPhaseRadians",
+          "combinedPhaseRadians",
+          "phaseInterferenceRadians",
+          "refinedContaminationRatio",
+          "assignedBinAvailability",
+          "qualifyingPeakAvailability",
+          "targetAmplitudeAvailability",
+          "combinedAmplitudeAvailability",
+          "nonTargetContributionAvailability",
+          "phaseMeasurementAvailability",
+          "contaminationRatioAvailability",
+          "refinedUnavailableReason"
+        ],
+        "path": "refined_component_metrics.csv.gz",
+        "rowCount": 16,
+        "sha256": "f486f43f2f43330613458595ffc4c107be40bae2b354a5abbfc8ce39a055ae66"
+      },
+      {
+        "bytes": 392,
+        "contentBytes": 1533,
+        "contentSha256": "0cced325b178ac97fe9fa266651365e797b172cd44a645052193e7dfc58ad97d",
+        "header": [
+          "seriesId",
+          "peakIndex",
+          "peakFrequency",
+          "peakAmplitude",
+          "matchedComponentId",
+          "unmatched",
+          "peakCount",
+          "resolutionStatus",
+          "peakRule",
+          "peakAssignmentStatus"
+        ],
+        "path": "refined_peak_metrics.csv.gz",
+        "rowCount": 8,
+        "sha256": "f00c6dac8052ae3760b02621ed00c6c1a9f251f4524d40dcd0443a4377575228"
+      }
+    ]
+  },
+  "implementationProvenance": {
+    "files": {
+      "Aetherion/research/fd4/analysis.py": {
+        "bytes": 130562,
+        "sha256": "aa9b427fbedac9f82a3163d21f8b2af48a72c52d63887f5f5303db48d08e7869"
+      },
+      "Aetherion/research/fd4/analysis_tests.py": {
+        "bytes": 25685,
+        "sha256": "61a8a9e4696a2a0a1bf93f5278e96844dd929b0926c472b0438b69360ee14c6b"
+      },
+      "Aetherion/research/fd4/final_review.py": {
+        "bytes": 58884,
+        "sha256": "6a3737a791033ba2ff45694dbbabb4042077c9d028f1603b590ebd4875b81548"
+      },
+      "Aetherion/research/fd4/runner/Aetherion.FD4.Runner.csproj": {
+        "bytes": 499,
+        "sha256": "4b51084b667128d1d187e212a2cc93a82a33fc5a5693b28bd3a9e4635344981b"
+      },
+      "Aetherion/research/fd4/runner/Program.cs": {
+        "bytes": 2414,
+        "sha256": "a087894657ebd87aaf0167f4a3d3447076eaa6c6b532a5b95e01d71b49b17392"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs": {
+        "bytes": 13756,
+        "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs": {
+        "bytes": 306,
+        "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs": {
+        "bytes": 1178,
+        "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+      }
+    },
+    "mode": "read-only derivation from recorded FD4 samples and spectra; no TensorSpace execution",
+    "revision": "9bcc5cc0948ad69ded16a7ac5a295924a720befc"
+  },
+  "inventory": {
+    "componentRecordCount": 16,
+    "configurationCount": 8,
+    "peakRecordCount": 8,
+    "spectralAuditPassedCount": 48,
+    "spectralAuditRowCount": 48,
+    "tensorSpaceEvaluationCount": 48
+  },
+  "report": {
+    "bytes": 5212,
+    "packageCopy": "FD4_LONG_PERIOD_SUPPLEMENT_R2_CORRECTED.md",
+    "path": "Aetherion/docs/evidence/FD4/FD4_LONG_PERIOD_SUPPLEMENT_R2_CORRECTED.md",
+    "sha256": "07c0f4e17ac83433baf6e4bdba02e05eb083071a562b9a1bff970f5c8c82fad9"
+  },
+  "schema": "aetherion.a2.fd4.final-review-correction-manifest.v1",
+  "sourcePackage": {
+    "analysisIdentity": "aetherion.a2.fd4.long-period-supplement.v1:5e8ec4db95494c1c5ed96025369550c0372a6c8badb32372c6b523790547bb97",
+    "baseIdentity": "aetherion.a2.fd4.mixed-irregular-signal-analysis.v1:a3d8d5cb622612c831e856e5a2ffad3abb558143abaf0fed1d8cb07ac4343d6c",
+    "baseManifestSha256": "885d2a82c8fac226ce6a5d189a4926eed3417a0db943dbf9541d4b1c367ab76c",
+    "componentEvaluationCount": 48,
+    "manifestSha256": "d501422b5ba266645f27516dedaccea3296b5db512ad50cfbe8e18c3c675ee6a",
+    "packagePath": "Aetherion/research/fd4/results-long-period-r1",
+    "primaryConfigurationCount": 8,
+    "report": {
+      "bytes": 3631,
+      "packageCopy": "FD4_LONG_PERIOD_SUPPLEMENT_R1.md",
+      "path": "Aetherion/docs/evidence/FD4/FD4_LONG_PERIOD_SUPPLEMENT_R1.md",
+      "sha256": "de2c1de70d3a64ee3e1ca00502ad891297a7cd2ab39e765137219501d145c836"
+    },
+    "tensorSpaceForwardEvaluationCount": 48
+  },
+  "tables": [
+    {
+      "bytes": 253,
+      "contentBytes": 958,
+      "contentSha256": "0b96bf854c79259557e2e4558c42c5e9c7e2fe6bf2fd4b243055c70723183319",
+      "header": [
+        "seriesId",
+        "controlId",
+        "observationCount",
+        "startCoordinate",
+        "method",
+        "treatment",
+        "window",
+        "fixtureId",
+        "componentCount",
+        "componentEvaluationCount"
+      ],
+      "path": "control_inventory.csv.gz",
+      "rowCount": 8,
+      "sha256": "b2821115f5b810b28f0f048c4568b3053ca06a1aa54b72c0d1aa7e6e85abe515"
+    },
+    {
+      "bytes": 77388,
+      "contentBytes": 608067,
+      "contentSha256": "ba1cd80f4e04f5c5350f18b578b9bc088cfadbe1539984aa8cb8203a8ac17422",
+      "header": [
+        "seriesId",
+        "componentId",
+        "componentKind",
+        "localIndex",
+        "coordinate",
+        "original",
+        "smoothed",
+        "removedComponent",
+        "residual",
+        "windowWeight",
+        "weightedValue",
+        "sourceRow",
+        "availableAtUtc"
+      ],
+      "path": "series_samples.csv.gz",
+      "rowCount": 4608,
+      "sha256": "4ce8295d12cf63f4924e66ad802fae510987a35be6b346a556269614062edcca"
+    },
+    {
+      "bytes": 87780,
+      "contentBytes": 458771,
+      "contentSha256": "03293263f9d38921f727ff4b9a4447b8cddbc8605cd11b4002761a1589e3bfcb",
+      "header": [
+        "seriesId",
+        "componentId",
+        "binIndex",
+        "frequency",
+        "tensorFrequency",
+        "frequencyResolution",
+        "tensorReal",
+        "tensorImaginary",
+        "directReal",
+        "directImaginary",
+        "coefficientError",
+        "oneSidedAmplitude",
+        "coherentGain",
+        "coherentGainCorrectedAmplitude",
+        "spectralEnergy",
+        "isDc",
+        "isNyquist"
+      ],
+      "path": "spectra.csv.gz",
+      "rowCount": 2352,
+      "sha256": "68e048d2136a91cbfd240d366ab93feed5ed2b71274dd2a8225ebb6177a6159c"
+    },
+    {
+      "bytes": 1303,
+      "contentBytes": 5216,
+      "contentSha256": "6f97c22a040fa9c01f0075e6a87e98f6872ef3399a679d0d7b21234a7b92e8ca",
+      "header": [
+        "seriesId",
+        "componentId",
+        "physicalFrequency",
+        "directFrequencyReal",
+        "directFrequencyImaginary",
+        "directFrequencyAmplitude",
+        "detectedBinFrequency",
+        "frequencyEstimationError",
+        "peakAmplitude",
+        "amplitudeError",
+        "coherentGainCorrectedAmplitude",
+        "amplitudeRetention",
+        "detectedPeakSeparation",
+        "wrappedPhaseError",
+        "neighborhoodEnergy",
+        "complexContaminationRatio",
+        "dcAmplitude",
+        "dcEnergy",
+        "nonDcEnergy",
+        "apparentLowFrequencyPeakFrequency",
+        "apparentLowFrequencyPeakAmplitude",
+        "remainingLevelContamination",
+        "detected",
+        "unmatchedPeakCount",
+        "resolutionStatus",
+        "unavailableReason"
+      ],
+      "path": "component_metrics.csv.gz",
+      "rowCount": 16,
+      "sha256": "b76853eb5e73ab3e4e6ed3445bafbb8f7b6f3768797ac698035e6d3fbc2b0104"
+    },
+    {
+      "bytes": 1247,
+      "contentBytes": 7188,
+      "contentSha256": "a510207541b9034b1ed7cb0782dbc4a3ec5a362111676d8f9f123670a98a9b33",
+      "header": [
+        "seriesId",
+        "componentId",
+        "treatment",
+        "removedMean",
+        "fittedInterceptAtZero",
+        "fittedCenteredIntercept",
+        "fittedSlope",
+        "coordinateOrigin",
+        "fitCount",
+        "residualSum",
+        "centeredFirstMoment",
+        "reconciliationMaxError",
+        "fitStatus"
+      ],
+      "path": "fit_metrics.csv.gz",
+      "rowCount": 48,
+      "sha256": "f2eb6c8e9d9ad6ae96d40f911b9e39ed6d5a1c53db94012948be355a3053388f"
+    },
+    {
+      "bytes": 1332,
+      "contentBytes": 7026,
+      "contentSha256": "c921ff60e39e99953f2f24f06e1338c4ecf650af2d1161cba94776345789c798",
+      "header": [
+        "seriesId",
+        "componentId",
+        "preTaperResidualEnergy",
+        "postTaperWeightedEnergy",
+        "dcEnergy",
+        "oscillatoryEnergy",
+        "parsevalResidual",
+        "crossTermEnergy",
+        "crossTermStatus",
+        "endpointDisturbanceRetention"
+      ],
+      "path": "energy_metrics.csv.gz",
+      "rowCount": 48,
+      "sha256": "c30041647c0866a01db0717b4167daa8c2d0519f6216871d20ad460f4dfd9226"
+    },
+    {
+      "bytes": 335,
+      "contentBytes": 1007,
+      "contentSha256": "22b8015a39c607920e398629e4c024d4f489b0111981a1c8bae50b0aeaf9dcb7",
+      "header": [
+        "seriesId",
+        "peakIndex",
+        "peakFrequency",
+        "peakAmplitude",
+        "matchedComponentId",
+        "unmatched",
+        "peakCount",
+        "resolutionStatus"
+      ],
+      "path": "peak_metrics.csv.gz",
+      "rowCount": 8,
+      "sha256": "0c53ccd1b720b5cd29a5d1a7fdf32120a71007cea1690c0dcb95ae50c3f0a7e5"
+    },
+    {
+      "bytes": 204,
+      "contentBytes": 335,
+      "contentSha256": "8180f730f6900f7e2286e160fc0b655b80c05405d595177890bbb18db5e718e4",
+      "header": [
+        "seriesId",
+        "fixtureId",
+        "sourceFile",
+        "sourceSha256",
+        "sourceIdentity",
+        "datasetFingerprint",
+        "fixtureManifestIdentity",
+        "fixtureManifestSha256",
+        "sourceManifestSha256",
+        "acceptedExperimentIdentity",
+        "acceptedExperimentManifestSha256",
+        "coordinate",
+        "physicalSourceRow",
+        "sessionDate",
+        "dataAvailableAtUtc",
+        "providerRevisionId",
+        "warmupOrdinals",
+        "warmupValues",
+        "availabilityBoundaryUtc"
+      ],
+      "path": "fixture_provenance.csv.gz",
+      "rowCount": 0,
+      "sha256": "bb464f11d25b073255f4dc5db9350d15c90e47c94912e61433f39c0ba05f67c0"
+    },
+    {
+      "bytes": 62497,
+      "contentBytes": 2046669,
+      "contentSha256": "576e2beac453d6905aab83368841ac454d56c755f97e5ba5249c806df519e394",
+      "header": [
+        "checkId",
+        "seriesId",
+        "checkName",
+        "observedValue",
+        "tolerance",
+        "passed",
+        "detail"
+      ],
+      "path": "numeric_validation.csv.gz",
+      "rowCount": 9852,
+      "sha256": "85d4f21e2ef7d217ffbc457cb3b39cf1c3f7ce9e1e3a7a8110abc837ca397695"
+    },
+    {
+      "bytes": 2333,
+      "contentBytes": 14803,
+      "contentSha256": "8e3a28868fcdcfb4e922e834f3f06d4487f6640213d0e09b6be66b7455718885",
+      "header": [
+        "seriesId",
+        "componentId",
+        "fftLength",
+        "binIndex",
+        "frequencyReference",
+        "recordedFrequency",
+        "recordedTensorFrequency",
+        "frequencyResolutionReference",
+        "recordedFrequencyResolution",
+        "directRealReference",
+        "directImaginaryReference",
+        "recordedDirectReal",
+        "recordedDirectImaginary",
+        "coefficientErrorReference",
+        "recordedCoefficientError",
+        "coefficientTolerance",
+        "coherentGainReference",
+        "recordedCoherentGain",
+        "oneSidedAmplitudeReference",
+        "recordedOneSidedAmplitude",
+        "correctedAmplitudeReference",
+        "recordedCorrectedAmplitude",
+        "spectralEnergyReference",
+        "recordedSpectralEnergy",
+        "isDcReference",
+        "recordedIsDc",
+        "isNyquistReference",
+        "recordedIsNyquist",
+        "passed"
+      ],
+      "path": "spectral_reference_audit.csv.gz",
+      "rowCount": 48,
+      "sha256": "630e204e1c88bb35d3b313feac6f53d0bba28c55de1b3c41d0e0643ae5cb41ab"
+    },
+    {
+      "bytes": 2393,
+      "contentBytes": 10916,
+      "contentSha256": "a4c2ac19c443bed1aa6066714a99a27cf078405d679c7e99d1e143711a552721",
+      "header": [
+        "seriesId",
+        "componentId",
+        "physicalFrequency",
+        "directFrequencyReal",
+        "directFrequencyImaginary",
+        "directFrequencyAmplitude",
+        "detectedBinFrequency",
+        "frequencyEstimationError",
+        "peakAmplitude",
+        "amplitudeError",
+        "coherentGainCorrectedAmplitude",
+        "amplitudeRetention",
+        "detectedPeakSeparation",
+        "wrappedPhaseError",
+        "neighborhoodEnergy",
+        "complexContaminationRatio",
+        "dcAmplitude",
+        "dcEnergy",
+        "nonDcEnergy",
+        "apparentLowFrequencyPeakFrequency",
+        "apparentLowFrequencyPeakAmplitude",
+        "remainingLevelContamination",
+        "detected",
+        "unmatchedPeakCount",
+        "resolutionStatus",
+        "unavailableReason",
+        "assignedBinIndex",
+        "qualifyingLocalPeakBinIndex",
+        "targetCoefficientMagnitude",
+        "combinedCoefficientMagnitude",
+        "targetNumericalThreshold",
+        "combinedNumericalThreshold",
+        "targetCoefficientNumericallyResolved",
+        "combinedCoefficientNumericallyResolved",
+        "detectionStatus",
+        "multiComponentResolutionClassification",
+        "targetAssignedBinAmplitude",
+        "targetAmplitudeRelativeToOriginal",
+        "combinedAmplitudeRelativeToOriginal",
+        "nonTargetContributionReal",
+        "nonTargetContributionImaginary",
+        "nonTargetContributionMagnitude",
+        "targetPhaseRadians",
+        "combinedPhaseRadians",
+        "phaseInterferenceRadians",
+        "refinedContaminationRatio",
+        "assignedBinAvailability",
+        "qualifyingPeakAvailability",
+        "targetAmplitudeAvailability",
+        "combinedAmplitudeAvailability",
+        "nonTargetContributionAvailability",
+        "phaseMeasurementAvailability",
+        "contaminationRatioAvailability",
+        "refinedUnavailableReason"
+      ],
+      "path": "refined_component_metrics.csv.gz",
+      "rowCount": 16,
+      "sha256": "f486f43f2f43330613458595ffc4c107be40bae2b354a5abbfc8ce39a055ae66"
+    },
+    {
+      "bytes": 392,
+      "contentBytes": 1533,
+      "contentSha256": "0cced325b178ac97fe9fa266651365e797b172cd44a645052193e7dfc58ad97d",
+      "header": [
+        "seriesId",
+        "peakIndex",
+        "peakFrequency",
+        "peakAmplitude",
+        "matchedComponentId",
+        "unmatched",
+        "peakCount",
+        "resolutionStatus",
+        "peakRule",
+        "peakAssignmentStatus"
+      ],
+      "path": "refined_peak_metrics.csv.gz",
+      "rowCount": 8,
+      "sha256": "f00c6dac8052ae3760b02621ed00c6c1a9f251f4524d40dcd0443a4377575228"
+    }
+  ],
+  "verificationMode": "independent derivation and read-only reconciliation of preserved FD4 measurements"
+}
