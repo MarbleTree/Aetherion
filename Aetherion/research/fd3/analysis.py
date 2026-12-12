@@ -12,6 +12,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -44,6 +45,25 @@ FIXTURE_PINS = {
 			"manifestIdentity": "aetherion.a2.segmented-manifest.v1:fea1a5525a3570c6875efda76f31b0c550bc0e26b9d53e1ca2ef67b0d60e5bbd",
 			"manifestSha256": "d1f050b9a91da04adc0d7c8b28177c779a60b54caf8440ebde7a1e747fafbb9d"},
 }
+SUPPLEMENT_EXPECTATIONS_RELATIVE = "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_V1.md"
+SUPPLEMENT_EXPECTATIONS_REVISION = "cd5ee30b0b6e74ecc4e9f8cfed6711c73d07943b"
+SUPPLEMENT_EXPECTATIONS_BLOB = "bf048263926149c8cb7ba6897a69f96f0ad30ceb"
+SUPPLEMENT_OUTPUT_DIR = WORK / "supplemental-fixed-r1"
+SUPPLEMENT_REPORT_RELATIVE = "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md"
+SUPPLEMENT_REPORT_COPY = ROOT / PurePosixPath(SUPPLEMENT_REPORT_RELATIVE)
+CORRECTED_OUTPUT_DIR = WORK / "results-r2-corrected"
+CORRECTED_REPORT_RELATIVE = "Aetherion/docs/evidence/FD3/FD3_SCIENTIFIC_REPORT_R2.md"
+CORRECTED_REPORT_COPY = ROOT / PurePosixPath(CORRECTED_REPORT_RELATIVE)
+SUPPLEMENT_IDENTITY_SCHEMA = "aetherion.a2.fd3.fixed-frequency-resolution-supplement.v1"
+CORRECTED_IDENTITY_SCHEMA = "aetherion.a2.fd3.finite-window-spectral-leakage-corrected.v2"
+ORIGINAL_FD3_IDENTITY = "aetherion.a2.fd3.finite-window-spectral-leakage.v1:196cb051defe0202f22ab3aa72da6ca6d7d99337c44ee0d6721dbd7533ab0ad7"
+ORIGINAL_FD3_MANIFEST_SHA256 = "4d336ec02bb55257d7f24992645cc4632f45b146f22e5ece193fab42cddf830f"
+DEPENDENCY_PATHS = (
+	"Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj",
+	"TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj",
+	"TensorSpace/src/TensorSpace.Core/TensorSpace.Core.csproj",
+	"TensorSpace/Directory.Build.props",
+)
 PREREQUISITE_VERIFICATION = {
 	"FD1": {"mode": "accepted-complete", "packageIntegrity": "passed", "identityPinned": True,
 		"manifestPinned": True, "reportAssociated": True, "historicalCampaignRerun": False},
@@ -51,6 +71,50 @@ PREREQUISITE_VERIFICATION = {
 		"manifestPinned": True, "reportAssociated": True, "historicalCampaignRerun": False},
 	"CP2.4": {"mode": "accepted-complete", "packageIntegrity": "passed", "identityPinned": True,
 		"manifestPinned": True, "reportAssociated": True, "historicalCampaignRerun": False},
+}
+SUPPLEMENT_TABLE_HEADERS = {
+	"supplemental_samples.csv.gz": ("seriesId", "observationCount", "fftLength", "localIndex", "coordinate", "observed", "rawInput", "windowWeight", "weightedValue", "fftInput"),
+	"supplemental_spectra.csv.gz": ("seriesId", "observationCount", "fftLength", "binIndex", "frequencyCyclesPerObservation", "tensorReal", "tensorImaginary", "directReal", "directImaginary", "coefficientAbsoluteError", "tensorEstimatorAmplitude", "oneSidedAmplitude", "spectralEnergy", "isDc", "isNyquist"),
+	"supplemental_resolution.csv.gz": ("seriesId", "observationCount", "fftLength", "frequency1", "frequency2", "physicalSeparation", "observationBinSpacing", "separationObservationBins", "detectedPeak1Frequency", "detectedPeak1Amplitude", "detectedPeak2Frequency", "detectedPeak2Amplitude", "peakSeparation", "interveningValleyAmplitude", "valleyToSmallerPeakRatio", "resolvedPair"),
+}
+CORRECTION_TABLE_HEADERS = {
+	"endpoint_disturbance_metrics.csv.gz": ("seriesId", "startCoordinate", "window", "localIndex", "windowWeight", "weightedTotalSampleValue", "weightedPeriodicBackground", "weightedIsolatedDisturbanceContribution"),
+}
+NUMERIC_FIELDS = {
+	"series_samples.csv.gz": {"rawInput", "preprocessed", "windowWeight", "weightedValue", "fftInput"},
+	"spectra.csv.gz": {"observationBinSpacing", "fftGridSpacing", "frequencyCyclesPerObservation", "tensorFrequencyCyclesPerObservation", "tensorFrequencyResolution", "tensorReal", "tensorImaginary", "directReal", "directImaginary", "coefficientAbsoluteError", "tensorEstimatorAmplitude", "oneSidedAmplitude", "spectralEnergy"},
+	"window_metrics.csv.gz": {"coherentGain", "meanSquareGain", "enbwBins", "rawWeightedEnergy", "firstWeight", "lastWeight", "observedEndpointDifference", "periodicExtensionSeamDiscontinuity", "endpointDisturbanceWeight", "endpointDisturbanceWeightedValue"},
+	"component_metrics.csv.gz": {"frequency", "inputAmplitude", "dominantFrequency", "dominantAmplitude", "absoluteFrequencyError", "dominantAmplitudeError", "phaseRadians", "expectedLocalPhase", "wrappedPhaseError", "energyInsideNeighborhood", "energyOutsideNeighborhood", "outsideNeighborhoodFraction", "dcEnergy", "oscillatoryEnergy"},
+	"peak_metrics.csv.gz": {"expectedFrequency", "nearestPeakFrequency", "nearestPeakAmplitude", "peakSeparationCycles", "valleyAmplitude", "mainLobeWidth", "peakSidelobeLevelDb"},
+	"fixture_provenance.csv.gz": set(),
+	"numeric_validation.csv.gz": {"observedValue", "tolerance"},
+}
+INTEGER_FIELDS = {
+	"series_samples.csv.gz": {"observationCount", "fftLength", "localIndex", "coordinate", "physicalSourceRow"},
+	"spectra.csv.gz": {"observationCount", "fftLength", "binIndex"},
+	"window_metrics.csv.gz": {"observationCount", "endpointDisturbanceLocalIndex"},
+	"component_metrics.csv.gz": {"componentIndex"},
+	"peak_metrics.csv.gz": {"componentIndex"},
+	"fixture_provenance.csv.gz": {"observationCount", "startOrdinal", "coordinate", "physicalSourceRow"},
+	"numeric_validation.csv.gz": set(),
+}
+NULLABLE_FIELDS = {
+	"series_samples.csv.gz": {"coordinate", "rawInput", "preprocessed", "weightedValue", "sourceFile", "physicalSourceRow", "sessionDate", "dataAvailableAtUtc", "providerRevisionId"},
+	"spectra.csv.gz": set(),
+	"window_metrics.csv.gz": {"endpointDisturbanceLocalIndex", "endpointDisturbanceWeight", "endpointDisturbanceWeightedValue"},
+	"component_metrics.csv.gz": {"inputAmplitude", "dominantAmplitudeError", "phaseRadians", "expectedLocalPhase", "wrappedPhaseError"},
+	"peak_metrics.csv.gz": {"expectedFrequency", "peakSeparationCycles", "valleyAmplitude", "resolvedPair", "mainLobeWidth", "peakSidelobeLevelDb"},
+	"fixture_provenance.csv.gz": {"providerRevisionId", "warmupOrdinals", "warmupValues"},
+	"numeric_validation.csv.gz": {"seriesId"},
+}
+CATEGORICAL_FIELDS = {
+	"series_samples.csv.gz": {"seriesId", "wp", "observed", "sourceFile", "sessionDate", "dataAvailableAtUtc", "providerRevisionId"},
+	"spectra.csv.gz": {"seriesId", "isDc", "isNyquist"},
+	"window_metrics.csv.gz": {"seriesId", "window", "definition"},
+	"component_metrics.csv.gz": {"seriesId"},
+	"peak_metrics.csv.gz": {"seriesId", "resolvedPair", "extremaStatus"},
+	"fixture_provenance.csv.gz": {"seriesId", "fixtureId", "sourceFile", "sourceSha256", "sourceIdentity", "datasetFingerprint", "fixtureManifestIdentity", "fixtureManifestSha256", "sourceManifestSha256", "acceptedExperimentIdentity", "acceptedExperimentManifestSha256", "sessionDate", "dataAvailableAtUtc", "providerRevisionId", "warmupOrdinals", "warmupValues", "availabilityBoundaryUtc"},
+	"numeric_validation.csv.gz": {"checkId", "seriesId", "checkName", "passed", "detail"},
 }
 FROZEN_FIXTURE_MANIFEST_SHA256 = "707ed89d9c4bf32232cbe62b42bde983ab0be0258a72d4f711a8a8a22f907aaa"
 SOURCE_EVIDENCE_MANIFEST_SHA256 = "de2cf7ed9319b7a614a9dc9ab8ffcb782683f8030aa09c27698d9ffc7bcaae65"
@@ -140,9 +204,92 @@ def read_gzip_rows(path: Path) -> tuple[bytes, list[dict], list[str]]:
 	raw = path.read_bytes()
 	decoded = gzip.decompress(raw)
 	text = decoded.decode("utf-8")
+	if text.startswith("\ufeff") or "\r" in text or not text.endswith("\n"):
+		raise ValueError(f"FD3 noncanonical decoded table encoding: {path.name}")
 	reader = csv.DictReader(io.StringIO(text, newline=""))
 	rows = list(reader)
 	return decoded, rows, reader.fieldnames or []
+
+
+def reject_nonfinite_json_numbers(value: object, location: str = "manifest") -> None:
+	if isinstance(value, dict):
+		for key, item in value.items():
+			reject_nonfinite_json_numbers(item, f"{location}/{key}")
+	elif isinstance(value, list):
+		for index, item in enumerate(value):
+			reject_nonfinite_json_numbers(item, f"{location}/{index}")
+	elif isinstance(value, (int, float)) and not isinstance(value, bool):
+		try:
+			finite = math.isfinite(float(value))
+		except (OverflowError, ValueError):
+			finite = False
+		if not finite:
+			raise ValueError(f"FD3 non-finite or overflowed manifest number: {location}")
+
+
+def validate_table_contract(name: str, rows: list[dict], header: tuple[str, ...]) -> int:
+	if name in CORRECTION_TABLE_HEADERS:
+		numeric = {"windowWeight", "weightedTotalSampleValue", "weightedPeriodicBackground", "weightedIsolatedDisturbanceContribution"}
+		integers = {"startCoordinate", "localIndex"}
+		categorical = {"seriesId", "window"}
+		nullable: set[str] = set()
+		booleans: set[str] = set()
+	elif name in SUPPLEMENT_TABLE_HEADERS:
+		numeric = {
+			"supplemental_samples.csv.gz": {"rawInput", "windowWeight", "weightedValue", "fftInput"},
+			"supplemental_spectra.csv.gz": {"frequencyCyclesPerObservation", "tensorReal", "tensorImaginary", "directReal", "directImaginary", "coefficientAbsoluteError", "tensorEstimatorAmplitude", "oneSidedAmplitude", "spectralEnergy"},
+			"supplemental_resolution.csv.gz": {"frequency1", "frequency2", "physicalSeparation", "observationBinSpacing", "separationObservationBins", "detectedPeak1Frequency", "detectedPeak1Amplitude", "detectedPeak2Frequency", "detectedPeak2Amplitude", "peakSeparation", "interveningValleyAmplitude", "valleyToSmallerPeakRatio"},
+		}[name]
+		integers = {"observationCount", "fftLength", "localIndex", "binIndex"} & set(header)
+		categorical = {"supplemental_samples.csv.gz": {"seriesId", "observed"},
+			"supplemental_spectra.csv.gz": {"seriesId", "isDc", "isNyquist"},
+			"supplemental_resolution.csv.gz": {"seriesId", "resolvedPair"}}[name]
+		nullable = set()
+		booleans = {"observed", "isDc", "isNyquist", "resolvedPair"} & set(header)
+	else:
+		numeric = NUMERIC_FIELDS[name]
+		integers = INTEGER_FIELDS[name]
+		categorical = CATEGORICAL_FIELDS[name]
+		nullable = NULLABLE_FIELDS[name]
+		booleans = ({"observed", "isDc", "isNyquist", "resolvedPair", "passed"} & set(header))
+	if (numeric & integers or numeric & categorical or integers & categorical
+			or numeric | integers | categorical != set(header) or booleans - categorical):
+		raise ValueError(f"FD3 internal field contract is inconsistent: {name}")
+	finite_count = 0
+	for index, row in enumerate(rows):
+		if None in row or set(row) != set(header):
+			raise ValueError(f"FD3 malformed CSV record: {name}/{index}")
+		for field, value in row.items():
+			if value == NULL:
+				if field not in nullable:
+					raise ValueError(f"FD3 unexpected nullable field: {name}/{index}/{field}")
+				continue
+			if value == "":
+				raise ValueError(f"FD3 empty table field: {name}/{index}/{field}")
+			if field in integers:
+				if re.fullmatch(r"-?(?:0|[1-9][0-9]*)", value) is None:
+					raise ValueError(f"FD3 malformed integer field: {name}/{index}/{field}")
+				continue
+			if field in numeric:
+				try:
+					parsed = float(value)
+				except (ValueError, OverflowError) as error:
+					raise ValueError(f"FD3 malformed numeric field: {name}/{index}/{field}") from error
+				if not math.isfinite(parsed):
+					raise ValueError(f"FD3 non-finite numeric field: {name}/{index}/{field}")
+				finite_count += 1
+			elif field in booleans:
+				if value not in ("true", "false"):
+					raise ValueError(f"FD3 malformed categorical boolean: {name}/{index}/{field}")
+			elif not value:
+				raise ValueError(f"FD3 empty categorical field: {name}/{index}/{field}")
+	return finite_count
+
+
+def require_exact_primary_keys(rows: list[dict], fields: tuple[str, ...], expected_keys: set[tuple], label: str) -> None:
+	keys = [tuple(row[field] for field in fields) for row in rows]
+	if len(keys) != len(set(keys)) or set(keys) != expected_keys:
+		raise ValueError(f"FD3 {label} primary-key membership or uniqueness mismatch")
 
 
 def window_weight(name: str, index: int, count: int) -> float:
@@ -310,6 +457,129 @@ def lobe_metrics(amplitudes: list[float], peak: int, spacing: float) -> tuple[fl
 	sidelobes = [amplitudes[i] for i in local_peaks(amplitudes) if i < left or i > right]
 	sidelobe_db = 20 * math.log10(max(sidelobes) / amplitudes[peak]) if sidelobes and amplitudes[peak] > 0 else None
 	return (right - left) * spacing, sidelobe_db, "measured"
+
+
+def reconcile_descriptive_metrics(expected_experiments: list[dict], spectrum_groups: dict[str, list[dict]],
+								  sample_groups: dict[str, list[dict]], component_metrics: list[dict],
+								  peak_metrics: list[dict]) -> None:
+	component_by_key = {(row["seriesId"], row["componentIndex"]): row for row in component_metrics}
+	peak_by_key = {(row["seriesId"], row["componentIndex"]): row for row in peak_metrics}
+	for item in expected_experiments:
+		sid = item["seriesId"]
+		N, L = item["observationCount"], item["fftLength"]
+		rows = sorted(spectrum_groups[sid], key=lambda row: int(row["binIndex"]))
+		samples = sorted(sample_groups[sid], key=lambda row: int(row["localIndex"]))
+		weights = [float(row["windowWeight"]) for row in samples[:N]]
+		weight_sum = sum(weights)
+		coefficients = [complex(float(row["tensorReal"]), float(row["tensorImaginary"])) for row in rows]
+		amplitudes = [(1.0 if k == 0 or (L % 2 == 0 and k == L // 2) else 2.0) * abs(value) / weight_sum
+			for k, value in enumerate(coefficients)]
+		energies = [(1.0 if k == 0 or (L % 2 == 0 and k == L // 2) else 2.0) * abs(value) ** 2 / L
+			for k, value in enumerate(coefficients)]
+		total_energy = math.fsum(energies)
+		dc_energy = abs(coefficients[0]) ** 2 / L
+		oscillatory_energy = total_energy - dc_energy
+		abs_sum = math.fsum(abs(float(row["fftInput"])) for row in samples)
+		metric_tolerance = 64 * EPSILON * L * max(1.0, abs_sum) / weight_sum
+		energy_tolerance = 64 * EPSILON * L * max(1.0, total_energy)
+		local_maxima = local_peaks(amplitudes)
+		component_frequencies = item["frequencies"]
+		neighborhood_bins = {k for k in range(len(amplitudes))
+			if any(abs(k / L - frequency) <= 2 / N for frequency in component_frequencies)}
+		inside = math.fsum(energies[k] for k in neighborhood_bins)
+		outside = total_energy - inside
+		outside_fraction = outside / total_energy if total_energy else 0.0
+		dominant_bin = max(range(len(amplitudes)), key=amplitudes.__getitem__)
+		peak_bins = [min(local_maxima, key=lambda k: abs(k / L - frequency)) if local_maxima else dominant_bin
+			for frequency in component_frequencies]
+		pair_separation = pair_valley = pair_resolved = None
+		if len(component_frequencies) == 2:
+			first_peak, second_peak = peak_bins
+			lo, hi = sorted((first_peak, second_peak))
+			pair_valley = min(amplitudes[lo:hi + 1]) if hi > lo else amplitudes[first_peak]
+			smaller = min(amplitudes[first_peak], amplitudes[second_peak])
+			pair_separation = abs(second_peak - first_peak) / L
+			pair_resolved = (first_peak != second_peak
+				and abs(first_peak / L - component_frequencies[0]) <= 1 / N
+				and abs(second_peak / L - component_frequencies[1]) <= 1 / N
+				and pair_valley <= 10 ** (-3 / 20) * smaller)
+		for component_index, frequency in enumerate(component_frequencies):
+			peak_bin = peak_bins[component_index]
+			peak_bins.append(peak_bin)
+			if item["kind"] == "dc":
+				input_amplitude = 2.0 if frequency == 0 else 1.0
+			elif item["kind"] == "trend" and frequency == 0:
+				input_amplitude = None
+			else:
+				input_amplitude = 1.0
+			if item["kind"] == "tone":
+				phase_expected = item["params"].get("phase", 0.0)
+			elif input_amplitude is not None:
+				phase_expected = 0.0
+			else:
+				phase_expected = None
+			bin_near_component = min(range(len(amplitudes)), key=lambda k: abs(k / L - frequency))
+			coefficient = coefficients[bin_near_component]
+			phase = math.atan2(coefficient.imag, coefficient.real) if abs(coefficient) else None
+			local_phase = phase_expected + 2 * math.pi * frequency * item["start"] if phase_expected is not None else None
+			phase_error = phase_wrap(phase - local_phase) if phase is not None and local_phase is not None else None
+			actual = component_by_key[(sid, str(component_index))]
+			expected = {
+				"frequency": frequency, "inputAmplitude": input_amplitude, "dominantFrequency": dominant_bin / L,
+				"dominantAmplitude": amplitudes[peak_bin],
+				"absoluteFrequencyError": abs(peak_bin / L - frequency),
+				"dominantAmplitudeError": amplitudes[peak_bin] - input_amplitude if input_amplitude is not None else None,
+				"phaseRadians": phase, "expectedLocalPhase": local_phase, "wrappedPhaseError": phase_error,
+				"energyInsideNeighborhood": inside, "energyOutsideNeighborhood": outside,
+				"outsideNeighborhoodFraction": outside_fraction, "dcEnergy": dc_energy,
+				"oscillatoryEnergy": oscillatory_energy,
+			}
+			for field, value in expected.items():
+				reconcile_metric_value(actual[field], value, metric_tolerance, energy_tolerance,
+					f"{sid}/component-{component_index}/{field}")
+		for component_index, frequency in enumerate(component_frequencies):
+			peak_bin = peak_bins[component_index]
+			peak_amplitude = amplitudes[peak_bin]
+			lobe_width, sidelobe_db, extrema_status = lobe_metrics(amplitudes, peak_bin, 1 / L)
+			actual = peak_by_key[(sid, str(component_index))]
+			expected = {"expectedFrequency": frequency, "nearestPeakFrequency": peak_bin / L,
+				"nearestPeakAmplitude": peak_amplitude, "peakSeparationCycles": pair_separation,
+				"valleyAmplitude": pair_valley, "resolvedPair": pair_resolved, "mainLobeWidth": lobe_width,
+				"peakSidelobeLevelDb": sidelobe_db, "extremaStatus": extrema_status}
+			for field, value in expected.items():
+				reconcile_metric_value(actual[field], value, metric_tolerance, energy_tolerance,
+					f"{sid}/peak-{component_index}/{field}")
+		if not component_frequencies:
+			peak_bin = max(range(1, len(amplitudes)), key=amplitudes.__getitem__)
+			lobe_width, sidelobe_db, extrema_status = lobe_metrics(amplitudes, peak_bin, 1 / L)
+			actual = peak_by_key[(sid, "-1")]
+			expected = {"expectedFrequency": None, "nearestPeakFrequency": peak_bin / L,
+				"nearestPeakAmplitude": amplitudes[peak_bin], "peakSeparationCycles": None,
+				"valleyAmplitude": None, "resolvedPair": None, "mainLobeWidth": lobe_width,
+				"peakSidelobeLevelDb": sidelobe_db,
+				"extremaStatus": "descriptive-non-dc-maximum; no analytical target"}
+			for field, value in expected.items():
+				reconcile_metric_value(actual[field], value, metric_tolerance, energy_tolerance,
+					f"{sid}/peak--1/{field}")
+
+
+def reconcile_metric_value(actual: str, expected: object, metric_tolerance: float,
+						   energy_tolerance: float, label: str) -> None:
+	if expected is None:
+		if actual != NULL:
+			raise ValueError(f"FD3 descriptive metric null semantics mismatch: {label}")
+		return
+	if isinstance(expected, bool):
+		if actual != ("true" if expected else "false"):
+			raise ValueError(f"FD3 descriptive classification mismatch: {label}")
+	elif isinstance(expected, str):
+		if actual != expected:
+			raise ValueError(f"FD3 descriptive extrema status mismatch: {label}")
+	else:
+		observed = float(actual)
+		tolerance = energy_tolerance if "Energy" in label or "energy" in label else metric_tolerance
+		if not math.isfinite(observed) or abs(observed - float(expected)) > tolerance:
+			raise ValueError(f"FD3 descriptive measurement mismatch: {label}")
 
 
 def prepare_experiments(fixture_dir: Path, scope: dict[str, dict]) -> tuple[list[dict], list[dict], list[dict]]:
@@ -934,6 +1204,642 @@ def verify_frozen_protocol() -> dict:
 		"blob": blob, "sha256": sha256(committed), "bytes": len(committed)}
 
 
+def verify_supplement_frozen_protocol() -> dict:
+	path = ROOT / PurePosixPath(SUPPLEMENT_EXPECTATIONS_RELATIVE)
+	try:
+		committed = subprocess.run(["git", "show", f"{SUPPLEMENT_EXPECTATIONS_REVISION}:{SUPPLEMENT_EXPECTATIONS_RELATIVE}"],
+			cwd=ROOT, capture_output=True, check=True).stdout
+		blob = subprocess.run(["git", "rev-parse", f"{SUPPLEMENT_EXPECTATIONS_REVISION}:{SUPPLEMENT_EXPECTATIONS_RELATIVE}"],
+			cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+		subprocess.run(["git", "cat-file", "-e", f"{SUPPLEMENT_EXPECTATIONS_REVISION}^{{commit}}"],
+			cwd=ROOT, capture_output=True, check=True)
+	except subprocess.CalledProcessError as error:
+		raise ValueError("FD3 supplemental frozen protocol Git object is unavailable") from error
+	working = path.read_bytes().replace(b"\r\n", b"\n")
+	if blob != SUPPLEMENT_EXPECTATIONS_BLOB or working != committed or sha256(committed) != sha256(working):
+		raise ValueError("FD3 supplemental working expectations differ from exact frozen Git blob")
+	return {"path": SUPPLEMENT_EXPECTATIONS_RELATIVE, "revision": SUPPLEMENT_EXPECTATIONS_REVISION,
+		"blob": blob, "sha256": sha256(committed), "bytes": len(committed)}
+
+
+def supplemental_experiments() -> list[dict]:
+	return [{"seriesId": f"F3-FIXED-N{count}", "observationCount": count, "fftLength": count,
+		"frequencies": [1 / 16, 5 / 64], "params": {"f1": 1 / 16, "f2": 5 / 64},
+		"start": 0, "window": "rectangular", "method": "identity"} for count in (32, 64, 128, 256)]
+
+
+def supplemental_signal(index: int) -> float:
+	return math.cos(2 * math.pi * index / 16) + math.cos(2 * math.pi * 5 * index / 64)
+
+
+def dependency_provenance(revision: str) -> dict:
+	files = {}
+	for relative in DEPENDENCY_PATHS:
+		committed = subprocess.run(["git", "show", f"{revision}:{relative}"], cwd=ROOT, capture_output=True, check=True).stdout
+		if canonical_source_bytes(ROOT / PurePosixPath(relative)) != committed:
+			raise ValueError(f"FD3 dependency source differs from committed bytes: {relative}")
+		files[relative] = {"sha256": sha256(committed), "bytes": len(committed)}
+	return {"revision": revision, "files": files}
+
+
+def _supplemental_tables(experiments: list[dict], runner: dict) -> tuple[dict[str, list[dict]], list[dict]]:
+	runner_by_id = {series["seriesId"]: series for series in runner["series"]}
+	if set(runner_by_id) != {item["seriesId"] for item in experiments} or len(runner_by_id) != 4:
+		raise ValueError("FD3 supplemental TensorSpace runner series inventory mismatch")
+	sample_rows: list[dict] = []
+	spectrum_rows: list[dict] = []
+	resolution_rows: list[dict] = []
+	for item in experiments:
+		sid, N, L = item["seriesId"], item["observationCount"], item["fftLength"]
+		values = [supplemental_signal(n) for n in range(N)]
+		weights = [1.0] * N
+		fft_input = values + [0.0] * (L - N)
+		for i, value in enumerate(values):
+			sample_rows.append({"seriesId": sid, "observationCount": N, "fftLength": L, "localIndex": i,
+				"coordinate": i, "observed": True, "rawInput": value, "windowWeight": 1.0,
+				"weightedValue": value, "fftInput": value})
+		result = runner_by_id[sid]
+		if result["observationCount"] != N or result["fftLength"] != L:
+			raise ValueError(f"FD3 supplemental runner dimensions mismatch: {sid}")
+		coefficients = [complex(float(row["dftReal"]), float(row["dftImaginary"])) for row in result["bins"]]
+		reference = direct_dft(fft_input)
+		if len(coefficients) != L // 2 + 1 or len(reference) != len(coefficients):
+			raise ValueError(f"FD3 supplemental coefficient inventory mismatch: {sid}")
+		amplitudes = []
+		energies = []
+		for k, (measured, direct, runner_bin) in enumerate(zip(coefficients, reference, result["bins"])):
+			factor = 1.0 if k == 0 or (L % 2 == 0 and k == L // 2) else 2.0
+			amplitude = factor * abs(measured) / N
+			energy = factor * abs(measured) ** 2 / L
+			amplitudes.append(amplitude)
+			energies.append(energy)
+			spectrum_rows.append({"seriesId": sid, "observationCount": N, "fftLength": L, "binIndex": k,
+				"frequencyCyclesPerObservation": k / L, "tensorReal": measured.real, "tensorImaginary": measured.imag,
+				"directReal": direct.real, "directImaginary": direct.imag, "coefficientAbsoluteError": abs(measured - direct),
+				"tensorEstimatorAmplitude": factor * abs(measured) / L, "oneSidedAmplitude": amplitude,
+				"spectralEnergy": energy, "isDc": k == 0,
+				"isNyquist": L % 2 == 0 and k == L // 2})
+		peaks = local_peaks(amplitudes)
+		nearest = [min(peaks, key=lambda k: abs(k / L - freq)) if peaks else max(range(len(amplitudes)), key=amplitudes.__getitem__)
+			for freq in item["frequencies"]]
+		first, second = nearest
+		lo, hi = sorted((first, second))
+		valley = min(amplitudes[lo:hi + 1]) if hi > lo else amplitudes[first]
+		smaller = min(amplitudes[first], amplitudes[second])
+		resolved = (first != second and abs(first / L - item["frequencies"][0]) <= 1 / N
+			and abs(second / L - item["frequencies"][1]) <= 1 / N
+			and valley <= 10 ** (-3 / 20) * smaller)
+		resolution_rows.append({"seriesId": sid, "observationCount": N, "fftLength": L,
+			"frequency1": item["frequencies"][0], "frequency2": item["frequencies"][1],
+			"physicalSeparation": item["frequencies"][1] - item["frequencies"][0],
+			"observationBinSpacing": 1 / N,
+			"separationObservationBins": (item["frequencies"][1] - item["frequencies"][0]) * N,
+			"detectedPeak1Frequency": first / L, "detectedPeak1Amplitude": amplitudes[first],
+			"detectedPeak2Frequency": second / L, "detectedPeak2Amplitude": amplitudes[second],
+			"peakSeparation": abs(second - first) / L, "interveningValleyAmplitude": valley,
+			"valleyToSmallerPeakRatio": valley / smaller if smaller else 0.0, "resolvedPair": resolved})
+		if max(abs(value) for value in values) == 0 or abs(math.fsum(energies) - math.fsum(value * value for value in values)) > 64 * EPSILON * L * max(1.0, math.fsum(value * value for value in values)):
+			raise ValueError(f"FD3 supplemental weighted Parseval check failed: {sid}")
+	return {"supplemental_samples.csv.gz": sample_rows, "supplemental_spectra.csv.gz": spectrum_rows,
+		"supplemental_resolution.csv.gz": resolution_rows}, resolution_rows
+
+
+def generate_supplement_report(rows: list[dict]) -> str:
+	lines = "\n".join(f"| {r['observationCount']} | {float(r['physicalSeparation']):.8f} | {float(r['separationObservationBins']):.3f} | {float(r['detectedPeak1Frequency']):.8f} | {float(r['detectedPeak2Frequency']):.8f} | {float(r['interveningValleyAmplitude']):.8g} | {str(r['resolvedPair']).lower()} |" for r in rows)
+	return f'''# FD3 Supplemental Fixed-Frequency Resolution — R1
+
+**Frozen protocol:** `{SUPPLEMENT_EXPECTATIONS_REVISION}` (blob `{SUPPLEMENT_EXPECTATIONS_BLOB}`), committed before these four series were executed.
+**Scope:** exactly four analytical series; no change to frozen FD3 V1 or its original 170 series.
+**Definition:** `cos(2πn/16) + cos(2π·5n/64)`; Identity, rectangular window, start 0, `L=N`, no padding. Fixed physical frequencies are 1/16 and 5/64 cycles/observation (`Δf=1/64`).
+
+| N | Δf | Separation (observation bins) | Detected f1 peak | Detected f2 peak | Intervening valley | Resolved by frozen criterion |
+|---:|---:|---:|---:|---:|---:|:---:|
+{lines}
+
+The corrected FD3 report associates this evidence with the original finite-window study.
+'''
+
+
+def build_supplement_package(output: Path = SUPPLEMENT_OUTPUT_DIR,
+							 report_copy: Path = SUPPLEMENT_REPORT_COPY) -> dict:
+	if output.exists() and any(output.iterdir()):
+		raise ValueError(f"FD3 supplemental output directory must be empty: {output}")
+	output.mkdir(parents=True, exist_ok=True)
+	verify_original_candidate_preserved(OUTPUT_DIR)
+	frozen = verify_supplement_frozen_protocol()
+	experiments = supplemental_experiments()
+	for item in experiments:
+		item["fftInput"] = [supplemental_signal(n) for n in range(item["observationCount"])]
+	runner = run_tensor_estimator(experiments)
+	table_rows, resolution_rows = _supplemental_tables(experiments, runner)
+	tables = [write_gzip_csv(output / name, SUPPLEMENT_TABLE_HEADERS[name], rows)
+		for name, rows in table_rows.items()]
+	revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+	provenance = implementation_provenance()
+	deps = dependency_provenance(revision)
+	report_record = {"path": "SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md",
+		"copyPath": SUPPLEMENT_REPORT_RELATIVE}
+	report_bytes = generate_supplement_report(resolution_rows).encode("utf-8")
+	report_record.update(sha256=sha256(report_bytes), bytes=len(report_bytes))
+	material = {"schema": "aetherion.a2.fd3.supplement.manifest.v1", "analysisIdentitySchema": SUPPLEMENT_IDENTITY_SCHEMA,
+		"frozenExpectations": frozen, "originalFd3": {"identity": ORIGINAL_FD3_IDENTITY,
+			"manifestSha256": ORIGINAL_FD3_MANIFEST_SHA256}, "experimentCount": 4,
+		"experimentKeys": [{"seriesId": x["seriesId"], "N": x["observationCount"], "L": x["fftLength"],
+			"frequencies": x["frequencies"], "start": x["start"], "window": x["window"], "method": x["method"]} for x in experiments],
+		"tables": tables, "report": report_record, "implementationProvenance": provenance, "dependencyProvenance": deps,
+		"tensorSpace": {"implementation": runner["implementation"], "backend": runner["backend"], "window": runner["window"]}}
+	identity = f"{SUPPLEMENT_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}"
+	manifest = dict(material)
+	manifest.update(identityMaterial=material, analysisIdentity=identity, verificationMode="independent supplemental package verification")
+	manifest_bytes = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
+	(output / "analysis_manifest.v1.json").write_bytes(manifest_bytes)
+	(output / report_record["path"]).write_bytes(report_bytes)
+	report_copy.parent.mkdir(parents=True, exist_ok=True)
+	report_copy.write_bytes(report_bytes)
+	return verify_supplement_package(output, report_copy)
+
+
+def _verify_provenance_record(record: object, expected_paths: set[str], label: str) -> str:
+	if (not isinstance(record, dict) or set(record) != {"revision", "files", "implementation", "backend", "limitations"}
+			or not isinstance(record["revision"], str) or re.fullmatch(r"[0-9a-f]{40}", record["revision"]) is None
+			or not isinstance(record["files"], dict) or set(record["files"]) != expected_paths):
+		raise ValueError(f"FD3 {label} exact Git-object source inventory is invalid")
+	subprocess.run(["git", "cat-file", "-e", f"{record['revision']}^{{commit}}"], cwd=ROOT, capture_output=True, check=True)
+	for relative, pin in record["files"].items():
+		if not isinstance(pin, dict) or set(pin) != {"sha256", "bytes"} or not isinstance(pin["sha256"], str) or re.fullmatch(r"[0-9a-f]{64}", pin["sha256"]) is None or type(pin["bytes"]) is not int or pin["bytes"] <= 0:
+			raise ValueError(f"FD3 {label} malformed file pin: {relative}")
+		blob = subprocess.run(["git", "show", f"{record['revision']}:{relative}"], cwd=ROOT, capture_output=True, check=True).stdout
+		if (sha256(blob), len(blob)) != (pin["sha256"], pin["bytes"]):
+			raise ValueError(f"FD3 {label} Git-object digest mismatch: {relative}")
+	return record["revision"]
+
+
+def _verify_dependency_record(record: object) -> str:
+	if not isinstance(record, dict) or set(record) != {"revision", "files"} or not isinstance(record["revision"], str) or re.fullmatch(r"[0-9a-f]{40}", record["revision"]) is None or not isinstance(record["files"], dict) or set(record["files"]) != set(DEPENDENCY_PATHS):
+		raise ValueError("FD3 dependency Git-object inventory is invalid")
+	subprocess.run(["git", "cat-file", "-e", f"{record['revision']}^{{commit}}"], cwd=ROOT, capture_output=True, check=True)
+	for relative, pin in record["files"].items():
+		if not isinstance(pin, dict) or set(pin) != {"sha256", "bytes"} or not isinstance(pin["sha256"], str) or re.fullmatch(r"[0-9a-f]{64}", pin["sha256"]) is None or type(pin["bytes"]) is not int or pin["bytes"] <= 0:
+			raise ValueError(f"FD3 dependency file pin is malformed: {relative}")
+		blob = subprocess.run(["git", "show", f"{record['revision']}:{relative}"], cwd=ROOT, capture_output=True, check=True).stdout
+		if (sha256(blob), len(blob)) != (pin["sha256"], pin["bytes"]):
+			raise ValueError(f"FD3 dependency Git-object digest mismatch: {relative}")
+	return record["revision"]
+
+
+def verify_supplement_package(package: Path = SUPPLEMENT_OUTPUT_DIR,
+							  report_copy: Path | None = None) -> dict:
+	manifest, raw_manifest = _load_manifest(package)
+	material = manifest.get("identityMaterial")
+	if not isinstance(material, dict) or manifest.get("analysisIdentity") != f"{SUPPLEMENT_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}":
+		raise ValueError("FD3 supplemental identity does not reconcile")
+	if material != {key: value for key, value in manifest.items() if key not in ("identityMaterial", "analysisIdentity", "verificationMode")}:
+		raise ValueError("FD3 supplemental duplicated manifest material differs")
+	if manifest.get("schema") != "aetherion.a2.fd3.supplement.manifest.v1" or material.get("analysisIdentitySchema") != SUPPLEMENT_IDENTITY_SCHEMA:
+		raise ValueError("FD3 supplemental manifest schema mismatch")
+	frozen = verify_supplement_frozen_protocol()
+	if material.get("frozenExpectations") != frozen:
+		raise ValueError("FD3 supplemental expectations association mismatch")
+	if material.get("originalFd3") != {"identity": ORIGINAL_FD3_IDENTITY, "manifestSha256": ORIGINAL_FD3_MANIFEST_SHA256}:
+		raise ValueError("FD3 supplemental package does not pin the preserved original FD3 candidate")
+	verify_original_candidate_preserved(OUTPUT_DIR)
+	experiments = supplemental_experiments()
+	expected_keys = [{"seriesId": x["seriesId"], "N": x["observationCount"], "L": x["fftLength"],
+		"frequencies": x["frequencies"], "start": x["start"], "window": x["window"], "method": x["method"]}
+		for x in experiments]
+	if material.get("experimentCount") != 4 or material.get("experimentKeys") != expected_keys:
+		raise ValueError("FD3 supplemental experiment inventory differs from frozen protocol")
+	expected_files = set(SUPPLEMENT_TABLE_HEADERS) | {"analysis_manifest.v1.json", "SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md"}
+	if {path.name for path in package.iterdir()} != expected_files:
+		raise ValueError("FD3 supplemental package has missing or unexpected artifacts")
+	records = material.get("tables")
+	if not isinstance(records, list) or len(records) != len(SUPPLEMENT_TABLE_HEADERS) or tuple(record.get("path") for record in records if isinstance(record, dict)) != tuple(SUPPLEMENT_TABLE_HEADERS):
+		raise ValueError("FD3 supplemental table inventory is missing, duplicated, or reordered")
+	tables = {}
+	for record in records:
+		name = record.get("path")
+		if set(record) != {"path", "sha256", "bytes", "contentSha256", "contentBytes", "rowCount", "header"} or record.get("header") != list(SUPPLEMENT_TABLE_HEADERS[name]) or not isinstance(record.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", record["sha256"]) is None or any(type(record.get(key)) is not int or record[key] <= 0 for key in ("bytes", "contentBytes")) or type(record.get("rowCount")) is not int or record["rowCount"] < 0:
+			raise ValueError(f"FD3 supplemental table record malformed: {name}")
+		decoded, rows, header = read_gzip_rows(package / name)
+		raw = (package / name).read_bytes()
+		if (sha256(raw), len(raw), sha256(decoded), len(decoded)) != (record["sha256"], record["bytes"], record["contentSha256"], record["contentBytes"]) or tuple(header) != SUPPLEMENT_TABLE_HEADERS[name] or len(rows) != record["rowCount"]:
+			raise ValueError(f"FD3 supplemental table digest/schema mismatch: {name}")
+		validate_table_contract(name, rows, SUPPLEMENT_TABLE_HEADERS[name])
+		tables[name] = rows
+	if material.get("tensorSpace") != {"implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+		"backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+		"window": "preweighted samples; explicit rectangular estimator window"}:
+		raise ValueError("FD3 supplemental TensorSpace runner association mismatch")
+	implementation = material.get("implementationProvenance")
+	implementation_paths = {"Aetherion/research/fd3/analysis.py", "Aetherion/research/fd3/analysis_tests.py",
+		"Aetherion/research/fd3/runner/Program.cs", "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs",
+		"TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs", "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs"}
+	implementation_revision = _verify_provenance_record(implementation, implementation_paths, "supplement implementation")
+	if implementation.get("implementation") != "TensorSpace.SignalProcessing.Spectral.SpectralEstimator":
+		raise ValueError("FD3 supplemental implementation association is invalid")
+	dependency_revision = _verify_dependency_record(material.get("dependencyProvenance"))
+	if dependency_revision != implementation_revision:
+		raise ValueError("FD3 supplemental implementation and dependency revisions differ")
+	report_record = material.get("report")
+	if not isinstance(report_record, dict) or set(report_record) != {"path", "copyPath", "sha256", "bytes"} or report_record.get("path") != "SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md" or report_record.get("copyPath") != SUPPLEMENT_REPORT_RELATIVE or not isinstance(report_record.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", report_record["sha256"]) is None or type(report_record.get("bytes")) is not int or report_record["bytes"] <= 0:
+		raise ValueError("FD3 supplemental report association is malformed")
+	report_bytes = (package / report_record["path"]).read_bytes()
+	copy = report_copy or ROOT / PurePosixPath(SUPPLEMENT_REPORT_RELATIVE)
+	if (sha256(report_bytes), len(report_bytes)) != (report_record["sha256"], report_record["bytes"]) or copy.read_bytes() != report_bytes:
+		raise ValueError("FD3 supplemental exact report association mismatch")
+	samples = tables["supplemental_samples.csv.gz"]
+	spectra = tables["supplemental_spectra.csv.gz"]
+	resolution = tables["supplemental_resolution.csv.gz"]
+	require_exact_primary_keys(samples, ("seriesId", "localIndex"),
+		{(item["seriesId"], str(i)) for item in experiments for i in range(item["observationCount"])}, "supplement samples")
+	require_exact_primary_keys(spectra, ("seriesId", "binIndex"),
+		{(item["seriesId"], str(k)) for item in experiments for k in range(item["fftLength"] // 2 + 1)}, "supplement spectra")
+	require_exact_primary_keys(resolution, ("seriesId",), {(item["seriesId"],) for item in experiments}, "supplement resolution")
+	sample_groups = {}
+	spectrum_groups = {}
+	for row in samples:
+		sample_groups.setdefault(row["seriesId"], []).append(row)
+	for row in spectra:
+		spectrum_groups.setdefault(row["seriesId"], []).append(row)
+	resolution_by_id = {row["seriesId"]: row for row in resolution}
+	for item in experiments:
+		sid, N, L = item["seriesId"], item["observationCount"], item["fftLength"]
+		observations = sorted(sample_groups[sid], key=lambda row: int(row["localIndex"]))
+		expected_samples = [supplemental_signal(n) for n in range(N)]
+		for i, row in enumerate(observations):
+			if (int(row["observationCount"]) != N or int(row["fftLength"]) != L or int(row["coordinate"]) != i
+					or row["observed"] != "true" or float(row["rawInput"]) != expected_samples[i]
+					or float(row["windowWeight"]) != 1.0 or float(row["weightedValue"]) != expected_samples[i]
+					or float(row["fftInput"]) != expected_samples[i]):
+				raise ValueError(f"FD3 supplemental signal/sample mismatch: {sid}/{i}")
+		bins = sorted(spectrum_groups[sid], key=lambda row: int(row["binIndex"]))
+		fft_input = expected_samples
+		direct = direct_dft(fft_input)
+		amps, energy = [], []
+		tol = 64 * EPSILON * L * max(1.0, math.fsum(abs(value) for value in fft_input))
+		for k, row in enumerate(bins):
+			coeff = complex(float(row["tensorReal"]), float(row["tensorImaginary"]))
+			ref = direct[k]
+			factor = 1.0 if k == 0 or k == L // 2 else 2.0
+			amp = factor * abs(coeff) / N
+			eng = factor * abs(coeff) ** 2 / L
+			if (int(row["observationCount"]) != N or int(row["fftLength"]) != L
+					or float(row["frequencyCyclesPerObservation"]) != k / L
+					or abs(complex(float(row["directReal"]), float(row["directImaginary"])) - ref) > tol
+					or abs(coeff - ref) > tol
+					or abs(float(row["coefficientAbsoluteError"]) - abs(coeff - complex(float(row["directReal"]), float(row["directImaginary"])))) > tol
+					or abs(float(row["tensorEstimatorAmplitude"]) - factor * abs(coeff) / L) > tol / N
+					or abs(float(row["oneSidedAmplitude"]) - amp) > tol / N
+					or abs(float(row["spectralEnergy"]) - eng) > tol
+					or row["isDc"] != ("true" if k == 0 else "false")
+					or row["isNyquist"] != ("true" if k == L // 2 else "false")):
+				raise ValueError(f"FD3 supplemental coefficient/amplitude/energy mismatch: {sid}/k{k}")
+			amps.append(amp)
+			energy.append(eng)
+		if abs(math.fsum(energy) - math.fsum(value * value for value in fft_input)) > tol:
+			raise ValueError(f"FD3 supplemental Parseval mismatch: {sid}")
+		peaks = local_peaks(amps)
+		selected = [min(peaks, key=lambda k: abs(k / L - f)) if peaks else max(range(len(amps)), key=amps.__getitem__)
+			for f in item["frequencies"]]
+		first, second = selected
+		lo, hi = sorted((first, second))
+		valley = min(amps[lo:hi + 1]) if hi > lo else amps[first]
+		smaller = min(amps[first], amps[second])
+		resolved = (first != second and abs(first / L - item["frequencies"][0]) <= 1 / N
+			and abs(second / L - item["frequencies"][1]) <= 1 / N
+			and valley <= 10 ** (-3 / 20) * smaller)
+		actual = resolution_by_id[sid]
+		fields = {"frequency1": 1 / 16, "frequency2": 5 / 64, "physicalSeparation": 1 / 64,
+			"observationBinSpacing": 1 / N, "separationObservationBins": N / 64,
+			"detectedPeak1Frequency": first / L, "detectedPeak1Amplitude": amps[first],
+			"detectedPeak2Frequency": second / L, "detectedPeak2Amplitude": amps[second],
+			"peakSeparation": abs(second - first) / L, "interveningValleyAmplitude": valley,
+			"valleyToSmallerPeakRatio": valley / smaller if smaller else 0.0}
+		if int(actual["observationCount"]) != N or int(actual["fftLength"]) != L or actual["resolvedPair"] != ("true" if resolved else "false") or any(abs(float(actual[key]) - value) > 64 * EPSILON * max(1.0, abs(value)) for key, value in fields.items()):
+			raise ValueError(f"FD3 supplemental resolution metric mismatch: {sid}")
+	return {"packageIntegrity": "passed", "analysisIdentity": manifest["analysisIdentity"],
+		"manifestSha256": sha256(raw_manifest), "seriesCount": 4,
+		"coefficientCount": len(spectra), "resolutionCount": len(resolution), "reportAssociated": True}
+
+
+def verify_original_candidate_preserved(package: Path = OUTPUT_DIR) -> dict:
+	manifest, raw_manifest = _load_manifest(package)
+	if sha256(raw_manifest) != ORIGINAL_FD3_MANIFEST_SHA256 or manifest.get("analysisIdentity") != ORIGINAL_FD3_IDENTITY:
+		raise ValueError("FD3 original candidate manifest or identity changed")
+	material = manifest.get("identityMaterial")
+	if not isinstance(material, dict) or material.get("analysisIdentitySchema") != IDENTITY_SCHEMA:
+		raise ValueError("FD3 preserved original candidate manifest schema mismatch")
+	expected_files = set(TABLE_HEADERS) | set(CHART_SOURCES) | {"analysis_manifest.v1.json", "FD3_SCIENTIFIC_REPORT_R1.md"}
+	if {path.name for path in package.iterdir()} != expected_files:
+		raise ValueError("FD3 original candidate artifact inventory changed")
+	for record in material.get("tables", []):
+		name = record.get("path")
+		if name not in TABLE_HEADERS:
+			raise ValueError("FD3 original candidate table inventory changed")
+		raw = (package / name).read_bytes()
+		decoded = gzip.decompress(raw)
+		if (sha256(raw), len(raw), sha256(decoded), len(decoded)) != (record.get("sha256"), record.get("bytes"), record.get("contentSha256"), record.get("contentBytes")):
+			raise ValueError(f"FD3 original candidate table bytes changed: {name}")
+	for record in material.get("charts", []):
+		name = record.get("path")
+		if name not in CHART_SOURCES or file_identity(package / name) != (record.get("sha256"), record.get("bytes")):
+			raise ValueError(f"FD3 original candidate chart bytes changed: {name}")
+	report_record = material.get("report", {})
+	report = package / "FD3_SCIENTIFIC_REPORT_R1.md"
+	copy = ROOT / PurePosixPath(REPORT_RELATIVE)
+	if (file_identity(report) != (report_record.get("sha256"), report_record.get("bytes"))
+			or report.read_bytes() != copy.read_bytes()):
+		raise ValueError("FD3 original candidate report bytes changed")
+	if material.get("frozenExpectations") != verify_frozen_protocol():
+		raise ValueError("FD3 original candidate frozen expectations association changed")
+	for name, pin in PREREQUISITES.items():
+		if file_identity(ROOT / PurePosixPath(pin["report"])) != (pin["reportSha256"], pin["reportBytes"]):
+			raise ValueError(f"FD3 accepted prerequisite report association changed: {name}")
+	return {"preserved": True, "analysisIdentity": ORIGINAL_FD3_IDENTITY,
+		"manifestSha256": ORIGINAL_FD3_MANIFEST_SHA256, "tableCount": len(TABLE_HEADERS),
+		"chartCount": len(CHART_SOURCES), "scientificVerification": "superseded by corrected R2 reconciliation"}
+
+
+def correct_pair_peak_metrics(experiments: list[dict], samples: list[dict], spectra: list[dict],
+							  peak_rows: list[dict]) -> tuple[list[dict], list[dict]]:
+	by_id = {item["seriesId"]: item for item in experiments}
+	sample_groups: dict[str, list[dict]] = {}
+	spectrum_groups: dict[str, list[dict]] = {}
+	for row in samples:
+		sample_groups.setdefault(row["seriesId"], []).append(row)
+	for row in spectra:
+		spectrum_groups.setdefault(row["seriesId"], []).append(row)
+	peak_by_key = {(row["seriesId"], row["componentIndex"]): row for row in peak_rows}
+	corrections = []
+	for item in experiments:
+		if len(item["frequencies"]) != 2:
+			continue
+		sid, L, N = item["seriesId"], item["fftLength"], item["observationCount"]
+		weight_sum = math.fsum(float(row["windowWeight"]) for row in sample_groups[sid] if row["observed"] == "true")
+		ordered = sorted(spectrum_groups[sid], key=lambda row: int(row["binIndex"]))
+		amplitudes = [(1.0 if int(row["binIndex"]) == 0 or int(row["binIndex"]) == L // 2 else 2.0)
+			* abs(complex(float(row["tensorReal"]), float(row["tensorImaginary"]))) / weight_sum for row in ordered]
+		maxima = local_peaks(amplitudes)
+		peaks = [min(maxima, key=lambda k: abs(k / L - frequency)) if maxima else max(range(len(amplitudes)), key=amplitudes.__getitem__)
+			for frequency in item["frequencies"]]
+		first, second = peaks
+		lo, hi = sorted((first, second))
+		valley = min(amplitudes[lo:hi + 1]) if hi > lo else amplitudes[first]
+		smaller = min(amplitudes[first], amplitudes[second])
+		resolved = (first != second and abs(first / L - item["frequencies"][0]) <= 1 / N
+			and abs(second / L - item["frequencies"][1]) <= 1 / N
+			and valley <= 10 ** (-3 / 20) * smaller)
+		pair_values = {"peakSeparationCycles": (abs(second - first) / L), "valleyAmplitude": valley,
+			"resolvedPair": "true" if resolved else "false"}
+		for component_index in range(2):
+			row = peak_by_key[(sid, str(component_index))]
+			for field, value in pair_values.items():
+				new_value = fmt(value) if field != "resolvedPair" else value
+				if row[field] != new_value:
+					corrections.append({"seriesId": sid, "componentIndex": component_index, "field": field,
+						"oldValue": row[field], "newValue": new_value,
+						"reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself"})
+					row[field] = new_value
+	return peak_rows, corrections
+
+
+def endpoint_disturbance_rows(samples: list[dict]) -> list[dict]:
+	by_series = {}
+	for row in samples:
+		if row["wp"] == "WP5" and row["seriesId"].startswith("WP5-"):
+			by_series.setdefault(row["seriesId"], []).append(row)
+	rows = []
+	for item in experiment_catalog():
+		if item["wp"] != "WP5" or item["kind"] != "impulse":
+			continue
+		sid = item["seriesId"]
+		disturbance_index = 63 - item["start"]
+		row = next(sample for sample in by_series[sid] if int(sample["localIndex"]) == disturbance_index)
+		weight = float(row["windowWeight"])
+		background = math.cos(2 * math.pi * 63 / 16)
+		rows.append({"seriesId": sid, "startCoordinate": item["start"], "window": item["window"],
+			"localIndex": disturbance_index, "windowWeight": weight,
+			"weightedTotalSampleValue": float(row["weightedValue"]),
+			"weightedPeriodicBackground": background * weight,
+			"weightedIsolatedDisturbanceContribution": 2.0 * weight})
+	return rows
+
+
+def _write_corrected_report(original_report: bytes, supplement: dict, supplement_manifest_sha256: str,
+							endpoint_rows: list[dict], peak_corrections: list[dict],
+							old_peak_sha256: str, new_peak_sha256: str) -> bytes:
+	supplement_manifest, _ = _load_manifest(SUPPLEMENT_OUTPUT_DIR)
+	resolution_rows = read_gzip_rows(SUPPLEMENT_OUTPUT_DIR / "supplemental_resolution.csv.gz")[1]
+	resolution_table = "\n".join(f"| {int(row['observationCount'])} | {float(row['separationObservationBins']):.3f} | {float(row['detectedPeak1Frequency']):.8f} | {float(row['detectedPeak2Frequency']):.8f} | {float(row['interveningValleyAmplitude']):.8g} | {row['resolvedPair']} |" for row in resolution_rows)
+	hann_rows = [row for row in endpoint_rows if row["window"] == "periodic_hann"]
+	endpoint_table = "\n".join(f"| {row['startCoordinate']} | {row['localIndex']} | {float(row['windowWeight']):.8f} | {float(row['weightedTotalSampleValue']):.8f} | {float(row['weightedPeriodicBackground']):.8f} | {float(row['weightedIsolatedDisturbanceContribution']):.8f} |" for row in hann_rows)
+	addition = f'''
+
+## Targeted final-review corrections F1–F5
+
+The original V1 package remains preserved byte-for-byte at `Aetherion/research/fd3/results-r1/`. In corrected R2, six original tables and all eight charts remain byte-identical; `peak_metrics.csv.gz` is corrected for pair-level fields, and `endpoint_disturbance_metrics.csv.gz` is added. The original and corrected peak table SHA-256 values are `{old_peak_sha256}` and `{new_peak_sha256}`. {len(peak_corrections)} peak-metric cells changed; only `peakSeparationCycles`, `valleyAmplitude`, and `resolvedPair` for the two components of two-tone series were eligible. The corrected verifier independently recomputes component and peak descriptions from verified TensorSpace coefficients and sample rows, and separately reconciles direct-DFT coefficients/errors, raw and corrected amplitudes, frequency/N/L associations, DC/Nyquist semantics, phase/origin adjustment, Parseval and DC/non-DC energy. Descriptive pair resolution remains an outcome, never a mathematical pass/fail criterion. Numeric fields, nullable fields, integer/categorical fields, manifest numbers, artifact records, exact primary keys, and Git-object source associations are checked explicitly.
+
+### Supplemental fixed-physical-frequency resolution control
+
+The separately frozen supplement uses exactly four lengths for the same fixed pair `f1=1/16`, `f2=5/64`, `Δf=1/64`; it does not change original V1 or its 170 series. The unchanged V1 two-peak criterion is applied:
+
+| N | Separation (observation bins) | Detected f1 peak | Detected f2 peak | Intervening valley | Resolved |
+|---:|---:|---:|---:|---:|:---:|
+{resolution_table}
+
+Supplement protocol revision `{SUPPLEMENT_EXPECTATIONS_REVISION}` (blob `{SUPPLEMENT_EXPECTATIONS_BLOB}`); supplemental package identity `{supplement['analysisIdentity']}`, manifest SHA-256 `{supplement_manifest_sha256}`. These four outcomes are descriptive; no specific resolution result was required.
+
+### Fixture DC spreading and endpoint disturbance accounting
+
+For accepted L05/L06 Close values, multiplying a nonzero constant level by a nonconstant window produces non-DC spectral structure. Separating the DC bin after the FFT does not undo the non-DC spreading introduced by tapering before the FFT. Thus the strongest non-DC fixture bin is not necessarily an underlying periodic component. No mean removal or detrending was applied to the original campaign.
+
+For the isolated endpoint disturbance, the table below separates the weighted total sample, the periodic background contribution, and the isolated impulse contribution (`2 × windowWeight`) for periodic Hann:
+
+| Window start | Disturbance local index | Weight | Weighted total sample value | Weighted periodic background | Weighted isolated disturbance |
+|---:|---:|---:|---:|---:|---:|
+{endpoint_table}
+
+Mean-centered versus raw-level fixture analysis is recorded only as a proposed FD4 research question; no FD4 implementation is authorized. All original FD3 tolerances remain unchanged. The only added corrected-package table is `endpoint_disturbance_metrics.csv.gz`, which records this decomposition; original R1 table bytes, chart bytes, and measured TensorSpace coefficients are preserved exactly.
+'''
+	return original_report.decode("utf-8") + addition
+
+
+def build_corrected_package(output: Path = CORRECTED_OUTPUT_DIR,
+							 report_copy: Path = CORRECTED_REPORT_COPY,
+							 supplement_package: Path = SUPPLEMENT_OUTPUT_DIR) -> dict:
+	if output.exists() and any(output.iterdir()):
+		raise ValueError(f"FD3 corrected output directory must be empty: {output}")
+	original_verification = verify_original_candidate_preserved(OUTPUT_DIR)
+	supplement_verification = verify_supplement_package(supplement_package, SUPPLEMENT_REPORT_COPY)
+	original_manifest, _ = _load_manifest(OUTPUT_DIR)
+	original_material = original_manifest["identityMaterial"]
+	original_tables = {record["path"]: record for record in original_material["tables"]}
+	original_charts = {record["path"]: record for record in original_material["charts"]}
+	output.mkdir(parents=True, exist_ok=True)
+	for path in OUTPUT_DIR.iterdir():
+		if path.is_file() and path.name != "analysis_manifest.v1.json":
+			shutil.copyfile(path, output / path.name)
+	shutil.copyfile(OUTPUT_DIR / "analysis_manifest.v1.json", output / "original_analysis_manifest.v1.json")
+	samples = read_gzip_rows(OUTPUT_DIR / "series_samples.csv.gz")[1]
+	endpoint_rows = endpoint_disturbance_rows(samples)
+	endpoint_record = write_gzip_csv(output / "endpoint_disturbance_metrics.csv.gz",
+		CORRECTION_TABLE_HEADERS["endpoint_disturbance_metrics.csv.gz"], endpoint_rows)
+	peak_rows = read_gzip_rows(OUTPUT_DIR / "peak_metrics.csv.gz")[1]
+	corrected_peaks, peak_corrections = correct_pair_peak_metrics(experiment_catalog(), samples,
+		read_gzip_rows(OUTPUT_DIR / "spectra.csv.gz")[1], peak_rows)
+	peak_record = write_gzip_csv(output / "peak_metrics.csv.gz", TABLE_HEADERS["peak_metrics.csv.gz"], corrected_peaks)
+	supplement_manifest, supplement_raw = _load_manifest(supplement_package)
+	original_report = (OUTPUT_DIR / "FD3_SCIENTIFIC_REPORT_R1.md").read_bytes()
+	report_bytes = _write_corrected_report(original_report, supplement_manifest["identityMaterial"],
+		sha256(supplement_raw), endpoint_rows, peak_corrections,
+		original_tables["peak_metrics.csv.gz"]["sha256"], peak_record["sha256"])
+	report_name = "FD3_SCIENTIFIC_REPORT_R2.md"
+	(output / report_name).write_bytes(report_bytes)
+	report_copy.parent.mkdir(parents=True, exist_ok=True)
+	report_copy.write_bytes(report_bytes)
+	revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+	dependencies = dependency_provenance(revision)
+	material = {"schema": "aetherion.a2.fd3.corrected.manifest.v2", "analysisIdentitySchema": CORRECTED_IDENTITY_SCHEMA,
+		"correctsOriginalCandidate": {"identity": ORIGINAL_FD3_IDENTITY, "manifestSha256": ORIGINAL_FD3_MANIFEST_SHA256,
+			"implementationRevision": original_material["implementationProvenance"]["revision"]},
+		"frozenExpectations": verify_frozen_protocol(), "supplementalExpectations": verify_supplement_frozen_protocol(),
+		"originalTables": original_tables, "charts": [original_charts[name] for name in sorted(original_charts)],
+		"tables": [peak_record if name == "peak_metrics.csv.gz" else original_tables[name] for name in TABLE_HEADERS] + [endpoint_record],
+		"peakMetricCorrections": peak_corrections,
+		"correctedPeakArtifact": {"path": "peak_metrics.csv.gz", "oldSha256": original_tables["peak_metrics.csv.gz"]["sha256"],
+			"newSha256": peak_record["sha256"], "oldBytes": original_tables["peak_metrics.csv.gz"]["bytes"],
+			"newBytes": peak_record["bytes"], "changedFields": sorted({row["field"] for row in peak_corrections})},
+		"report": {"path": report_name, "copyPath": CORRECTED_REPORT_RELATIVE,
+			"sha256": sha256(report_bytes), "bytes": len(report_bytes)},
+		"supplementalPackage": {"path": str(supplement_package.relative_to(ROOT)).replace("\\", "/"),
+			"identity": supplement_manifest["analysisIdentity"], "manifestSha256": sha256(supplement_raw),
+			"reportPath": SUPPLEMENT_REPORT_RELATIVE},
+		"implementationProvenance": implementation_provenance(), "dependencyProvenance": dependencies,
+		"verificationSummary": {"originalPackage": original_verification, "supplementalPackage": supplement_verification,
+			"originalArtifactsPreserved": True, "endpointDisturbanceRows": len(endpoint_rows)}}
+	identity = f"{CORRECTED_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}"
+	manifest = dict(material)
+	manifest.update(identityMaterial=material, analysisIdentity=identity, verificationMode="corrected package with independent original and supplemental verification")
+	manifest_bytes = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
+	(output / "analysis_manifest.v2.json").write_bytes(manifest_bytes)
+	return verify_corrected_package(output, report_copy)
+
+
+def verify_corrected_package(package: Path = CORRECTED_OUTPUT_DIR,
+							 report_copy: Path | None = None) -> dict:
+	manifest_path = package / "analysis_manifest.v2.json"
+	manifest = json.loads(manifest_path.read_text(encoding="utf-8"), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"invalid JSON numeric constant {value}")))
+	reject_nonfinite_json_numbers(manifest)
+	material = manifest.get("identityMaterial")
+	if not isinstance(material, dict) or manifest.get("analysisIdentity") != f"{CORRECTED_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}" or material != {key: value for key, value in manifest.items() if key not in ("identityMaterial", "analysisIdentity", "verificationMode")}:
+		raise ValueError("FD3 corrected identity material does not reconcile")
+	if material.get("schema") != "aetherion.a2.fd3.corrected.manifest.v2":
+		raise ValueError("FD3 corrected manifest schema mismatch")
+	original = verify_original_candidate_preserved(OUTPUT_DIR)
+	supplement = verify_supplement_package(SUPPLEMENT_OUTPUT_DIR, SUPPLEMENT_REPORT_COPY)
+	corrects = material.get("correctsOriginalCandidate")
+	original_manifest, _ = _load_manifest(OUTPUT_DIR)
+	if corrects != {"identity": ORIGINAL_FD3_IDENTITY, "manifestSha256": ORIGINAL_FD3_MANIFEST_SHA256,
+		"implementationRevision": original_manifest["identityMaterial"]["implementationProvenance"]["revision"]}:
+		raise ValueError("FD3 correction does not bind the preserved original candidate")
+	if material.get("frozenExpectations") != verify_frozen_protocol() or material.get("supplementalExpectations") != verify_supplement_frozen_protocol():
+		raise ValueError("FD3 corrected package frozen protocol association mismatch")
+	supplement_manifest, supplement_raw = _load_manifest(SUPPLEMENT_OUTPUT_DIR)
+	if material.get("supplementalPackage") != {"path": "Aetherion/research/fd3/supplemental-fixed-r1",
+		"identity": supplement["analysisIdentity"], "manifestSha256": sha256(supplement_raw),
+		"reportPath": SUPPLEMENT_REPORT_RELATIVE}:
+		raise ValueError("FD3 corrected report supplemental evidence association mismatch")
+	expected_files = set(TABLE_HEADERS) | set(CORRECTION_TABLE_HEADERS) | set(CHART_SOURCES) | {
+		"original_analysis_manifest.v1.json", "analysis_manifest.v2.json", "FD3_SCIENTIFIC_REPORT_R1.md", "FD3_SCIENTIFIC_REPORT_R2.md"}
+	if {path.name for path in package.iterdir()} != expected_files:
+		raise ValueError("FD3 corrected package artifact inventory has missing or extra files")
+	for name in TABLE_HEADERS:
+		if (package / name).read_bytes() != (OUTPUT_DIR / name).read_bytes():
+			raise ValueError(f"FD3 corrected package changed preserved original table bytes: {name}")
+	for name in CHART_SOURCES:
+		if (package / name).read_bytes() != (OUTPUT_DIR / name).read_bytes():
+			raise ValueError(f"FD3 corrected package changed preserved original chart bytes: {name}")
+	if (package / "original_analysis_manifest.v1.json").read_bytes() != (OUTPUT_DIR / "analysis_manifest.v1.json").read_bytes() or (package / "FD3_SCIENTIFIC_REPORT_R1.md").read_bytes() != (OUTPUT_DIR / "FD3_SCIENTIFIC_REPORT_R1.md").read_bytes():
+		raise ValueError("FD3 corrected package failed original manifest/report preservation")
+	original_records = {record["path"]: record for record in original_manifest["identityMaterial"]["tables"]}
+	correction_records = material.get("tables")
+	correction_record_by_path = {record.get("path"): record for record in correction_records if isinstance(record, dict)}
+	expected_table_paths = list(TABLE_HEADERS) + ["endpoint_disturbance_metrics.csv.gz"]
+	if [record.get("path") for record in correction_records] != expected_table_paths or material.get("originalTables") != original_records:
+		raise ValueError("FD3 corrected table artifact inventory or original association mismatch")
+	if len(correction_record_by_path) != len(expected_table_paths):
+		raise ValueError("FD3 corrected artifact records contain duplicate paths")
+	charts = material.get("charts")
+	if charts != original_manifest["identityMaterial"]["charts"]:
+		raise ValueError("FD3 corrected chart inventory differs from original exact associations")
+	endpoint_record = correction_records[-1]
+	if set(endpoint_record) != {"path", "sha256", "bytes", "contentSha256", "contentBytes", "rowCount", "header"} or endpoint_record.get("path") != "endpoint_disturbance_metrics.csv.gz" or endpoint_record.get("header") != list(CORRECTION_TABLE_HEADERS["endpoint_disturbance_metrics.csv.gz"]):
+		raise ValueError("FD3 correction endpoint artifact record malformed")
+	decoded, endpoint_rows, header = read_gzip_rows(package / endpoint_record["path"])
+	if (sha256((package / endpoint_record["path"]).read_bytes()), len((package / endpoint_record["path"]).read_bytes()), sha256(decoded), len(decoded)) != (endpoint_record["sha256"], endpoint_record["bytes"], endpoint_record["contentSha256"], endpoint_record["contentBytes"]) or tuple(header) != CORRECTION_TABLE_HEADERS[endpoint_record["path"]] or len(endpoint_rows) != endpoint_record["rowCount"]:
+		raise ValueError("FD3 endpoint correction table digest/schema mismatch")
+	validate_table_contract(endpoint_record["path"], endpoint_rows, CORRECTION_TABLE_HEADERS[endpoint_record["path"]])
+	original_samples = read_gzip_rows(OUTPUT_DIR / "series_samples.csv.gz")[1]
+	expected_endpoint_rows = endpoint_disturbance_rows(original_samples)
+	if len(endpoint_rows) != len(expected_endpoint_rows):
+		raise ValueError("FD3 endpoint disturbance inventory mismatch")
+	for index, (actual, expected) in enumerate(zip(endpoint_rows, expected_endpoint_rows)):
+		for field, value in expected.items():
+			if field in ("seriesId", "window"):
+				if actual[field] != value:
+					raise ValueError(f"FD3 endpoint disturbance category mismatch at row {index}/{field}")
+			elif field in ("startCoordinate", "localIndex"):
+				if int(actual[field]) != value:
+					raise ValueError(f"FD3 endpoint disturbance coordinate mismatch at row {index}/{field}")
+			elif abs(float(actual[field]) - value) > 64 * EPSILON * max(1.0, abs(value)):
+				raise ValueError(f"FD3 endpoint disturbance contribution mismatch at row {index}/{field}")
+	with tempfile.TemporaryDirectory(prefix="fd3-corrected-data-verify-") as temporary:
+		base_package = Path(temporary) / "base"
+		base_package.mkdir()
+		for name in set(TABLE_HEADERS) | set(CHART_SOURCES) | {"FD3_SCIENTIFIC_REPORT_R1.md"}:
+			shutil.copyfile(package / name, base_package / name)
+		base_manifest = json.loads((OUTPUT_DIR / "analysis_manifest.v1.json").read_text(encoding="utf-8"))
+		base_material = base_manifest["identityMaterial"]
+		new_base_records = [correction_record_by_path[name] for name in TABLE_HEADERS]
+		base_material["tables"] = new_base_records
+		base_manifest["tables"] = new_base_records
+		base_manifest["identityMaterial"] = base_material
+		base_manifest["analysisIdentity"] = f"{IDENTITY_SCHEMA}:{sha256(canonical_json(base_material))}"
+		(base_package / "analysis_manifest.v1.json").write_text(json.dumps(base_manifest, ensure_ascii=False,
+			sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+		strict_data_verification = verify_package(base_package, REPORT_COPY, expected_identity=None,
+			expected_manifest_sha256=None)
+	report = material.get("report")
+	if not isinstance(report, dict) or set(report) != {"path", "copyPath", "sha256", "bytes"} or report.get("path") != "FD3_SCIENTIFIC_REPORT_R2.md" or report.get("copyPath") != CORRECTED_REPORT_RELATIVE or not isinstance(report.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", report["sha256"]) is None or type(report.get("bytes")) is not int or report["bytes"] <= 0:
+		raise ValueError("FD3 corrected report association malformed")
+	report_bytes = (package / report["path"]).read_bytes()
+	copy = report_copy or ROOT / PurePosixPath(CORRECTED_REPORT_RELATIVE)
+	if (sha256(report_bytes), len(report_bytes)) != (report["sha256"], report["bytes"]) or copy.read_bytes() != report_bytes:
+		raise ValueError("FD3 corrected exact report association mismatch")
+	provenance = material.get("implementationProvenance")
+	paths = {"Aetherion/research/fd3/analysis.py", "Aetherion/research/fd3/analysis_tests.py",
+		"Aetherion/research/fd3/runner/Program.cs", "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs",
+		"TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs", "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs"}
+	implementation_revision = _verify_provenance_record(provenance, paths, "corrected implementation")
+	if _verify_dependency_record(material.get("dependencyProvenance")) != implementation_revision:
+		raise ValueError("FD3 corrected dependency/implementation Git-object association mismatch")
+	return {"packageIntegrity": "passed", "analysisIdentity": manifest["analysisIdentity"],
+		"manifestSha256": sha256(manifest_path.read_bytes()), "originalPackage": original,
+		"supplementalPackage": supplement, "preservedOriginalTables": len(TABLE_HEADERS) - 1,
+		"correctedOriginalTables": 1,
+		"preservedOriginalCharts": len(CHART_SOURCES), "endpointDisturbanceRows": len(endpoint_rows),
+		"correctedPeakMetricCells": len(expected_corrections), "strictScientificDataVerification": strict_data_verification["packageIntegrity"],
+		"reportAssociated": True}
+
+
 def build_package(output: Path = OUTPUT_DIR, report_copy: Path = REPORT_COPY,
 				  fixture_dir: Path = FIXTURE_DIR, cp24_package: Path = CP24_PACKAGE) -> dict:
 	global CP24_PACKAGE
@@ -995,7 +1901,14 @@ def build_package(output: Path = OUTPUT_DIR, report_copy: Path = REPORT_COPY,
 def _load_manifest(package: Path) -> tuple[dict, bytes]:
 	path = package / "analysis_manifest.v1.json"
 	raw = path.read_bytes()
-	return json.loads(raw.decode("utf-8")), raw
+	try:
+		manifest = json.loads(raw.decode("utf-8"), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"invalid JSON numeric constant {value}")))
+	except (UnicodeDecodeError, json.JSONDecodeError) as error:
+		raise ValueError("FD3 manifest is not valid UTF-8 JSON") from error
+	reject_nonfinite_json_numbers(manifest)
+	if not isinstance(manifest, dict):
+		raise ValueError("FD3 manifest root must be an object")
+	return manifest, raw
 
 
 def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
@@ -1004,6 +1917,8 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 	material = manifest.get("identityMaterial")
 	if not isinstance(material, dict) or manifest.get("analysisIdentity") != f"{IDENTITY_SCHEMA}:{sha256(canonical_json(material))}":
 		raise ValueError("FD3 analysis identity does not reconcile with frozen identity material")
+	if material != {key: value for key, value in manifest.items() if key not in ("identityMaterial", "analysisIdentity", "verificationMode")}:
+		raise ValueError("FD3 duplicated manifest identity material does not reconcile")
 	if expected_identity is not None and manifest["analysisIdentity"] != expected_identity:
 		raise ValueError("FD3 analysis identity differs from pinned identity")
 	if expected_manifest_sha256 is not None and sha256(raw_manifest) != expected_manifest_sha256:
@@ -1012,15 +1927,22 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 		raise ValueError("FD3 manifest schema mismatch")
 	expected_table_names = set(TABLE_HEADERS)
 	table_records = material.get("tables", [])
-	if {r.get("path") for r in table_records} != expected_table_names or len(table_records) != len(expected_table_names):
+	if (not isinstance(table_records, list) or len(table_records) != len(expected_table_names)
+			or any(not isinstance(record, dict) or set(record) != {"path", "sha256", "bytes", "contentSha256", "contentBytes", "rowCount", "header"} for record in table_records)
+			or tuple(record["path"] for record in table_records) != tuple(TABLE_HEADERS)):
 		raise ValueError("FD3 table inventory has missing, extra, or duplicate paths")
-	if {r.get("path") for r in material.get("charts", [])} != set(CHART_SOURCES) or len(material.get("charts", [])) != len(CHART_SOURCES):
+	chart_list = material.get("charts", [])
+	if (not isinstance(chart_list, list) or len(chart_list) != len(CHART_SOURCES)
+			or any(not isinstance(record, dict) or set(record) != {"path", "sha256", "bytes", "sources"} for record in chart_list)
+			or tuple(record["path"] for record in chart_list) != tuple(sorted(CHART_SOURCES))):
 		raise ValueError("FD3 chart inventory has missing, extra, or duplicate paths")
 	if set(p.name for p in package.iterdir()) != expected_table_names | set(CHART_SOURCES) | {"analysis_manifest.v1.json", "FD3_SCIENTIFIC_REPORT_R1.md"}:
 		raise ValueError("FD3 package contains a missing or unexpected artifact")
 	decoded_tables: dict[str, list[dict]] = {}
 	for record in table_records:
 		name = record["path"]
+		if not isinstance(record["sha256"], str) or re.fullmatch(r"[0-9a-f]{64}", record["sha256"]) is None or type(record["bytes"]) is not int or type(record["contentBytes"]) is not int or type(record["rowCount"]) is not int or record["bytes"] <= 0 or record["contentBytes"] <= 0 or record["rowCount"] < 0 or record["header"] != list(TABLE_HEADERS[name]):
+			raise ValueError(f"FD3 malformed table artifact record: {name}")
 		path = package / name
 		decoded, rows, headers = read_gzip_rows(path)
 		raw = path.read_bytes()
@@ -1028,10 +1950,13 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 			raise ValueError(f"FD3 table raw/decoded digest mismatch: {name}")
 		if tuple(headers) != TABLE_HEADERS[name] or len(rows) != record["rowCount"]:
 			raise ValueError(f"FD3 table header or row count mismatch: {name}")
+		validate_table_contract(name, rows, TABLE_HEADERS[name])
 		decoded_tables[name] = rows
 	chart_records = {r["path"]: r for r in material["charts"]}
 	for name, sources in CHART_SOURCES.items():
 		record = chart_records[name]
+		if not isinstance(record["sha256"], str) or re.fullmatch(r"[0-9a-f]{64}", record["sha256"]) is None or type(record["bytes"]) is not int or record["bytes"] <= 0 or not isinstance(record["sources"], list):
+			raise ValueError(f"FD3 malformed chart artifact record: {name}")
 		raw = (package / name).read_bytes()
 		if sha256(raw) != record["sha256"] or len(raw) != record["bytes"] or tuple(record["sources"]) != sources:
 			raise ValueError(f"FD3 chart digest/source binding mismatch: {name}")
@@ -1040,6 +1965,8 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 		if metadata is None or f"Source tables: {','.join(sources)}" not in "".join(metadata.itertext()):
 			raise ValueError(f"FD3 chart source metadata mismatch: {name}")
 	report_record = material.get("report", {})
+	if not isinstance(report_record, dict) or set(report_record) != {"path", "copyPath", "sha256", "bytes"} or report_record.get("path") != "FD3_SCIENTIFIC_REPORT_R1.md" or not isinstance(report_record.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", report_record["sha256"]) is None or type(report_record.get("bytes")) is not int or report_record["bytes"] <= 0:
+		raise ValueError("FD3 report artifact record is malformed")
 	package_report = package / "FD3_SCIENTIFIC_REPORT_R1.md"
 	report_bytes = package_report.read_bytes()
 	if (sha256(report_bytes), len(report_bytes)) != (report_record.get("sha256"), report_record.get("bytes")):
@@ -1056,13 +1983,31 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 			"sourceManifestSha256": SOURCE_EVIDENCE_MANIFEST_SHA256, "sessionDateListSha256": SESSION_DATE_LIST_SHA256}:
 		raise ValueError("FD3 accepted fixture evidence pins differ from frozen values")
 	provenance = material.get("implementationProvenance", {})
+	expected_provenance_paths = {
+		"Aetherion/research/fd3/analysis.py", "Aetherion/research/fd3/analysis_tests.py",
+		"Aetherion/research/fd3/runner/Program.cs", "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs",
+		"TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs",
+		"TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs", "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs",
+	}
+	if (not isinstance(provenance, dict) or set(provenance) != {"revision", "files", "implementation", "backend", "limitations"}
+			or not isinstance(provenance["revision"], str) or re.fullmatch(r"[0-9a-f]{40}", provenance["revision"]) is None
+			or not isinstance(provenance["files"], dict) or set(provenance["files"]) != expected_provenance_paths):
+		raise ValueError("FD3 exact historical implementation source inventory is invalid")
+	subprocess.run(["git", "cat-file", "-e", f"{provenance['revision']}^{{commit}}"], cwd=ROOT, capture_output=True, check=True)
 	for relative, pin in provenance.get("files", {}).items():
+		if not isinstance(pin, dict) or set(pin) != {"sha256", "bytes"} or not isinstance(pin.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", pin["sha256"]) is None or type(pin.get("bytes")) is not int or pin["bytes"] <= 0:
+			raise ValueError(f"FD3 malformed historical implementation file association: {relative}")
 		committed_bytes = subprocess.run(["git", "show", f"{provenance['revision']}:{relative}"],
 			cwd=ROOT, capture_output=True, check=True).stdout
 		if (sha256(committed_bytes), len(committed_bytes)) != (pin.get("sha256"), pin.get("bytes")):
 			raise ValueError(f"FD3 committed implementation provenance mismatch: {relative}")
 	if material.get("implementationProvenance", {}).get("implementation") != "TensorSpace.SignalProcessing.Spectral.SpectralEstimator":
 		raise ValueError("FD3 TensorSpace implementation provenance is missing")
+	if material.get("frozenExpectations") != verify_frozen_protocol():
+		raise ValueError("FD3 frozen expectations Git-object association mismatch")
 	samples = decoded_tables["series_samples.csv.gz"]
 	spectra = decoded_tables["spectra.csv.gz"]
 	metrics = decoded_tables["numeric_validation.csv.gz"]
@@ -1167,6 +2112,8 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 			coefficient_error = abs(coeff - ref)
 			if coefficient_error > coefficient_tolerance or abs(complex(float(row["directReal"]), float(row["directImaginary"])) - ref) > coefficient_tolerance:
 				raise ValueError(f"FD3 independent DFT reconciliation failed: {sid}/k{k}")
+			if abs(float(row["coefficientAbsoluteError"]) - abs(coeff - complex(float(row["directReal"]), float(row["directImaginary"])))) > coefficient_tolerance:
+				raise ValueError(f"FD3 recorded coefficient-error field mismatch: {sid}/k{k}")
 			expect_check(f"{sid}:dft:{k}", coefficient_error, coefficient_tolerance)
 			freq_error = max(abs(float(row["tensorFrequencyCyclesPerObservation"]) - k / length),
 				abs(float(row["tensorFrequencyResolution"]) - 1.0 / length))
@@ -1175,6 +2122,9 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 					or float(row["observationBinSpacing"]) != 1 / n_count
 					or freq_error > freq_tolerance):
 				raise ValueError(f"FD3 frequency coordinate mismatch: {sid}/k{k}")
+			if (row["isDc"] != ("true" if k == 0 else "false")
+					or row["isNyquist"] != ("true" if length % 2 == 0 and k == length // 2 else "false")):
+				raise ValueError(f"FD3 DC/Nyquist classification mismatch: {sid}/k{k}")
 			expect_check(f"{sid}:freq:{k}", freq_error, freq_tolerance)
 			factor = 1.0 if k == 0 or (length % 2 == 0 and k == length // 2) else 2.0
 			amp = factor * abs(coeff) / wsum
@@ -1182,7 +2132,7 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 			raw_estimator_amplitude = factor * abs(coeff) / length
 			if abs(float(row["tensorEstimatorAmplitude"]) - raw_estimator_amplitude) > amplitude_tolerance:
 				raise ValueError(f"FD3 raw TensorSpace amplitude mismatch: {sid}/k{k}")
-			amp_error = abs(float(row["oneSidedAmplitude"]) - float(row["tensorEstimatorAmplitude"]) * length / wsum)
+			amp_error = abs(float(row["oneSidedAmplitude"]) - amp)
 			max_amplitude_error = max(max_amplitude_error, amp_error)
 			if amp_error > amplitude_tolerance:
 				raise ValueError(f"FD3 corrected amplitude mismatch: {sid}/k{k}")
@@ -1225,6 +2175,7 @@ def verify_package(package: Path = OUTPUT_DIR, report_copy: Path | None = None,
 				or float(window_row["endpointDisturbanceWeightedValue"]) != item["processed"][disturbance_index] * disturbance_weight):
 			raise ValueError(f"FD3 endpoint-disturbance taper metric mismatch: {sid}")
 		expect_check(f"{sid}:finite", 0.0, 0.0)
+	reconcile_descriptive_metrics(expected_experiments, spectrum_groups, sample_groups, component_metrics, peak_metrics)
 	wp4_groups: dict[str, list[dict]] = {}
 	for item in expected_experiments:
 		if item["wp"] == "WP4":
@@ -1296,10 +2247,32 @@ def main(argv: list[str] | None = None) -> int:
 	verify.add_argument("--report-copy", type=Path)
 	verify.add_argument("--expected-identity")
 	verify.add_argument("--expected-manifest-sha256")
+	supplement = sub.add_parser("build-supplement")
+	supplement.add_argument("--output", type=Path, default=SUPPLEMENT_OUTPUT_DIR)
+	supplement.add_argument("--report-copy", type=Path, default=SUPPLEMENT_REPORT_COPY)
+	verify_supplement = sub.add_parser("verify-supplement")
+	verify_supplement.add_argument("--package", type=Path, default=SUPPLEMENT_OUTPUT_DIR)
+	verify_supplement.add_argument("--report-copy", type=Path)
+	corrected = sub.add_parser("build-corrected")
+	corrected.add_argument("--output", type=Path, default=CORRECTED_OUTPUT_DIR)
+	corrected.add_argument("--report-copy", type=Path, default=CORRECTED_REPORT_COPY)
+	verify_corrected = sub.add_parser("verify-corrected")
+	verify_corrected.add_argument("--package", type=Path, default=CORRECTED_OUTPUT_DIR)
+	verify_corrected.add_argument("--report-copy", type=Path)
 	args = parser.parse_args(argv)
 	try:
-		result = build_package(args.output, args.report_copy, args.fixture_dir, args.cp24_package) if args.command == "build" else verify_package(
-			args.package, args.report_copy, args.expected_identity, args.expected_manifest_sha256)
+		if args.command == "build":
+			result = build_package(args.output, args.report_copy, args.fixture_dir, args.cp24_package)
+		elif args.command == "verify":
+			result = verify_package(args.package, args.report_copy, args.expected_identity, args.expected_manifest_sha256)
+		elif args.command == "build-supplement":
+			result = build_supplement_package(args.output, args.report_copy)
+		elif args.command == "verify-supplement":
+			result = verify_supplement_package(args.package, args.report_copy)
+		elif args.command == "build-corrected":
+			result = build_corrected_package(args.output, args.report_copy)
+		else:
+			result = verify_corrected_package(args.package, args.report_copy)
 		print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False))
 		return 0
 	except (OSError, ValueError, KeyError, TypeError, IndexError, json.JSONDecodeError, RuntimeError,
