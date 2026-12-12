@@ -1695,7 +1695,7 @@ def build_corrected_package(output: Path = CORRECTED_OUTPUT_DIR,
 	original_report = (OUTPUT_DIR / "FD3_SCIENTIFIC_REPORT_R1.md").read_bytes()
 	report_bytes = _write_corrected_report(original_report, supplement_manifest,
 		sha256(supplement_raw), endpoint_rows, peak_corrections,
-		original_tables["peak_metrics.csv.gz"]["sha256"], peak_record["sha256"])
+		original_tables["peak_metrics.csv.gz"]["sha256"], peak_record["sha256"]).encode("utf-8")
 	report_name = "FD3_SCIENTIFIC_REPORT_R2.md"
 	(output / report_name).write_bytes(report_bytes)
 	report_copy.parent.mkdir(parents=True, exist_ok=True)
