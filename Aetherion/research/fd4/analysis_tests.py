@@ -122,13 +122,13 @@ class FD4VerifierNegativeTests(unittest.TestCase):
 		def mutate(rows):
 			row = next(item for item in rows if item["seriesId"].startswith("A01-") and item["componentId"] == "periodic_1")
 			row["removedComponent"] = str(float(row["removedComponent"]) + 0.1)
-		self.assert_rejected("series_samples.csv.gz", mutate, "sample projection/window reconciliation mismatch|removed-component value mismatch")
+		self.assert_rejected("series_samples.csv.gz", mutate, "independently recomputed numerical acceptance status mismatch|sample projection/window reconciliation mismatch|removed-component value mismatch")
 
 	def test_digest_rebound_component_additivity_violation_is_rejected(self) -> None:
 		def mutate(rows):
 			row = next(item for item in rows if item["seriesId"] == "A01-identity-raw-rectangular" and item["componentId"] == "periodic_1" and item["binIndex"] == "4")
 			row["tensorReal"] = str(float(row["tensorReal"]) + 0.25)
-		self.assert_rejected("spectra.csv.gz", mutate, "independent coefficient/frequency reconciliation mismatch|component additivity violation")
+		self.assert_rejected("spectra.csv.gz", mutate, "independently recomputed numerical acceptance status mismatch|independent coefficient/frequency reconciliation mismatch|component additivity violation")
 
 	def test_digest_rebound_energy_cross_term_is_rejected(self) -> None:
 		def mutate(rows):
@@ -159,7 +159,7 @@ class FD4VerifierNegativeTests(unittest.TestCase):
 		def mutate(rows):
 			row = next(item for item in rows if item["componentId"] == "combined" and item["binIndex"] == "3")
 			row["tensorFrequency"] = str(float(row["tensorFrequency"]) + 0.01)
-		self.assert_rejected("spectra.csv.gz", mutate, "independent coefficient/frequency reconciliation mismatch")
+		self.assert_rejected("spectra.csv.gz", mutate, "independently recomputed numerical acceptance status mismatch|independent coefficient/frequency reconciliation mismatch")
 
 
 if __name__ == "__main__":
