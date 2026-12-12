@@ -838,7 +838,7 @@ def render_chart(name: str, tables: dict) -> bytes:
 				metric=next(row for row in tables["component_metrics.csv.gz"] if row["seriesId"]==config["seriesId"] and row["componentId"]=="periodic_1")
 				points.append((index,float(metric["amplitudeRetention"])))
 			series.append((f"{control_id}, N={next(c['n'] for c in controls() if c['id']==control_id)}",points))
-		fit_slopes=[float(row["fittedSlope"]) for row in tables["fit_metrics.csv.gz"] if row["componentId"]=="trend" and row["fittedSlope"]!=NULL]
+		fit_slopes=[float(row["fittedSlope"]) for row in tables["fit_metrics.csv.gz"] if row["componentId"]=="trend" and row["fittedSlope"] is not None]
 		slope_note=f"OLS fitted slope range {min(fit_slopes):.5g} to {max(fit_slopes):.5g}. " if fit_slopes else ""
 		subtitle=slope_note+"Configuration order is raw; OLS; MA-5 + OLS; OLS + Hann."
 		xlabel="Configuration: raw; OLS; MA-5 + OLS; OLS + Hann";ylabel="Periodic component amplitude retention"
