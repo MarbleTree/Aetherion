@@ -240,7 +240,7 @@ def validate_table_contract(name: str, rows: list[dict], header: tuple[str, ...]
 			"supplemental_spectra.csv.gz": {"frequencyCyclesPerObservation", "tensorReal", "tensorImaginary", "directReal", "directImaginary", "coefficientAbsoluteError", "tensorEstimatorAmplitude", "oneSidedAmplitude", "spectralEnergy"},
 			"supplemental_resolution.csv.gz": {"frequency1", "frequency2", "physicalSeparation", "observationBinSpacing", "separationObservationBins", "detectedPeak1Frequency", "detectedPeak1Amplitude", "detectedPeak2Frequency", "detectedPeak2Amplitude", "peakSeparation", "interveningValleyAmplitude", "valleyToSmallerPeakRatio"},
 		}[name]
-		integers = {"observationCount", "fftLength", "localIndex", "binIndex"} & set(header)
+		integers = {"observationCount", "fftLength", "localIndex", "coordinate", "binIndex"} & set(header)
 		categorical = {"supplemental_samples.csv.gz": {"seriesId", "observed"},
 			"supplemental_spectra.csv.gz": {"seriesId", "isDc", "isNyquist"},
 			"supplemental_resolution.csv.gz": {"seriesId", "resolvedPair"}}[name]
