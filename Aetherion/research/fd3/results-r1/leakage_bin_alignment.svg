@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560">
+<metadata>Source tables: spectra.csv.gz,component_metrics.csv.gz; panel: frequency (cycles/observation); coherent-gain-corrected amplitude</metadata>
+<rect width="100%" height="100%" fill="white"/>
+<text x="480.0" y="34" text-anchor="middle" font-family="sans-serif" font-size="21">Bin-centered and off-bin leakage</text>
+<text x="488.0" y="500" text-anchor="middle" font-family="sans-serif" font-size="14">frequency (cycles/observation); coherent-gain-corrected amplitude</text>
+<path d="M 78 105 V 455 H 898" fill="none" stroke="#333"/>
+<path d="M 78 105.00 H 898" stroke="#ddd"/>
+<text x="70" y="109.00" text-anchor="end" font-family="sans-serif" font-size="11">1.08</text>
+<path d="M 78 175.00 H 898" stroke="#ddd"/>
+<text x="70" y="179.00" text-anchor="end" font-family="sans-serif" font-size="11">0.848</text>
+<path d="M 78 245.00 H 898" stroke="#ddd"/>
+<text x="70" y="249.00" text-anchor="end" font-family="sans-serif" font-size="11">0.616</text>
+<path d="M 78 315.00 H 898" stroke="#ddd"/>
+<text x="70" y="319.00" text-anchor="end" font-family="sans-serif" font-size="11">0.384</text>
+<path d="M 78 385.00 H 898" stroke="#ddd"/>
+<text x="70" y="389.00" text-anchor="end" font-family="sans-serif" font-size="11">0.152</text>
+<path d="M 78 455.00 H 898" stroke="#ddd"/>
+<text x="70" y="459.00" text-anchor="end" font-family="sans-serif" font-size="11">-0.08</text>
+<path d="M 78.00 430.86 L 103.62 430.86 L 129.25 430.86 L 154.88 430.86 L 180.50 430.86 L 206.12 129.14 L 231.75 430.86 L 257.38 430.86 L 283.00 430.86 L 308.62 430.86 L 334.25 430.86 L 359.88 430.86 L 385.50 430.86 L 411.12 430.86 L 436.75 430.86 L 462.38 430.86 L 488.00 430.86 L 513.62 430.86 L 539.25 430.86 L 564.88 430.86 L 590.50 430.86 L 616.12 430.86 L 641.75 430.86 L 667.38 430.86 L 693.00 430.86 L 718.62 430.86 L 744.25 430.86 L 769.88 430.86 L 795.50 430.86 L 821.12 430.86 L 846.75 430.86 L 872.38 430.86 L 898.00 430.86" fill="none" stroke="#2455a4" stroke-width="2"/>
+<path d="M 80 76 h 22" stroke="#2455a4" stroke-width="3"/>
+<text x="108" y="80" font-family="sans-serif" font-size="12">WP2 N64/L64 rectangular outside=0</text>
+<path d="M 78.00 419.56 L 103.62 407.28 L 129.25 403.85 L 154.88 395.67 L 180.50 372.38 L 206.12 155.73 L 231.75 343.25 L 257.38 394.55 L 283.00 408.29 L 308.62 414.57 L 334.25 418.12 L 359.88 420.37 L 385.50 421.93 L 411.12 423.05 L 436.75 423.89 L 462.38 424.55 L 488.00 425.07 L 513.62 425.49 L 539.25 425.84 L 564.88 426.12 L 590.50 426.36 L 616.12 426.56 L 641.75 426.73 L 667.38 426.87 L 693.00 426.99 L 718.62 427.09 L 744.25 427.18 L 769.88 427.24 L 795.50 427.30 L 821.12 427.34 L 846.75 427.37 L 872.38 427.38 L 898.00 429.13" fill="none" stroke="#e06c2f" stroke-width="2"/>
+<path d="M 300 76 h 22" stroke="#e06c2f" stroke-width="3"/>
+<text x="328" y="80" font-family="sans-serif" font-size="12">WP2 N64/L64 rectangular outside=0.047</text>
+<path d="M 78.00 426.15 L 103.62 419.28 L 129.25 413.19 L 154.88 401.71 L 180.50 375.51 L 206.12 246.90 L 231.75 231.15 L 257.38 359.63 L 283.00 385.60 L 308.62 396.89 L 334.25 403.26 L 359.88 407.36 L 385.50 410.24 L 411.12 412.38 L 436.75 414.02 L 462.38 415.32 L 488.00 416.38 L 513.62 417.25 L 539.25 417.98 L 564.88 418.59 L 590.50 419.11 L 616.12 419.55 L 641.75 419.92 L 667.38 420.24 L 693.00 420.52 L 718.62 420.74 L 744.25 420.94 L 769.88 421.09 L 795.50 421.22 L 821.12 421.31 L 846.75 421.38 L 872.38 421.42 L 898.00 426.15" fill="none" stroke="#2c8c62" stroke-width="2"/>
+<path d="M 520 76 h 22" stroke="#2c8c62" stroke-width="3"/>
+<text x="548" y="80" font-family="sans-serif" font-size="12">WP2 N64/L64 rectangular outside=0.101</text>
+</svg>

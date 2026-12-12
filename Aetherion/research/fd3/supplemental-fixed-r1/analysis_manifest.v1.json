@@ -1,0 +1,448 @@
+{
+  "analysisIdentity": "aetherion.a2.fd3.fixed-frequency-resolution-supplement.v1:bc1f9491be161dc99fcfb31c7537c68292ca4753acfa4f8f32e21b25ddb17025",
+  "analysisIdentitySchema": "aetherion.a2.fd3.fixed-frequency-resolution-supplement.v1",
+  "dependencyProvenance": {
+    "files": {
+      "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+        "bytes": 395,
+        "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+      },
+      "TensorSpace/Directory.Build.props": {
+        "bytes": 357,
+        "sha256": "606c3afaa4287bae8d37e50bdb1d4866e1e4de9de693214ce9e0a26a357ed875"
+      },
+      "TensorSpace/src/TensorSpace.Core/TensorSpace.Core.csproj": {
+        "bytes": 832,
+        "sha256": "d5f01457131bf4e7d59a9c1a2043570b40dabcc2ea00cb3e5ee680875484fd53"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj": {
+        "bytes": 1085,
+        "sha256": "aef429871041fcb05215e22910043102d77479bb6ab3899c77666dfbde7d0956"
+      }
+    },
+    "revision": "feed30b5dcc3ba268ee5ade63a4bf6b69a90abd2"
+  },
+  "experimentCount": 4,
+  "experimentKeys": [
+    {
+      "L": 32,
+      "N": 32,
+      "frequencies": [
+        0.0625,
+        0.078125
+      ],
+      "method": "identity",
+      "seriesId": "F3-FIXED-N32",
+      "start": 0,
+      "window": "rectangular"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "frequencies": [
+        0.0625,
+        0.078125
+      ],
+      "method": "identity",
+      "seriesId": "F3-FIXED-N64",
+      "start": 0,
+      "window": "rectangular"
+    },
+    {
+      "L": 128,
+      "N": 128,
+      "frequencies": [
+        0.0625,
+        0.078125
+      ],
+      "method": "identity",
+      "seriesId": "F3-FIXED-N128",
+      "start": 0,
+      "window": "rectangular"
+    },
+    {
+      "L": 256,
+      "N": 256,
+      "frequencies": [
+        0.0625,
+        0.078125
+      ],
+      "method": "identity",
+      "seriesId": "F3-FIXED-N256",
+      "start": 0,
+      "window": "rectangular"
+    }
+  ],
+  "frozenExpectations": {
+    "blob": "bf048263926149c8cb7ba6897a69f96f0ad30ceb",
+    "bytes": 2346,
+    "path": "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_V1.md",
+    "revision": "cd5ee30b0b6e74ecc4e9f8cfed6711c73d07943b",
+    "sha256": "95c48d4d259c2b52a36ae4cdd2eb313e7af69303893343e3014884c8357b0a68"
+  },
+  "identityMaterial": {
+    "analysisIdentitySchema": "aetherion.a2.fd3.fixed-frequency-resolution-supplement.v1",
+    "dependencyProvenance": {
+      "files": {
+        "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+          "bytes": 395,
+          "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+        },
+        "TensorSpace/Directory.Build.props": {
+          "bytes": 357,
+          "sha256": "606c3afaa4287bae8d37e50bdb1d4866e1e4de9de693214ce9e0a26a357ed875"
+        },
+        "TensorSpace/src/TensorSpace.Core/TensorSpace.Core.csproj": {
+          "bytes": 832,
+          "sha256": "d5f01457131bf4e7d59a9c1a2043570b40dabcc2ea00cb3e5ee680875484fd53"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj": {
+          "bytes": 1085,
+          "sha256": "aef429871041fcb05215e22910043102d77479bb6ab3899c77666dfbde7d0956"
+        }
+      },
+      "revision": "feed30b5dcc3ba268ee5ade63a4bf6b69a90abd2"
+    },
+    "experimentCount": 4,
+    "experimentKeys": [
+      {
+        "L": 32,
+        "N": 32,
+        "frequencies": [
+          0.0625,
+          0.078125
+        ],
+        "method": "identity",
+        "seriesId": "F3-FIXED-N32",
+        "start": 0,
+        "window": "rectangular"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "frequencies": [
+          0.0625,
+          0.078125
+        ],
+        "method": "identity",
+        "seriesId": "F3-FIXED-N64",
+        "start": 0,
+        "window": "rectangular"
+      },
+      {
+        "L": 128,
+        "N": 128,
+        "frequencies": [
+          0.0625,
+          0.078125
+        ],
+        "method": "identity",
+        "seriesId": "F3-FIXED-N128",
+        "start": 0,
+        "window": "rectangular"
+      },
+      {
+        "L": 256,
+        "N": 256,
+        "frequencies": [
+          0.0625,
+          0.078125
+        ],
+        "method": "identity",
+        "seriesId": "F3-FIXED-N256",
+        "start": 0,
+        "window": "rectangular"
+      }
+    ],
+    "frozenExpectations": {
+      "blob": "bf048263926149c8cb7ba6897a69f96f0ad30ceb",
+      "bytes": 2346,
+      "path": "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_V1.md",
+      "revision": "cd5ee30b0b6e74ecc4e9f8cfed6711c73d07943b",
+      "sha256": "95c48d4d259c2b52a36ae4cdd2eb313e7af69303893343e3014884c8357b0a68"
+    },
+    "implementationProvenance": {
+      "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+      "files": {
+        "Aetherion/research/fd3/analysis.py": {
+          "bytes": 154349,
+          "sha256": "0a5ff8421c1e9ce92acf3b71b7cf6169b1dd7f14aa87c352aff162be8b121a02"
+        },
+        "Aetherion/research/fd3/analysis_tests.py": {
+          "bytes": 17905,
+          "sha256": "74f06a6965d9c8ec4590992be073fc3c44e15c25d9473c3ff1eeacd170462582"
+        },
+        "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+          "bytes": 395,
+          "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+        },
+        "Aetherion/research/fd3/runner/Program.cs": {
+          "bytes": 2809,
+          "sha256": "4fb0f31101723af7021165a9a5d488a7824dddb1c887133a95b4bb97b025f757"
+        },
+        "TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs": {
+          "bytes": 2593,
+          "sha256": "114bf8c1caaace1c37b3a845c90b9f5c6495bcd96ba4294a41a5e67236878c85"
+        },
+        "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs": {
+          "bytes": 4100,
+          "sha256": "6f6e534ea590880bb7df2bf584020588b43f0ee1c38ccdf2f5066fc64d4e4c80"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs": {
+          "bytes": 13756,
+          "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs": {
+          "bytes": 306,
+          "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs": {
+          "bytes": 1178,
+          "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs": {
+          "bytes": 8565,
+          "sha256": "71b00842ac039802669d35d87882d19b76f0f6992865b977b0c63b0a04644cab"
+        }
+      },
+      "implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+      "limitations": [
+        "TensorSpace exposes nonnegative bins",
+        "negative-frequency bins are conjugate-derived for real signals",
+        "direct DFT is a research reference; no TensorSpace inverse transform is claimed"
+      ],
+      "revision": "feed30b5dcc3ba268ee5ade63a4bf6b69a90abd2"
+    },
+    "originalFd3": {
+      "identity": "aetherion.a2.fd3.finite-window-spectral-leakage.v1:196cb051defe0202f22ab3aa72da6ca6d7d99337c44ee0d6721dbd7533ab0ad7",
+      "manifestSha256": "4d336ec02bb55257d7f24992645cc4632f45b146f22e5ece193fab42cddf830f"
+    },
+    "report": {
+      "bytes": 1062,
+      "copyPath": "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md",
+      "path": "SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md",
+      "sha256": "03ac66f3b91ac06e51bff1128a5e023870f51f17cb63f8a18dc2858286cebfa3"
+    },
+    "schema": "aetherion.a2.fd3.supplement.manifest.v1",
+    "tables": [
+      {
+        "bytes": 4537,
+        "contentBytes": 44959,
+        "contentSha256": "98d312ef0f1efcb7dc8d8561dce14dee9f8f3cc2cde6ac96dea62b58ece18cfd",
+        "header": [
+          "seriesId",
+          "observationCount",
+          "fftLength",
+          "localIndex",
+          "coordinate",
+          "observed",
+          "rawInput",
+          "windowWeight",
+          "weightedValue",
+          "fftInput"
+        ],
+        "path": "supplemental_samples.csv.gz",
+        "rowCount": 480,
+        "sha256": "1ae9172c9c432527c0d6a2bd11d7d90b0d7ebe091b2796e52fb2668e05cdfe75"
+      },
+      {
+        "bytes": 20373,
+        "contentBytes": 55571,
+        "contentSha256": "fee61a120c5e1826d39b9e66d8c9c181f8b9fd7787100f4417c9822dd82d2195",
+        "header": [
+          "seriesId",
+          "observationCount",
+          "fftLength",
+          "binIndex",
+          "frequencyCyclesPerObservation",
+          "tensorReal",
+          "tensorImaginary",
+          "directReal",
+          "directImaginary",
+          "coefficientAbsoluteError",
+          "tensorEstimatorAmplitude",
+          "oneSidedAmplitude",
+          "spectralEnergy",
+          "isDc",
+          "isNyquist"
+        ],
+        "path": "supplemental_spectra.csv.gz",
+        "rowCount": 244,
+        "sha256": "67faa6e5a51b1a0919a7ee6b796688cdf3f93c76f9c28d1715c6134a7961cd6a"
+      },
+      {
+        "bytes": 339,
+        "contentBytes": 906,
+        "contentSha256": "e07d2eead287ca656c5b87fcbb8494f400746deeb6deb7dd71e2837c28f37b1f",
+        "header": [
+          "seriesId",
+          "observationCount",
+          "fftLength",
+          "frequency1",
+          "frequency2",
+          "physicalSeparation",
+          "observationBinSpacing",
+          "separationObservationBins",
+          "detectedPeak1Frequency",
+          "detectedPeak1Amplitude",
+          "detectedPeak2Frequency",
+          "detectedPeak2Amplitude",
+          "peakSeparation",
+          "interveningValleyAmplitude",
+          "valleyToSmallerPeakRatio",
+          "resolvedPair"
+        ],
+        "path": "supplemental_resolution.csv.gz",
+        "rowCount": 4,
+        "sha256": "ab96597822e631e9a7e34bd0a30f3bf86bca9662a8f1393bf73edd2c0eee24ed"
+      }
+    ],
+    "tensorSpace": {
+      "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+      "implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+      "window": "preweighted samples; explicit rectangular estimator window"
+    }
+  },
+  "implementationProvenance": {
+    "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+    "files": {
+      "Aetherion/research/fd3/analysis.py": {
+        "bytes": 154349,
+        "sha256": "0a5ff8421c1e9ce92acf3b71b7cf6169b1dd7f14aa87c352aff162be8b121a02"
+      },
+      "Aetherion/research/fd3/analysis_tests.py": {
+        "bytes": 17905,
+        "sha256": "74f06a6965d9c8ec4590992be073fc3c44e15c25d9473c3ff1eeacd170462582"
+      },
+      "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+        "bytes": 395,
+        "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+      },
+      "Aetherion/research/fd3/runner/Program.cs": {
+        "bytes": 2809,
+        "sha256": "4fb0f31101723af7021165a9a5d488a7824dddb1c887133a95b4bb97b025f757"
+      },
+      "TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs": {
+        "bytes": 2593,
+        "sha256": "114bf8c1caaace1c37b3a845c90b9f5c6495bcd96ba4294a41a5e67236878c85"
+      },
+      "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs": {
+        "bytes": 4100,
+        "sha256": "6f6e534ea590880bb7df2bf584020588b43f0ee1c38ccdf2f5066fc64d4e4c80"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs": {
+        "bytes": 13756,
+        "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs": {
+        "bytes": 306,
+        "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs": {
+        "bytes": 1178,
+        "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs": {
+        "bytes": 8565,
+        "sha256": "71b00842ac039802669d35d87882d19b76f0f6992865b977b0c63b0a04644cab"
+      }
+    },
+    "implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+    "limitations": [
+      "TensorSpace exposes nonnegative bins",
+      "negative-frequency bins are conjugate-derived for real signals",
+      "direct DFT is a research reference; no TensorSpace inverse transform is claimed"
+    ],
+    "revision": "feed30b5dcc3ba268ee5ade63a4bf6b69a90abd2"
+  },
+  "originalFd3": {
+    "identity": "aetherion.a2.fd3.finite-window-spectral-leakage.v1:196cb051defe0202f22ab3aa72da6ca6d7d99337c44ee0d6721dbd7533ab0ad7",
+    "manifestSha256": "4d336ec02bb55257d7f24992645cc4632f45b146f22e5ece193fab42cddf830f"
+  },
+  "report": {
+    "bytes": 1062,
+    "copyPath": "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md",
+    "path": "SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md",
+    "sha256": "03ac66f3b91ac06e51bff1128a5e023870f51f17cb63f8a18dc2858286cebfa3"
+  },
+  "schema": "aetherion.a2.fd3.supplement.manifest.v1",
+  "tables": [
+    {
+      "bytes": 4537,
+      "contentBytes": 44959,
+      "contentSha256": "98d312ef0f1efcb7dc8d8561dce14dee9f8f3cc2cde6ac96dea62b58ece18cfd",
+      "header": [
+        "seriesId",
+        "observationCount",
+        "fftLength",
+        "localIndex",
+        "coordinate",
+        "observed",
+        "rawInput",
+        "windowWeight",
+        "weightedValue",
+        "fftInput"
+      ],
+      "path": "supplemental_samples.csv.gz",
+      "rowCount": 480,
+      "sha256": "1ae9172c9c432527c0d6a2bd11d7d90b0d7ebe091b2796e52fb2668e05cdfe75"
+    },
+    {
+      "bytes": 20373,
+      "contentBytes": 55571,
+      "contentSha256": "fee61a120c5e1826d39b9e66d8c9c181f8b9fd7787100f4417c9822dd82d2195",
+      "header": [
+        "seriesId",
+        "observationCount",
+        "fftLength",
+        "binIndex",
+        "frequencyCyclesPerObservation",
+        "tensorReal",
+        "tensorImaginary",
+        "directReal",
+        "directImaginary",
+        "coefficientAbsoluteError",
+        "tensorEstimatorAmplitude",
+        "oneSidedAmplitude",
+        "spectralEnergy",
+        "isDc",
+        "isNyquist"
+      ],
+      "path": "supplemental_spectra.csv.gz",
+      "rowCount": 244,
+      "sha256": "67faa6e5a51b1a0919a7ee6b796688cdf3f93c76f9c28d1715c6134a7961cd6a"
+    },
+    {
+      "bytes": 339,
+      "contentBytes": 906,
+      "contentSha256": "e07d2eead287ca656c5b87fcbb8494f400746deeb6deb7dd71e2837c28f37b1f",
+      "header": [
+        "seriesId",
+        "observationCount",
+        "fftLength",
+        "frequency1",
+        "frequency2",
+        "physicalSeparation",
+        "observationBinSpacing",
+        "separationObservationBins",
+        "detectedPeak1Frequency",
+        "detectedPeak1Amplitude",
+        "detectedPeak2Frequency",
+        "detectedPeak2Amplitude",
+        "peakSeparation",
+        "interveningValleyAmplitude",
+        "valleyToSmallerPeakRatio",
+        "resolvedPair"
+      ],
+      "path": "supplemental_resolution.csv.gz",
+      "rowCount": 4,
+      "sha256": "ab96597822e631e9a7e34bd0a30f3bf86bca9662a8f1393bf73edd2c0eee24ed"
+    }
+  ],
+  "tensorSpace": {
+    "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+    "implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+    "window": "preweighted samples; explicit rectangular estimator window"
+  },
+  "verificationMode": "independent supplemental package verification"
+}

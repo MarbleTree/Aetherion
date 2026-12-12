@@ -1,6 +1,6 @@
 # Aetherion A2.1.2.2a.3.3 CP2.4 — Frequency-Domain Investigation Proposal
 
-**Status:** proposal only. This document does not authorize implementation, FFT execution, new fixture generation, D09 queries, production numerical execution, forecasting, or use of real-market data. Architectural review and a separately frozen protocol are required before any future study.
+**Status:** proposal only for any work beyond accepted FD3. FD3 is complete, but this document does not authorize further implementation, FFT execution, new fixture generation, D09 queries, production numerical execution, forecasting, or use of real-market data. Separate architectural authorization and a separately frozen protocol are required before any future study.
 
 ## Purpose and boundary
 

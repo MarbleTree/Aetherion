@@ -1,0 +1,4240 @@
+{
+  "analysisIdentity": "aetherion.a2.fd3.finite-window-spectral-leakage.v1:196cb051defe0202f22ab3aa72da6ca6d7d99337c44ee0d6721dbd7533ab0ad7",
+  "analysisIdentitySchema": "aetherion.a2.fd3.finite-window-spectral-leakage.v1",
+  "charts": [
+    {
+      "bytes": 9228,
+      "path": "fixtures_endpoint_disturbance.svg",
+      "sha256": "2f317cabce8719fddb0a471cbcc3e0f145884db88c85a5bf3c6804852f97cdc5",
+      "sources": [
+        "fixture_provenance.csv.gz",
+        "series_samples.csv.gz",
+        "window_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 3715,
+      "path": "leakage_bin_alignment.svg",
+      "sha256": "39450efbc94ebffae922e510d4c925d2e2a726ffa7524fe3ded1414c205d30c9",
+      "sources": [
+        "spectra.csv.gz",
+        "component_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 6190,
+      "path": "length_resolution.svg",
+      "sha256": "c4f15f47633dc9b6abe35603fd400622e9e55541fa63784a1ddc0505ea5d68a0",
+      "sources": [
+        "spectra.csv.gz",
+        "peak_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 10603,
+      "path": "smoothing_taper_interaction.svg",
+      "sha256": "f90a485706aec4e442e9080d1047352cd8e061a94066292ea946b1451929f4d1",
+      "sources": [
+        "spectra.csv.gz",
+        "component_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 3697,
+      "path": "window_leakage_amplitude.svg",
+      "sha256": "1a12b76ace706c1310f08f3f4e1d202c20929e4cd0b9e3beedbb5a755570855b",
+      "sources": [
+        "spectra.csv.gz",
+        "component_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 18716,
+      "path": "window_origin_boundary.svg",
+      "sha256": "a1773a1be5aa5b13487aa0a6f6f0d9cc9b90dc4defb74c385f80f55e356a920a",
+      "sources": [
+        "series_samples.csv.gz",
+        "spectra.csv.gz",
+        "peak_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 6878,
+      "path": "window_shapes_responses.svg",
+      "sha256": "d95a1b71bf1551a1ac6423cb2a8ec7d72b82ab59b383b4cada87654d76fbd3a8",
+      "sources": [
+        "series_samples.csv.gz",
+        "spectra.csv.gz",
+        "window_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 10101,
+      "path": "zero_padding_observation_history.svg",
+      "sha256": "f331da39a319805a9493be4be2565a2954a6914947b7b5658bf52bb31f1b3944",
+      "sources": [
+        "spectra.csv.gz",
+        "series_samples.csv.gz"
+      ]
+    }
+  ],
+  "execution": {
+    "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+    "platform": "win32",
+    "python": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+    "runner": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+    "window": "preweighted samples; explicit rectangular estimator window"
+  },
+  "experimentCount": 170,
+  "experimentKeys": [
+    {
+      "L": 32,
+      "N": 32,
+      "label": "N32-bin-k3",
+      "method": "identity",
+      "seriesId": "WP1-001",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "N32-offbin-k3-quarter",
+      "method": "identity",
+      "seriesId": "WP1-002",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "N32-bin-k7",
+      "method": "identity",
+      "seriesId": "WP1-003",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "N32-offbin-k7-quarter",
+      "method": "identity",
+      "seriesId": "WP1-004",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "N32-fixed-f0.06250000",
+      "method": "identity",
+      "seriesId": "WP1-005",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "N32-fixed-f0.09375000",
+      "method": "identity",
+      "seriesId": "WP1-006",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "N32-well-separated",
+      "method": "identity",
+      "seriesId": "WP1-007",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "N32-close-pair",
+      "method": "identity",
+      "seriesId": "WP1-008",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "N64-bin-k3",
+      "method": "identity",
+      "seriesId": "WP1-009",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "N64-offbin-k3-quarter",
+      "method": "identity",
+      "seriesId": "WP1-010",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "N64-bin-k7",
+      "method": "identity",
+      "seriesId": "WP1-011",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "N64-offbin-k7-quarter",
+      "method": "identity",
+      "seriesId": "WP1-012",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "N64-fixed-f0.06250000",
+      "method": "identity",
+      "seriesId": "WP1-013",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "N64-fixed-f0.09375000",
+      "method": "identity",
+      "seriesId": "WP1-014",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "N64-well-separated",
+      "method": "identity",
+      "seriesId": "WP1-015",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "N64-close-pair",
+      "method": "identity",
+      "seriesId": "WP1-016",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 128,
+      "N": 128,
+      "label": "N128-bin-k3",
+      "method": "identity",
+      "seriesId": "WP1-017",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 128,
+      "N": 128,
+      "label": "N128-offbin-k3-quarter",
+      "method": "identity",
+      "seriesId": "WP1-018",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 128,
+      "N": 128,
+      "label": "N128-bin-k7",
+      "method": "identity",
+      "seriesId": "WP1-019",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 128,
+      "N": 128,
+      "label": "N128-offbin-k7-quarter",
+      "method": "identity",
+      "seriesId": "WP1-020",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 128,
+      "N": 128,
+      "label": "N128-fixed-f0.06250000",
+      "method": "identity",
+      "seriesId": "WP1-021",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 128,
+      "N": 128,
+      "label": "N128-fixed-f0.09375000",
+      "method": "identity",
+      "seriesId": "WP1-022",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 128,
+      "N": 128,
+      "label": "N128-well-separated",
+      "method": "identity",
+      "seriesId": "WP1-023",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 128,
+      "N": 128,
+      "label": "N128-close-pair",
+      "method": "identity",
+      "seriesId": "WP1-024",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 256,
+      "N": 256,
+      "label": "N256-bin-k3",
+      "method": "identity",
+      "seriesId": "WP1-025",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 256,
+      "N": 256,
+      "label": "N256-offbin-k3-quarter",
+      "method": "identity",
+      "seriesId": "WP1-026",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 256,
+      "N": 256,
+      "label": "N256-bin-k7",
+      "method": "identity",
+      "seriesId": "WP1-027",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 256,
+      "N": 256,
+      "label": "N256-offbin-k7-quarter",
+      "method": "identity",
+      "seriesId": "WP1-028",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 256,
+      "N": 256,
+      "label": "N256-fixed-f0.06250000",
+      "method": "identity",
+      "seriesId": "WP1-029",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 256,
+      "N": 256,
+      "label": "N256-fixed-f0.09375000",
+      "method": "identity",
+      "seriesId": "WP1-030",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 256,
+      "N": 256,
+      "label": "N256-well-separated",
+      "method": "identity",
+      "seriesId": "WP1-031",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 256,
+      "N": 256,
+      "label": "N256-close-pair",
+      "method": "identity",
+      "seriesId": "WP1-032",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP1"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0-phase-0.00000000-rectangular",
+      "method": "identity",
+      "seriesId": "WP2-033",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0-phase-0.00000000-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP2-034",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0-phase-0.00000000-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP2-035",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0-phase-0.78539816-rectangular",
+      "method": "identity",
+      "seriesId": "WP2-036",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0-phase-0.78539816-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP2-037",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0-phase-0.78539816-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP2-038",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.25-phase-0.00000000-rectangular",
+      "method": "identity",
+      "seriesId": "WP2-039",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.25-phase-0.00000000-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP2-040",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.25-phase-0.00000000-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP2-041",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.25-phase-0.78539816-rectangular",
+      "method": "identity",
+      "seriesId": "WP2-042",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.25-phase-0.78539816-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP2-043",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.25-phase-0.78539816-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP2-044",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.5-phase-0.00000000-rectangular",
+      "method": "identity",
+      "seriesId": "WP2-045",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.5-phase-0.00000000-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP2-046",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.5-phase-0.00000000-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP2-047",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.5-phase-0.78539816-rectangular",
+      "method": "identity",
+      "seriesId": "WP2-048",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.5-phase-0.78539816-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP2-049",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-0.5-phase-0.78539816-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP2-050",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP2"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "bin-centered-rectangular",
+      "method": "identity",
+      "seriesId": "WP3-051",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP3"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "off-bin-rectangular",
+      "method": "identity",
+      "seriesId": "WP3-052",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP3"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "close-two-tone-rectangular",
+      "method": "identity",
+      "seriesId": "WP3-053",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP3"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "bin-centered-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP3-054",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP3"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "off-bin-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP3-055",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP3"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "close-two-tone-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP3-056",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP3"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "bin-centered-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP3-057",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP3"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "off-bin-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP3-058",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP3"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "close-two-tone-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP3-059",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP3"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "bin-pad-1x",
+      "method": "identity",
+      "seriesId": "WP4-060",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 128,
+      "N": 64,
+      "label": "bin-pad-2x",
+      "method": "identity",
+      "seriesId": "WP4-061",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 256,
+      "N": 64,
+      "label": "bin-pad-4x",
+      "method": "identity",
+      "seriesId": "WP4-062",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-pad-1x",
+      "method": "identity",
+      "seriesId": "WP4-063",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 128,
+      "N": 64,
+      "label": "offbin-pad-2x",
+      "method": "identity",
+      "seriesId": "WP4-064",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 256,
+      "N": 64,
+      "label": "offbin-pad-4x",
+      "method": "identity",
+      "seriesId": "WP4-065",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "separated-pad-1x",
+      "method": "identity",
+      "seriesId": "WP4-066",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 128,
+      "N": 64,
+      "label": "separated-pad-2x",
+      "method": "identity",
+      "seriesId": "WP4-067",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 256,
+      "N": 64,
+      "label": "separated-pad-4x",
+      "method": "identity",
+      "seriesId": "WP4-068",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "close-pad-1x",
+      "method": "identity",
+      "seriesId": "WP4-069",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 128,
+      "N": 64,
+      "label": "close-pad-2x",
+      "method": "identity",
+      "seriesId": "WP4-070",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 256,
+      "N": 64,
+      "label": "close-pad-4x",
+      "method": "identity",
+      "seriesId": "WP4-071",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP4"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "stationary-start-0-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-072",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "stationary-start-0-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-073",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "stationary-start-0-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-074",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "stationary-start-32-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-075",
+      "start": 32,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "stationary-start-32-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-076",
+      "start": 32,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "stationary-start-32-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-077",
+      "start": 32,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "stationary-start-63-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-078",
+      "start": 63,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "stationary-start-63-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-079",
+      "start": 63,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "stationary-start-63-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-080",
+      "start": 63,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-start-0-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-081",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-start-0-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-082",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-start-0-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-083",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-start-32-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-084",
+      "start": 32,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-start-32-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-085",
+      "start": 32,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-start-32-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-086",
+      "start": 32,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-start-63-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-087",
+      "start": 63,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-start-63-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-088",
+      "start": 63,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-start-63-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-089",
+      "start": 63,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-start-0-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-090",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-start-0-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-091",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-start-0-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-092",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-start-32-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-093",
+      "start": 32,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-start-32-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-094",
+      "start": 32,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-start-32-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-095",
+      "start": 32,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-start-63-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-096",
+      "start": 63,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-start-63-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-097",
+      "start": 63,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-start-63-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-098",
+      "start": 63,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-start-0-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-099",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-start-0-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-100",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-start-0-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-101",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-start-32-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-102",
+      "start": 32,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-start-32-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-103",
+      "start": 32,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-start-32-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-104",
+      "start": 32,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-start-63-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-105",
+      "start": 63,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-start-63-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-106",
+      "start": 63,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-start-63-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-107",
+      "start": 63,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "endpoint-impulse-start-0-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-108",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "endpoint-impulse-start-0-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-109",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "endpoint-impulse-start-0-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-110",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "endpoint-impulse-start-32-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-111",
+      "start": 32,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "endpoint-impulse-start-32-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-112",
+      "start": 32,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "endpoint-impulse-start-32-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-113",
+      "start": 32,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "endpoint-impulse-start-63-rectangular",
+      "method": "identity",
+      "seriesId": "WP5-114",
+      "start": 63,
+      "window": "rectangular",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "endpoint-impulse-start-63-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP5-115",
+      "start": 63,
+      "window": "periodic_hann",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "endpoint-impulse-start-63-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP5-116",
+      "start": 63,
+      "window": "periodic_hamming",
+      "wp": "WP5"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-identity-rectangular",
+      "method": "identity",
+      "seriesId": "WP6-117",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-identity-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP6-118",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-identity-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP6-119",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-trailing_ma2-rectangular",
+      "method": "trailing_ma2",
+      "seriesId": "WP6-120",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-trailing_ma2-periodic_hann",
+      "method": "trailing_ma2",
+      "seriesId": "WP6-121",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-trailing_ma2-periodic_hamming",
+      "method": "trailing_ma2",
+      "seriesId": "WP6-122",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-trailing_ma3-rectangular",
+      "method": "trailing_ma3",
+      "seriesId": "WP6-123",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-trailing_ma3-periodic_hann",
+      "method": "trailing_ma3",
+      "seriesId": "WP6-124",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-trailing_ma3-periodic_hamming",
+      "method": "trailing_ma3",
+      "seriesId": "WP6-125",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-trailing_ma5-rectangular",
+      "method": "trailing_ma5",
+      "seriesId": "WP6-126",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-trailing_ma5-periodic_hann",
+      "method": "trailing_ma5",
+      "seriesId": "WP6-127",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offbin-trailing_ma5-periodic_hamming",
+      "method": "trailing_ma5",
+      "seriesId": "WP6-128",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-identity-rectangular",
+      "method": "identity",
+      "seriesId": "WP6-129",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-identity-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP6-130",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-identity-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP6-131",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-trailing_ma2-rectangular",
+      "method": "trailing_ma2",
+      "seriesId": "WP6-132",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-trailing_ma2-periodic_hann",
+      "method": "trailing_ma2",
+      "seriesId": "WP6-133",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-trailing_ma2-periodic_hamming",
+      "method": "trailing_ma2",
+      "seriesId": "WP6-134",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-trailing_ma3-rectangular",
+      "method": "trailing_ma3",
+      "seriesId": "WP6-135",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-trailing_ma3-periodic_hann",
+      "method": "trailing_ma3",
+      "seriesId": "WP6-136",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-trailing_ma3-periodic_hamming",
+      "method": "trailing_ma3",
+      "seriesId": "WP6-137",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-trailing_ma5-rectangular",
+      "method": "trailing_ma5",
+      "seriesId": "WP6-138",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-trailing_ma5-periodic_hann",
+      "method": "trailing_ma5",
+      "seriesId": "WP6-139",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "offset-trailing_ma5-periodic_hamming",
+      "method": "trailing_ma5",
+      "seriesId": "WP6-140",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-identity-rectangular",
+      "method": "identity",
+      "seriesId": "WP6-141",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-identity-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP6-142",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-identity-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP6-143",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-trailing_ma2-rectangular",
+      "method": "trailing_ma2",
+      "seriesId": "WP6-144",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-trailing_ma2-periodic_hann",
+      "method": "trailing_ma2",
+      "seriesId": "WP6-145",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-trailing_ma2-periodic_hamming",
+      "method": "trailing_ma2",
+      "seriesId": "WP6-146",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-trailing_ma3-rectangular",
+      "method": "trailing_ma3",
+      "seriesId": "WP6-147",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-trailing_ma3-periodic_hann",
+      "method": "trailing_ma3",
+      "seriesId": "WP6-148",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-trailing_ma3-periodic_hamming",
+      "method": "trailing_ma3",
+      "seriesId": "WP6-149",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-trailing_ma5-rectangular",
+      "method": "trailing_ma5",
+      "seriesId": "WP6-150",
+      "start": 0,
+      "window": "rectangular",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-trailing_ma5-periodic_hann",
+      "method": "trailing_ma5",
+      "seriesId": "WP6-151",
+      "start": 0,
+      "window": "periodic_hann",
+      "wp": "WP6"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "trend-trailing_ma5-periodic_hamming",
+      "method": "trailing_ma5",
+      "seriesId": "WP6-152",
+      "start": 0,
+      "window": "periodic_hamming",
+      "wp": "WP6"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L05-N32-s400-rectangular",
+      "method": "identity",
+      "seriesId": "WP7-153",
+      "start": 400,
+      "window": "rectangular",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L05-N32-s400-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP7-154",
+      "start": 400,
+      "window": "periodic_hann",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L05-N32-s400-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP7-155",
+      "start": 400,
+      "window": "periodic_hamming",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L05-N32-s432-rectangular",
+      "method": "identity",
+      "seriesId": "WP7-156",
+      "start": 432,
+      "window": "rectangular",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L05-N32-s432-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP7-157",
+      "start": 432,
+      "window": "periodic_hann",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L05-N32-s432-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP7-158",
+      "start": 432,
+      "window": "periodic_hamming",
+      "wp": "WP7"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "L05-N64-s400-rectangular",
+      "method": "identity",
+      "seriesId": "WP7-159",
+      "start": 400,
+      "window": "rectangular",
+      "wp": "WP7"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "L05-N64-s400-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP7-160",
+      "start": 400,
+      "window": "periodic_hann",
+      "wp": "WP7"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "L05-N64-s400-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP7-161",
+      "start": 400,
+      "window": "periodic_hamming",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L06-N32-s400-rectangular",
+      "method": "identity",
+      "seriesId": "WP7-162",
+      "start": 400,
+      "window": "rectangular",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L06-N32-s400-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP7-163",
+      "start": 400,
+      "window": "periodic_hann",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L06-N32-s400-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP7-164",
+      "start": 400,
+      "window": "periodic_hamming",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L06-N32-s432-rectangular",
+      "method": "identity",
+      "seriesId": "WP7-165",
+      "start": 432,
+      "window": "rectangular",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L06-N32-s432-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP7-166",
+      "start": 432,
+      "window": "periodic_hann",
+      "wp": "WP7"
+    },
+    {
+      "L": 32,
+      "N": 32,
+      "label": "L06-N32-s432-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP7-167",
+      "start": 432,
+      "window": "periodic_hamming",
+      "wp": "WP7"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "L06-N64-s400-rectangular",
+      "method": "identity",
+      "seriesId": "WP7-168",
+      "start": 400,
+      "window": "rectangular",
+      "wp": "WP7"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "L06-N64-s400-periodic_hann",
+      "method": "identity",
+      "seriesId": "WP7-169",
+      "start": 400,
+      "window": "periodic_hann",
+      "wp": "WP7"
+    },
+    {
+      "L": 64,
+      "N": 64,
+      "label": "L06-N64-s400-periodic_hamming",
+      "method": "identity",
+      "seriesId": "WP7-170",
+      "start": 400,
+      "window": "periodic_hamming",
+      "wp": "WP7"
+    }
+  ],
+  "fixtureEvidencePins": {
+    "frozenManifestSha256": "707ed89d9c4bf32232cbe62b42bde983ab0be0258a72d4f711a8a8a22f907aaa",
+    "sessionDateListSha256": "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6",
+    "sourceManifestSha256": "de2cf7ed9319b7a614a9dc9ab8ffcb782683f8030aa09c27698d9ffc7bcaae65"
+  },
+  "fixturePins": {
+    "L05": {
+      "file": "L05.csv",
+      "manifestIdentity": "aetherion.a2.segmented-manifest.v1:2138e0e6e5403e5d8a3ca933f5913791e4c6815bfd9f59d05aa31c7f3565143e",
+      "manifestSha256": "e6184c1e59b83c0457ad65b8c48d143444134ea586324e0b866c2dbaafd15f10",
+      "sha256": "267950511f8382902ecbd5bbe417f935d4b08fa7798689586c61544296f1380a",
+      "sourceIdentity": "aetherion.a1.historical-import.v1:d69dfd562756d5dcb1bfa9204bfd7749c392b58fee49b261686ead7f923abe70"
+    },
+    "L06": {
+      "file": "L06.csv",
+      "manifestIdentity": "aetherion.a2.segmented-manifest.v1:fea1a5525a3570c6875efda76f31b0c550bc0e26b9d53e1ca2ef67b0d60e5bbd",
+      "manifestSha256": "d1f050b9a91da04adc0d7c8b28177c779a60b54caf8440ebde7a1e747fafbb9d",
+      "sha256": "8920c3b7706f17a36589c6389ebed1ffcd1f04b07109ce9516c8ec5e51ca691a",
+      "sourceIdentity": "aetherion.a1.historical-import.v1:918675ca52d92553183613a02271740a2a09f5fa38d1078125c90c29c911365a"
+    }
+  },
+  "frozenExpectations": {
+    "blob": "2ae6f137310453216bea154f943dd5091c631062",
+    "bytes": 20871,
+    "path": "Aetherion/docs/evidence/FD3/EXPECTATIONS_V1.md",
+    "revision": "6a51efc7c0dee78f959601b6526315564b82060d",
+    "sha256": "bcd23ab05372178f69a242148d527eec822a49cfc66342e7e15b3ba2dd9d1022"
+  },
+  "groupCounts": {
+    "WP1": 32,
+    "WP2": 18,
+    "WP3": 9,
+    "WP4": 12,
+    "WP5": 45,
+    "WP6": 36,
+    "WP7": 18
+  },
+  "identityMaterial": {
+    "analysisIdentitySchema": "aetherion.a2.fd3.finite-window-spectral-leakage.v1",
+    "charts": [
+      {
+        "bytes": 9228,
+        "path": "fixtures_endpoint_disturbance.svg",
+        "sha256": "2f317cabce8719fddb0a471cbcc3e0f145884db88c85a5bf3c6804852f97cdc5",
+        "sources": [
+          "fixture_provenance.csv.gz",
+          "series_samples.csv.gz",
+          "window_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 3715,
+        "path": "leakage_bin_alignment.svg",
+        "sha256": "39450efbc94ebffae922e510d4c925d2e2a726ffa7524fe3ded1414c205d30c9",
+        "sources": [
+          "spectra.csv.gz",
+          "component_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 6190,
+        "path": "length_resolution.svg",
+        "sha256": "c4f15f47633dc9b6abe35603fd400622e9e55541fa63784a1ddc0505ea5d68a0",
+        "sources": [
+          "spectra.csv.gz",
+          "peak_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 10603,
+        "path": "smoothing_taper_interaction.svg",
+        "sha256": "f90a485706aec4e442e9080d1047352cd8e061a94066292ea946b1451929f4d1",
+        "sources": [
+          "spectra.csv.gz",
+          "component_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 3697,
+        "path": "window_leakage_amplitude.svg",
+        "sha256": "1a12b76ace706c1310f08f3f4e1d202c20929e4cd0b9e3beedbb5a755570855b",
+        "sources": [
+          "spectra.csv.gz",
+          "component_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 18716,
+        "path": "window_origin_boundary.svg",
+        "sha256": "a1773a1be5aa5b13487aa0a6f6f0d9cc9b90dc4defb74c385f80f55e356a920a",
+        "sources": [
+          "series_samples.csv.gz",
+          "spectra.csv.gz",
+          "peak_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 6878,
+        "path": "window_shapes_responses.svg",
+        "sha256": "d95a1b71bf1551a1ac6423cb2a8ec7d72b82ab59b383b4cada87654d76fbd3a8",
+        "sources": [
+          "series_samples.csv.gz",
+          "spectra.csv.gz",
+          "window_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 10101,
+        "path": "zero_padding_observation_history.svg",
+        "sha256": "f331da39a319805a9493be4be2565a2954a6914947b7b5658bf52bb31f1b3944",
+        "sources": [
+          "spectra.csv.gz",
+          "series_samples.csv.gz"
+        ]
+      }
+    ],
+    "execution": {
+      "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+      "platform": "win32",
+      "python": "3.14.6 (tags/v3.14.6:c63aec6, Jun 10 2026, 10:26:10) [MSC v.1944 64 bit (AMD64)]",
+      "runner": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+      "window": "preweighted samples; explicit rectangular estimator window"
+    },
+    "experimentCount": 170,
+    "experimentKeys": [
+      {
+        "L": 32,
+        "N": 32,
+        "label": "N32-bin-k3",
+        "method": "identity",
+        "seriesId": "WP1-001",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "N32-offbin-k3-quarter",
+        "method": "identity",
+        "seriesId": "WP1-002",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "N32-bin-k7",
+        "method": "identity",
+        "seriesId": "WP1-003",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "N32-offbin-k7-quarter",
+        "method": "identity",
+        "seriesId": "WP1-004",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "N32-fixed-f0.06250000",
+        "method": "identity",
+        "seriesId": "WP1-005",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "N32-fixed-f0.09375000",
+        "method": "identity",
+        "seriesId": "WP1-006",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "N32-well-separated",
+        "method": "identity",
+        "seriesId": "WP1-007",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "N32-close-pair",
+        "method": "identity",
+        "seriesId": "WP1-008",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "N64-bin-k3",
+        "method": "identity",
+        "seriesId": "WP1-009",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "N64-offbin-k3-quarter",
+        "method": "identity",
+        "seriesId": "WP1-010",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "N64-bin-k7",
+        "method": "identity",
+        "seriesId": "WP1-011",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "N64-offbin-k7-quarter",
+        "method": "identity",
+        "seriesId": "WP1-012",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "N64-fixed-f0.06250000",
+        "method": "identity",
+        "seriesId": "WP1-013",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "N64-fixed-f0.09375000",
+        "method": "identity",
+        "seriesId": "WP1-014",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "N64-well-separated",
+        "method": "identity",
+        "seriesId": "WP1-015",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "N64-close-pair",
+        "method": "identity",
+        "seriesId": "WP1-016",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 128,
+        "N": 128,
+        "label": "N128-bin-k3",
+        "method": "identity",
+        "seriesId": "WP1-017",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 128,
+        "N": 128,
+        "label": "N128-offbin-k3-quarter",
+        "method": "identity",
+        "seriesId": "WP1-018",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 128,
+        "N": 128,
+        "label": "N128-bin-k7",
+        "method": "identity",
+        "seriesId": "WP1-019",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 128,
+        "N": 128,
+        "label": "N128-offbin-k7-quarter",
+        "method": "identity",
+        "seriesId": "WP1-020",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 128,
+        "N": 128,
+        "label": "N128-fixed-f0.06250000",
+        "method": "identity",
+        "seriesId": "WP1-021",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 128,
+        "N": 128,
+        "label": "N128-fixed-f0.09375000",
+        "method": "identity",
+        "seriesId": "WP1-022",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 128,
+        "N": 128,
+        "label": "N128-well-separated",
+        "method": "identity",
+        "seriesId": "WP1-023",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 128,
+        "N": 128,
+        "label": "N128-close-pair",
+        "method": "identity",
+        "seriesId": "WP1-024",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 256,
+        "N": 256,
+        "label": "N256-bin-k3",
+        "method": "identity",
+        "seriesId": "WP1-025",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 256,
+        "N": 256,
+        "label": "N256-offbin-k3-quarter",
+        "method": "identity",
+        "seriesId": "WP1-026",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 256,
+        "N": 256,
+        "label": "N256-bin-k7",
+        "method": "identity",
+        "seriesId": "WP1-027",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 256,
+        "N": 256,
+        "label": "N256-offbin-k7-quarter",
+        "method": "identity",
+        "seriesId": "WP1-028",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 256,
+        "N": 256,
+        "label": "N256-fixed-f0.06250000",
+        "method": "identity",
+        "seriesId": "WP1-029",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 256,
+        "N": 256,
+        "label": "N256-fixed-f0.09375000",
+        "method": "identity",
+        "seriesId": "WP1-030",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 256,
+        "N": 256,
+        "label": "N256-well-separated",
+        "method": "identity",
+        "seriesId": "WP1-031",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 256,
+        "N": 256,
+        "label": "N256-close-pair",
+        "method": "identity",
+        "seriesId": "WP1-032",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP1"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0-phase-0.00000000-rectangular",
+        "method": "identity",
+        "seriesId": "WP2-033",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0-phase-0.00000000-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP2-034",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0-phase-0.00000000-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP2-035",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0-phase-0.78539816-rectangular",
+        "method": "identity",
+        "seriesId": "WP2-036",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0-phase-0.78539816-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP2-037",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0-phase-0.78539816-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP2-038",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.25-phase-0.00000000-rectangular",
+        "method": "identity",
+        "seriesId": "WP2-039",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.25-phase-0.00000000-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP2-040",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.25-phase-0.00000000-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP2-041",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.25-phase-0.78539816-rectangular",
+        "method": "identity",
+        "seriesId": "WP2-042",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.25-phase-0.78539816-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP2-043",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.25-phase-0.78539816-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP2-044",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.5-phase-0.00000000-rectangular",
+        "method": "identity",
+        "seriesId": "WP2-045",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.5-phase-0.00000000-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP2-046",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.5-phase-0.00000000-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP2-047",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.5-phase-0.78539816-rectangular",
+        "method": "identity",
+        "seriesId": "WP2-048",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.5-phase-0.78539816-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP2-049",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-0.5-phase-0.78539816-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP2-050",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP2"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "bin-centered-rectangular",
+        "method": "identity",
+        "seriesId": "WP3-051",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP3"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "off-bin-rectangular",
+        "method": "identity",
+        "seriesId": "WP3-052",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP3"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "close-two-tone-rectangular",
+        "method": "identity",
+        "seriesId": "WP3-053",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP3"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "bin-centered-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP3-054",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP3"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "off-bin-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP3-055",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP3"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "close-two-tone-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP3-056",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP3"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "bin-centered-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP3-057",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP3"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "off-bin-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP3-058",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP3"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "close-two-tone-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP3-059",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP3"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "bin-pad-1x",
+        "method": "identity",
+        "seriesId": "WP4-060",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 128,
+        "N": 64,
+        "label": "bin-pad-2x",
+        "method": "identity",
+        "seriesId": "WP4-061",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 256,
+        "N": 64,
+        "label": "bin-pad-4x",
+        "method": "identity",
+        "seriesId": "WP4-062",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-pad-1x",
+        "method": "identity",
+        "seriesId": "WP4-063",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 128,
+        "N": 64,
+        "label": "offbin-pad-2x",
+        "method": "identity",
+        "seriesId": "WP4-064",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 256,
+        "N": 64,
+        "label": "offbin-pad-4x",
+        "method": "identity",
+        "seriesId": "WP4-065",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "separated-pad-1x",
+        "method": "identity",
+        "seriesId": "WP4-066",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 128,
+        "N": 64,
+        "label": "separated-pad-2x",
+        "method": "identity",
+        "seriesId": "WP4-067",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 256,
+        "N": 64,
+        "label": "separated-pad-4x",
+        "method": "identity",
+        "seriesId": "WP4-068",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "close-pad-1x",
+        "method": "identity",
+        "seriesId": "WP4-069",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 128,
+        "N": 64,
+        "label": "close-pad-2x",
+        "method": "identity",
+        "seriesId": "WP4-070",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 256,
+        "N": 64,
+        "label": "close-pad-4x",
+        "method": "identity",
+        "seriesId": "WP4-071",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP4"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "stationary-start-0-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-072",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "stationary-start-0-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-073",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "stationary-start-0-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-074",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "stationary-start-32-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-075",
+        "start": 32,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "stationary-start-32-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-076",
+        "start": 32,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "stationary-start-32-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-077",
+        "start": 32,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "stationary-start-63-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-078",
+        "start": 63,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "stationary-start-63-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-079",
+        "start": 63,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "stationary-start-63-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-080",
+        "start": 63,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-start-0-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-081",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-start-0-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-082",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-start-0-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-083",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-start-32-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-084",
+        "start": 32,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-start-32-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-085",
+        "start": 32,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-start-32-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-086",
+        "start": 32,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-start-63-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-087",
+        "start": 63,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-start-63-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-088",
+        "start": 63,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-start-63-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-089",
+        "start": 63,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-start-0-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-090",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-start-0-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-091",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-start-0-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-092",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-start-32-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-093",
+        "start": 32,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-start-32-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-094",
+        "start": 32,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-start-32-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-095",
+        "start": 32,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-start-63-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-096",
+        "start": 63,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-start-63-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-097",
+        "start": 63,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-start-63-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-098",
+        "start": 63,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-start-0-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-099",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-start-0-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-100",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-start-0-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-101",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-start-32-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-102",
+        "start": 32,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-start-32-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-103",
+        "start": 32,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-start-32-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-104",
+        "start": 32,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-start-63-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-105",
+        "start": 63,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-start-63-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-106",
+        "start": 63,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-start-63-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-107",
+        "start": 63,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "endpoint-impulse-start-0-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-108",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "endpoint-impulse-start-0-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-109",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "endpoint-impulse-start-0-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-110",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "endpoint-impulse-start-32-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-111",
+        "start": 32,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "endpoint-impulse-start-32-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-112",
+        "start": 32,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "endpoint-impulse-start-32-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-113",
+        "start": 32,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "endpoint-impulse-start-63-rectangular",
+        "method": "identity",
+        "seriesId": "WP5-114",
+        "start": 63,
+        "window": "rectangular",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "endpoint-impulse-start-63-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP5-115",
+        "start": 63,
+        "window": "periodic_hann",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "endpoint-impulse-start-63-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP5-116",
+        "start": 63,
+        "window": "periodic_hamming",
+        "wp": "WP5"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-identity-rectangular",
+        "method": "identity",
+        "seriesId": "WP6-117",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-identity-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP6-118",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-identity-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP6-119",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-trailing_ma2-rectangular",
+        "method": "trailing_ma2",
+        "seriesId": "WP6-120",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-trailing_ma2-periodic_hann",
+        "method": "trailing_ma2",
+        "seriesId": "WP6-121",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-trailing_ma2-periodic_hamming",
+        "method": "trailing_ma2",
+        "seriesId": "WP6-122",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-trailing_ma3-rectangular",
+        "method": "trailing_ma3",
+        "seriesId": "WP6-123",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-trailing_ma3-periodic_hann",
+        "method": "trailing_ma3",
+        "seriesId": "WP6-124",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-trailing_ma3-periodic_hamming",
+        "method": "trailing_ma3",
+        "seriesId": "WP6-125",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-trailing_ma5-rectangular",
+        "method": "trailing_ma5",
+        "seriesId": "WP6-126",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-trailing_ma5-periodic_hann",
+        "method": "trailing_ma5",
+        "seriesId": "WP6-127",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offbin-trailing_ma5-periodic_hamming",
+        "method": "trailing_ma5",
+        "seriesId": "WP6-128",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-identity-rectangular",
+        "method": "identity",
+        "seriesId": "WP6-129",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-identity-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP6-130",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-identity-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP6-131",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-trailing_ma2-rectangular",
+        "method": "trailing_ma2",
+        "seriesId": "WP6-132",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-trailing_ma2-periodic_hann",
+        "method": "trailing_ma2",
+        "seriesId": "WP6-133",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-trailing_ma2-periodic_hamming",
+        "method": "trailing_ma2",
+        "seriesId": "WP6-134",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-trailing_ma3-rectangular",
+        "method": "trailing_ma3",
+        "seriesId": "WP6-135",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-trailing_ma3-periodic_hann",
+        "method": "trailing_ma3",
+        "seriesId": "WP6-136",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-trailing_ma3-periodic_hamming",
+        "method": "trailing_ma3",
+        "seriesId": "WP6-137",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-trailing_ma5-rectangular",
+        "method": "trailing_ma5",
+        "seriesId": "WP6-138",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-trailing_ma5-periodic_hann",
+        "method": "trailing_ma5",
+        "seriesId": "WP6-139",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "offset-trailing_ma5-periodic_hamming",
+        "method": "trailing_ma5",
+        "seriesId": "WP6-140",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-identity-rectangular",
+        "method": "identity",
+        "seriesId": "WP6-141",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-identity-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP6-142",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-identity-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP6-143",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-trailing_ma2-rectangular",
+        "method": "trailing_ma2",
+        "seriesId": "WP6-144",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-trailing_ma2-periodic_hann",
+        "method": "trailing_ma2",
+        "seriesId": "WP6-145",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-trailing_ma2-periodic_hamming",
+        "method": "trailing_ma2",
+        "seriesId": "WP6-146",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-trailing_ma3-rectangular",
+        "method": "trailing_ma3",
+        "seriesId": "WP6-147",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-trailing_ma3-periodic_hann",
+        "method": "trailing_ma3",
+        "seriesId": "WP6-148",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-trailing_ma3-periodic_hamming",
+        "method": "trailing_ma3",
+        "seriesId": "WP6-149",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-trailing_ma5-rectangular",
+        "method": "trailing_ma5",
+        "seriesId": "WP6-150",
+        "start": 0,
+        "window": "rectangular",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-trailing_ma5-periodic_hann",
+        "method": "trailing_ma5",
+        "seriesId": "WP6-151",
+        "start": 0,
+        "window": "periodic_hann",
+        "wp": "WP6"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "trend-trailing_ma5-periodic_hamming",
+        "method": "trailing_ma5",
+        "seriesId": "WP6-152",
+        "start": 0,
+        "window": "periodic_hamming",
+        "wp": "WP6"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L05-N32-s400-rectangular",
+        "method": "identity",
+        "seriesId": "WP7-153",
+        "start": 400,
+        "window": "rectangular",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L05-N32-s400-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP7-154",
+        "start": 400,
+        "window": "periodic_hann",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L05-N32-s400-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP7-155",
+        "start": 400,
+        "window": "periodic_hamming",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L05-N32-s432-rectangular",
+        "method": "identity",
+        "seriesId": "WP7-156",
+        "start": 432,
+        "window": "rectangular",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L05-N32-s432-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP7-157",
+        "start": 432,
+        "window": "periodic_hann",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L05-N32-s432-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP7-158",
+        "start": 432,
+        "window": "periodic_hamming",
+        "wp": "WP7"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "L05-N64-s400-rectangular",
+        "method": "identity",
+        "seriesId": "WP7-159",
+        "start": 400,
+        "window": "rectangular",
+        "wp": "WP7"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "L05-N64-s400-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP7-160",
+        "start": 400,
+        "window": "periodic_hann",
+        "wp": "WP7"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "L05-N64-s400-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP7-161",
+        "start": 400,
+        "window": "periodic_hamming",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L06-N32-s400-rectangular",
+        "method": "identity",
+        "seriesId": "WP7-162",
+        "start": 400,
+        "window": "rectangular",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L06-N32-s400-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP7-163",
+        "start": 400,
+        "window": "periodic_hann",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L06-N32-s400-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP7-164",
+        "start": 400,
+        "window": "periodic_hamming",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L06-N32-s432-rectangular",
+        "method": "identity",
+        "seriesId": "WP7-165",
+        "start": 432,
+        "window": "rectangular",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L06-N32-s432-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP7-166",
+        "start": 432,
+        "window": "periodic_hann",
+        "wp": "WP7"
+      },
+      {
+        "L": 32,
+        "N": 32,
+        "label": "L06-N32-s432-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP7-167",
+        "start": 432,
+        "window": "periodic_hamming",
+        "wp": "WP7"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "L06-N64-s400-rectangular",
+        "method": "identity",
+        "seriesId": "WP7-168",
+        "start": 400,
+        "window": "rectangular",
+        "wp": "WP7"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "L06-N64-s400-periodic_hann",
+        "method": "identity",
+        "seriesId": "WP7-169",
+        "start": 400,
+        "window": "periodic_hann",
+        "wp": "WP7"
+      },
+      {
+        "L": 64,
+        "N": 64,
+        "label": "L06-N64-s400-periodic_hamming",
+        "method": "identity",
+        "seriesId": "WP7-170",
+        "start": 400,
+        "window": "periodic_hamming",
+        "wp": "WP7"
+      }
+    ],
+    "fixtureEvidencePins": {
+      "frozenManifestSha256": "707ed89d9c4bf32232cbe62b42bde983ab0be0258a72d4f711a8a8a22f907aaa",
+      "sessionDateListSha256": "9bc40a62507b6cccd2afbcf47d6018ab847da653c43a2be2eef9fb9ea37463e6",
+      "sourceManifestSha256": "de2cf7ed9319b7a614a9dc9ab8ffcb782683f8030aa09c27698d9ffc7bcaae65"
+    },
+    "fixturePins": {
+      "L05": {
+        "file": "L05.csv",
+        "manifestIdentity": "aetherion.a2.segmented-manifest.v1:2138e0e6e5403e5d8a3ca933f5913791e4c6815bfd9f59d05aa31c7f3565143e",
+        "manifestSha256": "e6184c1e59b83c0457ad65b8c48d143444134ea586324e0b866c2dbaafd15f10",
+        "sha256": "267950511f8382902ecbd5bbe417f935d4b08fa7798689586c61544296f1380a",
+        "sourceIdentity": "aetherion.a1.historical-import.v1:d69dfd562756d5dcb1bfa9204bfd7749c392b58fee49b261686ead7f923abe70"
+      },
+      "L06": {
+        "file": "L06.csv",
+        "manifestIdentity": "aetherion.a2.segmented-manifest.v1:fea1a5525a3570c6875efda76f31b0c550bc0e26b9d53e1ca2ef67b0d60e5bbd",
+        "manifestSha256": "d1f050b9a91da04adc0d7c8b28177c779a60b54caf8440ebde7a1e747fafbb9d",
+        "sha256": "8920c3b7706f17a36589c6389ebed1ffcd1f04b07109ce9516c8ec5e51ca691a",
+        "sourceIdentity": "aetherion.a1.historical-import.v1:918675ca52d92553183613a02271740a2a09f5fa38d1078125c90c29c911365a"
+      }
+    },
+    "frozenExpectations": {
+      "blob": "2ae6f137310453216bea154f943dd5091c631062",
+      "bytes": 20871,
+      "path": "Aetherion/docs/evidence/FD3/EXPECTATIONS_V1.md",
+      "revision": "6a51efc7c0dee78f959601b6526315564b82060d",
+      "sha256": "bcd23ab05372178f69a242148d527eec822a49cfc66342e7e15b3ba2dd9d1022"
+    },
+    "groupCounts": {
+      "WP1": 32,
+      "WP2": 18,
+      "WP3": 9,
+      "WP4": 12,
+      "WP5": 45,
+      "WP6": 36,
+      "WP7": 18
+    },
+    "implementationProvenance": {
+      "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+      "files": {
+        "Aetherion/research/fd3/analysis.py": {
+          "bytes": 84156,
+          "sha256": "99154cdcd4e115f940541bed3f64dcece8f1ffa52d317c98a8d72eebaad8235a"
+        },
+        "Aetherion/research/fd3/analysis_tests.py": {
+          "bytes": 6073,
+          "sha256": "6e617a62e7e3146115cb371b29ee3bf1911633388a799b8b023098a9bd049638"
+        },
+        "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+          "bytes": 395,
+          "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+        },
+        "Aetherion/research/fd3/runner/Program.cs": {
+          "bytes": 2809,
+          "sha256": "4fb0f31101723af7021165a9a5d488a7824dddb1c887133a95b4bb97b025f757"
+        },
+        "TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs": {
+          "bytes": 2593,
+          "sha256": "114bf8c1caaace1c37b3a845c90b9f5c6495bcd96ba4294a41a5e67236878c85"
+        },
+        "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs": {
+          "bytes": 4100,
+          "sha256": "6f6e534ea590880bb7df2bf584020588b43f0ee1c38ccdf2f5066fc64d4e4c80"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs": {
+          "bytes": 13756,
+          "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs": {
+          "bytes": 306,
+          "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs": {
+          "bytes": 1178,
+          "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs": {
+          "bytes": 8565,
+          "sha256": "71b00842ac039802669d35d87882d19b76f0f6992865b977b0c63b0a04644cab"
+        }
+      },
+      "implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+      "limitations": [
+        "TensorSpace exposes nonnegative bins",
+        "negative-frequency bins are conjugate-derived for real signals",
+        "direct DFT is a research reference; no TensorSpace inverse transform is claimed"
+      ],
+      "revision": "3108800161fcdff65866c872a627f5aa2f16f967"
+    },
+    "prerequisiteVerification": {
+      "CP2.4": {
+        "historicalCampaignRerun": false,
+        "identityPinned": true,
+        "manifestPinned": true,
+        "mode": "accepted-complete",
+        "packageIntegrity": "passed",
+        "reportAssociated": true
+      },
+      "FD1": {
+        "historicalCampaignRerun": false,
+        "identityPinned": true,
+        "manifestPinned": true,
+        "mode": "accepted-complete",
+        "packageIntegrity": "passed",
+        "reportAssociated": true
+      },
+      "FD2": {
+        "historicalCampaignRerun": false,
+        "identityPinned": true,
+        "manifestPinned": true,
+        "mode": "accepted-complete",
+        "packageIntegrity": "passed",
+        "reportAssociated": true
+      }
+    },
+    "prerequisites": {
+      "CP2.4": {
+        "identity": "aetherion.a2.long-history-cp2-4-cross-family-synthesis.v1:bff16e73febd84bab6fdddbe34c5823620b0f48fcd09467cc253fdf0ec8baaad",
+        "manifestSha256": "23d1d738a724a1b5de4e156cf8bc97430f5936e9caf5063246164066d84a05c1",
+        "report": "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_4/A2_1_2_2A_3_3_CP2_4_CROSS_FAMILY_SYNTHESIS_R1.md",
+        "reportBytes": 10003,
+        "reportSha256": "9623008885e40ad659e977ced5e9bd8dd30a82c1a7b66451c88b297769dcaa3b"
+      },
+      "FD1": {
+        "identity": "aetherion.a2.fd1.fft-mathematical-controls.v1:9c128cd6c523beda4ea840477927b5ed33769aa4e3f1bde513544bf4884034f2",
+        "manifestSha256": "0222f07ebe490fc9833a26649ec00cdcf03c3a6b87e77777ea61aff8fa7260f2",
+        "report": "Aetherion/docs/evidence/FD1/FD1_SCIENTIFIC_REPORT_R1.md",
+        "reportBytes": 8172,
+        "reportSha256": "3c79e123229518fe864d83dfc7db3f4bf330cfbb59e1596cdef3fc13a3644aca"
+      },
+      "FD2": {
+        "identity": "aetherion.a2.fd2.smoothing-spectral-preservation.v1:11eb7799fc21c57e18baea25e9886d9c77f49704568df56fdf3fff2e1d038708",
+        "manifestSha256": "be580f67d8656acaa182823adc0c8992d8fc69888c88596e66bcad2c3608139b",
+        "report": "Aetherion/docs/evidence/FD2/FD2_SCIENTIFIC_REPORT_R1_CORRECTED.md",
+        "reportBytes": 13065,
+        "reportSha256": "8663f1417f75b7cf8f584eb6c9ac78b32e15ed42f22f5d5aa000a1aa185eb7a4"
+      }
+    },
+    "report": {
+      "bytes": 5667,
+      "copyPath": "Aetherion/docs/evidence/FD3/FD3_SCIENTIFIC_REPORT_R1.md",
+      "path": "FD3_SCIENTIFIC_REPORT_R1.md",
+      "sha256": "0445aaa9fdf90c16181b0f92228ecb8745336ce3916c2fc0d2574f6cfc29f1ce"
+    },
+    "schema": "aetherion.a2.fd3.manifest.v1",
+    "startingAcceptedMainRevision": "523952596609d9f7ed223d82f0f010be174b3877",
+    "tables": [
+      {
+        "bytes": 195563,
+        "contentBytes": 1718795,
+        "contentSha256": "5453102cf1354024c83622a372809f6d7f077fe20933bc792d93c98fb30102a0",
+        "header": [
+          "seriesId",
+          "wp",
+          "observationCount",
+          "fftLength",
+          "localIndex",
+          "coordinate",
+          "observed",
+          "rawInput",
+          "preprocessed",
+          "windowWeight",
+          "weightedValue",
+          "fftInput",
+          "sourceFile",
+          "physicalSourceRow",
+          "sessionDate",
+          "dataAvailableAtUtc",
+          "providerRevisionId"
+        ],
+        "path": "series_samples.csv.gz",
+        "rowCount": 13312,
+        "sha256": "8688f8d95aae8f69147a6b91e10d2c791dc73968967306497fb6d8e1038101cb"
+      },
+      {
+        "bytes": 496683,
+        "contentBytes": 1694862,
+        "contentSha256": "fbfa6e50e817c1eb64527f91072619a11e985f3de886a3ee64a9badb20bf0c30",
+        "header": [
+          "seriesId",
+          "observationCount",
+          "fftLength",
+          "observationBinSpacing",
+          "fftGridSpacing",
+          "binIndex",
+          "frequencyCyclesPerObservation",
+          "tensorFrequencyCyclesPerObservation",
+          "tensorFrequencyResolution",
+          "tensorReal",
+          "tensorImaginary",
+          "directReal",
+          "directImaginary",
+          "coefficientAbsoluteError",
+          "tensorEstimatorAmplitude",
+          "oneSidedAmplitude",
+          "spectralEnergy",
+          "isDc",
+          "isNyquist"
+        ],
+        "path": "spectra.csv.gz",
+        "rowCount": 6826,
+        "sha256": "c64a252689b93c4f6dcd7e8120bb96d210125edc7762ddf6e1a9718effbd7d41"
+      },
+      {
+        "bytes": 3196,
+        "contentBytes": 24913,
+        "contentSha256": "c449a39793ce4417f5f7265c06ebfc9db8566e0a6e5431cf035ae4680dc2905d",
+        "header": [
+          "seriesId",
+          "observationCount",
+          "window",
+          "definition",
+          "coherentGain",
+          "meanSquareGain",
+          "enbwBins",
+          "rawWeightedEnergy",
+          "firstWeight",
+          "lastWeight",
+          "observedEndpointDifference",
+          "periodicExtensionSeamDiscontinuity",
+          "endpointDisturbanceLocalIndex",
+          "endpointDisturbanceWeight",
+          "endpointDisturbanceWeightedValue"
+        ],
+        "path": "window_metrics.csv.gz",
+        "rowCount": 170,
+        "sha256": "d82b1fe75a5ff08268cc5ffb58b2b9b31d8db296afa53677fd54efc5e1b6946d"
+      },
+      {
+        "bytes": 9360,
+        "contentBytes": 37930,
+        "contentSha256": "ef26b270052bf5e0db5b960534851572ba5160ee8fd831ae817987a4bb13f6be",
+        "header": [
+          "seriesId",
+          "componentIndex",
+          "frequency",
+          "inputAmplitude",
+          "dominantFrequency",
+          "dominantAmplitude",
+          "absoluteFrequencyError",
+          "dominantAmplitudeError",
+          "phaseRadians",
+          "expectedLocalPhase",
+          "wrappedPhaseError",
+          "energyInsideNeighborhood",
+          "energyOutsideNeighborhood",
+          "outsideNeighborhoodFraction",
+          "dcEnergy",
+          "oscillatoryEnergy"
+        ],
+        "path": "component_metrics.csv.gz",
+        "rowCount": 211,
+        "sha256": "e2cfddbf8caa83ec90d91b05b9da9d0cd31ddc281e596050825e036485d01428"
+      },
+      {
+        "bytes": 3832,
+        "contentBytes": 22213,
+        "contentSha256": "c5b5907727c5db2426a3220e55fee36d67d7505a48319b547b5e1314a2f200c9",
+        "header": [
+          "seriesId",
+          "componentIndex",
+          "expectedFrequency",
+          "nearestPeakFrequency",
+          "nearestPeakAmplitude",
+          "peakSeparationCycles",
+          "valleyAmplitude",
+          "resolvedPair",
+          "mainLobeWidth",
+          "peakSidelobeLevelDb",
+          "extremaStatus"
+        ],
+        "path": "peak_metrics.csv.gz",
+        "rowCount": 229,
+        "sha256": "c87959eb0a1c3e6f60434472acf30580c08a78eea5da319481355b7a390e9fc1"
+      },
+      {
+        "bytes": 13478,
+        "contentBytes": 656333,
+        "contentSha256": "7bd3767416637d86baf51b5e1907ce0d5b1b2a3ab51608ca0a60c64f0df204e4",
+        "header": [
+          "seriesId",
+          "fixtureId",
+          "sourceFile",
+          "sourceSha256",
+          "sourceIdentity",
+          "datasetFingerprint",
+          "fixtureManifestIdentity",
+          "fixtureManifestSha256",
+          "sourceManifestSha256",
+          "acceptedExperimentIdentity",
+          "acceptedExperimentManifestSha256",
+          "observationCount",
+          "startOrdinal",
+          "coordinate",
+          "physicalSourceRow",
+          "sessionDate",
+          "dataAvailableAtUtc",
+          "providerRevisionId",
+          "warmupOrdinals",
+          "warmupValues",
+          "availabilityBoundaryUtc"
+        ],
+        "path": "fixture_provenance.csv.gz",
+        "rowCount": 768,
+        "sha256": "50b63f3a854b90081471285dd958f49f58cfe09412e717db1cf4b0dd6da49ba6"
+      },
+      {
+        "bytes": 176673,
+        "contentBytes": 2264001,
+        "contentSha256": "bcd771f35c8689baa05adeb32b67ca44414bc1db04e0dee0deb551af58c3429c",
+        "header": [
+          "checkId",
+          "seriesId",
+          "checkName",
+          "observedValue",
+          "tolerance",
+          "passed",
+          "detail"
+        ],
+        "path": "numeric_validation.csv.gz",
+        "rowCount": 14847,
+        "sha256": "889d9d7446a4c47c45e04d025605960474fcb07a8af3017c688d4830242b62a8"
+      }
+    ],
+    "validationSummary": {
+      "checkCount": 14847,
+      "failed": 0,
+      "passed": 14847
+    }
+  },
+  "implementationProvenance": {
+    "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+    "files": {
+      "Aetherion/research/fd3/analysis.py": {
+        "bytes": 84156,
+        "sha256": "99154cdcd4e115f940541bed3f64dcece8f1ffa52d317c98a8d72eebaad8235a"
+      },
+      "Aetherion/research/fd3/analysis_tests.py": {
+        "bytes": 6073,
+        "sha256": "6e617a62e7e3146115cb371b29ee3bf1911633388a799b8b023098a9bd049638"
+      },
+      "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+        "bytes": 395,
+        "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+      },
+      "Aetherion/research/fd3/runner/Program.cs": {
+        "bytes": 2809,
+        "sha256": "4fb0f31101723af7021165a9a5d488a7824dddb1c887133a95b4bb97b025f757"
+      },
+      "TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs": {
+        "bytes": 2593,
+        "sha256": "114bf8c1caaace1c37b3a845c90b9f5c6495bcd96ba4294a41a5e67236878c85"
+      },
+      "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs": {
+        "bytes": 4100,
+        "sha256": "6f6e534ea590880bb7df2bf584020588b43f0ee1c38ccdf2f5066fc64d4e4c80"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs": {
+        "bytes": 13756,
+        "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs": {
+        "bytes": 306,
+        "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs": {
+        "bytes": 1178,
+        "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs": {
+        "bytes": 8565,
+        "sha256": "71b00842ac039802669d35d87882d19b76f0f6992865b977b0c63b0a04644cab"
+      }
+    },
+    "implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+    "limitations": [
+      "TensorSpace exposes nonnegative bins",
+      "negative-frequency bins are conjugate-derived for real signals",
+      "direct DFT is a research reference; no TensorSpace inverse transform is claimed"
+    ],
+    "revision": "3108800161fcdff65866c872a627f5aa2f16f967"
+  },
+  "prerequisiteVerification": {
+    "CP2.4": {
+      "historicalCampaignRerun": false,
+      "identityPinned": true,
+      "manifestPinned": true,
+      "mode": "accepted-complete",
+      "packageIntegrity": "passed",
+      "reportAssociated": true
+    },
+    "FD1": {
+      "historicalCampaignRerun": false,
+      "identityPinned": true,
+      "manifestPinned": true,
+      "mode": "accepted-complete",
+      "packageIntegrity": "passed",
+      "reportAssociated": true
+    },
+    "FD2": {
+      "historicalCampaignRerun": false,
+      "identityPinned": true,
+      "manifestPinned": true,
+      "mode": "accepted-complete",
+      "packageIntegrity": "passed",
+      "reportAssociated": true
+    }
+  },
+  "prerequisites": {
+    "CP2.4": {
+      "identity": "aetherion.a2.long-history-cp2-4-cross-family-synthesis.v1:bff16e73febd84bab6fdddbe34c5823620b0f48fcd09467cc253fdf0ec8baaad",
+      "manifestSha256": "23d1d738a724a1b5de4e156cf8bc97430f5936e9caf5063246164066d84a05c1",
+      "report": "Aetherion/docs/evidence/A2_1_2_2A_3_3_CP2_4/A2_1_2_2A_3_3_CP2_4_CROSS_FAMILY_SYNTHESIS_R1.md",
+      "reportBytes": 10003,
+      "reportSha256": "9623008885e40ad659e977ced5e9bd8dd30a82c1a7b66451c88b297769dcaa3b"
+    },
+    "FD1": {
+      "identity": "aetherion.a2.fd1.fft-mathematical-controls.v1:9c128cd6c523beda4ea840477927b5ed33769aa4e3f1bde513544bf4884034f2",
+      "manifestSha256": "0222f07ebe490fc9833a26649ec00cdcf03c3a6b87e77777ea61aff8fa7260f2",
+      "report": "Aetherion/docs/evidence/FD1/FD1_SCIENTIFIC_REPORT_R1.md",
+      "reportBytes": 8172,
+      "reportSha256": "3c79e123229518fe864d83dfc7db3f4bf330cfbb59e1596cdef3fc13a3644aca"
+    },
+    "FD2": {
+      "identity": "aetherion.a2.fd2.smoothing-spectral-preservation.v1:11eb7799fc21c57e18baea25e9886d9c77f49704568df56fdf3fff2e1d038708",
+      "manifestSha256": "be580f67d8656acaa182823adc0c8992d8fc69888c88596e66bcad2c3608139b",
+      "report": "Aetherion/docs/evidence/FD2/FD2_SCIENTIFIC_REPORT_R1_CORRECTED.md",
+      "reportBytes": 13065,
+      "reportSha256": "8663f1417f75b7cf8f584eb6c9ac78b32e15ed42f22f5d5aa000a1aa185eb7a4"
+    }
+  },
+  "report": {
+    "bytes": 5667,
+    "copyPath": "Aetherion/docs/evidence/FD3/FD3_SCIENTIFIC_REPORT_R1.md",
+    "path": "FD3_SCIENTIFIC_REPORT_R1.md",
+    "sha256": "0445aaa9fdf90c16181b0f92228ecb8745336ce3916c2fc0d2574f6cfc29f1ce"
+  },
+  "schema": "aetherion.a2.fd3.manifest.v1",
+  "startingAcceptedMainRevision": "523952596609d9f7ed223d82f0f010be174b3877",
+  "tables": [
+    {
+      "bytes": 195563,
+      "contentBytes": 1718795,
+      "contentSha256": "5453102cf1354024c83622a372809f6d7f077fe20933bc792d93c98fb30102a0",
+      "header": [
+        "seriesId",
+        "wp",
+        "observationCount",
+        "fftLength",
+        "localIndex",
+        "coordinate",
+        "observed",
+        "rawInput",
+        "preprocessed",
+        "windowWeight",
+        "weightedValue",
+        "fftInput",
+        "sourceFile",
+        "physicalSourceRow",
+        "sessionDate",
+        "dataAvailableAtUtc",
+        "providerRevisionId"
+      ],
+      "path": "series_samples.csv.gz",
+      "rowCount": 13312,
+      "sha256": "8688f8d95aae8f69147a6b91e10d2c791dc73968967306497fb6d8e1038101cb"
+    },
+    {
+      "bytes": 496683,
+      "contentBytes": 1694862,
+      "contentSha256": "fbfa6e50e817c1eb64527f91072619a11e985f3de886a3ee64a9badb20bf0c30",
+      "header": [
+        "seriesId",
+        "observationCount",
+        "fftLength",
+        "observationBinSpacing",
+        "fftGridSpacing",
+        "binIndex",
+        "frequencyCyclesPerObservation",
+        "tensorFrequencyCyclesPerObservation",
+        "tensorFrequencyResolution",
+        "tensorReal",
+        "tensorImaginary",
+        "directReal",
+        "directImaginary",
+        "coefficientAbsoluteError",
+        "tensorEstimatorAmplitude",
+        "oneSidedAmplitude",
+        "spectralEnergy",
+        "isDc",
+        "isNyquist"
+      ],
+      "path": "spectra.csv.gz",
+      "rowCount": 6826,
+      "sha256": "c64a252689b93c4f6dcd7e8120bb96d210125edc7762ddf6e1a9718effbd7d41"
+    },
+    {
+      "bytes": 3196,
+      "contentBytes": 24913,
+      "contentSha256": "c449a39793ce4417f5f7265c06ebfc9db8566e0a6e5431cf035ae4680dc2905d",
+      "header": [
+        "seriesId",
+        "observationCount",
+        "window",
+        "definition",
+        "coherentGain",
+        "meanSquareGain",
+        "enbwBins",
+        "rawWeightedEnergy",
+        "firstWeight",
+        "lastWeight",
+        "observedEndpointDifference",
+        "periodicExtensionSeamDiscontinuity",
+        "endpointDisturbanceLocalIndex",
+        "endpointDisturbanceWeight",
+        "endpointDisturbanceWeightedValue"
+      ],
+      "path": "window_metrics.csv.gz",
+      "rowCount": 170,
+      "sha256": "d82b1fe75a5ff08268cc5ffb58b2b9b31d8db296afa53677fd54efc5e1b6946d"
+    },
+    {
+      "bytes": 9360,
+      "contentBytes": 37930,
+      "contentSha256": "ef26b270052bf5e0db5b960534851572ba5160ee8fd831ae817987a4bb13f6be",
+      "header": [
+        "seriesId",
+        "componentIndex",
+        "frequency",
+        "inputAmplitude",
+        "dominantFrequency",
+        "dominantAmplitude",
+        "absoluteFrequencyError",
+        "dominantAmplitudeError",
+        "phaseRadians",
+        "expectedLocalPhase",
+        "wrappedPhaseError",
+        "energyInsideNeighborhood",
+        "energyOutsideNeighborhood",
+        "outsideNeighborhoodFraction",
+        "dcEnergy",
+        "oscillatoryEnergy"
+      ],
+      "path": "component_metrics.csv.gz",
+      "rowCount": 211,
+      "sha256": "e2cfddbf8caa83ec90d91b05b9da9d0cd31ddc281e596050825e036485d01428"
+    },
+    {
+      "bytes": 3832,
+      "contentBytes": 22213,
+      "contentSha256": "c5b5907727c5db2426a3220e55fee36d67d7505a48319b547b5e1314a2f200c9",
+      "header": [
+        "seriesId",
+        "componentIndex",
+        "expectedFrequency",
+        "nearestPeakFrequency",
+        "nearestPeakAmplitude",
+        "peakSeparationCycles",
+        "valleyAmplitude",
+        "resolvedPair",
+        "mainLobeWidth",
+        "peakSidelobeLevelDb",
+        "extremaStatus"
+      ],
+      "path": "peak_metrics.csv.gz",
+      "rowCount": 229,
+      "sha256": "c87959eb0a1c3e6f60434472acf30580c08a78eea5da319481355b7a390e9fc1"
+    },
+    {
+      "bytes": 13478,
+      "contentBytes": 656333,
+      "contentSha256": "7bd3767416637d86baf51b5e1907ce0d5b1b2a3ab51608ca0a60c64f0df204e4",
+      "header": [
+        "seriesId",
+        "fixtureId",
+        "sourceFile",
+        "sourceSha256",
+        "sourceIdentity",
+        "datasetFingerprint",
+        "fixtureManifestIdentity",
+        "fixtureManifestSha256",
+        "sourceManifestSha256",
+        "acceptedExperimentIdentity",
+        "acceptedExperimentManifestSha256",
+        "observationCount",
+        "startOrdinal",
+        "coordinate",
+        "physicalSourceRow",
+        "sessionDate",
+        "dataAvailableAtUtc",
+        "providerRevisionId",
+        "warmupOrdinals",
+        "warmupValues",
+        "availabilityBoundaryUtc"
+      ],
+      "path": "fixture_provenance.csv.gz",
+      "rowCount": 768,
+      "sha256": "50b63f3a854b90081471285dd958f49f58cfe09412e717db1cf4b0dd6da49ba6"
+    },
+    {
+      "bytes": 176673,
+      "contentBytes": 2264001,
+      "contentSha256": "bcd771f35c8689baa05adeb32b67ca44414bc1db04e0dee0deb551af58c3429c",
+      "header": [
+        "checkId",
+        "seriesId",
+        "checkName",
+        "observedValue",
+        "tolerance",
+        "passed",
+        "detail"
+      ],
+      "path": "numeric_validation.csv.gz",
+      "rowCount": 14847,
+      "sha256": "889d9d7446a4c47c45e04d025605960474fcb07a8af3017c688d4830242b62a8"
+    }
+  ],
+  "validationSummary": {
+    "checkCount": 14847,
+    "failed": 0,
+    "passed": 14847
+  },
+  "verificationMode": "package-only; accepted prerequisites verified before execution"
+}
