@@ -61,6 +61,15 @@ class FD4MathematicsTests(unittest.TestCase):
 		self.assertEqual(result["revision"], analysis.EXPECTATIONS_REVISION)
 		self.assertEqual(result["blob"], analysis.EXPECTATIONS_BLOB)
 
+	def test_long_period_supplement_has_exact_frozen_inventory(self) -> None:
+		configs=analysis.long_period_supplement_catalog()
+		self.assertEqual(len(configs),8)
+		self.assertEqual(sum(6+max(0,len(config["control"].get("tones",[]))-1) for config in configs),48)
+		self.assertEqual({config["controlId"] for config in configs},{"A09","A09b"})
+		frozen=analysis.verify_supplement_protocol()
+		self.assertEqual(frozen["revision"],analysis.SUPPLEMENT_EXPECTATIONS_REVISION)
+		self.assertEqual(frozen["blob"],analysis.SUPPLEMENT_EXPECTATIONS_BLOB)
+
 
 class FD4VerifierNegativeTests(unittest.TestCase):
 	@classmethod
@@ -160,6 +169,21 @@ class FD4VerifierNegativeTests(unittest.TestCase):
 			row = next(item for item in rows if item["componentId"] == "combined" and item["binIndex"] == "3")
 			row["tensorFrequency"] = str(float(row["tensorFrequency"]) + 0.01)
 		self.assert_rejected("spectra.csv.gz", mutate, "independently recomputed numerical acceptance status mismatch|independent coefficient/frequency reconciliation mismatch")
+
+
+class FD4SupplementVerifierTests(unittest.TestCase):
+	@classmethod
+	def setUpClass(cls) -> None:
+		cls.package=analysis.SUPPLEMENT_OUTPUT_DIR
+		if not (cls.package/"supplement_manifest.v1.json").is_file():
+			raise AssertionError("Build the frozen FD4 long-period supplement before verifier tests")
+
+	def test_long_period_supplement_passes_full_independent_verification(self) -> None:
+		result=analysis.verify_long_period_supplement(self.package)
+		self.assertEqual(result["packageIntegrity"],"passed")
+		self.assertEqual(result["primaryConfigurationCount"],8)
+		self.assertEqual(result["componentEvaluationCount"],48)
+		self.assertEqual(result["reportAssociated"],True)
 
 
 if __name__ == "__main__":

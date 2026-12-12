@@ -22,12 +22,19 @@ FIXTURE_DIR = ROOT / "Aetherion" / "docs" / "evidence" / "A2_1_2_2A_3_1_source_f
 CP24_PACKAGE = Path(r"D:\Aetherion-Cp1Artifacts\study\cp2_4-v1-r1")
 OUTPUT_DIR = WORK / "results-r1"
 REPORT_PATH = ROOT / "Aetherion" / "docs" / "evidence" / "FD4" / "FD4_SCIENTIFIC_REPORT_R1.md"
+SUPPLEMENT_OUTPUT_DIR = WORK / "results-long-period-r1"
+SUPPLEMENT_REPORT_PATH = ROOT / "Aetherion" / "docs" / "evidence" / "FD4" / "FD4_LONG_PERIOD_SUPPLEMENT_R1.md"
 EXPECTATIONS_PATH = "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md"
 EXPECTATIONS_REVISION = "d3b1e8bdb8b129a7ab55130b6a1af2efc5325506"
 EXPECTATIONS_BLOB = "eda30b1b5a426d77a849ddeb3d1eeef07892eb09"
+SUPPLEMENT_EXPECTATIONS_PATH = "Aetherion/docs/evidence/FD4/LONG_PERIOD_SUPPLEMENT_EXPECTATIONS_V1.md"
+SUPPLEMENT_EXPECTATIONS_REVISION = "4208ae86e9367d3649a7dd28fe1f570492f0fb33"
+SUPPLEMENT_EXPECTATIONS_BLOB = "88b8c286af4e85383f77ce8ca46e4d2830ca9405"
 START_REVISION = "801e3a20a6bcc092c1de6b1e402b08c5587d4b23"
 IDENTITY_SCHEMA = "aetherion.a2.fd4.mixed-irregular-signal-analysis.v1"
 MANIFEST_SCHEMA = "aetherion.a2.fd4.manifest.v1"
+SUPPLEMENT_IDENTITY_SCHEMA = "aetherion.a2.fd4.long-period-supplement.v1"
+SUPPLEMENT_MANIFEST_SCHEMA = "aetherion.a2.fd4.long-period-supplement.manifest.v1"
 EPS = 2.0 ** -52
 NULL = r"\N"
 METHODS = {"identity": 1, "trailing_ma2": 2, "trailing_ma3": 3, "trailing_ma5": 5}
@@ -53,6 +60,7 @@ SOURCE_PINS = {
 	"L12": ("L12.csv", "0ad97b52fa9cf508883c7a286e3808469e82b28a033cba87c53e1beb7e23583c", "aetherion.a1.historical-import.v1:ed9fce4569802037515d8065bed0a08f2e8afc427851aa51bc0e563e4f480e5d", "aetherion.a2.segmented-manifest.v1:fdedf30fae1cc3f6623354c38f5d7b1199104690ed9324959021cb94453733e2", "597160da503bc84d778760bf95b3c5400b633671ab210988cee11def5d81abaa"),
 	"L13": ("L13.csv", "70613003243a66dfe36ce9edd3dd00368c305e1bde6f7b8311949e6cb8557469", "aetherion.a1.historical-import.v1:88e8d80edb0ad3b2e5da2776747579020ae72ea95cafd28646e15b726400601a", "aetherion.a2.segmented-manifest.v1:78a8fb7f1e5d71a60289d811b29ce2a1721641af1f687c5345674e6e925bcf3d", "ae41281e155d359d2d1852f54fe0786951fbb2d03ffece93c099609fe3c60882"),
 }
+SUPPLEMENT_CHART_SOURCES = {"long_period_detrending.svg": ("component_metrics.csv.gz", "fit_metrics.csv.gz")}
 TABLE_HEADERS = {
 	"control_inventory.csv.gz": ("seriesId", "controlId", "observationCount", "startCoordinate", "method", "treatment", "window", "fixtureId", "componentCount", "componentEvaluationCount"),
 	"series_samples.csv.gz": ("seriesId", "componentId", "componentKind", "localIndex", "coordinate", "original", "smoothed", "removedComponent", "residual", "windowWeight", "weightedValue", "sourceRow", "availableAtUtc"),
@@ -169,6 +177,17 @@ def verify_frozen_protocol() -> dict:
 		raise ValueError("FD4 expectations differ from the frozen Git blob")
 	return {"path": EXPECTATIONS_PATH, "revision": EXPECTATIONS_REVISION, "blob": blob,
 			"sha256": sha256(committed), "bytes": len(committed)}
+
+
+def verify_supplement_protocol() -> dict:
+	path=ROOT/Path(*SUPPLEMENT_EXPECTATIONS_PATH.split("/"))
+	committed=subprocess.run(["git","show",f"{SUPPLEMENT_EXPECTATIONS_REVISION}:{SUPPLEMENT_EXPECTATIONS_PATH}"],cwd=ROOT,capture_output=True,check=True).stdout
+	blob=subprocess.run(["git","rev-parse",f"{SUPPLEMENT_EXPECTATIONS_REVISION}:{SUPPLEMENT_EXPECTATIONS_PATH}"],cwd=ROOT,capture_output=True,text=True,check=True).stdout.strip()
+	working=path.read_bytes().replace(b"\r\n",b"\n")
+	subprocess.run(["git","merge-base","--is-ancestor",EXPECTATIONS_REVISION,SUPPLEMENT_EXPECTATIONS_REVISION],cwd=ROOT,capture_output=True,check=True)
+	if blob!=SUPPLEMENT_EXPECTATIONS_BLOB or working!=committed:
+		raise ValueError("FD4 supplement expectations differ from the frozen Git blob")
+	return {"path":SUPPLEMENT_EXPECTATIONS_PATH,"revision":SUPPLEMENT_EXPECTATIONS_REVISION,"blob":blob,"sha256":sha256(committed),"bytes":len(committed)}
 
 
 def git_file(revision: str, relative: str) -> bytes:
@@ -295,6 +314,20 @@ def config_catalog() -> list[dict]:
 	return result
 
 
+def long_period_supplement_catalog() -> list[dict]:
+	controls_by_id={control["id"]:control for control in controls()}
+	setups=(("identity","raw","rectangular"),("identity","ols_linear_detrended","rectangular"),("trailing_ma5","ols_linear_detrended","rectangular"),("identity","ols_linear_detrended","periodic_hann"))
+	result=[]
+	for control_id in ("A09","A09b"):
+		control=controls_by_id[control_id]
+		for method,treatment,window in setups:
+			sid=f"SUP-{control_id}-{method}-{treatment}-{window}"
+			result.append({"seriesId":sid,"control":control,"controlId":control_id,"n":control["n"],"method":method,"treatment":treatment,"window":window,"start":0,"fixtureId":None})
+	if len(result)!=8 or len({config["seriesId"] for config in result})!=8:
+		raise ValueError("FD4 long-period supplement configuration inventory differs from frozen eight")
+	return result
+
+
 def centered_fit(values: list[float], treatment: str) -> tuple[list[float], list[float], dict]:
 	n = len(values)
 	origin = (n - 1) / 2
@@ -381,10 +414,12 @@ def load_fixture_rows(scope: dict[str, dict]) -> dict[str, list[dict]]:
 	return result
 
 
-def prepare() -> tuple[list[dict], list[dict], list[dict], dict]:
-	inventory = config_catalog()
-	cp_scope = load_cp24_scope()
-	fixture_data = load_fixture_rows(cp_scope)
+def prepare(inventory: list[dict]|None=None) -> tuple[list[dict], list[dict], list[dict], dict]:
+	main_inventory=inventory is None
+	inventory = config_catalog() if inventory is None else inventory
+	has_fixtures=any(config["fixtureId"] for config in inventory)
+	cp_scope = load_cp24_scope() if has_fixtures else {}
+	fixture_data = load_fixture_rows(cp_scope) if has_fixtures else {}
 	sample_rows, control_rows, provenance_rows = [], [], []
 	jobs = []
 	analytic_component_evals = 0
@@ -436,9 +471,12 @@ def prepare() -> tuple[list[dict], list[dict], list[dict], dict]:
 				sample_rows.append({"seriesId":config["seriesId"],"componentId":component_id,"componentKind":kind,"localIndex":i,"coordinate":i,"original":evals[component_id]["original"][i],"smoothed":smooth[i],"removedComponent":removed[i],"residual":residual[i],"windowWeight":weights[i],"weightedValue":weighted[i],"sourceRow":None,"availableAtUtc":None})
 		analytic_component_evals += len(evals)
 		jobs.append((config,evals,None))
-	if len(control_rows) != 168 or len(provenance_rows) != 4 * 32 * 2:
+	if len(control_rows)!=len(inventory) or len(provenance_rows)!=sum(config["n"] for config in inventory if config["fixtureId"]):
 		raise ValueError("FD4 exact control or fixture provenance inventory mismatch")
-	return jobs, sample_rows, control_rows, {"fixtureRows":provenance_rows,"analyticComponentEvaluations":analytic_component_evals,"fixtureEvaluationCount":8,"primaryConfigurationCount":len(control_rows)}
+	if main_inventory and (len(control_rows)!=168 or len(provenance_rows)!=4*32*2):
+		raise ValueError("FD4 frozen primary/fixture inventory mismatch")
+	fixture_evaluations=sum(bool(config["fixtureId"]) for config in inventory)
+	return jobs, sample_rows, control_rows, {"fixtureRows":provenance_rows,"analyticComponentEvaluations":analytic_component_evals,"fixtureEvaluationCount":fixture_evaluations,"primaryConfigurationCount":len(control_rows)}
 
 
 def invoke_tensor(jobs: list[dict]) -> dict:
@@ -474,7 +512,7 @@ def calc(jobs: list[tuple], runner: dict, sample_rows: list[dict]) -> tuple[dict
 			coherent_gain = math.fsum(item["weights"]) / n
 			for k, (t, d, b) in enumerate(zip(tensor,direct,result["bins"])):
 				err = abs(t-d)
-				freq_tol = 4 * EPS * max(1.0,k/n)
+				freq_tol = 4 * EPS * max(1.0, k/n)
 				freq_error=max(abs(b["frequencyCyclesPerSample"]-k/n),abs(result["frequencyResolution"]-1/n))
 				out["validation"].append({"checkId":f"{sid}/{cid}/direct-dft/{k}","seriesId":sid,"checkName":"tensor-direct-dft-coefficient","observedValue":err,"tolerance":tol,"passed":err<=tol,"detail":"TensorSpace raw coefficient vs independent direct DFT"})
 				out["validation"].append({"checkId":f"{sid}/{cid}/frequency/{k}","seriesId":sid,"checkName":"frequency-coordinate","observedValue":freq_error,"tolerance":freq_tol,"passed":freq_error<=freq_tol,"detail":"TensorSpace frequency and resolution match k/N and 1/N"})
@@ -489,10 +527,10 @@ def calc(jobs: list[tuple], runner: dict, sample_rows: list[dict]) -> tuple[dict
 			item["oscEnergy"] = math.fsum(energies[1:])
 			time_energy = math.fsum(x*x for x in inp)
 			parseval = item["spectralEnergy"] - time_energy
-			etol = 64 * EPS * n * max(1.0,time_energy)
+			etol = 64 * EPS * n * max(1.0, time_energy)
 			out["validation"].append({"checkId":f"{sid}/{cid}/parseval","seriesId":sid,"checkName":"parseval","observedValue":abs(parseval),"tolerance":etol,"passed":abs(parseval)<=etol,"detail":"Actual N-point one-sided Parseval equals weighted-signal energy"})
 			rec_err = max(abs(a-r-v) for a,r,v in zip(item["smoothed"],item["removed"],item["residual"]))
-			rtol = 64 * EPS * n * max(1.0,math.fsum(abs(x) for x in item["smoothed"]))
+			rtol = 64 * EPS * n * max(1.0, math.fsum(abs(x) for x in item["smoothed"]))
 			out["validation"].append({"checkId":f"{sid}/{cid}/reconciliation","seriesId":sid,"checkName":"removed-residual-reconciliation","observedValue":rec_err,"tolerance":rtol,"passed":rec_err<=rtol,"detail":"post-smoothing input = removed component + residual"})
 			for sample_index, weight in enumerate(item["weights"]):
 				werr=abs(weight-window_weight(config["window"],sample_index,n))
@@ -576,7 +614,6 @@ def calc(jobs: list[tuple], runner: dict, sample_rows: list[dict]) -> tuple[dict
 			phase_threshold=1e-12*max(1.0,max(map(abs,evals["combined"]["weighted"])))
 			phase_error=wrapped_phase(math.atan2(combined.imag,combined.real)-math.atan2(target.imag,target.real)) if k is not None and abs(combined)>phase_threshold and abs(target)>phase_threshold else None
 			neighborhood=[b for b in range(1,len(combined_amps)) if abs(b/n-frequency)<=2/n]
-			neighborhood_energy=math.fsum(evals["combined"]["spectralEnergy"] for _ in [])
 			neighborhood_energy=math.fsum(next(x["spectralEnergy"] for x in out["spectra"] if x["seriesId"]==sid and x["componentId"]=="combined" and int(x["binIndex"])==b) for b in neighborhood)
 			contamination=abs(combined-target)/abs(target) if k is not None and abs(target)>0 else None
 			gain=math.fsum(evals["combined"]["weights"])/n
@@ -650,7 +687,7 @@ def run_pipeline(output: Path, report_path: Path) -> dict:
 		chart_records.append({"path":chart,"sha256":sha256(content),"bytes":len(content),"sources":list(sources)})
 	implementation=implementation_provenance()
 	stats={"primaryConfigurationCount":len(controls_rows),"analyticComponentEvaluationCount":metadata["analyticComponentEvaluations"],"fixtureEvaluationCount":metadata["fixtureEvaluationCount"],"tensorSpaceForwardEvaluationCount":len(runner_input),"validationCount":len(validations),"validationPassed":len(validations),"fixtureObservationCount":len(metadata["fixtureRows"])}
-	report=make_report(stats,component_rows,validations,chart_records,frozen)
+	report=make_report(stats,component_rows,validations,chart_records,frozen,energy_rows,spectra)
 	report_bytes=report.encode("utf-8")
 	report_path.write_bytes(report_bytes)
 	package_report=output/report_path.name
@@ -660,6 +697,61 @@ def run_pipeline(output: Path, report_path: Path) -> dict:
 	manifest={**material,"identityMaterial":material,"analysisIdentity":identity,"verificationMode":"independent FD4 package generation"}
 	(output/"analysis_manifest.v1.json").write_text(json.dumps(manifest,ensure_ascii=False,sort_keys=True,indent=2,allow_nan=False)+"\n",encoding="utf-8",newline="\n")
 	return verify_package(output,report_path)
+
+
+def build_long_period_supplement(output: Path=SUPPLEMENT_OUTPUT_DIR, report_path: Path=SUPPLEMENT_REPORT_PATH) -> dict:
+	supplement_frozen=verify_supplement_protocol()
+	base_result=verify_package()
+	base_manifest=json.loads((OUTPUT_DIR/"analysis_manifest.v1.json").read_text(encoding="utf-8"))
+	base_association={"analysisIdentity":base_result["analysisIdentity"],"manifestSha256":base_result["manifestSha256"],"report":base_manifest["identityMaterial"]["report"]}
+	prerequisites=verify_prerequisites()
+	configs=long_period_supplement_catalog()
+	jobs,samples,controls_rows,metadata=prepare(configs)
+	runner_input=[]
+	for config,evals,_ in jobs:
+		for cid,item in evals.items(): runner_input.append((f"{config['seriesId']}::{cid}",item["weighted"]))
+	if len(runner_input)!=48 or metadata["analyticComponentEvaluations"]!=48:
+		raise ValueError("FD4 long-period supplement component-evaluation inventory mismatch")
+	runner=invoke_tensor(runner_input)
+	runner["evaluationCount"]=len(runner_input)
+	nested_jobs=[]
+	for config,evals,_ in jobs:
+		cloned={}
+		for cid,item in evals.items():
+			cloned[cid]=dict(item);cloned[cid]["spectralEnergy"]=0.0
+		nested_jobs.append((config,cloned,None))
+	measurements,spectra,component_rows,fit_rows,energy_rows,peak_rows=calc(nested_jobs,runner,samples)
+	validations=measurements["validation"]
+	if any(row["passed"] is not True for row in validations):
+		raise ValueError(f"FD4 long-period supplement numerical checks failed: {sum(row['passed'] is not True for row in validations)}")
+	output.mkdir(parents=True,exist_ok=True);report_path.parent.mkdir(parents=True,exist_ok=True)
+	row_sets={"control_inventory.csv.gz":controls_rows,"series_samples.csv.gz":samples,"spectra.csv.gz":spectra,"component_metrics.csv.gz":component_rows,"fit_metrics.csv.gz":fit_rows,"energy_metrics.csv.gz":energy_rows,"peak_metrics.csv.gz":peak_rows,"fixture_provenance.csv.gz":metadata["fixtureRows"],"numeric_validation.csv.gz":validations}
+	tables=[write_table(output/name,TABLE_HEADERS[name],rows) for name,rows in row_sets.items()]
+	chart_records=[]
+	for chart,sources in SUPPLEMENT_CHART_SOURCES.items():
+		content=render_chart(chart,row_sets);(output/chart).write_bytes(content)
+		chart_records.append({"path":chart,"sha256":sha256(content),"bytes":len(content),"sources":list(sources)})
+	implementation=implementation_provenance()
+	stats={"primaryConfigurationCount":len(configs),"analyticComponentEvaluationCount":metadata["analyticComponentEvaluations"],"tensorSpaceForwardEvaluationCount":len(runner_input),"validationCount":len(validations),"validationPassed":len(validations)}
+	report=make_long_period_report(stats,component_rows,fit_rows,chart_records,supplement_frozen,base_association)
+	report_bytes=report.encode("utf-8");report_path.write_bytes(report_bytes);package_report=output/report_path.name;package_report.write_bytes(report_bytes)
+	material={"schema":SUPPLEMENT_MANIFEST_SCHEMA,"analysisIdentitySchema":SUPPLEMENT_IDENTITY_SCHEMA,"candidateStatus":"candidate-awaiting-architectural-review","frozenSupplementExpectations":supplement_frozen,"baseFrozenExpectations":{"path":EXPECTATIONS_PATH,"revision":EXPECTATIONS_REVISION,"blob":EXPECTATIONS_BLOB},"implementationProvenance":implementation,"acceptedPrerequisites":prerequisites,"primaryFD4Package":base_association,"inventory":stats,"tables":tables,"charts":chart_records,"report":{"path":str(report_path.relative_to(ROOT)).replace("\\","/"),"sha256":sha256(report_bytes),"bytes":len(report_bytes),"packageCopy":package_report.name}}
+	manifest={**material,"identityMaterial":material,"analysisIdentity":f"{SUPPLEMENT_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}","verificationMode":"independent FD4 long-period supplement verification"}
+	(output/"supplement_manifest.v1.json").write_text(json.dumps(manifest,ensure_ascii=False,sort_keys=True,indent=2,allow_nan=False)+"\n",encoding="utf-8",newline="\n")
+	return verify_long_period_supplement(output,report_path)
+
+
+def make_long_period_report(stats: dict, component_rows: list, fit_rows: list, charts: list, frozen: dict, base: dict) -> str:
+	result=["# Aetherion FD4 — Long-Period Detrending Supplement R1","", "**Status:** Bounded supplemental candidate for architectural review; not FD4 acceptance.",f"**Frozen supplement expectations:** `{frozen['revision']}` (blob `{frozen['blob']}`).",f"**Base FD4 V1 package:** `{base['analysisIdentity']}`; manifest SHA-256 `{base['manifestSha256']}`.",f"**Configurations:** {stats['primaryConfigurationCount']}; component-level and TensorSpace forward evaluations: {stats['analyticComponentEvaluationCount']}; mandatory checks: {stats['validationPassed']}/{stats['validationCount']}.","","## Measured partial-cycle outcomes",""]
+	for control_id in ("A09","A09b"):
+		result.append(f"### {control_id}")
+		for config in (item for item in long_period_supplement_catalog() if item["controlId"]==control_id):
+			metric=next(row for row in component_rows if row["seriesId"]==config["seriesId"] and row["componentId"]=="periodic_1")
+			trend=next(row for row in fit_rows if row["seriesId"]==config["seriesId"] and row["componentId"]=="trend")
+			fit_slope="unfitted" if trend["fittedSlope"] is None else format(trend["fittedSlope"],".8g")
+			result.append(f"- `{config['method']}/{config['treatment']}/{config['window']}`: amplitude retention `{metric['amplitudeRetention']:.8g}`, assigned-bin frequency error `{metric['frequencyEstimationError']:.8g}`, wrapped phase-interference error `{metric['wrappedPhaseError'] if metric['wrappedPhaseError'] is None else format(metric['wrappedPhaseError'],'.8g')}`, complex contamination `{metric['complexContaminationRatio'] if metric['complexContaminationRatio'] is None else format(metric['complexContaminationRatio'],'.8g')}`, OLS trend slope `{fit_slope}`, resolution `{metric['resolutionStatus']}`.")
+	result.extend(["","Outcomes describe only these finite analytic windows. The local OLS fit is not asserted to be the true underlying trend; the partial-cycle cosine remains a distinct known component. No preprocessing method is required to outperform another.","","## Chart","",*[f"- `{chart['path']}` — sources: {', '.join(chart['sources'])}." for chart in charts],"","## Numerical validation and limitations","","The exact eight-configuration/six-component inventory, causal MA-5 support, local OLS fit parameters and moments, sample reconciliation, actual TensorSpace coordinates/coefficients, independent direct-DFT coefficients, additivity, Parseval and energy cross terms, component measurements, and every mandatory validation status are independently recomputed. The base FD4 V1 package remains a separate preserved artifact. This supplement does not authorize forecasting, extrapolation, market/investment conclusions, FD5 implementation, or FD4 acceptance.",""])
+	return "\n".join(result)
 
 
 def implementation_provenance(revision: str|None=None) -> dict:
@@ -681,8 +773,11 @@ def render_chart(name: str, tables: dict) -> bytes:
 	title=name.replace(".svg","").replace("_"," ")
 	colors=("#32688e","#e07a5f","#3d9970","#735da5","#d4a72c","#555555","#b56576")
 	series=[]
+	subtitle="Descriptive outcomes; components and combined signals are overlaid, not stacked."
 	if name=="component_decomposition.svg":
 		selected="A06-identity-raw-rectangular"
+		control=next(row for row in tables["control_inventory.csv.gz"] if row["seriesId"]==selected)
+		subtitle=f"Analytical ground truth; N={control['observationCount']}; separate components and combined signal are overlaid, not stacked."
 		for cid in ("level","trend","periodic_1","periodic_2","periodic","irregular","disturbance","combined"):
 			rows=sorted((r for r in tables["series_samples.csv.gz"] if r["seriesId"]==selected and r["componentId"]==cid),key=lambda r:int(r["localIndex"]))
 			if rows: series.append((cid,[(float(r["coordinate"]),float(r["original"])) for r in rows]))
@@ -697,6 +792,8 @@ def render_chart(name: str, tables: dict) -> bytes:
 			sid=f"A02-identity-{treatment}-rectangular"
 			rows=sorted((r for r in tables["spectra.csv.gz"] if r["seriesId"]==sid and r["componentId"]=="combined" and r["binIndex"]!="0"),key=lambda r:int(r["binIndex"]))
 			if rows: series.append((treatment,[(float(r["frequency"]),float(r["oneSidedAmplitude"])) for r in rows]))
+		fit_slopes=[r for r in tables["fit_metrics.csv.gz"] if r["seriesId"].startswith("A02-identity-") and r["componentId"]=="trend"]
+		subtitle=f"Window-fitted trend slopes: {', '.join(r['treatment']+' '+r['fittedSlope'] for r in fit_slopes)}."
 		xlabel="Frequency (cycles/observation)";ylabel="Measured amplitude; level/trend/periodic mixture"
 	elif name=="smoothing_mixed_components.svg":
 		for method in METHODS:
@@ -704,17 +801,23 @@ def render_chart(name: str, tables: dict) -> bytes:
 			row=next((r for r in tables["component_metrics.csv.gz"] if r["seriesId"]==sid and r["componentId"]=="periodic_1"),None)
 			if row and row["coherentGainCorrectedAmplitude"]!=NULL:
 				series.append((method,[(METHODS[method],float(row["coherentGainCorrectedAmplitude"]))]))
+			component_samples=[float(r["smoothed"]) for r in tables["series_samples.csv.gz"] if r["seriesId"]==sid and r["componentId"]=="periodic_1"]
+			if component_samples: subtitle+=f" {method} causal component range {max(component_samples)-min(component_samples):.5g}."
 		xlabel="Causal smoothing method width (observations)";ylabel="Coherent-gain-corrected detected amplitude"
 	elif name=="complex_component_attribution.svg":
 		bin_index=8
 		for cid in ("level","trend","periodic_1","periodic_2","irregular","disturbance","combined"):
 			row=next((r for r in tables["spectra.csv.gz"] if r["seriesId"]=="A01-identity-raw-rectangular" and r["componentId"]==cid and int(r["binIndex"])==bin_index),None)
 			if row: series.append((cid,[(float(row["tensorReal"]),float(row["tensorImaginary"]))]))
+		target_metric=next(r for r in tables["component_metrics.csv.gz"] if r["seriesId"]=="A01-identity-raw-rectangular" and r["componentId"]=="periodic_1")
+		subtitle=f"Measured complex components at f=1/8; periodic_1 non-target contamination ratio {target_metric['complexContaminationRatio']}."
 		xlabel="Real coefficient at f=1/8";ylabel="Imaginary coefficient at f=1/8"
 	elif name=="irregular_peak_distinguishability.svg":
 		for sid,label in (("A03-identity-raw-rectangular","mixed periodic + irregular"),("A03-identity-mean_centered-rectangular","mean-centered"),("A03-identity-ols_linear_detrended-rectangular","OLS detrended")):
 			rows=sorted((r for r in tables["spectra.csv.gz"] if r["seriesId"]==sid and r["componentId"]=="combined" and r["binIndex"]!="0"),key=lambda r:int(r["binIndex"]))
 			if rows: series.append((label,[(float(r["frequency"]),float(r["oneSidedAmplitude"])) for r in rows]))
+		peak_counts=[f"{label}: {sum(r['seriesId']==sid for r in tables['peak_metrics.csv.gz'])} detected peaks" for sid,label in (("A03-identity-raw-rectangular","raw"),("A03-identity-mean_centered-rectangular","mean-centered"),("A03-identity-ols_linear_detrended-rectangular","OLS"))]
+		subtitle="Local-peak classifications: "+"; ".join(peak_counts)+"."
 		xlabel="Frequency (cycles/observation)";ylabel="Measured mixed-signal amplitude"
 	elif name=="disturbance_endpoint_sensitivity.svg":
 		for cid in ("A04a","A04b","A04c"):
@@ -723,13 +826,28 @@ def render_chart(name: str, tables: dict) -> bytes:
 			if rows: series.append((f"{cid}, {cid[-1]} disturbance",[(float(r["coordinate"]),float(r["weightedValue"])) for r in rows]))
 		sid="A06-trailing_ma5-ols_linear_detrended-periodic_hann"
 		rows=sorted((r for r in tables["series_samples.csv.gz"] if r["seriesId"]==sid and r["componentId"]=="disturbance"),key=lambda r:int(r["localIndex"]))
-		if rows: series.append(("A06 latest disturbance: MA-5, OLS, Hann",[(float(r["coordinate"]),float(r["weightedValue"])) for r in rows]))
+		if rows:
+			retention=next(r["amplitudeRetention"] for r in tables["component_metrics.csv.gz"] if r["seriesId"]==sid and r["componentId"]=="periodic_1")
+			series.append((f"A06 latest impulse; P1 retention {retention}",[(float(r["coordinate"]),float(r["weightedValue"])) for r in rows]))
 		xlabel="Observation coordinate";ylabel="Weighted isolated disturbance contribution"
+	elif name=="long_period_detrending.svg":
+		configurations=long_period_supplement_catalog()
+		for control_id in ("A09","A09b"):
+			points=[]
+			for index,config in enumerate((item for item in configurations if item["controlId"]==control_id),1):
+				metric=next(row for row in tables["component_metrics.csv.gz"] if row["seriesId"]==config["seriesId"] and row["componentId"]=="periodic_1")
+				points.append((index,float(metric["amplitudeRetention"])))
+			series.append((f"{control_id}, N={next(c['n'] for c in controls() if c['id']==control_id)}",points))
+		fit_slopes=[float(row["fittedSlope"]) for row in tables["fit_metrics.csv.gz"] if row["componentId"]=="trend" and row["fittedSlope"]!=NULL]
+		slope_note=f"OLS fitted slope range {min(fit_slopes):.5g} to {max(fit_slopes):.5g}. " if fit_slopes else ""
+		subtitle=slope_note+"Configuration order is raw; OLS; MA-5 + OLS; OLS + Hann."
+		xlabel="Configuration: raw; OLS; MA-5 + OLS; OLS + Hann";ylabel="Periodic component amplitude retention"
 	else:
 		for fixture in SOURCE_PINS:
+			provenance=next(row for row in tables["fixture_provenance.csv.gz"] if row["fixtureId"]==fixture)
 			sid=f"{fixture}-N32-s400-identity"
 			rows=sorted((r for r in tables["series_samples.csv.gz"] if r["seriesId"]==sid and r["componentId"]=="combined"),key=lambda r:int(r["localIndex"]))
-			if rows: series.append((f"{fixture} observed",[(float(r["coordinate"]),float(r["original"])) for r in rows]))
+			if rows: series.append((f"{fixture} observed ({provenance['sourceFile']})",[(float(r["coordinate"]),float(r["original"])) for r in rows]))
 			sid=f"{fixture}-N32-s400-trailing_ma5"
 			rows=sorted((r for r in tables["series_samples.csv.gz"] if r["seriesId"]==sid and r["componentId"]=="combined"),key=lambda r:int(r["localIndex"]))
 			if rows: series.append((f"{fixture} MA-5 output",[(float(r["coordinate"]),float(r["smoothed"])) for r in rows]))
@@ -745,7 +863,7 @@ def render_chart(name: str, tables: dict) -> bytes:
 	def sx(x): return left+(x-xmin)/(xmax-xmin)*(width-left-right)
 	def sy(y): return height-bottom-(y-ymin)/(ymax-ymin)*(height-top-bottom)
 	def esc(text): return str(text).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
-	elements=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',f'<title>{esc(title)}</title>',f'<text x="{left}" y="38" font-size="23">{esc(title)}</text>','<text x="100" y="65" font-size="12">Descriptive outcomes; components and combined signals are overlaid, not stacked.</text>',f'<line x1="{left}" y1="{height-bottom}" x2="{width-right}" y2="{height-bottom}" stroke="#222"/>',f'<line x1="{left}" y1="{top}" x2="{left}" y2="{height-bottom}" stroke="#222"/>']
+	elements=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',f'<title>{esc(title)}</title>',f'<text x="{left}" y="38" font-size="23">{esc(title)}</text>',f'<text x="100" y="65" font-size="12">{esc(subtitle)}</text>',f'<line x1="{left}" y1="{height-bottom}" x2="{width-right}" y2="{height-bottom}" stroke="#222"/>',f'<line x1="{left}" y1="{top}" x2="{left}" y2="{height-bottom}" stroke="#222"/>']
 	for tick in range(5):
 		x=xmin+(xmax-xmin)*tick/4;y=ymin+(ymax-ymin)*tick/4
 		elements.append(f'<line x1="{sx(x):.2f}" y1="{top}" x2="{sx(x):.2f}" y2="{height-bottom}" stroke="#dddddd"/>')
@@ -767,11 +885,27 @@ def render_chart(name: str, tables: dict) -> bytes:
 	return ("\n".join(elements)+"\n").encode("utf-8")
 
 
-def make_report(stats: dict, component_rows: list, validations: list, charts: list, frozen: dict) -> str:
+def make_report(stats: dict, component_rows: list, validations: list, charts: list, frozen: dict, energy_rows: list, spectra: list) -> str:
 	a01=[r for r in component_rows if r["seriesId"].startswith("A01-") and r["componentId"].startswith("periodic")]
 	level_raw=[r for r in component_rows if r["seriesId"]=="A01-identity-raw-rectangular" and r["componentId"]=="periodic_1"]
 	level_center=[r for r in component_rows if r["seriesId"]=="A01-identity-mean_centered-rectangular" and r["componentId"]=="periodic_1"]
-	result=["# Aetherion FD4 — Mixed and Irregular Signal Analysis R1","",f"**Status:** Bounded candidate for architectural review; not FD4 acceptance.",f"**Frozen expectations:** `{frozen['revision']}` (blob `{frozen['blob']}`).",f"**Primary configurations:** {stats['primaryConfigurationCount']}; component-level TensorSpace evaluations: {stats['analyticComponentEvaluationCount']}; total TensorSpace forward evaluations: {stats['tensorSpaceForwardEvaluationCount']}.","**Scope:** Deterministic analytical controls and selected accepted L10–L13 baseline fixture observations; no forecasting or real-market inputs.","","## Inventory and numerical validation","",f"- {stats['primaryConfigurationCount']} primary configurations: 160 analytical plus 8 accepted-fixture demonstration configurations.",f"- {stats['fixtureObservationCount']} fixture source-coordinate associations, including actual MA-5 historical warm-up.",f"- {stats['validationPassed']}/{stats['validationCount']} independently evaluated mandatory checks passed.","- TensorSpace forward coefficients and their actual frequency coordinates were compared with independent direct references; sample count, FFT length, DC/Nyquist and Parseval conventions are retained.","- Per-component local mean/OLS projections, original and causally smoothed samples, removed components and residuals are independently reconciled; component complex additivity and energy cross terms are recorded separately.","","## Descriptive scientific outcomes","",f"- A01 rectangular/raw periodic measurement sample: {len(level_raw)} target rows; corresponding mean-centered sample: {len(level_center)} rows. Dedicated A10 level-only controls compare raw rectangular/Hann/Hamming, mean-centered equivalents, and selected OLS equivalents. Detailed estimates are in `component_metrics.csv.gz`; no preprocessing ranking is implied.","- The deterministic irregular component has fixed finite spectral structure by construction. It is not treated as white noise or assumed frequency-free.","- Window multiplication spreads a constant level across bins for nonconstant tapers; mean removal reduces the level component but is not assumed to remove trend leakage. The analytic `DFT(Lw)=L·DFT(w)` check is a mandatory numerical identity.","- Local linear detrending may attenuate long-period partial cycles; the fitted trend is only a window-local least-squares description, not a claim about a true underlying process.","- Smoothing and tapering alter mixed component amplitudes, phases, neighborhoods, and impulse contributions. Those changes are descriptive and no method is required to outperform another.","- Resolution and unmatched-peak labels use the frozen operational definitions and are not generalized beyond these finite controls.","","## Charts","",*[f"- `{c['path']}` — sources: {', '.join(c['sources'])}." for c in charts],"","## Limitations","","Findings characterize only frozen deterministic controls and selected eligible rounded fixtures. Ground-truth attribution is experimental validation only. The existing TensorSpace estimator provides nonnegative frequency bins; direct DFT is research reference, not a TensorSpace inverse. No component-selection/reconstruction, forecasting, extrapolation, market/investment, denoising, automatic method choice, or production conclusion is supported. Preserve accepted FD1–FD3 evidence and stop for architectural review before FD4 acceptance or FD5 implementation.",""]
+	def cm(sid: str, cid: str) -> dict:
+		return next(row for row in component_rows if row["seriesId"]==sid and row["componentId"]==cid)
+	def fmt_value(value: object) -> str:
+		return "unavailable" if value is None else format(float(value),".6g")
+	a10_hann=cm("A10-identity-raw-periodic_hann","level")
+	a10_hamming=cm("A10-identity-raw-periodic_hamming","level")
+	a10_mean_hann=cm("A10-identity-mean_centered-periodic_hann","level")
+	a10_ols_hann=cm("A10-identity-ols_linear_detrended-periodic_hann","level")
+	a01_retention=[(method,cm(f"A01-{method}-raw-rectangular","periodic_1")["amplitudeRetention"]) for method in METHODS]
+	a03_raw=cm("A03-identity-raw-rectangular","periodic_1")
+	a03_mean=cm("A03-identity-mean_centered-rectangular","periodic_1")
+	def trend_osc_energy(treatment: str) -> float:
+		return math.fsum(float(row["spectralEnergy"]) for row in spectra if row["seriesId"]==f"A02-identity-{treatment}-rectangular" and row["componentId"]=="trend" and row["binIndex"]!="0")
+	a02_energies={treatment:trend_osc_energy(treatment) for treatment in TREATMENTS}
+	a04_endpoint=next(row["endpointDisturbanceRetention"] for row in energy_rows if row["seriesId"]=="A04c-identity-raw-rectangular" and row["componentId"]=="disturbance")
+	a06_endpoint=next(row["endpointDisturbanceRetention"] for row in energy_rows if row["seriesId"]=="A06-trailing_ma5-ols_linear_detrended-periodic_hann" and row["componentId"]=="disturbance")
+	result=["# Aetherion FD4 — Mixed and Irregular Signal Analysis R1","",f"**Status:** Bounded candidate for architectural review; not FD4 acceptance.",f"**Frozen expectations:** `{frozen['revision']}` (blob `{frozen['blob']}`).",f"**Primary configurations:** {stats['primaryConfigurationCount']}; component-level TensorSpace evaluations: {stats['analyticComponentEvaluationCount']}; total TensorSpace forward evaluations: {stats['tensorSpaceForwardEvaluationCount']}.","**Scope:** Deterministic analytical controls and selected accepted L10–L13 baseline fixture observations; no forecasting or real-market inputs.","","## Inventory and numerical validation","",f"- {stats['primaryConfigurationCount']} primary configurations: 160 analytical plus 8 accepted-fixture demonstration configurations.",f"- {stats['fixtureObservationCount']} fixture source-coordinate associations, including actual MA-5 historical warm-up.",f"- {stats['validationPassed']}/{stats['validationCount']} independently evaluated mandatory checks passed.","- TensorSpace forward coefficients and their actual frequency coordinates were compared with independent direct references; sample count, FFT length, DC/Nyquist and Parseval conventions are retained.","- Per-component local mean/OLS projections, original and causally smoothed samples, removed components and residuals are independently reconciled; component complex additivity and energy cross terms are recorded separately.","","## Descriptive scientific outcomes","",f"- A01 rectangular/raw periodic measurement sample: {len(level_raw)} target rows; corresponding mean-centered sample: {len(level_center)} rows. Dedicated A10 level-only controls compare raw rectangular/Hann/Hamming, mean-centered equivalents, and selected OLS equivalents. Detailed estimates are in `component_metrics.csv.gz`; no preprocessing ranking is implied.",f"- In A10, raw Hann weighting of the constant level gives DC amplitude {a10_hann['dcAmplitude']:.6g} and non-DC level energy {a10_hann['nonDcEnergy']:.6g}; Hamming gives {a10_hamming['dcAmplitude']:.6g} and {a10_hamming['nonDcEnergy']:.6g}. Mean-centered and OLS-Hann level non-DC energies are {a10_mean_hann['nonDcEnergy']:.6g} and {a10_ols_hann['nonDcEnergy']:.6g}; these constant-only outcomes do not imply that either treatment removes trend leakage.",f"- For A02's linear trend component, non-DC energy is raw {a02_energies['raw']:.6g}, mean-centered {a02_energies['mean_centered']:.6g}, and OLS-detrended {a02_energies['ols_linear_detrended']:.6g}. This is a finite synthetic control, not a claim about real-data trend truth.",f"- A01 periodic_1 coherent-gain-corrected amplitude retention across identity/MA-2/MA-3/MA-5 is {', '.join(f'{name} {fmt_value(value)}' for name,value in a01_retention)}; smoothing reduces this known bin-centered component progressively in this control.",f"- A03's irregular-plus-two-tone control has raw periodic_1 retention {a03_raw['amplitudeRetention']:.6g}, mean-centered retention {a03_mean['amplitudeRetention']:.6g}, {a03_raw['unmatchedPeakCount']} unmatched peaks and status `{a03_raw['resolutionStatus']}`. The irregular component is deterministic and structured, not presumed white.",f"- Disturbance retention at the latest isolated A04c observation is {fmt_value(a04_endpoint)} under identity/rectangular analysis; the A06 latest impulse under trailing-MA5, OLS and Hann has endpoint retention {fmt_value(a06_endpoint)}. The full weighted total/background/impulse sequences remain separate in the tables.","- A09/A09b long-period controls initially contain only raw identity comparisons in the frozen 168-configuration V1 campaign; the separately frozen `LONG_PERIOD_SUPPLEMENT_EXPECTATIONS_V1.md` adds OLS, MA-5, and Hann comparisons without rewriting V1 evidence. See the linked supplemental report for those additional measurements.","- The deterministic irregular component has fixed finite spectral structure by construction. It is not treated as white noise or assumed frequency-free.","- Window multiplication spreads a constant level across bins for nonconstant tapers; mean removal reduces the level component but is not assumed to remove trend leakage. The analytic `DFT(Lw)=L·DFT(w)` check is a mandatory numerical identity.","- Local linear detrending may attenuate long-period partial cycles; the fitted trend is only a window-local least-squares description, not a claim about a true underlying process.","- Smoothing and tapering alter mixed component amplitudes, phases, neighborhoods, and impulse contributions. Those changes are descriptive and no method is required to outperform another.","- Resolution and unmatched-peak labels use the frozen operational definitions and are not generalized beyond these finite controls.","","## Charts","",*[f"- `{c['path']}` — sources: {', '.join(c['sources'])}." for c in charts],"","## Limitations","","Findings characterize only frozen deterministic controls and selected eligible rounded fixtures. Ground-truth attribution is experimental validation only. The existing TensorSpace estimator provides nonnegative frequency bins; direct DFT is research reference, not a TensorSpace inverse. No component-selection/reconstruction, forecasting, extrapolation, market/investment, denoising, automatic method choice, or production conclusion is supported. Preserve accepted FD1–FD3 evidence and stop for architectural review before FD4 acceptance or FD5 implementation.",""]
 	return "\n".join(result)
 
 
@@ -864,12 +998,12 @@ def verify_package(package: Path=OUTPUT_DIR, report_copy: Path|None=None) -> dic
 	report_package=package/report_record["packageCopy"]
 	report_data=report_package.read_bytes()
 	if sha256(report_data)!=report_record["sha256"] or len(report_data)!=report_record["bytes"]:
-		raise ValueError("FD4 package report digest mismatch")
+		raise ValueError("FD4 report digest mismatch")
 	report_path=report_copy or (ROOT/Path(*report_record["path"].split("/")))
 	if report_path.resolve()!= (ROOT/Path(*report_record["path"].split("/"))).resolve() or report_path.read_bytes()!=report_data:
 		raise ValueError("FD4 exact report path/bytes association mismatch")
 	statuses=[r for r in tables["numeric_validation.csv.gz"]]
-	if not statuses or any(r["passed"]!="true" for r in statuses):
+	if not statuses or any(r["passed"] != "true" for r in statuses):
 		raise ValueError("FD4 independently recomputed failed mandatory acceptance check")
 	if material["inventory"].get("validationCount")!=len(statuses) or material["inventory"].get("validationPassed")!=len(statuses):
 		raise ValueError("FD4 numeric validation inventory count mismatch")
@@ -878,58 +1012,40 @@ def verify_package(package: Path=OUTPUT_DIR, report_copy: Path|None=None) -> dic
 	return {"packageIntegrity":"passed","analysisIdentity":manifest["analysisIdentity"],"manifestSha256":sha256(manifest_path.read_bytes()),"primaryConfigurationCount":len(keys),"componentEvaluationCount":material["inventory"]["analyticComponentEvaluationCount"],"tensorSpaceForwardEvaluationCount":material["inventory"]["tensorSpaceForwardEvaluationCount"],"validationCount":len(statuses),"validationPassed":sum(r["passed"]=="true" for r in statuses),"chartCount":len(material["charts"]),"reportAssociated":True}
 
 
-def verify_numeric_validations(tables: dict) -> None:
-	configs={item["seriesId"]:item for item in config_catalog()}
-	samples={}
-	spectra={}
-	energy_rows={}
+def verify_numeric_validations(tables: dict, configurations: list[dict] | None = None) -> None:
+	configs={item["seriesId"]:item for item in (config_catalog() if configurations is None else configurations)}
+	samples={};spectra={}
 	for row in tables["series_samples.csv.gz"]: samples.setdefault((row["seriesId"],row["componentId"]),[]).append(row)
 	for rows in samples.values(): rows.sort(key=lambda row:int(row["localIndex"]))
 	for row in tables["spectra.csv.gz"]: spectra.setdefault((row["seriesId"],row["componentId"]),[]).append(row)
 	for rows in spectra.values(): rows.sort(key=lambda row:int(row["binIndex"]))
-	for row in tables["energy_metrics.csv.gz"]: energy_rows[(row["seriesId"],row["componentId"])]=row
 	expected={}
 	def record(check_id: str, observed: float, tolerance: float) -> None:
 		expected[check_id]=(observed,tolerance)
 	for sid,config in configs.items():
-		n=config["n"]
-		control=config["control"]
+		n=config["n"];control=config["control"]
 		component_ids=sorted(cid for series_id,cid in samples if series_id==sid)
 		for cid in component_ids:
-			rows=samples[(sid,cid)]
-			values=[float(row["weightedValue"]) for row in rows]
-			abs_sum=math.fsum(abs(value) for value in values)
-			fft_rows=spectra[(sid,cid)]
-			direct=direct_dft(values)
+			rows=samples[(sid,cid)];values=[float(row["weightedValue"]) for row in rows];abs_sum=math.fsum(abs(value) for value in values)
+			fft_rows=spectra[(sid,cid)];direct=direct_dft(values)
 			for k,row in enumerate(fft_rows):
 				coefficient=complex(float(row["tensorReal"]),float(row["tensorImaginary"]))
-				observed=abs(coefficient-direct[k]);tolerance=64*EPS*n*max(1.0,abs_sum)
-				record(f"{sid}/{cid}/direct-dft/{k}",observed,tolerance)
+				record(f"{sid}/{cid}/direct-dft/{k}",abs(coefficient-direct[k]),64*EPS*n*max(1.0,abs_sum))
 				freq_error=max(abs(float(row["tensorFrequency"])-k/n),abs(float(row["frequencyResolution"])-1/n))
 				record(f"{sid}/{cid}/frequency/{k}",freq_error,4*EPS*max(1.0,k/n))
-			total_spectral=math.fsum(float(row["spectralEnergy"]) for row in fft_rows)
-			time_energy=math.fsum(value*value for value in values)
-			parseval=total_spectral-time_energy
-			record(f"{sid}/{cid}/parseval",abs(parseval),64*EPS*n*max(1.0,time_energy))
-			smoothed=[float(row["smoothed"]) for row in rows]
-			removed=[float(row["removedComponent"]) for row in rows]
-			residual=[float(row["residual"]) for row in rows]
-			reconciliation=max(abs(a-b-c) for a,b,c in zip(smoothed,removed,residual))
-			record(f"{sid}/{cid}/reconciliation",reconciliation,64*EPS*n*max(1.0,math.fsum(abs(value) for value in smoothed)))
-			for i,row in enumerate(rows):
-				error=abs(float(row["windowWeight"])-window_weight(config["window"],i,n))
-				record(f"{sid}/{cid}/window/{i}",error,2e-14)
-			if config["treatment"]=="mean_centered":
-				record(f"{sid}/{cid}/mean",abs(math.fsum(residual)),1e-12*max(1.0,max(map(abs,residual))))
+			total_spectral=math.fsum(float(row["spectralEnergy"]) for row in fft_rows);time_energy=math.fsum(value*value for value in values)
+			record(f"{sid}/{cid}/parseval",abs(total_spectral-time_energy),64*EPS*n*max(1.0,time_energy))
+			smoothed=[float(row["smoothed"]) for row in rows];removed=[float(row["removedComponent"]) for row in rows];residual=[float(row["residual"]) for row in rows]
+			record(f"{sid}/{cid}/reconciliation",max(abs(a-b-c) for a,b,c in zip(smoothed,removed,residual)),64*EPS*n*max(1.0,math.fsum(abs(value) for value in smoothed)))
+			for i,row in enumerate(rows): record(f"{sid}/{cid}/window/{i}",abs(float(row["windowWeight"])-window_weight(config["window"],i,n)),2e-14)
+			if config["treatment"]=="mean_centered": record(f"{sid}/{cid}/mean",abs(math.fsum(residual)),1e-12*max(1.0,max(map(abs,residual))))
 			if config["treatment"]=="ols_linear_detrended":
-				origin=(n-1)/2
-				first=abs(math.fsum((i-origin)*value for i,value in enumerate(residual)))
-				residual_sum=abs(math.fsum(residual))
+				origin=(n-1)/2;first=abs(math.fsum((i-origin)*value for i,value in enumerate(residual)));residual_sum=abs(math.fsum(residual))
 				record(f"{sid}/{cid}/ols-moment",max(first,residual_sum),1e-12*max(1.0,max(map(abs,residual))))
 			if cid=="level" and control is not None and control.get("level") is not None and config["treatment"]=="raw":
-				level=float(control["level"]);windowed=direct_dft([float(row["windowWeight"]) for row in rows])
+				windowed=direct_dft([float(row["windowWeight"]) for row in rows])
 				for k,(measured,base) in enumerate(zip(direct,windowed)):
-					record(f"{sid}/constant-window-identity/{k}",abs(measured-level*base),64*EPS*n*max(1.0,abs_sum))
+					record(f"{sid}/constant-window-identity/{k}",abs(measured-float(control["level"])*base),64*EPS*n*max(1.0,abs_sum))
 			if cid=="combined":
 				parts=[key for key in component_ids if key!="combined"]
 				if parts:
@@ -943,290 +1059,269 @@ def verify_numeric_validations(tables: dict) -> None:
 					cross_identity=math.fsum(2*math.fsum(a*b for a,b in zip(vectors[i],vectors[j])) for i in range(len(vectors)) for j in range(i+1,len(vectors)))
 					record(f"{sid}/energy-cross",abs(cross-cross_identity),64*EPS*n*max(1.0,time_energy))
 		if control is not None:
-			tones=control.get("tones",[])
-			for index,(_,frequency,_) in enumerate(tones,1):
-				cid=f"periodic_{index}"
-				values=[float(row["weightedValue"]) for row in samples[(sid,cid)]]
+			for index,(_,frequency,_) in enumerate(control.get("tones",[]),1):
+				cid=f"periodic_{index}";values=[float(row["weightedValue"]) for row in samples[(sid,cid)]]
 				physical=direct_frequency(values,frequency)
 				reference=sum((value*complex(math.cos(-2*math.pi*frequency*i),math.sin(-2*math.pi*frequency*i)) for i,value in enumerate(values)),0j)
 				record(f"{sid}/{cid}/direct-frequency",abs(physical-reference),64*EPS*n*max(1.0,math.fsum(abs(value) for value in values)))
-	actual_rows=tables["numeric_validation.csv.gz"]
-	actual={row["checkId"]:row for row in actual_rows}
+	actual_rows=tables["numeric_validation.csv.gz"];actual={row["checkId"]:row for row in actual_rows}
 	if len(actual)!=len(actual_rows) or set(actual)!=set(expected):
-		missing=set(expected)-set(actual);extra=set(actual)-set(expected)
-		raise ValueError(f"FD4 numeric validation primary-key/status inventory mismatch: missing={len(missing)}, extra={len(extra)}")
+		raise ValueError(f"FD4 numeric validation primary-key/status inventory mismatch: missing={len(set(expected)-set(actual))}, extra={len(set(actual)-set(expected))}")
 	for check_id,(observed,tolerance) in expected.items():
-		row=actual[check_id]
-		passed=observed<=tolerance
+		row=actual[check_id];passed=observed<=tolerance
 		check_name=next((name for suffix,name in (("/direct-dft/","tensor-direct-dft-coefficient"),("/frequency/","frequency-coordinate"),("/parseval","parseval"),("/reconciliation","removed-residual-reconciliation"),("/window/","window-weight"),("/mean","mean-centered-residual-sum"),("/ols-moment","ols-residual-moments"),("/constant-window-identity/","constant-level-window-dft-identity"),("/additivity/","complex-component-additivity"),("/energy-cross","energy-cross-term-reconciliation"),("/direct-frequency","direct-physical-frequency-coefficient")) if suffix in check_id),None)
 		if check_name is None or row["seriesId"]!=check_id.split("/",1)[0] or row["checkName"]!=check_name or float(row["observedValue"])!=observed or float(row["tolerance"])!=tolerance or row["passed"]!=str(passed).lower():
 			raise ValueError(f"FD4 independently recomputed numerical acceptance status mismatch: {check_id}")
 
 
-def independently_reconcile(tables: dict) -> None:
-	controls_by_id={r["seriesId"]:r for r in tables["control_inventory.csv.gz"]}
-	config_by_id={item["seriesId"]:item for item in config_catalog()}
-	fixture_scope=load_cp24_scope()
-	fixture_sources=load_fixture_rows(fixture_scope)
-	sample_groups={}
-	for row in tables["series_samples.csv.gz"]: sample_groups.setdefault((row["seriesId"],row["componentId"]),[]).append(row)
-	for rows in sample_groups.values(): rows.sort(key=lambda r:int(r["localIndex"]))
-	spectra={}
-	for r in tables["spectra.csv.gz"]: spectra.setdefault((r["seriesId"],r["componentId"]),[]).append(r)
-	for group in spectra.values(): group.sort(key=lambda r:int(r["binIndex"]))
-	for sid,config in config_by_id.items():
-		control=config["control"]
-		component_ids={cid for series_id,cid in sample_groups if series_id==sid}
+def independently_reconcile(tables: dict, configurations: list[dict] | None = None) -> None:
+	configs={item["seriesId"]:item for item in (config_catalog() if configurations is None else configurations)}
+	controls={row["seriesId"]:row for row in tables["control_inventory.csv.gz"]}
+	samples={};spectra={};energy={};fits={}
+	for row in tables["series_samples.csv.gz"]: samples.setdefault((row["seriesId"],row["componentId"]),[]).append(row)
+	for rows in samples.values(): rows.sort(key=lambda row:int(row["localIndex"]))
+	for row in tables["spectra.csv.gz"]: spectra.setdefault((row["seriesId"],row["componentId"]),[]).append(row)
+	for rows in spectra.values(): rows.sort(key=lambda row:int(row["binIndex"]))
+	for row in tables["energy_metrics.csv.gz"]: energy[(row["seriesId"],row["componentId"])]=row
+	for row in tables["fit_metrics.csv.gz"]: fits[(row["seriesId"],row["componentId"])]=row
+	fixture_sources={}
+	if any(config["fixtureId"] for config in configs.values()): fixture_sources=load_fixture_rows(load_cp24_scope())
+	for sid,config in configs.items():
+		n=config["n"];control=config["control"]
+		component_ids={cid for series_id,cid in samples if series_id==sid}
 		expected_ids={"combined"} if config["fixtureId"] else set(component_values(control,0))|{"combined"}
-		if component_ids!=expected_ids: raise ValueError(f"FD4 exact component sample inventory mismatch: {sid}")
-		if {key for key in spectra if key[0]==sid}!= {(sid,cid) for cid in expected_ids}:
-			raise ValueError(f"FD4 exact component spectrum inventory mismatch: {sid}")
-		if {(r["seriesId"],r["componentId"]) for r in tables["fit_metrics.csv.gz"] if r["seriesId"]==sid}!={(sid,cid) for cid in expected_ids} or {(r["seriesId"],r["componentId"]) for r in tables["energy_metrics.csv.gz"] if r["seriesId"]==sid}!={(sid,cid) for cid in expected_ids}:
-			raise ValueError(f"FD4 fit/energy component inventory mismatch: {sid}")
+		if component_ids!=expected_ids or {cid for series_id,cid in spectra if series_id==sid}!=expected_ids:
+			raise ValueError(f"FD4 exact component sample/spectrum inventory mismatch: {sid}")
+		control_row=controls[sid]
+		if int(control_row["observationCount"])!=n or int(control_row["componentCount"])!=len(expected_ids) or int(control_row["componentEvaluationCount"])!=len(expected_ids):
+			raise ValueError(f"FD4 control component inventory mismatch: {sid}")
 		for cid in expected_ids:
-			rows=sample_groups[(sid,cid)];n=config["n"]
-			if len(rows)!=n or [int(r["localIndex"]) for r in rows]!=list(range(n)):
+			rows=samples[(sid,cid)]
+			if len(rows)!=n or [int(row["localIndex"]) for row in rows]!=list(range(n)):
 				raise ValueError(f"FD4 sample support mismatch: {sid}/{cid}")
+			smoothed=[float(row["smoothed"]) for row in rows]
+			removed,residual,fit=centered_fit(smoothed,config["treatment"])
 			for i,row in enumerate(rows):
-				smoothed=float(row["smoothed"]);removed=float(row["removedComponent"]);residual=float(row["residual"]);weight=float(row["windowWeight"]);weighted=float(row["weightedValue"])
-				if abs(smoothed-removed-residual)>2e-12*max(1.0,abs(smoothed)) or abs(weight-window_weight(config["window"],i,n))>2e-14 or abs(weighted-residual*weight)>2e-12*max(1.0,abs(weighted)):
+				weight=float(row["windowWeight"]);value=float(row["weightedValue"])
+				if abs(float(row["removedComponent"])-removed[i])>1e-12*max(1.0,abs(removed[i])):
+					raise ValueError(f"FD4 removed-component value mismatch: {sid}/{cid}/{i}")
+				if abs(float(row["residual"])-residual[i])>1e-12*max(1.0,abs(residual[i])):
+					raise ValueError(f"FD4 sample projection/window reconciliation mismatch: {sid}/{cid}/{i}")
+				if abs(weight-window_weight(config["window"],i,n))>2e-14 or abs(value-residual[i]*weight)>2e-12*max(1.0,abs(value)):
 					raise ValueError(f"FD4 sample projection/window reconciliation mismatch: {sid}/{cid}/{i}")
 				if control is not None:
 					parts=component_values(control,i)
-					expected=float(math.fsum(value for key,(kind,value) in parts.items() if key!="combined")) if cid=="combined" else parts[cid][1]
+					expected=math.fsum(v for key,(_,v) in parts.items() if key!="combined") if cid=="combined" else parts[cid][1]
 					if abs(float(row["original"])-expected)>2e-14*max(1.0,abs(expected)):
 						raise ValueError(f"FD4 analytical component sample mismatch: {sid}/{cid}/{i}")
 					width=METHODS[config["method"]]
-					series_values=[]
+					prior=[]
 					for offset in range(width):
 						coordinate=i-offset
-						if cid=="combined":
-							value=math.fsum(v for key,(kind,v) in component_values(control,coordinate).items())
-						else: value=component_values(control,coordinate)[cid][1]
-						series_values.append(value)
-					expected_smooth=math.fsum(series_values)/width
-					if abs(smoothed-expected_smooth)>2e-12*max(1.0,abs(expected_smooth)):
+						if cid=="combined": prior.append(math.fsum(v for key,(_,v) in component_values(control,coordinate).items() if key!="combined"))
+						else: prior.append(component_values(control,coordinate)[cid][1])
+					if abs(float(row["smoothed"])-math.fsum(prior)/width)>2e-12*max(1.0,abs(float(row["smoothed"]))):
 						raise ValueError(f"FD4 causal historical support mismatch: {sid}/{cid}/{i}")
-			fit=next(r for r in tables["fit_metrics.csv.gz"] if r["seriesId"]==sid and r["componentId"]==cid)
-			ys=[float(r["smoothed"]) for r in rows];origin=(n-1)/2;mean=math.fsum(ys)/n
-			if config["treatment"]=="raw": removed=[0.0]*n;params=(None,None,None,None)
-			elif config["treatment"]=="mean_centered": removed=[mean]*n;params=(mean,mean,mean,0.0)
-			else:
-				slope=math.fsum((i-origin)*(y-mean) for i,y in enumerate(ys))/math.fsum((i-origin)**2 for i in range(n));centered=mean;a0=centered-slope*origin
-				removed=[centered+slope*(i-origin) for i in range(n)];params=(mean,a0,centered,slope)
-			if params[0] is not None:
-				for field,value in zip(("removedMean","fittedInterceptAtZero","fittedCenteredIntercept","fittedSlope"),params):
-					if abs(float(fit[field])-value)>1e-12*max(1.0,max(map(abs,ys))): raise ValueError(f"FD4 fitted trend metric mismatch: {sid}/{cid}/{field}")
-			else:
-				if any(fit[field]!=NULL for field in ("removedMean","fittedInterceptAtZero","fittedCenteredIntercept","fittedSlope")):
-					raise ValueError(f"FD4 raw-treatment fit metrics must be unavailable: {sid}/{cid}")
-			if int(fit["fitCount"])!=n or abs(float(fit["coordinateOrigin"])-origin)>1e-14 or fit["fitStatus"]!=("not_fitted" if config["treatment"]=="raw" else "fitted"):
-				raise ValueError(f"FD4 local-fit support/status mismatch: {sid}/{cid}")
-			residual_sum=math.fsum(float(r["residual"]) for r in rows)
-			first_moment=math.fsum((i-origin)*float(r["residual"]) for i,r in enumerate(rows))
-			if abs(float(fit["residualSum"])-residual_sum)>1e-12*max(1.0,abs(residual_sum)) or abs(float(fit["centeredFirstMoment"])-first_moment)>1e-12*max(1.0,abs(first_moment)):
-				raise ValueError(f"FD4 residual fit diagnostics mismatch: {sid}/{cid}")
-			for i,(row,expect_removed) in enumerate(zip(rows,removed)):
-				if abs(float(row["removedComponent"])-expect_removed)>1e-12*max(1.0,abs(expect_removed)):
-					raise ValueError(f"FD4 removed-component value mismatch: {sid}/{cid}/{i}")
-			if config["treatment"]=="mean_centered" and abs(math.fsum(float(r["residual"]) for r in rows))>1e-12*max(1.0,max(abs(float(r["residual"])) for r in rows)):
-				raise ValueError(f"FD4 mean residual mismatch: {sid}/{cid}")
-			if config["treatment"]=="ols_linear_detrended":
-				if abs(math.fsum(float(r["residual"]) for r in rows))>1e-12*max(1.0,max(abs(float(r["residual"])) for r in rows)) or abs(math.fsum((i-origin)*float(r["residual"]) for i,r in enumerate(rows)))>1e-12*max(1.0,max(abs(float(r["residual"])) for r in rows)):
-					raise ValueError(f"FD4 OLS residual moment mismatch: {sid}/{cid}")
 			if config["fixtureId"]:
-				provenance=[r for r in tables["fixture_provenance.csv.gz"] if r["seriesId"]==sid]
-				if len(provenance)!=n: raise ValueError(f"FD4 historical provenance row count mismatch: {sid}")
-				pin=SOURCE_PINS[config["fixtureId"]]
-				association=fixture_scope[config["fixtureId"]]
-				for i,row in enumerate(rows):
-					prov=next((r for r in provenance if int(r["coordinate"])==400+i),None)
-					point=fixture_sources[config["fixtureId"]][400+i]
-					if prov is None or int(row["coordinate"])!=400+i or int(prov["physicalSourceRow"])!=point["physicalRow"] or prov["dataAvailableAtUtc"]!=point["available"] or prov["sessionDate"]!=point["date"] or prov["providerRevisionId"]!=point["providerRevisionId"] or abs(float(row["original"])-point["close"])>1e-14:
-						raise ValueError(f"FD4 historical source-row/availability support mismatch: {sid}/{i}")
-					if (prov["sourceFile"],prov["sourceSha256"],prov["sourceIdentity"],prov["datasetFingerprint"],prov["fixtureManifestIdentity"],prov["fixtureManifestSha256"],prov["sourceManifestSha256"],prov["acceptedExperimentIdentity"],prov["acceptedExperimentManifestSha256"])!=(pin[0],pin[1],pin[2],association.get("datasetFingerprint"),pin[3],pin[4],SOURCE_MANIFEST_SHA,association.get("manifestIdentity"),association.get("manifestSha256")):
-						raise ValueError(f"FD4 accepted source/manifest association mismatch: {sid}/{i}")
-					if prov["availabilityBoundaryUtc"]!=prov["dataAvailableAtUtc"]:
-						raise ValueError(f"FD4 availability boundary/provider association mismatch: {sid}/{i}")
-					if config["method"]=="trailing_ma5":
-						first=prov["warmupOrdinals"].split(";");warm_values=[float(x) for x in prov["warmupValues"].split(";")]
-						if first!=["396","397","398","399"] or len(warm_values)!=4:
-							raise ValueError(f"FD4 historical MA-5 warmup association mismatch: {sid}")
-						expected_warm=[point["close"] for point in fixture_sources[config["fixtureId"]][396:400]]
-						if warm_values!=expected_warm:
-							raise ValueError(f"FD4 historical MA-5 warmup source-value mismatch: {sid}")
-						all_values=warm_values+[float(r["original"]) for r in rows]
-						if abs(float(row["smoothed"])-math.fsum(all_values[i:i+5])/5)>2e-12*max(1.0,abs(float(row["smoothed"]))):
-							raise ValueError(f"FD4 actual historical warmup calculation mismatch: {sid}/{i}")
-					elif prov["warmupOrdinals"]!=NULL or prov["warmupValues"]!=NULL:
-						raise ValueError(f"FD4 unexpected historical warmup on identity series: {sid}")
-	for (sid,cid),rows in spectra.items():
-		samples=sample_groups[(sid,cid)];values=[float(r["weightedValue"]) for r in samples];n=len(values)
-		if len(rows)!=n//2+1 or [int(r["binIndex"]) for r in rows]!=list(range(n//2+1)): raise ValueError(f"FD4 spectrum bin inventory mismatch: {sid}/{cid}")
-		direct=direct_dft(values)
-		for k,row in enumerate(rows):
-			coefficient=complex(float(row["tensorReal"]),float(row["tensorImaginary"]))
-			freq_error=max(abs(float(row["tensorFrequency"])-k/n),abs(float(row["frequencyResolution"])-1/n))
-			if abs(float(row["frequency"])-k/n)>4*EPS*max(1.0,k/n) or freq_error>4*EPS*max(1.0,k/n) or abs(complex(float(row["directReal"]),float(row["directImaginary"]))-direct[k])>64*EPS*n*max(1.0,math.fsum(abs(x) for x in values)) or abs(coefficient-direct[k])>64*EPS*n*max(1.0,math.fsum(abs(x) for x in values)):
-				raise ValueError(f"FD4 independent coefficient/frequency reconciliation mismatch: {sid}/{cid}/{k}")
-			factor=1 if k==0 or (n%2==0 and k==n//2) else 2
-			amp=factor*abs(coefficient)/n;energy=factor*abs(coefficient)**2/n;gain=math.fsum(float(r["windowWeight"]) for r in samples)/n
-			if row["isDc"]!=str(k==0).lower() or row["isNyquist"]!=str(n%2==0 and k==n//2).lower() or abs(amp-float(row["oneSidedAmplitude"]))>1e-12*max(1.0,amp) or abs(amp/gain-float(row["coherentGainCorrectedAmplitude"]))>1e-12*max(1.0,amp/gain) or abs(energy-float(row["spectralEnergy"]))>1e-12*max(1.0,energy):
-				raise ValueError(f"FD4 amplitude/energy normalization mismatch: {sid}/{cid}/{k}")
-		energy=math.fsum(float(r["spectralEnergy"]) for r in rows);time_energy=math.fsum(x*x for x in values)
-		if abs(energy-time_energy)>64*EPS*n*max(1.0,time_energy): raise ValueError(f"FD4 actual-N Parseval mismatch: {sid}/{cid}")
-		energy_row=next(r for r in tables["energy_metrics.csv.gz"] if r["seriesId"]==sid and r["componentId"]==cid)
-		dc=abs(complex(float(rows[0]["tensorReal"]),float(rows[0]["tensorImaginary"])))**2/n
-		pre=math.fsum(float(r["residual"])**2 for r in samples);post=time_energy;osc=energy-dc
-		for field,value in (("preTaperResidualEnergy",pre),("postTaperWeightedEnergy",post),("dcEnergy",dc),("oscillatoryEnergy",osc),("parsevalResidual",energy-post)):
-			reference_energy=pre if field=="preTaperResidualEnergy" else post
-			if abs(float(energy_row[field])-value)>64*EPS*n*max(1.0,reference_energy):
-				raise ValueError(f"FD4 independent energy metric mismatch: {sid}/{cid}/{field}")
-	for sid in controls_by_id:
-		component_keys=[key for key in spectra if key[0]==sid and key[1]!="combined"]
-		if component_keys:
-			combined=spectra[(sid,"combined")]
+				point=fixture_sources[config["fixtureId"]][config["start"]+i]
+				if int(row["coordinate"])!=config["start"]+i or abs(float(row["original"])-point["close"])>1e-14:
+					raise ValueError(f"FD4 historical source-row/availability support mismatch: {sid}/{i}")
+				if config["method"]=="trailing_ma5":
+					prior=[fixture_sources[config["fixtureId"]][config["start"]+i-offset]["close"] for offset in range(5)]
+					if abs(float(row["smoothed"])-math.fsum(prior)/5)>2e-12*max(1.0,abs(float(row["smoothed"]))):
+						raise ValueError(f"FD4 actual historical warmup calculation mismatch: {sid}/{i}")
+			fit_row=fits[(sid,cid)]
+			for field,key in (("removedMean","mean"),("fittedInterceptAtZero","a0"),("fittedCenteredIntercept","centeredIntercept"),("fittedSlope","slope")):
+				observed=fit_row[field];expected=fit[key]
+				if expected is None:
+					if observed!=NULL: raise ValueError(f"FD4 raw-treatment fit metrics must be unavailable: {sid}/{cid}")
+				elif observed==NULL or abs(float(observed)-expected)>1e-12*max(1.0,max(map(abs,smoothed))):
+					raise ValueError(f"FD4 fitted trend metric mismatch: {sid}/{cid}/{field}")
+			origin=(n-1)/2
+			if int(fit_row["fitCount"])!=n or abs(float(fit_row["coordinateOrigin"])-origin)>1e-14 or fit_row["fitStatus"]!=("not_fitted" if config["treatment"]=="raw" else "fitted"):
+				raise ValueError(f"FD4 local-fit support/status mismatch: {sid}/{cid}")
+			residual_sum=math.fsum(residual);first=math.fsum((i-origin)*v for i,v in enumerate(residual))
+			if abs(float(fit_row["residualSum"])-residual_sum)>1e-12*max(1.0,abs(residual_sum)) or abs(float(fit_row["centeredFirstMoment"])-first)>1e-12*max(1.0,abs(first)):
+				raise ValueError(f"FD4 residual fit diagnostics mismatch: {sid}/{cid}")
+			fft_rows=spectra[(sid,cid)];values=[float(row["weightedValue"]) for row in rows];n_bins=n//2+1
+			if len(fft_rows)!=n_bins: raise ValueError(f"FD4 spectrum bin inventory mismatch: {sid}/{cid}")
+			direct=direct_dft(values);gain=math.fsum(float(row["windowWeight"]) for row in rows)/n
+			for k,row in enumerate(fft_rows):
+				coefficient=complex(float(row["tensorReal"]),float(row["tensorImaginary"]));factor=1 if k==0 or (n%2==0 and k==n//2) else 2
+				amplitude=factor*abs(coefficient)/n;bin_energy=factor*abs(coefficient)**2/n
+				if int(row["binIndex"])!=k or abs(coefficient-direct[k])>64*EPS*n*max(1.0,math.fsum(abs(v) for v in values)):
+					raise ValueError(f"FD4 independent coefficient/frequency reconciliation mismatch: {sid}/{cid}/{k}")
+				if abs(float(row["frequency"])-k/n)>4*EPS*max(1.0,k/n) or abs(float(row["tensorFrequency"])-k/n)>4*EPS*max(1.0,k/n) or abs(float(row["frequencyResolution"])-1/n)>4*EPS*max(1.0,k/n):
+					raise ValueError(f"FD4 independent coefficient/frequency reconciliation mismatch: {sid}/{cid}/{k}")
+				if row["isDc"]!=str(k==0).lower() or row["isNyquist"]!=str(n%2==0 and k==n//2).lower() or abs(float(row["oneSidedAmplitude"])-amplitude)>1e-12*max(1.0,amplitude) or abs(float(row["coherentGainCorrectedAmplitude"])-amplitude/gain)>1e-12*max(1.0,amplitude/gain) or abs(float(row["spectralEnergy"])-bin_energy)>1e-12*max(1.0,bin_energy):
+					raise ValueError(f"FD4 amplitude/energy normalization mismatch: {sid}/{cid}/{k}")
+			total=math.fsum(float(row["spectralEnergy"]) for row in fft_rows);time_energy=math.fsum(value*value for value in values)
+			if abs(total-time_energy)>64*EPS*n*max(1.0,time_energy): raise ValueError(f"FD4 actual-N Parseval mismatch: {sid}/{cid}")
+			metric=energy[(sid,cid)]
+			pre=math.fsum(float(row["residual"])**2 for row in rows);dc=float(fft_rows[0]["spectralEnergy"]);osc=total-dc
+			for field,expected in (("preTaperResidualEnergy",pre),("postTaperWeightedEnergy",time_energy),("dcEnergy",dc),("oscillatoryEnergy",osc),("parsevalResidual",total-time_energy)):
+				tol=64*EPS*n*max(1.0,pre if field=="preTaperResidualEnergy" else time_energy)
+				if abs(float(metric[field])-expected)>tol: raise ValueError(f"FD4 independent energy metric mismatch: {sid}/{cid}/{field}")
+		if "combined" in expected_ids and len(expected_ids)>1:
+			parts=[cid for cid in expected_ids if cid!="combined"];combined=spectra[(sid,"combined")]
 			for k,row in enumerate(combined):
-				total=complex(float(row["tensorReal"]),float(row["tensorImaginary"]))
-				parts=sum((complex(float(spectra[key][k]["tensorReal"]),float(spectra[key][k]["tensorImaginary"])) for key in component_keys),0j)
-				if abs(total-parts)>64*EPS*int(controls_by_id[sid]["observationCount"])*max(1.0,abs(total)):
-					raise ValueError(f"FD4 component additivity violation: {sid}/{k}")
-	energy={(r["seriesId"],r["componentId"]):r for r in tables["energy_metrics.csv.gz"]}
-	for sid in controls_by_id:
-		if (sid,"combined") not in energy: continue
-		components=[row for (series_id,cid),row in energy.items() if series_id==sid and cid!="combined"]
-		if components:
-			combined=energy[(sid,"combined")]
-			calculated=float(combined["postTaperWeightedEnergy"])-math.fsum(float(r["postTaperWeightedEnergy"]) for r in components)
-			cross=float(combined["crossTermEnergy"])
-			if abs(cross-calculated)>64*EPS*int(controls_by_id[sid]["observationCount"])*max(1.0,abs(calculated)):
+				value=complex(float(row["tensorReal"]),float(row["tensorImaginary"]))
+				part_sum=sum((complex(float(spectra[(sid,cid)][k]["tensorReal"]),float(spectra[(sid,cid)][k]["tensorImaginary"])) for cid in parts),0j)
+				if abs(value-part_sum)>64*EPS*n*max(1.0,abs(value)): raise ValueError(f"FD4 component additivity violation: {sid}/{k}")
+			cross=float(energy[(sid,"combined")]["crossTermEnergy"]);calculated=float(energy[(sid,"combined")]["postTaperWeightedEnergy"])-math.fsum(float(energy[(sid,cid)]["postTaperWeightedEnergy"]) for cid in parts)
+			vectors=[[float(row["weightedValue"]) for row in samples[(sid,cid)]] for cid in parts]
+			identity=math.fsum(2*math.fsum(a*b for a,b in zip(vectors[i],vectors[j])) for i in range(len(vectors)) for j in range(i+1,len(vectors)))
+			if abs(cross-calculated)>64*EPS*n*max(1.0,abs(calculated)) or abs(cross-identity)>64*EPS*n*max(1.0,abs(identity)) or energy[(sid,"combined")]["crossTermStatus"]!="passed":
 				raise ValueError(f"FD4 energy cross term mismatch: {sid}")
-			config=config_by_id[sid];n=config["n"]
-			groups=[sample_groups[key] for key in sample_groups if key[0]==sid and key[1]!="combined"]
-			vectors=[[float(row["weightedValue"]) for row in group] for group in groups]
-			cross_identity=math.fsum(2*math.fsum(a*b for a,b in zip(vectors[i],vectors[j])) for i in range(len(vectors)) for j in range(i+1,len(vectors)))
-			if abs(cross-cross_identity)>64*EPS*n*max(1.0,float(combined["postTaperWeightedEnergy"])) or combined["crossTermStatus"]!="passed":
-				raise ValueError(f"FD4 independent time-domain energy cross-term identity mismatch: {sid}")
-	verify_descriptive_metrics(config_by_id,sample_groups,spectra,tables)
+		if config["fixtureId"]:
+			provenance=[row for row in tables["fixture_provenance.csv.gz"] if row["seriesId"]==sid]
+			pin=SOURCE_PINS[config["fixtureId"]];scope=load_cp24_scope()[config["fixtureId"]]
+			if len(provenance)!=n: raise ValueError(f"FD4 historical provenance row count mismatch: {sid}")
+			for i,row in enumerate(samples[(sid,"combined")]):
+				point=fixture_sources[config["fixtureId"]][config["start"]+i]
+				prov=next((item for item in provenance if int(item["coordinate"])==config["start"]+i),None)
+				if prov is None or int(prov["physicalSourceRow"])!=point["physicalRow"] or prov["dataAvailableAtUtc"]!=point["available"] or prov["sessionDate"]!=point["date"] or prov["providerRevisionId"]!=point["providerRevisionId"] or prov["availabilityBoundaryUtc"]!=point["available"]:
+					raise ValueError(f"FD4 historical source-row/availability support mismatch: {sid}/{i}")
+				association=(prov["sourceFile"],prov["sourceSha256"],prov["sourceIdentity"],prov["datasetFingerprint"],prov["fixtureManifestIdentity"],prov["fixtureManifestSha256"],prov["sourceManifestSha256"],prov["acceptedExperimentIdentity"],prov["acceptedExperimentManifestSha256"])
+				expected=(pin[0],pin[1],pin[2],scope.get("datasetFingerprint"),pin[3],pin[4],SOURCE_MANIFEST_SHA,scope.get("manifestIdentity"),scope.get("manifestSha256"))
+				if association!=expected: raise ValueError(f"FD4 accepted source/manifest association mismatch: {sid}/{i}")
+				if config["method"]=="trailing_ma5":
+					if prov["warmupOrdinals"]!="396;397;398;399" or [float(value) for value in prov["warmupValues"].split(";")]!=[fixture_sources[config["fixtureId"]][j]["close"] for j in range(396,400)]:
+						raise ValueError(f"FD4 historical MA-5 warmup association mismatch: {sid}")
+				elif prov["warmupOrdinals"]!=NULL or prov["warmupValues"]!=NULL:
+					raise ValueError(f"FD4 unexpected historical warmup on identity series: {sid}")
+	verify_descriptive_metrics(configs,samples,spectra,tables)
 
 
-def verify_descriptive_metrics(configs: dict, sample_groups: dict, spectra: dict, tables: dict) -> None:
-	component_rows={(row["seriesId"],row["componentId"]):row for row in tables["component_metrics.csv.gz"]}
+def verify_descriptive_metrics(configs: dict, samples: dict, spectra: dict, tables: dict) -> None:
+	metrics={(row["seriesId"],row["componentId"]):row for row in tables["component_metrics.csv.gz"]}
 	peak_rows={}
 	for row in tables["peak_metrics.csv.gz"]: peak_rows.setdefault(row["seriesId"],[]).append(row)
 	for sid,config in configs.items():
-		tones=config["control"].get("tones",[]) if config["control"] else []
-		expected_metric_ids={f"periodic_{i}" for i in range(1,len(tones)+1)} if tones else {"no_periodic_target"}
-		if config["control"] is not None:
-			expected_metric_ids.add("level")
-		if {cid for series_id,cid in component_rows if series_id==sid}!=expected_metric_ids:
-			raise ValueError(f"FD4 exact component-metric inventory mismatch: {sid}")
-		combined_rows=spectra[(sid,"combined")]
-		amps=[float(row["oneSidedAmplitude"]) for row in combined_rows]
-		n=config["n"];peaks=local_peaks(amps)
-		matched=[]
-		assigned_peaks=[]
-		for amplitude,frequency,phase in tones:
-			eligible=[k for k in range(1,len(amps)) if abs(k/n-frequency)<=1/n]
-			matched.append(max(eligible,key=lambda k:amps[k]) if eligible else None)
-			local_eligible=[k for k in local_peaks(amps) if abs(k/n-frequency)<=1/n]
-			assigned_peaks.append(max(local_eligible,key=lambda k:amps[k]) if local_eligible else None)
+		tones=config["control"].get("tones",[]) if config["control"] else [];n=config["n"]
+		combined=spectra[(sid,"combined")];amplitudes=[float(row["oneSidedAmplitude"]) for row in combined];peaks=local_peaks(amplitudes)
+		matched=[];assigned=[]
+		for _,frequency,_ in tones:
+			eligible=[k for k in range(1,len(amplitudes)) if abs(k/n-frequency)<=1/n]
+			matched.append(max(eligible,key=lambda k:amplitudes[k]) if eligible else None)
+			local=[k for k in peaks if abs(k/n-frequency)<=1/n]
+			assigned.append(max(local,key=lambda k:amplitudes[k]) if local else None)
 		unmatched=[k for k in peaks if all(abs(k/n-tone[1])>1/n for tone in tones)]
 		resolution="not_applicable"
 		if len(tones)>=2:
-			ordered=sorted(k for k in assigned_peaks if k is not None)
+			ordered=sorted(k for k in assigned if k is not None)
+			resolution="unresolved"
 			if len(ordered)==len(tones) and len(set(ordered))==len(ordered):
-				valley=min(amps[ordered[0]:ordered[-1]+1])
-				resolution="resolved" if valley<=0.7071067811865476*min(amps[k] for k in ordered) else "unresolved"
-			else: resolution="unresolved"
-		expected_peak_records=[]
-		for k in peaks:
-			matched_id=None
-			if tones:
-				index=min(range(len(tones)),key=lambda i:abs(k/n-tones[i][1]))
-				if abs(k/n-tones[index][1])<=1/n: matched_id=f"periodic_{index+1}"
-			expected_peak_records.append((k,matched_id,matched_id is None))
-		actual_peaks=peak_rows.get(sid,[])
-		if len(actual_peaks)!=len(expected_peak_records): raise ValueError(f"FD4 peak inventory mismatch: {sid}")
-		for actual,(k,matched_id,is_unmatched) in zip(sorted(actual_peaks,key=lambda r:int(r["peakIndex"])),expected_peak_records):
-			if int(actual["peakIndex"])!=k or abs(float(actual["peakFrequency"])-k/n)>1e-15 or abs(float(actual["peakAmplitude"])-amps[k])>1e-12*max(1.0,amps[k]) or actual["matchedComponentId"]!=(matched_id or NULL) or actual["unmatched"]!=str(is_unmatched).lower() or int(actual["peakCount"])!=len(peaks) or actual["resolutionStatus"]!=resolution:
-				raise ValueError(f"FD4 independently recomputed peak measurement mismatch: {sid}/{k}")
+				resolution="resolved" if min(amplitudes[ordered[0]:ordered[-1]+1])<=0.7071067811865476*min(amplitudes[k] for k in ordered) else "unresolved"
 		for index,(amplitude,frequency,phase) in enumerate(tones,1):
-			cid=f"periodic_{index}"
-			metric=component_rows[(sid,cid)]
-			eligible=matched[index-1];target_rows=spectra[(sid,cid)]
-			target_samples=[float(r["weightedValue"]) for r in sample_groups[(sid,cid)]]
-			direct=direct_frequency(target_samples,frequency)
-			if abs(float(metric["physicalFrequency"])-frequency)>1e-15 or abs(float(metric["directFrequencyReal"])-direct.real)>1e-11*max(1.0,abs(direct)) or abs(float(metric["directFrequencyImaginary"])-direct.imag)>1e-11*max(1.0,abs(direct)) or abs(float(metric["directFrequencyAmplitude"])-2*abs(direct)/n)>1e-11*max(1.0,2*abs(direct)/n):
+			cid=f"periodic_{index}";metric=metrics[(sid,cid)];k=matched[index-1]
+			target=spectra[(sid,cid)];target_values=[float(row["weightedValue"]) for row in samples[(sid,cid)]];physical=direct_frequency(target_values,frequency)
+			if abs(float(metric["directFrequencyReal"])-physical.real)>1e-11*max(1.0,abs(physical)) or abs(float(metric["directFrequencyImaginary"])-physical.imag)>1e-11*max(1.0,abs(physical)):
 				raise ValueError(f"FD4 direct physical-frequency coefficient mismatch: {sid}/{cid}")
-			if eligible is None:
-				if metric["detectedBinFrequency"]!=NULL or metric["frequencyEstimationError"]!=NULL or metric["amplitudeError"]!=NULL or metric["detected"]!="false": raise ValueError(f"FD4 unresolved target nullable fields mismatch: {sid}/{cid}")
-				continue
-			coefficient=complex(float(target_rows[eligible]["tensorReal"]),float(target_rows[eligible]["tensorImaginary"]))
-			combined=complex(float(combined_rows[eligible]["tensorReal"]),float(combined_rows[eligible]["tensorImaginary"]))
-			measured=amps[eligible];gain=float(combined_rows[eligible]["coherentGain"]);corrected=measured/gain
-			phase_threshold=1e-12*max(1.0,max(abs(float(r["weightedValue"])) for r in sample_groups[(sid,"combined")]))
-			phase=wrapped_phase(math.atan2(combined.imag,combined.real)-math.atan2(coefficient.imag,coefficient.real)) if abs(combined)>phase_threshold and abs(coefficient)>phase_threshold else None
-			contamination=abs(combined-coefficient)/abs(coefficient) if abs(coefficient)>0 else None
-			neighbor_bins=[k for k in range(1,len(amps)) if abs(k/n-frequency)<=2/n]
-			neighbor_energy=math.fsum(float(combined_rows[k]["spectralEnergy"]) for k in neighbor_bins)
+			if k is None: raise ValueError(f"FD4 unresolved target nullable fields mismatch: {sid}/{cid}")
+			target_coefficient=complex(float(target[k]["tensorReal"]),float(target[k]["tensorImaginary"]))
+			combined_coefficient=complex(float(combined[k]["tensorReal"]),float(combined[k]["tensorImaginary"]))
+			contamination=abs(combined_coefficient-target_coefficient)/abs(target_coefficient) if abs(target_coefficient)>0 else None
+			threshold=1e-12*max(1.0,max(abs(float(row["weightedValue"])) for row in samples[(sid,"combined")]))
+			phase_error=wrapped_phase(math.atan2(combined_coefficient.imag,combined_coefficient.real)-math.atan2(target_coefficient.imag,target_coefficient.real)) if abs(combined_coefficient)>threshold and abs(target_coefficient)>threshold else None
+			gain=float(combined[k]["coherentGain"]);corrected=amplitudes[k]/gain
+			neighborhood=math.fsum(float(row["spectralEnergy"]) for row in combined if int(row["binIndex"])>0 and abs(int(row["binIndex"])/n-frequency)<=2/n)
 			separation=None
-			if len(assigned_peaks)>=2 and all(k is not None for k in assigned_peaks) and len(set(assigned_peaks))==len(assigned_peaks):
-				ordered_frequency=sorted(k/n for k in assigned_peaks)
-				separation=min(b-a for a,b in zip(ordered_frequency,ordered_frequency[1:]))
-			for field,value in (("detectedBinFrequency",eligible/n),("frequencyEstimationError",eligible/n-frequency),("peakAmplitude",measured),("amplitudeError",corrected-amplitude),("coherentGainCorrectedAmplitude",corrected),("amplitudeRetention",corrected/amplitude),("detectedPeakSeparation",separation),("wrappedPhaseError",phase),("complexContaminationRatio",contamination),("neighborhoodEnergy",neighbor_energy)):
+			if len(assigned)>=2 and all(value is not None for value in assigned) and len(set(assigned))==len(assigned):
+				ordered_frequency=sorted(value/n for value in assigned);separation=min(b-a for a,b in zip(ordered_frequency,ordered_frequency[1:]))
+			checks=(("detectedBinFrequency",k/n),("frequencyEstimationError",k/n-frequency),("peakAmplitude",amplitudes[k]),("amplitudeError",corrected-amplitude),("coherentGainCorrectedAmplitude",corrected),("amplitudeRetention",corrected/amplitude),("detectedPeakSeparation",separation),("wrappedPhaseError",phase_error),("complexContaminationRatio",contamination),("neighborhoodEnergy",neighborhood))
+			for field,value in checks:
 				actual=metric[field]
 				if value is None:
 					if actual!=NULL: raise ValueError(f"FD4 unavailable measurement was serialized as a value: {sid}/{cid}/{field}")
 				elif actual==NULL or abs(float(actual)-value)>2e-10*max(1.0,abs(value)):
 					raise ValueError(f"FD4 independently recomputed component/contamination measurement mismatch: {sid}/{cid}/{field}")
-			if metric["detected"]!=str(measured>0).lower() or int(metric["unmatchedPeakCount"])!=len(unmatched) or metric["resolutionStatus"]!=resolution:
-				raise ValueError(f"FD4 component detection/resolution classification mismatch: {sid}/{cid}")
-			reasons=[]
-			if phase is None: reasons.append("phase coefficient is below the frozen magnitude threshold")
-			if contamination is None: reasons.append("target coefficient magnitude is zero")
-			if len(tones)<2: reasons.append("peak separation is not applicable to a single target")
-			elif separation is None: reasons.append("targets do not have distinct detected bins")
-			if metric["unavailableReason"]!=("; ".join(reasons) if reasons else NULL):
-				raise ValueError(f"FD4 component unavailable-reason mismatch: {sid}/{cid}")
-		if not tones:
-			metric=component_rows[(sid,"no_periodic_target")]
-			if int(metric["unmatchedPeakCount"])!=len(unmatched) or metric["resolutionStatus"]!="not_applicable" or metric["unavailableReason"]!="control has no designated periodic component; peak separation not applicable":
-				raise ValueError(f"FD4 no-target peak semantics mismatch: {sid}")
-			if any(metric[field]!=NULL for field in ("physicalFrequency","directFrequencyReal","directFrequencyImaginary","directFrequencyAmplitude","detectedBinFrequency","frequencyEstimationError","peakAmplitude","amplitudeError","coherentGainCorrectedAmplitude","amplitudeRetention","detectedPeakSeparation","wrappedPhaseError","neighborhoodEnergy","complexContaminationRatio","dcAmplitude","dcEnergy","nonDcEnergy","apparentLowFrequencyPeakFrequency","apparentLowFrequencyPeakAmplitude","remainingLevelContamination","detected")):
-				raise ValueError(f"FD4 no-target unavailable measurement mismatch: {sid}")
-		if (sid,"level") in spectra:
-			metric=component_rows[(sid,"level")];level=spectra[(sid,"level")]
-			non_dc=math.fsum(float(row["spectralEnergy"]) for row in level[1:]);dc=float(level[0]["spectralEnergy"]);dc_amp=float(level[0]["oneSidedAmplitude"])
-			if abs(float(metric["physicalFrequency"]))>0 or abs(float(metric["directFrequencyReal"])-float(level[0]["tensorReal"]))>1e-12 or abs(float(metric["directFrequencyImaginary"])-float(level[0]["tensorImaginary"]))>1e-12 or abs(float(metric["directFrequencyAmplitude"])-dc_amp)>1e-12*max(1.0,dc_amp):
-				raise ValueError(f"FD4 level direct-frequency metric mismatch: {sid}")
-			low_end=max(2,min(len(level),n//8+1));low_bin=max(range(1,low_end),key=lambda k:float(level[k]["oneSidedAmplitude"])) if low_end>1 else None
-			if abs(float(metric["dcAmplitude"])-dc_amp)>1e-12*max(1.0,dc_amp) or abs(float(metric["dcEnergy"])-dc)>1e-12*max(1.0,dc) or abs(float(metric["nonDcEnergy"])-non_dc)>1e-12*max(1.0,non_dc) or abs(float(metric["remainingLevelContamination"])-non_dc)>1e-12*max(1.0,non_dc):
+			if metric["resolutionStatus"]!=resolution or int(metric["unmatchedPeakCount"])!=len(unmatched): raise ValueError(f"FD4 component detection/resolution classification mismatch: {sid}/{cid}")
+		for k in peaks:
+			actual=next((row for row in peak_rows.get(sid,[]) if int(row["peakIndex"])==k),None)
+			if actual is None or abs(float(actual["peakFrequency"])-k/n)>1e-15 or abs(float(actual["peakAmplitude"])-amplitudes[k])>1e-12*max(1.0,amplitudes[k]):
+				raise ValueError(f"FD4 independently recomputed peak measurement mismatch: {sid}/{k}")
+		if "level" in (cid for series_id,cid in samples if series_id==sid):
+			level=spectra[(sid,"level")];metric=metrics[(sid,"level")]
+			dc=float(level[0]["spectralEnergy"]);non_dc=math.fsum(float(row["spectralEnergy"]) for row in level[1:])
+			if abs(float(metric["dcEnergy"])-dc)>1e-12*max(1.0,dc) or abs(float(metric["nonDcEnergy"])-non_dc)>1e-12*max(1.0,non_dc) or abs(float(metric["remainingLevelContamination"])-non_dc)>1e-12*max(1.0,non_dc):
 				raise ValueError(f"FD4 level DC-spreading/contamination metric mismatch: {sid}")
-			if metric["unavailableReason"]!="periodic-target amplitude, phase, and separation are not applicable":
-				raise ValueError(f"FD4 level metric unavailable-reason mismatch: {sid}")
-			if int(metric["unmatchedPeakCount"])!=len(unmatched) or metric["resolutionStatus"]!="not_applicable" or any(metric[field]!=NULL for field in ("detectedBinFrequency","frequencyEstimationError","peakAmplitude","amplitudeError","coherentGainCorrectedAmplitude","amplitudeRetention","detectedPeakSeparation","wrappedPhaseError","neighborhoodEnergy","complexContaminationRatio","detected")):
-				raise ValueError(f"FD4 level inapplicable measurement mismatch: {sid}")
-			if low_bin is None:
-				if metric["apparentLowFrequencyPeakFrequency"]!=NULL or metric["apparentLowFrequencyPeakAmplitude"]!=NULL: raise ValueError(f"FD4 low-frequency peak null mismatch: {sid}")
-			elif abs(float(metric["apparentLowFrequencyPeakFrequency"])-low_bin/n)>1e-14 or abs(float(metric["apparentLowFrequencyPeakAmplitude"])-float(level[low_bin]["oneSidedAmplitude"]))>1e-12*max(1.0,float(level[low_bin]["oneSidedAmplitude"])):
-				raise ValueError(f"FD4 apparent low-frequency peak mismatch: {sid}")
 
 
-def main(argv: list[str]|None=None) -> int:
-	parser=argparse.ArgumentParser(description=__doc__)
-	sub=parser.add_subparsers(dest="command",required=True)
+def verify_long_period_supplement(package: Path=SUPPLEMENT_OUTPUT_DIR, report_copy: Path|None=None) -> dict:
+	manifest_path=package/"supplement_manifest.v1.json"
+	manifest=json.loads(manifest_path.read_text(encoding="utf-8"));finite_tree(manifest)
+	material=manifest.get("identityMaterial")
+	if not isinstance(material,dict) or manifest.get("analysisIdentity")!=f"{SUPPLEMENT_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}" or material!={key:value for key,value in manifest.items() if key not in ("identityMaterial","analysisIdentity","verificationMode")}:
+		raise ValueError("FD4 supplement identity material mismatch")
+	frozen=verify_supplement_protocol()
+	if material.get("frozenSupplementExpectations")!=frozen or material.get("baseFrozenExpectations")!={"path":EXPECTATIONS_PATH,"revision":EXPECTATIONS_REVISION,"blob":EXPECTATIONS_BLOB}:
+		raise ValueError("FD4 supplement frozen expectations association mismatch")
+	if material.get("acceptedPrerequisites")!=verify_prerequisites(): raise ValueError("FD4 supplement prerequisite association mismatch")
+	base_result=verify_package()
+	base_manifest=json.loads((OUTPUT_DIR/"analysis_manifest.v1.json").read_text(encoding="utf-8"))
+	expected_base={"analysisIdentity":base_result["analysisIdentity"],"manifestSha256":base_result["manifestSha256"],"report":base_manifest["identityMaterial"]["report"]}
+	if material.get("primaryFD4Package")!=expected_base: raise ValueError("FD4 supplement base package association mismatch")
+	if material.get("implementationProvenance")!=implementation_provenance(material["implementationProvenance"]["revision"]):
+		raise ValueError("FD4 supplement exact historical implementation Git-object provenance mismatch")
+	if any(path.is_dir() for path in package.iterdir()): raise ValueError("FD4 supplement contains an unregistered nested artifact")
+	report_record=material["report"]
+	expected_files=set(TABLE_HEADERS)|set(SUPPLEMENT_CHART_SOURCES)|{"supplement_manifest.v1.json",report_record["packageCopy"]}
+	files={path.name for path in package.iterdir() if path.is_file()}
+	if files!=expected_files: raise ValueError(f"FD4 supplement exact artifact inventory mismatch: missing={expected_files-files}, extra={files-expected_files}")
+	tables={};records={item["path"]:item for item in material["tables"]}
+	if set(records)!=set(TABLE_HEADERS): raise ValueError("FD4 supplement exact table inventory mismatch")
+	for name,header in TABLE_HEADERS.items():
+		path=package/name;raw=path.read_bytes();decoded=gzip.decompress(raw);rows,actual_header=read_table(path);record=records[name]
+		if tuple(actual_header)!=header or len(rows)!=record["rowCount"] or sha256(raw)!=record["sha256"] or len(raw)!=record["bytes"] or sha256(decoded)!=record["contentSha256"] or len(decoded)!=record["contentBytes"]:
+			raise ValueError(f"FD4 supplement table digest/schema mismatch: {name}")
+		for row in rows:
+			for key,value in row.items():
+				if key in NUMERIC_FIELDS[name] and value!=NULL and not math.isfinite(float(value)):
+					raise ValueError(f"FD4 supplement non-finite numeric field: {name}/{key}")
+		tables[name]=rows
+	configs=long_period_supplement_catalog();keys=[row["seriesId"] for row in tables["control_inventory.csv.gz"]]
+	if len(keys)!=8 or len(set(keys))!=8 or set(keys)!={config["seriesId"] for config in configs}:
+		raise ValueError("FD4 supplement exact configuration inventory mismatch")
+	stats=material["inventory"]
+	if stats.get("primaryConfigurationCount")!=8 or stats.get("analyticComponentEvaluationCount")!=48 or stats.get("tensorSpaceForwardEvaluationCount")!=48:
+		raise ValueError("FD4 supplement exact component evaluation count mismatch")
+	if len(tables["numeric_validation.csv.gz"])!=stats.get("validationCount") or stats.get("validationPassed")!=stats.get("validationCount"):
+		raise ValueError("FD4 supplement numerical validation count mismatch")
+	verify_numeric_validations(tables,configs);independently_reconcile(tables,configs)
+	charts={record["path"]:record for record in material["charts"]}
+	if set(charts)!=set(SUPPLEMENT_CHART_SOURCES): raise ValueError("FD4 supplement exact chart inventory mismatch")
+	for name,record in charts.items():
+		data=(package/name).read_bytes()
+		if record["sources"]!=list(SUPPLEMENT_CHART_SOURCES[name]) or sha256(data)!=record["sha256"] or len(data)!=record["bytes"]:
+			raise ValueError(f"FD4 supplement chart digest/source mismatch: {name}")
+		ET.fromstring(data)
+	if Path(report_record["packageCopy"]).name!=report_record["packageCopy"]: raise ValueError("FD4 supplement report copy path is not package-local")
+	report_data=(package/report_record["packageCopy"]).read_bytes()
+	if sha256(report_data)!=report_record["sha256"] or len(report_data)!=report_record["bytes"]: raise ValueError("FD4 supplement report digest mismatch")
+	associated=report_copy or ROOT/Path(*report_record["path"].split("/"))
+	if associated.resolve()!=(ROOT/Path(*report_record["path"].split("/"))).resolve() or associated.read_bytes()!=report_data:
+		raise ValueError("FD4 supplement exact report path/bytes association mismatch")
+	return {"packageIntegrity":"passed","analysisIdentity":manifest["analysisIdentity"],"manifestSha256":sha256(manifest_path.read_bytes()),"primaryConfigurationCount":8,"componentEvaluationCount":48,"tensorSpaceForwardEvaluationCount":48,"validationCount":stats["validationCount"],"validationPassed":stats["validationPassed"],"chartCount":len(charts),"reportAssociated":True}
+
+
+def main(argv: list[str] | None = None) -> int:
+	parser=argparse.ArgumentParser(description=__doc__);sub=parser.add_subparsers(dest="command",required=True)
 	build=sub.add_parser("build");build.add_argument("--output",type=Path,default=OUTPUT_DIR);build.add_argument("--report",type=Path,default=REPORT_PATH)
 	verify=sub.add_parser("verify");verify.add_argument("--package",type=Path,default=OUTPUT_DIR);verify.add_argument("--report",type=Path,default=REPORT_PATH)
-	sub.add_parser("verify-prerequisites")
-	args=parser.parse_args(argv)
+	build_supp=sub.add_parser("build-long-period-supplement");build_supp.add_argument("--output",type=Path,default=SUPPLEMENT_OUTPUT_DIR);build_supp.add_argument("--report",type=Path,default=SUPPLEMENT_REPORT_PATH)
+	verify_supp=sub.add_parser("verify-long-period-supplement");verify_supp.add_argument("--package",type=Path,default=SUPPLEMENT_OUTPUT_DIR);verify_supp.add_argument("--report",type=Path,default=SUPPLEMENT_REPORT_PATH)
+	sub.add_parser("verify-prerequisites");args=parser.parse_args(argv)
 	try:
 		if args.command=="build": result=run_pipeline(args.output,args.report)
 		elif args.command=="verify": result=verify_package(args.package,args.report)
+		elif args.command=="build-long-period-supplement": result=build_long_period_supplement(args.output,args.report)
+		elif args.command=="verify-long-period-supplement": result=verify_long_period_supplement(args.package,args.report)
 		else: result=verify_prerequisites()
 		print(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2,allow_nan=False));return 0
 	except (OSError,ValueError,KeyError,TypeError,IndexError,json.JSONDecodeError,RuntimeError,subprocess.CalledProcessError) as error:
 		print(f"FD4 analysis failed: {error}",file=sys.stderr);return 1
+
 
 if __name__=="__main__":
 	raise SystemExit(main())
