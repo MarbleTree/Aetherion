@@ -199,7 +199,7 @@ class FD3VerifierNegativeTests(unittest.TestCase):
 		manifest["identityMaterial"] = material
 		path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
 		with self.assertRaisesRegex(ValueError, "corrected chart inventory differs"):
-			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+			analysis.verify_corrected_package(package, expected_identity=None, expected_manifest_sha256=None)
 
 	def test_verifier_rejects_overflowed_nested_manifest_number(self) -> None:
 		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
@@ -263,10 +263,14 @@ class FD3CorrectionPackageTests(unittest.TestCase):
 		supplement = analysis.verify_supplement_package()
 		self.assertEqual(supplement["seriesCount"], 4)
 		self.assertEqual(supplement["resolutionCount"], 4)
+		self.assertEqual(supplement["verificationMode"], "package-only; accepted supplement pinned")
+		self.assertFalse(supplement["acceptedComplete"])
 		corrected = analysis.verify_corrected_package()
 		self.assertEqual(corrected["preservedOriginalTables"], 6)
 		self.assertEqual(corrected["preservedOriginalCharts"], 8)
 		self.assertEqual(corrected["strictScientificDataVerification"], "passed")
+		self.assertEqual(corrected["verificationMode"], "package-only; accepted prerequisites validated as recorded evidence, not rerun")
+		self.assertFalse(corrected["acceptedComplete"])
 		rows = analysis.read_gzip_rows(analysis.CORRECTED_OUTPUT_DIR / "peak_metrics.csv.gz")[1]
 		series_id = next(item["seriesId"] for item in analysis.experiment_catalog() if item["kind"] == "two_tone")
 		pair_rows = [row for row in rows if row["seriesId"] == series_id]
@@ -282,6 +286,46 @@ class FD3CorrectionPackageTests(unittest.TestCase):
 		self.assertIn("multiplying a nonzero constant level by a nonconstant window", report)
 		self.assertIn("Mean-centered versus raw-level fixture analysis", report)
 
+	def test_accepted_complete_pins_identity_digest_and_exact_report_paths(self) -> None:
+		corrected = analysis.verify_corrected_package(accepted_complete=True, report_copy=analysis.CORRECTED_REPORT_COPY)
+		self.assertEqual(corrected["verificationMode"], "accepted-complete")
+		self.assertTrue(corrected["acceptedComplete"])
+		self.assertTrue(corrected["repositoryReportCopyVerified"])
+		supplement = analysis.verify_supplement_package(accepted_complete=True, report_copy=analysis.SUPPLEMENT_REPORT_COPY)
+		self.assertEqual(supplement["verificationMode"], "accepted-complete")
+		self.assertTrue(supplement["repositoryReportCopyVerified"])
+		with self.assertRaisesRegex(ValueError, "pinned accepted corrected identity"):
+			analysis.verify_corrected_package(expected_identity="wrong")
+		with self.assertRaisesRegex(ValueError, "pinned accepted corrected manifest digest"):
+			analysis.verify_corrected_package(expected_manifest_sha256="0" * 64)
+		with self.assertRaisesRegex(ValueError, "exact repository report path"):
+			analysis.verify_corrected_package(accepted_complete=True)
+		with self.assertRaisesRegex(ValueError, "exact repository report path"):
+			analysis.verify_corrected_package(accepted_complete=True, report_copy=analysis.SUPPLEMENT_REPORT_COPY)
+		with self.assertRaisesRegex(ValueError, "pinned accepted supplemental identity"):
+			analysis.verify_supplement_package(expected_identity="wrong")
+		with self.assertRaisesRegex(ValueError, "pinned accepted supplemental manifest digest"):
+			analysis.verify_supplement_package(expected_manifest_sha256="0" * 64)
+		with self.assertRaisesRegex(ValueError, "exact repository report path"):
+			analysis.verify_supplement_package(accepted_complete=True, report_copy=analysis.CORRECTED_REPORT_COPY)
+
+	def test_corrected_verifier_rejects_digest_rebound_supplemental_association(self) -> None:
+		for field, value in (("identity", "tampered-supplement-identity"),
+							 ("manifestSha256", "0" * 64), ("reportPath", "Aetherion/docs/wrong-report.md")):
+			with self.subTest(field=field):
+				temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+				self.addCleanup(temporary.cleanup)
+				manifest_path = package / "analysis_manifest.v2.json"
+				manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+				material = manifest["identityMaterial"]
+				material["supplementalPackage"][field] = value
+				manifest["supplementalPackage"] = material["supplementalPackage"]
+				manifest["analysisIdentity"] = f"{analysis.CORRECTED_IDENTITY_SCHEMA}:{analysis.sha256(analysis.canonical_json(material))}"
+				manifest["identityMaterial"] = material
+				manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+				with self.assertRaisesRegex(ValueError, "supplemental evidence association mismatch"):
+					analysis.verify_corrected_package(package, expected_identity=None, expected_manifest_sha256=None)
+
 	def test_supplement_verifier_rejects_digest_rebound_resolution_status(self) -> None:
 		temporary, package = self.copied_package(analysis.SUPPLEMENT_OUTPUT_DIR)
 		self.addCleanup(temporary.cleanup)
@@ -289,7 +333,7 @@ class FD3CorrectionPackageTests(unittest.TestCase):
 		rows[0]["resolvedPair"] = "false" if rows[0]["resolvedPair"] == "true" else "true"
 		rebind_table_artifact(package, "analysis_manifest.v1.json", "supplemental_resolution.csv.gz", rows)
 		with self.assertRaisesRegex(ValueError, "supplemental resolution metric mismatch"):
-			analysis.verify_supplement_package(package, analysis.SUPPLEMENT_REPORT_COPY)
+			analysis.verify_supplement_package(package, expected_identity=None, expected_manifest_sha256=None)
 
 	def test_corrected_verifier_rejects_digest_rebound_endpoint_component(self) -> None:
 		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
@@ -308,7 +352,7 @@ class FD3CorrectionPackageTests(unittest.TestCase):
 		manifest["identityMaterial"] = material
 		manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
 		with self.assertRaisesRegex(ValueError, "endpoint disturbance contribution mismatch"):
-			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+			analysis.verify_corrected_package(package, expected_identity=None, expected_manifest_sha256=None)
 
 	def test_corrected_verifier_rejects_duplicate_table_artifact_records(self) -> None:
 		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
@@ -322,7 +366,7 @@ class FD3CorrectionPackageTests(unittest.TestCase):
 		manifest["identityMaterial"] = material
 		manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
 		with self.assertRaisesRegex(ValueError, "table artifact inventory"):
-			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+			analysis.verify_corrected_package(package, expected_identity=None, expected_manifest_sha256=None)
 
 
 if __name__ == "__main__":

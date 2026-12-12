@@ -58,6 +58,16 @@ SUPPLEMENT_IDENTITY_SCHEMA = "aetherion.a2.fd3.fixed-frequency-resolution-supple
 CORRECTED_IDENTITY_SCHEMA = "aetherion.a2.fd3.finite-window-spectral-leakage-corrected.v2"
 ORIGINAL_FD3_IDENTITY = "aetherion.a2.fd3.finite-window-spectral-leakage.v1:196cb051defe0202f22ab3aa72da6ca6d7d99337c44ee0d6721dbd7533ab0ad7"
 ORIGINAL_FD3_MANIFEST_SHA256 = "4d336ec02bb55257d7f24992645cc4632f45b146f22e5ece193fab42cddf830f"
+ACCEPTED_CORRECTED_IDENTITY = "aetherion.a2.fd3.finite-window-spectral-leakage-corrected.v2:0b77a8e4b0ed7a3562f06f4530d0c702a4ef7306dd2bf29d7d7b1ed1dfee8e3c"
+ACCEPTED_CORRECTED_MANIFEST_SHA256 = "7c0a792f827dcbe65afe37e96bb7ed6061f1087f6ab67153d4591eb4c674a444"
+ACCEPTED_CORRECTED_REPORT_SHA256 = "f8c20ed20728865543525020d439a3c7a2c78a18660bad0ec1b4ceb8ca61d512"
+ACCEPTED_CORRECTED_REPORT_BYTES = 9900
+ACCEPTED_SUPPLEMENT_IDENTITY = "aetherion.a2.fd3.fixed-frequency-resolution-supplement.v1:bc1f9491be161dc99fcfb31c7537c68292ca4753acfa4f8f32e21b25ddb17025"
+ACCEPTED_SUPPLEMENT_MANIFEST_SHA256 = "75be083a1a4ceea1a0e44a960f3365473a07500778ab81d43c35a67b495b533d"
+ACCEPTED_SUPPLEMENT_REPORT_SHA256 = "03ac66f3b91ac06e51bff1128a5e023870f51f17cb63f8a18dc2858286cebfa3"
+ACCEPTED_SUPPLEMENT_REPORT_BYTES = 1062
+ACCEPTED_IMPLEMENTATION_REVISION = "706919e2ce62ff34e3a8b985c19ab41b60c32946"
+SUPPLEMENT_IMPLEMENTATION_REVISION = "feed30b5dcc3ba268ee5ade63a4bf6b69a90abd2"
 DEPENDENCY_PATHS = (
 	"Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj",
 	"TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj",
@@ -1388,11 +1398,25 @@ def _verify_dependency_record(record: object) -> str:
 
 
 def verify_supplement_package(package: Path = SUPPLEMENT_OUTPUT_DIR,
-							  report_copy: Path | None = None) -> dict:
+							  report_copy: Path | None = None,
+							  expected_identity: str | None = ACCEPTED_SUPPLEMENT_IDENTITY,
+							  expected_manifest_sha256: str | None = ACCEPTED_SUPPLEMENT_MANIFEST_SHA256,
+							  accepted_complete: bool = False) -> dict:
 	manifest, raw_manifest = _load_manifest(package)
 	material = manifest.get("identityMaterial")
-	if not isinstance(material, dict) or manifest.get("analysisIdentity") != f"{SUPPLEMENT_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}":
+	identity = f"{SUPPLEMENT_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}" if isinstance(material, dict) else None
+	manifest_sha256 = sha256(raw_manifest)
+	if not isinstance(material, dict) or manifest.get("analysisIdentity") != identity:
 		raise ValueError("FD3 supplemental identity does not reconcile")
+	if expected_identity is not None and expected_identity != identity:
+		raise ValueError("FD3 pinned accepted supplemental identity mismatch")
+	if expected_manifest_sha256 is not None and expected_manifest_sha256 != manifest_sha256:
+		raise ValueError("FD3 pinned accepted supplemental manifest digest mismatch")
+	if accepted_complete:
+		if expected_identity != ACCEPTED_SUPPLEMENT_IDENTITY or expected_manifest_sha256 != ACCEPTED_SUPPLEMENT_MANIFEST_SHA256:
+			raise ValueError("FD3 supplemental accepted-complete verification requires pinned identity and manifest digest")
+		if report_copy is None or report_copy.resolve() != SUPPLEMENT_REPORT_COPY.resolve():
+			raise ValueError("FD3 supplemental accepted-complete verification requires the exact repository report path")
 	if material != {key: value for key, value in manifest.items() if key not in ("identityMaterial", "analysisIdentity", "verificationMode")}:
 		raise ValueError("FD3 supplemental duplicated manifest material differs")
 	if manifest.get("schema") != "aetherion.a2.fd3.supplement.manifest.v1" or material.get("analysisIdentitySchema") != SUPPLEMENT_IDENTITY_SCHEMA:
@@ -1439,7 +1463,8 @@ def verify_supplement_package(package: Path = SUPPLEMENT_OUTPUT_DIR,
 		"TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs",
 		"TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs", "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs"}
 	implementation_revision = _verify_provenance_record(implementation, implementation_paths, "supplement implementation")
-	if implementation.get("implementation") != "TensorSpace.SignalProcessing.Spectral.SpectralEstimator":
+	if (implementation_revision != SUPPLEMENT_IMPLEMENTATION_REVISION
+			or implementation.get("implementation") != "TensorSpace.SignalProcessing.Spectral.SpectralEstimator"):
 		raise ValueError("FD3 supplemental implementation association is invalid")
 	dependency_revision = _verify_dependency_record(material.get("dependencyProvenance"))
 	if dependency_revision != implementation_revision:
@@ -1448,9 +1473,13 @@ def verify_supplement_package(package: Path = SUPPLEMENT_OUTPUT_DIR,
 	if not isinstance(report_record, dict) or set(report_record) != {"path", "copyPath", "sha256", "bytes"} or report_record.get("path") != "SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md" or report_record.get("copyPath") != SUPPLEMENT_REPORT_RELATIVE or not isinstance(report_record.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", report_record["sha256"]) is None or type(report_record.get("bytes")) is not int or report_record["bytes"] <= 0:
 		raise ValueError("FD3 supplemental report association is malformed")
 	report_bytes = (package / report_record["path"]).read_bytes()
-	copy = report_copy or ROOT / PurePosixPath(SUPPLEMENT_REPORT_RELATIVE)
-	if (sha256(report_bytes), len(report_bytes)) != (report_record["sha256"], report_record["bytes"]) or copy.read_bytes() != report_bytes:
+	if (sha256(report_bytes), len(report_bytes)) != (report_record["sha256"], report_record["bytes"]):
 		raise ValueError("FD3 supplemental exact report association mismatch")
+	if accepted_complete and (report_record["sha256"], report_record["bytes"]) != (ACCEPTED_SUPPLEMENT_REPORT_SHA256, ACCEPTED_SUPPLEMENT_REPORT_BYTES):
+		raise ValueError("FD3 accepted supplemental report digest or byte length differs from its pin")
+	if report_copy is not None and (accepted_complete and report_copy.resolve() != SUPPLEMENT_REPORT_COPY.resolve()
+			or report_copy.read_bytes() != report_bytes):
+		raise ValueError("FD3 supplemental repository report path/bytes mismatch")
 	samples = tables["supplemental_samples.csv.gz"]
 	spectra = tables["supplemental_spectra.csv.gz"]
 	resolution = tables["supplemental_resolution.csv.gz"]
@@ -1521,9 +1550,13 @@ def verify_supplement_package(package: Path = SUPPLEMENT_OUTPUT_DIR,
 			"valleyToSmallerPeakRatio": valley / smaller if smaller else 0.0}
 		if int(actual["observationCount"]) != N or int(actual["fftLength"]) != L or actual["resolvedPair"] != ("true" if resolved else "false") or any(abs(float(actual[key]) - value) > 64 * EPSILON * max(1.0, abs(value)) for key, value in fields.items()):
 			raise ValueError(f"FD3 supplemental resolution metric mismatch: {sid}")
-	return {"packageIntegrity": "passed", "analysisIdentity": manifest["analysisIdentity"],
-		"manifestSha256": sha256(raw_manifest), "seriesCount": 4,
-		"coefficientCount": len(spectra), "resolutionCount": len(resolution), "reportAssociated": True}
+	return {"packageIntegrity": "passed", "analysisIdentity": identity,
+		"manifestSha256": manifest_sha256, "seriesCount": 4,
+		"coefficientCount": len(spectra), "resolutionCount": len(resolution), "reportAssociated": True,
+		"repositoryReportCopyVerified": report_copy is not None, "acceptedComplete": accepted_complete,
+		"acceptedIdentityPinned": expected_identity == ACCEPTED_SUPPLEMENT_IDENTITY,
+		"acceptedManifestDigestPinned": expected_manifest_sha256 == ACCEPTED_SUPPLEMENT_MANIFEST_SHA256,
+		"verificationMode": "accepted-complete" if accepted_complete else "package-only; accepted supplement pinned"}
 
 
 def verify_original_candidate_preserved(package: Path = OUTPUT_DIR) -> dict:
@@ -1737,17 +1770,34 @@ def build_corrected_package(output: Path = CORRECTED_OUTPUT_DIR,
 
 
 def verify_corrected_package(package: Path = CORRECTED_OUTPUT_DIR,
-							 report_copy: Path | None = None) -> dict:
+							 report_copy: Path | None = None,
+							 accepted_complete: bool = False,
+							 expected_identity: str | None = ACCEPTED_CORRECTED_IDENTITY,
+							 expected_manifest_sha256: str | None = ACCEPTED_CORRECTED_MANIFEST_SHA256) -> dict:
 	manifest_path = package / "analysis_manifest.v2.json"
-	manifest = json.loads(manifest_path.read_text(encoding="utf-8"), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"invalid JSON numeric constant {value}")))
+	raw_manifest = manifest_path.read_bytes()
+	manifest = json.loads(raw_manifest.decode("utf-8"), parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"invalid JSON numeric constant {value}")))
 	reject_nonfinite_json_numbers(manifest)
 	material = manifest.get("identityMaterial")
-	if not isinstance(material, dict) or manifest.get("analysisIdentity") != f"{CORRECTED_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}" or material != {key: value for key, value in manifest.items() if key not in ("identityMaterial", "analysisIdentity", "verificationMode")}:
+	identity = f"{CORRECTED_IDENTITY_SCHEMA}:{sha256(canonical_json(material))}" if isinstance(material, dict) else None
+	manifest_sha256 = sha256(raw_manifest)
+	if not isinstance(material, dict) or manifest.get("analysisIdentity") != identity or material != {key: value for key, value in manifest.items() if key not in ("identityMaterial", "analysisIdentity", "verificationMode")}:
 		raise ValueError("FD3 corrected identity material does not reconcile")
+	if expected_identity is not None and expected_identity != identity:
+		raise ValueError("FD3 pinned accepted corrected identity mismatch")
+	if expected_manifest_sha256 is not None and expected_manifest_sha256 != manifest_sha256:
+		raise ValueError("FD3 pinned accepted corrected manifest digest mismatch")
+	if accepted_complete:
+		if expected_identity != ACCEPTED_CORRECTED_IDENTITY or expected_manifest_sha256 != ACCEPTED_CORRECTED_MANIFEST_SHA256:
+			raise ValueError("FD3 corrected accepted-complete verification requires pinned identity and manifest digest")
+		if report_copy is None or report_copy.resolve() != CORRECTED_REPORT_COPY.resolve():
+			raise ValueError("FD3 corrected accepted-complete verification requires the exact repository report path")
 	if material.get("schema") != "aetherion.a2.fd3.corrected.manifest.v2":
 		raise ValueError("FD3 corrected manifest schema mismatch")
 	original = verify_original_candidate_preserved(OUTPUT_DIR)
-	supplement = verify_supplement_package(SUPPLEMENT_OUTPUT_DIR, SUPPLEMENT_REPORT_COPY)
+	supplement = verify_supplement_package(SUPPLEMENT_OUTPUT_DIR,
+		SUPPLEMENT_REPORT_COPY if accepted_complete else None,
+		ACCEPTED_SUPPLEMENT_IDENTITY, ACCEPTED_SUPPLEMENT_MANIFEST_SHA256, accepted_complete)
 	corrects = material.get("correctsOriginalCandidate")
 	original_manifest, _ = _load_manifest(OUTPUT_DIR)
 	if corrects != {"identity": ORIGINAL_FD3_IDENTITY, "manifestSha256": ORIGINAL_FD3_MANIFEST_SHA256,
@@ -1837,9 +1887,13 @@ def verify_corrected_package(package: Path = CORRECTED_OUTPUT_DIR,
 	if not isinstance(report, dict) or set(report) != {"path", "copyPath", "sha256", "bytes"} or report.get("path") != "FD3_SCIENTIFIC_REPORT_R2.md" or report.get("copyPath") != CORRECTED_REPORT_RELATIVE or not isinstance(report.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", report["sha256"]) is None or type(report.get("bytes")) is not int or report["bytes"] <= 0:
 		raise ValueError("FD3 corrected report association malformed")
 	report_bytes = (package / report["path"]).read_bytes()
-	copy = report_copy or ROOT / PurePosixPath(CORRECTED_REPORT_RELATIVE)
-	if (sha256(report_bytes), len(report_bytes)) != (report["sha256"], report["bytes"]) or copy.read_bytes() != report_bytes:
-		raise ValueError("FD3 corrected exact report association mismatch")
+	if (sha256(report_bytes), len(report_bytes)) != (report["sha256"], report["bytes"]):
+		raise ValueError("FD3 corrected package report digest/size mismatch")
+	if accepted_complete and (report["sha256"], report["bytes"]) != (ACCEPTED_CORRECTED_REPORT_SHA256, ACCEPTED_CORRECTED_REPORT_BYTES):
+		raise ValueError("FD3 accepted corrected report digest or byte length differs from its pin")
+	if report_copy is not None and (accepted_complete and report_copy.resolve() != CORRECTED_REPORT_COPY.resolve()
+			or report_copy.read_bytes() != report_bytes):
+		raise ValueError("FD3 corrected repository report path/bytes mismatch")
 	provenance = material.get("implementationProvenance")
 	paths = {"Aetherion/research/fd3/analysis.py", "Aetherion/research/fd3/analysis_tests.py",
 		"Aetherion/research/fd3/runner/Program.cs", "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj",
@@ -1849,15 +1903,22 @@ def verify_corrected_package(package: Path = CORRECTED_OUTPUT_DIR,
 		"TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs",
 		"TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs", "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs"}
 	implementation_revision = _verify_provenance_record(provenance, paths, "corrected implementation")
+	if implementation_revision != ACCEPTED_IMPLEMENTATION_REVISION:
+		raise ValueError("FD3 accepted historical implementation revision mismatch")
 	if _verify_dependency_record(material.get("dependencyProvenance")) != implementation_revision:
 		raise ValueError("FD3 corrected dependency/implementation Git-object association mismatch")
-	return {"packageIntegrity": "passed", "analysisIdentity": manifest["analysisIdentity"],
-		"manifestSha256": sha256(manifest_path.read_bytes()), "originalPackage": original,
+	return {"packageIntegrity": "passed", "analysisIdentity": identity,
+		"manifestSha256": manifest_sha256, "originalPackage": original,
 		"supplementalPackage": supplement, "preservedOriginalTables": len(TABLE_HEADERS) - 1,
 		"correctedOriginalTables": 1,
 		"preservedOriginalCharts": len(CHART_SOURCES), "endpointDisturbanceRows": len(endpoint_rows),
 		"correctedPeakMetricCells": len(expected_corrections), "strictScientificDataVerification": strict_data_verification["packageIntegrity"],
-		"reportAssociated": True}
+		"reportAssociated": True, "repositoryReportCopyVerified": report_copy is not None,
+		"acceptedComplete": accepted_complete,
+		"acceptedIdentityPinned": expected_identity == ACCEPTED_CORRECTED_IDENTITY,
+		"acceptedManifestDigestPinned": expected_manifest_sha256 == ACCEPTED_CORRECTED_MANIFEST_SHA256,
+		"acceptedPrerequisiteVerification": "recorded-and-validated-not-rerun",
+		"verificationMode": "accepted-complete" if accepted_complete else "package-only; accepted prerequisites validated as recorded evidence, not rerun"}
 
 
 def build_package(output: Path = OUTPUT_DIR, report_copy: Path = REPORT_COPY,
@@ -2275,12 +2336,18 @@ def main(argv: list[str] | None = None) -> int:
 	verify_supplement = sub.add_parser("verify-supplement")
 	verify_supplement.add_argument("--package", type=Path, default=SUPPLEMENT_OUTPUT_DIR)
 	verify_supplement.add_argument("--report-copy", type=Path)
+	verify_supplement.add_argument("--accepted-complete", action="store_true")
+	verify_supplement.add_argument("--expected-identity", default=ACCEPTED_SUPPLEMENT_IDENTITY)
+	verify_supplement.add_argument("--expected-manifest-sha256", default=ACCEPTED_SUPPLEMENT_MANIFEST_SHA256)
 	corrected = sub.add_parser("build-corrected")
 	corrected.add_argument("--output", type=Path, default=CORRECTED_OUTPUT_DIR)
 	corrected.add_argument("--report-copy", type=Path, default=CORRECTED_REPORT_COPY)
 	verify_corrected = sub.add_parser("verify-corrected")
 	verify_corrected.add_argument("--package", type=Path, default=CORRECTED_OUTPUT_DIR)
 	verify_corrected.add_argument("--report-copy", type=Path)
+	verify_corrected.add_argument("--accepted-complete", action="store_true")
+	verify_corrected.add_argument("--expected-identity", default=ACCEPTED_CORRECTED_IDENTITY)
+	verify_corrected.add_argument("--expected-manifest-sha256", default=ACCEPTED_CORRECTED_MANIFEST_SHA256)
 	args = parser.parse_args(argv)
 	try:
 		if args.command == "build":
@@ -2290,11 +2357,13 @@ def main(argv: list[str] | None = None) -> int:
 		elif args.command == "build-supplement":
 			result = build_supplement_package(args.output, args.report_copy)
 		elif args.command == "verify-supplement":
-			result = verify_supplement_package(args.package, args.report_copy)
+			result = verify_supplement_package(args.package, args.report_copy, args.expected_identity,
+				args.expected_manifest_sha256, args.accepted_complete)
 		elif args.command == "build-corrected":
 			result = build_corrected_package(args.output, args.report_copy)
 		else:
-			result = verify_corrected_package(args.package, args.report_copy)
+			result = verify_corrected_package(args.package, args.report_copy, args.accepted_complete,
+				args.expected_identity, args.expected_manifest_sha256)
 		print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False))
 		return 0
 	except (OSError, ValueError, KeyError, TypeError, IndexError, json.JSONDecodeError, RuntimeError,
