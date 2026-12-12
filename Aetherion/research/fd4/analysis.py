@@ -1102,7 +1102,7 @@ def independently_reconcile(tables: dict) -> None:
 			if abs(cross-calculated)>64*EPS*int(controls_by_id[sid]["observationCount"])*max(1.0,abs(calculated)):
 				raise ValueError(f"FD4 energy cross term mismatch: {sid}")
 			config=config_by_id[sid];n=config["n"]
-			groups=[sample_groups[(sid,cid)] for cid in sample_groups if cid[0]==sid and cid[1]!="combined"]
+			groups=[sample_groups[key] for key in sample_groups if key[0]==sid and key[1]!="combined"]
 			vectors=[[float(row["weightedValue"]) for row in group] for group in groups]
 			cross_identity=math.fsum(2*math.fsum(a*b for a,b in zip(vectors[i],vectors[j])) for i in range(len(vectors)) for j in range(i+1,len(vectors)))
 			if abs(cross-cross_identity)>64*EPS*n*max(1.0,float(combined["postTaperWeightedEnergy"])) or combined["crossTermStatus"]!="passed":
