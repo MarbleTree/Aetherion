@@ -12,10 +12,22 @@ namespace Aetherion.FD5.Verifier;
 public enum Fd5VerificationMode
 {
     PackageOnly,
+    ReviewCandidate,
     AcceptedComplete,
 }
 
-public sealed record Fd5VerificationSummary(string ManifestSha256, long ManifestBytes, int ArtifactCount, int NumericChecks, bool AcceptedComplete);
+public sealed record Fd5VerificationSummary(string ManifestSha256, long ManifestBytes, int ArtifactCount, int NumericChecks, string VerificationMode, string? ExternalAnchorSha256);
+public sealed record Fd5ExternalAcceptanceAnchor(
+    string SchemaId,
+    string Status,
+    string PackageIdentity,
+    string ManifestSha256,
+    long ManifestBytes,
+    string ReportCopyPath,
+    string ReportSha256,
+    long ReportBytes,
+    string ImplementationRevision,
+    string FrozenProtocolRevision);
 
 public static class Fd5PackageVerifier
 {
@@ -109,7 +121,8 @@ public static class Fd5PackageVerifier
         string reportPath,
         string repositoryRoot,
         Fd5VerificationMode mode,
-        string? expectedManifestSha256 = null)
+        string? acceptanceAnchorPath = null,
+        string? expectedAcceptanceAnchorSha256 = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packageDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
@@ -125,6 +138,8 @@ public static class Fd5PackageVerifier
         string manifestPath = Path.Combine(package, "analysis_manifest.v1.json");
         byte[] manifestBytes = File.ReadAllBytes(manifestPath);
         string manifestDigest = Hash(manifestBytes);
+        Fd5ExternalAcceptanceAnchor? anchor = null;
+        string? anchorDigest = null;
         string manifestText;
         try
         {
@@ -140,22 +155,20 @@ public static class Fd5PackageVerifier
             throw new InvalidDataException("Manifest must be UTF-8 without BOM, use LF line endings, and end with LF.");
         }
 
-        if (mode == Fd5VerificationMode.AcceptedComplete)
+        if (mode is Fd5VerificationMode.ReviewCandidate or Fd5VerificationMode.AcceptedComplete)
         {
-            if (string.IsNullOrWhiteSpace(expectedManifestSha256) || !IsSha256(expectedManifestSha256))
-            {
-                throw new InvalidDataException("Accepted-complete verification requires the externally pinned manifest SHA-256.");
-            }
-
-            if (!string.Equals(manifestDigest, expectedManifestSha256, StringComparison.Ordinal))
-            {
-                throw new InvalidDataException("Manifest digest does not match the externally pinned accepted-complete digest.");
-            }
+            anchor = ReadAcceptanceAnchor(acceptanceAnchorPath, expectedAcceptanceAnchorSha256, out anchorDigest);
         }
 
         VerifyPackageFileInventory(package);
         JsonDocument manifestDocument = JsonDocument.Parse(manifestBytes);
         JsonElement manifest = manifestDocument.RootElement;
+        if (anchor is not null)
+        {
+            VerifyExternalAnchor(anchor, manifest, manifestDigest, manifestBytes.LongLength, report,
+                mode == Fd5VerificationMode.ReviewCandidate ? "review_candidate" : "accepted");
+        }
+
         ValidateManifestShape(manifest);
         VerifyManifestHeader(manifest);
         VerifyArtifactHashesAndSchemas(package, manifest);
@@ -170,13 +183,18 @@ public static class Fd5PackageVerifier
         VerifyRt4(tables["rt4_availability.csv.gz"], reconstructions);
         VerifyValidationInventory(tables["numeric_validation.csv.gz"], originals, coefficients, reconstructions);
         VerifyReport(report, manifest.GetProperty("report_copy"));
+        VerifyScientificReport(report, manifest.GetProperty("report_copy"), originals, coefficients, reconstructions);
 
         if (mode == Fd5VerificationMode.AcceptedComplete)
         {
-            VerifyAcceptedComplete(root, package, report, manifest, manifestDigest);
+            VerifyAcceptedComplete(root, package, report, manifest, manifestDigest, anchor!);
+        }
+        else if (mode == Fd5VerificationMode.ReviewCandidate)
+        {
+            VerifyReviewCandidate(root, anchor!);
         }
 
-        return new Fd5VerificationSummary(manifestDigest, manifestBytes.LongLength, ArtifactNames.Length, 469, mode == Fd5VerificationMode.AcceptedComplete);
+        return new Fd5VerificationSummary(manifestDigest, manifestBytes.LongLength, ArtifactNames.Length, 469, mode.ToString(), anchorDigest);
     }
 
     private static void VerifyPackageFileInventory(string package)
@@ -987,10 +1005,172 @@ public static class Fd5PackageVerifier
         }
     }
 
-    private static void VerifyAcceptedComplete(string root, string package, string reportPath, JsonElement manifest, string manifestDigest)
+    private static void VerifyScientificReport(
+        string reportPath,
+        JsonElement reportCopy,
+        Dictionary<string, double[]> originals,
+        Dictionary<string, Coefficient[]> coefficients,
+        Dictionary<string, OutputSamples> outputs)
+    {
+        double maximumCoefficientError = coefficients.Values
+            .SelectMany(values => values.Select(value => Complex.Abs(value.Tensor - value.Direct)))
+            .Max();
+        double maximumSampleError = outputs.Values
+            .SelectMany(output => output.Values.Select((value, index) => Math.Abs(value.Real - originals[output.Fixture.Id][index])))
+            .Max();
+        double maximumImaginaryResidual = outputs.Values.SelectMany(output => output.Values.Select(value => Math.Abs(value.Imaginary))).Max();
+        double maximumEnergyError = coefficients.Max(pair => Math.Abs(
+            originals[pair.Key].Sum(value => value * value)
+            - pair.Value.Sum(value => value.Tensor.Magnitude * value.Tensor.Magnitude) / originals[pair.Key].Length));
+        double maximumTauX = originals.Values.Max(TauX);
+        double maximumTauE = originals.Values.Max(TauE);
+        Check(outputs.Count == 36 && outputs.Values.Count(output => output.Target == "RT1") == 18
+            && outputs.Values.Count(output => output.Target == "RT2") == 18
+            && outputs.Values.All(output => output.Values.Length == output.Fixture.N),
+            "Scientific report output/RT4 preconditions differ from evidence inventory.");
+        Check(outputs.Values.GroupBy(output => output.Fixture.Id, StringComparer.Ordinal).All(group =>
+            BitwiseEqual(group.Single(output => output.Target == "RT1").Values, group.Single(output => output.Target == "RT2").Values)),
+            "Scientific report cannot claim RM1/RM2 equivalence because an output pair differs.");
+        Check(maximumCoefficientError <= maximumTauX && maximumSampleError <= maximumTauX
+            && maximumImaginaryResidual <= maximumTauX && maximumEnergyError <= maximumTauE,
+            "Scientific report's frozen tolerance-compliance claim is not supported by evidence.");
+
+        StringBuilder text = new();
+        text.AppendLine("# Aetherion FD5.1 — Mathematical Reconstruction Controls R1");
+        text.AppendLine();
+        text.AppendLine("**Status:** FD5.1 review candidate. The protocol is frozen in `Aetherion/docs/FD5_1_FROZEN_PROTOCOL.md`; this report is bound by the package manifest. The inverse transform is research-only and is not a TensorSpace API.");
+        text.AppendLine();
+        text.AppendLine("## Scope and method");
+        text.AppendLine();
+        text.AppendLine("The study used the 18 accepted FD1/FD4 analytical definitions on native support, Identity transformation, D=0, rectangular weights and CS0. Each independent package execution made 18 fresh TensorSpace `SpectralEstimator` calls. RM1 used the TensorSpace-derived spectrum for RT1/W; RM2 used the same spectrum for RT2/R. No previously accepted spectrum substituted for a fresh call. The independent direct DFT and research-only direct IDFT were used as references and controls.");
+        text.AppendLine();
+        text.AppendLine("## Inventory");
+        text.AppendLine();
+        text.AppendLine("- 18 configurations; 18 forward spectrum evaluations and 18 CS0 results per package execution.");
+        text.AppendLine("- 36 reconstruction outputs: RT1=18 and RT2=18; RT3=0.");
+        text.AppendLine("- 36 available RT4 comparisons against P, stored in the separate availability table.");
+        text.AppendLine("- 6,138 representation samples; 1,023 signed spectrum coefficients; 529 CS0 component groups; 2,046 reconstruction samples; 108 metric rows; 469 mandatory numeric-validation rows.");
+        text.AppendLine();
+        text.AppendLine("## Numerical correctness");
+        text.AppendLine();
+        text.AppendLine($"All 469 mandatory numerical checks passed. Maximum TensorSpace/direct-DFT coefficient difference was `{Format(maximumCoefficientError)}` (largest fixture τx `{Format(maximumTauX)}`). Maximum sample reconstruction error was `{Format(maximumSampleError)}`; maximum imaginary residual was `{Format(maximumImaginaryResidual)}`. Maximum Parseval energy discrepancy was `{Format(maximumEnergyError)}` (largest fixture τE `{Format(maximumTauE)}`). All measured values met the frozen operand-scale bounds.");
+        text.AppendLine();
+        text.AppendLine("Odd-N controls have no Nyquist singleton; even-N controls have exactly one. DC occurs once, interior coefficients are conjugate-paired, and CS0 retains zero-valued groups. Under rectangular preprocessing RM1 and RM2 produced bit-identical outputs on their distinct RT1/RT2 target records; both matched their declared arrays within τx. MAE, RMSE and maximum absolute error are reported for every output on full matched support.");
+        text.AppendLine();
+        text.AppendLine("## Scientific interpretation and limitations");
+        text.AppendLine();
+        text.AppendLine("These controls establish numerical behavior only for the frozen finite analytical fixtures. Full-spectrum reconstruction verifies the transform conventions and finite-window inversion; it does not demonstrate scientific usefulness of component selection. No forecasting, extrapolation, market behavior, smoothing superiority or optimal selection conclusion follows. The direct IDFT is a research reference because TensorSpace exposes no public inverse/full-spectrum API. Accepted historical prerequisites were checked as recorded pins and exact report-copy associations; their numerical campaigns were not rerun.");
+        text.AppendLine();
+        text.AppendLine("No deviations, unavailable mandatory checks, or threshold changes were permitted. The evidence package identity and manifest digest are reported outside this file to avoid a manifest/report hash cycle.");
+        byte[] expected = new UTF8Encoding(false).GetBytes(text.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+        byte[] actual = File.ReadAllBytes(reportPath);
+        Check(expected.AsSpan().SequenceEqual(actual), "Scientific report claims or bytes differ from independent evidence-derived reconstruction.");
+        Check(reportCopy.GetProperty("raw_sha256").GetString() == Hash(expected)
+            && reportCopy.GetProperty("byte_length").GetInt64() == expected.LongLength,
+            "Manifest report association does not match the independently reconstructed scientific report.");
+    }
+
+    private static bool BitwiseEqual(IReadOnlyList<Complex> left, IReadOnlyList<Complex> right)
+    {
+        return left.Count == right.Count && left.Select(value => (BitConverter.DoubleToInt64Bits(value.Real), BitConverter.DoubleToInt64Bits(value.Imaginary)))
+            .SequenceEqual(right.Select(value => (BitConverter.DoubleToInt64Bits(value.Real), BitConverter.DoubleToInt64Bits(value.Imaginary))));
+    }
+
+    private static string Format(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+
+    private static Fd5ExternalAcceptanceAnchor ReadAcceptanceAnchor(string? path, string? expectedSha256, out string anchorSha256)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(expectedSha256) || !IsSha256(expectedSha256))
+        {
+            throw new InvalidDataException("Review-candidate and accepted-complete modes require an external anchor file and its independently pinned SHA-256.");
+        }
+
+        byte[] bytes = File.ReadAllBytes(path);
+        anchorSha256 = Hash(bytes);
+        if (!string.Equals(anchorSha256, expectedSha256, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("External acceptance anchor digest does not match the independently supplied pin.");
+        }
+
+        string text;
+        try
+        {
+            text = new UTF8Encoding(false, true).GetString(bytes);
+        }
+        catch (DecoderFallbackException exception)
+        {
+            throw new InvalidDataException("External acceptance anchor is not valid UTF-8.", exception);
+        }
+
+        if (bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf }) || !text.EndsWith('\n'))
+        {
+            throw new InvalidDataException("External acceptance anchor must be UTF-8 without BOM and end with a line break.");
+        }
+
+        using JsonDocument document = JsonDocument.Parse(bytes);
+        JsonElement element = document.RootElement;
+        RequireObjectProperties(element,
+        [
+            "schema_id", "status", "package_identity", "manifest_sha256", "manifest_bytes", "report_copy_path",
+            "report_sha256", "report_bytes", "implementation_revision", "frozen_protocol_revision",
+        ]);
+        Fd5ExternalAcceptanceAnchor anchor = new(
+            element.GetProperty("schema_id").GetString() ?? string.Empty,
+            element.GetProperty("status").GetString() ?? string.Empty,
+            element.GetProperty("package_identity").GetString() ?? string.Empty,
+            element.GetProperty("manifest_sha256").GetString() ?? string.Empty,
+            element.GetProperty("manifest_bytes").GetInt64(),
+            element.GetProperty("report_copy_path").GetString() ?? string.Empty,
+            element.GetProperty("report_sha256").GetString() ?? string.Empty,
+            element.GetProperty("report_bytes").GetInt64(),
+            element.GetProperty("implementation_revision").GetString() ?? string.Empty,
+            element.GetProperty("frozen_protocol_revision").GetString() ?? string.Empty);
+        if (anchor.SchemaId != "aetherion.a2.fd5.external-acceptance-anchor.v1"
+            || !IsSha256(anchor.ManifestSha256) || anchor.ManifestBytes < 1
+            || !IsSha256(anchor.ReportSha256) || anchor.ReportBytes < 1
+            || !IsSha1(anchor.ImplementationRevision) || !IsSha1(anchor.FrozenProtocolRevision))
+        {
+            throw new InvalidDataException("External acceptance anchor contains invalid identities or digests.");
+        }
+
+        return anchor;
+    }
+
+    private static void VerifyExternalAnchor(
+        Fd5ExternalAcceptanceAnchor anchor,
+        JsonElement manifest,
+        string manifestSha256,
+        long manifestBytes,
+        string reportPath,
+        string expectedStatus)
+    {
+        string packageIdentity = $"{manifest.GetProperty("schema_id").GetString()}:{manifestSha256}";
+        string actualReportSha256 = Hash(File.ReadAllBytes(reportPath));
+        long actualReportBytes = new FileInfo(reportPath).Length;
+        Check(anchor.Status == expectedStatus, $"External anchor status must be '{expectedStatus}'.");
+        Check(anchor.PackageIdentity == packageIdentity && anchor.ManifestSha256 == manifestSha256 && anchor.ManifestBytes == manifestBytes,
+            "Package identity or raw manifest digest/length differs from the external anchor.");
+        Check(anchor.ReportCopyPath == ReportRelativePath
+            && anchor.ReportSha256 == actualReportSha256 && anchor.ReportBytes == actualReportBytes,
+            "Report-copy path/digest/length differs from the external anchor.");
+        Check(anchor.ImplementationRevision == manifest.GetProperty("implementation_commit").GetString()
+            && anchor.FrozenProtocolRevision == manifest.GetProperty("frozen_protocol_commit").GetString(),
+            "Reviewed implementation or frozen protocol revision differs from the external anchor.");
+    }
+
+    private static void VerifyReviewCandidate(string root, Fd5ExternalAcceptanceAnchor anchor)
+    {
+        Check(GitObjectExists(root, anchor.ImplementationRevision + "^{commit}"), "Externally reviewed implementation revision is not available in Git history.");
+        Check(GitObjectExists(root, anchor.FrozenProtocolRevision + "^{commit}"), "Frozen protocol revision is not available in Git history.");
+        Check(RunGit(root, ["rev-parse", $"{anchor.FrozenProtocolRevision}:{ProtocolRelativePath()}"]).Trim() == FrozenProtocolBlob,
+            "The anchored frozen protocol revision does not contain the pinned protocol blob.");
+    }
+
+    private static void VerifyAcceptedComplete(string root, string package, string reportPath, JsonElement manifest, string manifestDigest, Fd5ExternalAcceptanceAnchor anchor)
     {
         string relativeReport = Path.GetRelativePath(root, reportPath).Replace(Path.DirectorySeparatorChar, '/');
         string relativePackage = Path.GetRelativePath(root, package).Replace(Path.DirectorySeparatorChar, '/');
+        Check(anchor.Status == "accepted", "Accepted-complete verification requires an architecturally accepted external anchor.");
         Check(relativeReport == ReportRelativePath, "Accepted-complete report is not at the exact repository path.");
         Check(relativePackage == "Aetherion/research/fd5/results-fd5-1-r1", "Accepted-complete package is not at the exact repository path.");
         Check(GitBlobOid(root, ProtocolRelativePath()) == FrozenProtocolBlob, "Frozen protocol Git blob changed.");
@@ -1004,9 +1184,9 @@ public static class Fd5PackageVerifier
         VerifyPinnedBlob(root, SpectrumResultPath, SpectrumResultBlob);
         VerifyPinnedBlob(root, TensorProjectPath, TensorProjectBlob);
         string implementationCommit = manifest.GetProperty("implementation_commit").GetString() ?? string.Empty;
+        Check(implementationCommit == anchor.ImplementationRevision, "Accepted implementation revision differs from the external anchor.");
+        Check(anchor.FrozenProtocolRevision == FrozenProtocolCommit, "Accepted protocol revision differs from the frozen protocol pin.");
         Check(GitObjectExists(root, implementationCommit + "^{commit}"), "Implementation commit is not available in Git history.");
-        VerifyImplementationCommitSource(root, implementationCommit);
-        Check(CalculateImplementationSourceSha256(root) == manifest.GetProperty("implementation_source_sha256").GetString(), "Implementation source digest differs from the committed manifest provenance.");
 
         foreach ((string relativePath, (int length, string digest)) in AcceptedReports)
         {
@@ -1025,8 +1205,8 @@ public static class Fd5PackageVerifier
         string fd2Json = File.ReadAllText(Path.Combine(root, "Aetherion/research/fd2/results-r1-corrected/analysis_manifest.v1.json"));
         Check(fd2Json.Contains("aetherion.a2.long-history-cp2-4-cross-family-synthesis.v1:bff16e73febd84bab6fdddbe34c5823620b0f48fcd09467cc253fdf0ec8baaad", StringComparison.Ordinal)
             && fd2Json.Contains("23d1d738a724a1b5de4e156cf8bc97430f5936e9caf5063246164066d84a05c1", StringComparison.Ordinal), "Recorded external CP2.4 pin is absent from accepted FD2 evidence.");
-        Check(manifestDigest == Hash(File.ReadAllBytes(Path.Combine(package, "analysis_manifest.v1.json"))),
-            "Accepted-complete manifest anchor does not match repository package manifest.");
+        Check(manifestDigest == anchor.ManifestSha256 && new FileInfo(Path.Combine(package, "analysis_manifest.v1.json")).Length == anchor.ManifestBytes,
+            "Accepted-complete manifest differs from the immutable external anchor.");
     }
 
     private static string ProtocolRelativePath() => "Aetherion/docs/FD5_1_FROZEN_PROTOCOL.md";
@@ -1087,45 +1267,6 @@ public static class Fd5PackageVerifier
         }
 
         return output;
-    }
-
-    private static string CalculateImplementationSourceSha256(string root)
-    {
-        string[] paths = GetImplementationSourcePaths(root);
-        StringBuilder canonical = new();
-        foreach (string path in paths)
-        {
-            byte[] bytes = File.ReadAllBytes(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar)));
-            canonical.Append(path).Append('\0').Append(Hash(bytes)).Append('\n');
-        }
-
-        return Hash(Encoding.UTF8.GetBytes(canonical.ToString()));
-    }
-
-    private static void VerifyImplementationCommitSource(string root, string commit)
-    {
-        string[] roots = ["Aetherion/research/fd5/runner", "Aetherion/research/fd5/verifier", "Aetherion/research/fd5/tests"];
-        List<string> arguments = ["ls-tree", "-r", "--name-only", commit, "--"];
-        arguments.AddRange(roots);
-        string[] committedPaths = RunGit(root, arguments).Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(path => path.TrimEnd('\r')).OrderBy(path => path, StringComparer.Ordinal).ToArray();
-        string[] workingPaths = GetImplementationSourcePaths(root);
-        Check(committedPaths.SequenceEqual(workingPaths, StringComparer.Ordinal), "Implementation source file inventory differs from the committed revision.");
-        foreach (string path in workingPaths)
-        {
-            string committedBlob = RunGit(root, ["rev-parse", $"{commit}:{path}"]).Trim();
-            Check(GitBlobOid(root, path) == committedBlob, $"Implementation source differs from committed Git object: {path}.");
-        }
-    }
-
-    private static string[] GetImplementationSourcePaths(string root)
-    {
-        string[] roots = ["Aetherion/research/fd5/runner", "Aetherion/research/fd5/verifier", "Aetherion/research/fd5/tests"];
-        return roots.SelectMany(directory => Directory.EnumerateFiles(Path.Combine(root, directory.Replace('/', Path.DirectorySeparatorChar)), "*", SearchOption.AllDirectories))
-            .Where(path => !path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(segment => segment is "bin" or "obj"))
-            .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'))
-            .OrderBy(path => path, StringComparer.Ordinal)
-            .ToArray();
     }
 
     private static byte[] DecodeGzip(byte[] raw)

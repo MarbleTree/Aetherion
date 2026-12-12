@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aetherion.FD5.Runner;
 using Aetherion.FD5.Verifier;
 
 namespace Aetherion.FD5.Tests;
@@ -25,7 +24,82 @@ public sealed class Fd5PackageVerifierTests : IClassFixture<PackageFixture>
 
         Assert.Equal(9, result.ArtifactCount);
         Assert.Equal(469, result.NumericChecks);
-        Assert.False(result.AcceptedComplete);
+        Assert.Equal("PackageOnly", result.VerificationMode);
+        Assert.Null(result.ExternalAnchorSha256);
+    }
+
+    [Fact]
+    public void AcceptsReviewCandidateOnlyWithThePinnedExternalAnchor()
+    {
+        Fd5VerificationSummary result = Fd5PackageVerifier.Verify(
+            _fixture.PackagePath,
+            _fixture.ReportPath,
+            _fixture.RepositoryRoot,
+            Fd5VerificationMode.ReviewCandidate,
+            _fixture.AnchorPath,
+            _fixture.AnchorSha256);
+
+        Assert.Equal("ReviewCandidate", result.VerificationMode);
+        Assert.Equal(_fixture.AnchorSha256, result.ExternalAnchorSha256);
+    }
+
+    [Fact]
+    public void RejectsReboundPackageUnderUnchangedExternalAnchor()
+    {
+        string package = _fixture.CopyPackage("rebound-under-anchor");
+        string report = _fixture.CopyReport("rebound-under-anchor");
+        ApplyAttack("altered-metric-rebound-digest", package, report);
+
+        Assert.Throws<InvalidDataException>(() => Fd5PackageVerifier.Verify(
+            package,
+            report,
+            _fixture.RepositoryRoot,
+            Fd5VerificationMode.ReviewCandidate,
+            _fixture.AnchorPath,
+            _fixture.AnchorSha256));
+    }
+
+    [Fact]
+    public void RejectsMutatedAnchorWithoutANewExternalPin()
+    {
+        string alteredAnchor = Path.Combine(Path.GetDirectoryName(_fixture.AnchorPath)!, "altered-anchor.json");
+        JsonObject anchor = JsonNode.Parse(File.ReadAllBytes(_fixture.AnchorPath))!.AsObject();
+        anchor["status"] = "accepted";
+        File.WriteAllText(alteredAnchor, JsonSerializer.Serialize(anchor, new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n", new UTF8Encoding(false));
+
+        Assert.Throws<InvalidDataException>(() => Fd5PackageVerifier.Verify(
+            _fixture.PackagePath,
+            _fixture.ReportPath,
+            _fixture.RepositoryRoot,
+            Fd5VerificationMode.ReviewCandidate,
+            alteredAnchor,
+            _fixture.AnchorSha256));
+    }
+
+    [Fact]
+    public void ReviewCandidateAnchorCannotDeclareFinalAcceptance()
+    {
+        Assert.Throws<InvalidDataException>(() => Fd5PackageVerifier.Verify(
+            _fixture.PackagePath,
+            _fixture.ReportPath,
+            _fixture.RepositoryRoot,
+            Fd5VerificationMode.AcceptedComplete,
+            _fixture.AnchorPath,
+            _fixture.AnchorSha256));
+    }
+
+    [Fact]
+    public void RejectsReboundScientificReportWithIncorrectClaim()
+    {
+        string package = _fixture.CopyPackage("false-report-rebound");
+        string report = _fixture.CopyReport("false-report-rebound");
+        ApplyAttack("scientifically-false-report-rebound", package, report);
+
+        Assert.Throws<InvalidDataException>(() => Fd5PackageVerifier.Verify(
+            package,
+            report,
+            _fixture.RepositoryRoot,
+            Fd5VerificationMode.PackageOnly));
     }
 
     [Theory]
@@ -50,6 +124,7 @@ public sealed class Fd5PackageVerifierTests : IClassFixture<PackageFixture>
     [InlineData("wrong-rt4-status")]
     [InlineData("wrong-rt4-support")]
     [InlineData("altered-report-bytes")]
+    [InlineData("scientifically-false-report-rebound")]
     [InlineData("wrong-report-path")]
     [InlineData("wrong-protocol-identity")]
     [InlineData("unsafe-artifact-path")]
@@ -153,6 +228,16 @@ public sealed class Fd5PackageVerifierTests : IClassFixture<PackageFixture>
                 break;
             case "altered-report-bytes":
                 File.AppendAllText(report, "tampered", Encoding.UTF8);
+                break;
+            case "scientifically-false-report-rebound":
+                string text = File.ReadAllText(report, Encoding.UTF8).Replace("No forecasting, extrapolation", "Forecasting success established, extrapolation", StringComparison.Ordinal);
+                File.WriteAllText(report, text, new UTF8Encoding(false));
+                byte[] reportBytes = File.ReadAllBytes(report);
+                EditManifest(package, manifest =>
+                {
+                    manifest["report_copy"]!["raw_sha256"] = Hash(reportBytes);
+                    manifest["report_copy"]!["byte_length"] = reportBytes.LongLength;
+                });
                 break;
             case "wrong-report-path":
                 EditManifest(package, manifest => manifest["report_copy"]!["path"] = "elsewhere.md");
@@ -282,12 +367,17 @@ public sealed class PackageFixture : IDisposable
     public string RepositoryRoot { get; }
     public string PackagePath => Path.Combine(_temporaryRoot, "base-package");
     public string ReportPath => Path.Combine(_temporaryRoot, "base-report.md");
+    public string AnchorPath => Path.Combine(_temporaryRoot, "review-anchor.json");
+    public string AnchorSha256 { get; private set; } = string.Empty;
 
     public PackageFixture()
     {
         RepositoryRoot = FindRepositoryRoot();
         Directory.CreateDirectory(_temporaryRoot);
-        _ = Fd5Study.Generate(RepositoryRoot, PackagePath, ReportPath, "test-sdk", Fd5Study.AcceptedFd50Commit);
+        CopyDirectory(Path.Combine(RepositoryRoot, "Aetherion", "research", "fd5", "results-fd5-1-r1"), PackagePath);
+        File.Copy(Path.Combine(RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_1_SCIENTIFIC_REPORT_R1.md"), ReportPath);
+        File.Copy(Path.Combine(RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_1_R1_REVIEW_ANCHOR.json"), AnchorPath);
+        AnchorSha256 = Hash(File.ReadAllBytes(AnchorPath));
     }
 
     public string CopyPackage(string label)
@@ -332,4 +422,15 @@ public sealed class PackageFixture : IDisposable
 
         throw new DirectoryNotFoundException("Could not locate repository root containing the frozen FD5.1 protocol.");
     }
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.GetFiles(source))
+        {
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+        }
+    }
+
+    private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 }
