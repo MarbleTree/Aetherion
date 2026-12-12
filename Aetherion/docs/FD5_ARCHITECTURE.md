@@ -1,6 +1,6 @@
 # Aetherion FD5.0 — Frequency Component Selection and Signal Reconstruction Architecture
 
-**Status: design proposal; architectural review pending.** FD5.0 is documentation-only. This draft is not frozen, authorizes no numerical execution, fixture generation, TensorSpace change, production/research implementation, forecasting, or real-market analysis. FD5.1–FD5.5 each require separate authorization.
+**Status: scientific architecture approved in principle; final protocol approval pending.** FD5.0 remains documentation-only. The reconciled protocol is not frozen and authorizes no numerical execution, fixture generation, TensorSpace change, production/research implementation, forecasting, or real-market analysis. FD5.1–FD5.5 each require separate authorization.
 
 ## Purpose and governing boundaries
 
@@ -102,21 +102,25 @@ The current TensorSpace `HarmonicRegressor` always includes an intercept and opt
 
 Require full column rank, finite fitted coefficients, positive degrees of freedom where residual diagnostics require them, and finite condition diagnostics. Do not form normal equations. Rank deficiency or ill-conditioning under the pinned TensorSpace policy produces an explicit failure/status; no frequency is silently removed and no regularization is introduced. Record solver/API version, singular values/rank/condition, parameter count, residual degrees of freedom, selected frequency source, and failure code. RM3 is harmonic regression, not an inverse DFT; it can differ from bin coefficient reconstruction even at identical nominal frequencies because of finite-window non-orthogonality and refitting.
 
-## FD5.0-R1 inventory and review refinements
+## FD5.0-R1/R2 inventory and review refinements
 
-The protocol's exact non-Cartesian inventory contains **126 unique analysis configurations** and **256 unique reconstruction-method outputs**: RT1=99, RT2=139, RT3=18; RT4 has 219 available comparisons, 24 incompatible-domain statuses, and 13 not-applicable tapered-domain statuses. Configuration counts do not count method branches; output counts do not duplicate reused configurations/outputs. The protocol matrix is authoritative for each G0–G9 method/target assignment and every non-emitted or not-applicable combination.
+The protocol's exact non-Cartesian inventory contains **122 unique analysis configurations**, **71 unique forward spectrum evaluations**, **122 unique selector results**, **262 unique reconstruction-method outputs** (RT1=99, RT2=139, RT3=24), and **262 derived RT4 comparisons** (225 available, 24 incompatible-domain, 13 not-applicable tapered-domain). Canonical IDs, reused selector keys, forward spectrum identity, method output identity and cohort memberships are distinct; see the exact G0–G9 enumeration in the protocol. Adding a reconstruction method never creates an analysis configuration.
 
 - **F1 — output inventory:** G3, G4 and G7 methods/targets are explicit; G2 includes full-spectrum RM1/RM2 inverse controls. RT1 is confined to `W`; no tapered output is labeled an original-domain reconstruction.
 - **F2 — matched A02 baseline:** G2 includes no-removal A02 plus matched mean-removal and linear-OLS controls, with identical support, selector and RM1/RM2/RM3 target branches. `D=0` RT3 is emitted for the baseline so all preprocessing states have compatible output targets.
 - **F3 — CS4 coverage:** Complete/partial/unavailable status and requested/exact/selected/unrepresented component records are required. The bounded controls include complete, partial and all-off-bin availability; off-bin values are never snapped.
 - **F4 — taper-guided refit:** Rectangular and periodic-Hann frequency discovery uses identical CS1 settings; all selected frequency lists are fit by RM3 against the same untapered residual, with direct-known references separate from discovery.
 - **F5 — selected-component smoothing:** A01/A09 compare Identity and trailing MA-2/3/5 using matched support, selector, detrending and taper policies; transformed-domain reconstruction is distinct from original-domain discrepancy and causal warm-up.
+- **F6 — canonical identity:** Independently enumerated all canonical keys and removed G6's four duplicate CS1 configurations already present in G5. The deduplicated count is 122; spectrum evaluations (71), selector results (122), outputs, derived RT4 records, and cohort relations have separate identities/counts.
+- **F7 — matched RT3 baselines:** Added RM2→RT3 and RM3→RT3 for no-removal C07/A09/A10 keys. They are distinct target outputs on `D=0` keys and align to G2's mean/linear outputs. Final output count is 262 with RT4 partition 225/24/13.
 
-These are resolved design refinements for review, not architectural approval or protocol freeze. The exact proposed thresholds, status rules and evidence schema are in `FD5_METRIC_CONTRACTS.md` and `FD5_EXPERIMENTAL_PROTOCOL_DRAFT.md`.
+Turning-point matching now prioritizes maximum valid cardinality, then minimum total displacement, then deterministic lexicographic ties, within one observation inclusive. These are resolved design refinements for review, not a frozen protocol or FD5.1 authorization. The exact thresholds, status rules and evidence schema are in `FD5_METRIC_CONTRACTS.md` and `FD5_EXPERIMENTAL_PROTOCOL_DRAFT.md`.
+
+The proposed FD5.1 freeze-candidate is limited to 18 G0 Identity/`D=0`/rectangular/CS0 canonical keys, 18 forward spectra, 18 selector results, and 36 RM1→RT1/RM2→RT2 method outputs; exact evidence files and mandatory mathematical checks are enumerated in `FD5_IMPLEMENTATION_PLAN.md`. It excludes all other groups, harmonic regression, preprocessing, selection comparisons and dynamic-fidelity analysis. This is not frozen and does not authorize execution.
 
 ## Proposed artifact and configuration schemas
 
-Propose manifest schema ID `aetherion.a2.fd5.reconstruction-study.v1`, version `1`, candidate manifest path `Aetherion/research/fd5/results-r1/analysis_manifest.v1.json`, and report copy `Aetherion/docs/evidence/FD5/FD5_SCIENTIFIC_REPORT_R1.md`. The artifact set is `study_configurations.csv.gz` (126 rows), `representation_samples.csv.gz`, `spectral_coefficients.csv.gz`, `selection_components.csv.gz`, `reconstruction_samples.csv.gz`, `metric_results.csv.gz`, `fit_diagnostics.csv.gz`, `fixture_provenance.csv.gz`, `numeric_validation.csv.gz`, plus manifest-bound deterministic SVGs. Variable table counts are derived from exact keyed inventories and pinned by the manifest. Names, schema identity and all evidence contracts remain proposed, not frozen or implemented.
+Propose manifest schema ID `aetherion.a2.fd5.reconstruction-study.v1`, version `1`, candidate manifest path `Aetherion/research/fd5/results-r1/analysis_manifest.v1.json`, and report copy `Aetherion/docs/evidence/FD5/FD5_SCIENTIFIC_REPORT_R1.md`. The artifact set is `study_configurations.csv.gz` (122 rows), `representation_samples.csv.gz`, `spectral_coefficients.csv.gz`, `selection_components.csv.gz`, `reconstruction_samples.csv.gz`, `metric_results.csv.gz`, `fit_diagnostics.csv.gz`, `fixture_provenance.csv.gz`, `numeric_validation.csv.gz`, plus manifest-bound deterministic SVGs. Variable table counts are derived from exact keyed inventories and pinned by the manifest. Names, schema identity and all evidence contracts remain proposed, not frozen or implemented.
 
 These are logical schema proposals, not implemented serialization contracts. The exact proposed artifact filenames and row-count expectations are stated above and in the protocol; version and freeze only after review.
 
