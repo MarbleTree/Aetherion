@@ -110,6 +110,15 @@ class FD3VerifierNegativeTests(unittest.TestCase):
 		shutil.copytree(source or self.package, copied)
 		return temporary, copied
 
+	def strict_base_package(self) -> tuple[tempfile.TemporaryDirectory, Path]:
+		temporary = tempfile.TemporaryDirectory(prefix="fd3-strict-base-")
+		package = Path(temporary.name) / "package"
+		shutil.copytree(analysis.OUTPUT_DIR, package)
+		shutil.copyfile(analysis.CORRECTED_OUTPUT_DIR / "peak_metrics.csv.gz", package / "peak_metrics.csv.gz")
+		rows = analysis.read_gzip_rows(package / "peak_metrics.csv.gz")[1]
+		rebind_table_artifact(package, "analysis_manifest.v1.json", "peak_metrics.csv.gz", rows)
+		return temporary, package
+
 	def test_verifier_rejects_an_extra_artifact(self) -> None:
 		temporary, package = self.copied_package()
 		self.addCleanup(temporary.cleanup)
@@ -133,50 +142,50 @@ class FD3VerifierNegativeTests(unittest.TestCase):
 			analysis.verify_package(package, analysis.REPORT_COPY)
 
 	def test_digest_rebound_incorrect_component_measurement_is_rejected(self) -> None:
-		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+		temporary, package = self.strict_base_package()
 		self.addCleanup(temporary.cleanup)
 		rows = analysis.read_gzip_rows(package / "component_metrics.csv.gz")[1]
 		rows[0]["dominantAmplitude"] = format(float(rows[0]["dominantAmplitude"]) + 0.25, ".17g")
-		rebind_table_artifact(package, "analysis_manifest.v2.json", "component_metrics.csv.gz", rows)
+		rebind_table_artifact(package, "analysis_manifest.v1.json", "component_metrics.csv.gz", rows)
 		with self.assertRaisesRegex(ValueError, "descriptive measurement mismatch"):
-			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+			analysis.verify_package(package, analysis.REPORT_COPY)
 
 	def test_digest_rebound_incorrect_resolution_classification_is_rejected(self) -> None:
-		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+		temporary, package = self.strict_base_package()
 		self.addCleanup(temporary.cleanup)
 		rows = analysis.read_gzip_rows(package / "peak_metrics.csv.gz")[1]
 		row = next(row for row in rows if row["seriesId"].startswith("WP1-") and row["resolvedPair"] == "true")
 		row["resolvedPair"] = "false"
-		rebind_table_artifact(package, "analysis_manifest.v2.json", "peak_metrics.csv.gz", rows)
-		with self.assertRaisesRegex(ValueError, "pair peak metrics"):
-			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+		rebind_table_artifact(package, "analysis_manifest.v1.json", "peak_metrics.csv.gz", rows)
+		with self.assertRaisesRegex(ValueError, "descriptive classification mismatch"):
+			analysis.verify_package(package, analysis.REPORT_COPY)
 
 	def test_digest_rebound_malformed_numeric_cell_is_rejected(self) -> None:
-		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+		temporary, package = self.strict_base_package()
 		self.addCleanup(temporary.cleanup)
 		rows = analysis.read_gzip_rows(package / "component_metrics.csv.gz")[1]
 		rows[0]["dominantAmplitude"] = "not-a-number"
-		rebind_table_artifact(package, "analysis_manifest.v2.json", "component_metrics.csv.gz", rows)
+		rebind_table_artifact(package, "analysis_manifest.v1.json", "component_metrics.csv.gz", rows)
 		with self.assertRaisesRegex(ValueError, "malformed numeric field"):
-			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+			analysis.verify_package(package, analysis.REPORT_COPY)
 
 	def test_digest_rebound_nonfinite_numeric_cell_is_rejected(self) -> None:
-		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+		temporary, package = self.strict_base_package()
 		self.addCleanup(temporary.cleanup)
 		rows = analysis.read_gzip_rows(package / "spectra.csv.gz")[1]
 		rows[0]["oneSidedAmplitude"] = "nan"
-		rebind_table_artifact(package, "analysis_manifest.v2.json", "spectra.csv.gz", rows)
+		rebind_table_artifact(package, "analysis_manifest.v1.json", "spectra.csv.gz", rows)
 		with self.assertRaisesRegex(ValueError, "non-finite numeric field"):
-			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+			analysis.verify_package(package, analysis.REPORT_COPY)
 
 	def test_digest_rebound_missing_field_is_rejected(self) -> None:
-		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+		temporary, package = self.strict_base_package()
 		self.addCleanup(temporary.cleanup)
 		rows = analysis.read_gzip_rows(package / "component_metrics.csv.gz")[1]
 		header = tuple(field for field in analysis.TABLE_HEADERS["component_metrics.csv.gz"] if field != "phaseRadians")
-		rebind_table_artifact(package, "analysis_manifest.v2.json", "component_metrics.csv.gz", rows, header)
+		rebind_table_artifact(package, "analysis_manifest.v1.json", "component_metrics.csv.gz", rows, header)
 		with self.assertRaisesRegex(ValueError, "malformed table artifact record"):
-			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+			analysis.verify_package(package, analysis.REPORT_COPY)
 
 	def test_verifier_rejects_duplicate_chart_records_after_identity_rebind(self) -> None:
 		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
@@ -209,32 +218,32 @@ class FD3VerifierNegativeTests(unittest.TestCase):
 	def test_digest_rebound_incorrect_phase_energy_and_acceptance_status_are_rejected(self) -> None:
 		for field in ("phaseRadians", "dcEnergy", "oscillatoryEnergy"):
 			with self.subTest(field=field):
-				temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+				temporary, package = self.strict_base_package()
 				self.addCleanup(temporary.cleanup)
 				rows = analysis.read_gzip_rows(package / "component_metrics.csv.gz")[1]
 				row = next(row for row in rows if row[field] != analysis.NULL)
 				row[field] = format(float(row[field]) + 0.125, ".17g")
-				rebind_table_artifact(package, "analysis_manifest.v2.json", "component_metrics.csv.gz", rows)
+				rebind_table_artifact(package, "analysis_manifest.v1.json", "component_metrics.csv.gz", rows)
 				with self.assertRaisesRegex(ValueError, "descriptive measurement mismatch"):
-					analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
-		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+					analysis.verify_package(package, analysis.REPORT_COPY)
+		temporary, package = self.strict_base_package()
 		self.addCleanup(temporary.cleanup)
 		rows = analysis.read_gzip_rows(package / "numeric_validation.csv.gz")[1]
 		rows[0]["passed"] = "false" if rows[0]["passed"] == "true" else "true"
-		rebind_table_artifact(package, "analysis_manifest.v2.json", "numeric_validation.csv.gz", rows)
+		rebind_table_artifact(package, "analysis_manifest.v1.json", "numeric_validation.csv.gz", rows)
 		with self.assertRaisesRegex(ValueError, "status fails independent recomputation"):
-			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+			analysis.verify_package(package, analysis.REPORT_COPY)
 
 	def test_digest_rebound_raw_and_corrected_amplitudes_are_rejected(self) -> None:
 		for field in ("tensorEstimatorAmplitude", "oneSidedAmplitude"):
 			with self.subTest(field=field):
-				temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+				temporary, package = self.strict_base_package()
 				self.addCleanup(temporary.cleanup)
 				rows = analysis.read_gzip_rows(package / "spectra.csv.gz")[1]
 				rows[1][field] = format(float(rows[1][field]) + 0.125, ".17g")
-				rebind_table_artifact(package, "analysis_manifest.v2.json", "spectra.csv.gz", rows)
+				rebind_table_artifact(package, "analysis_manifest.v1.json", "spectra.csv.gz", rows)
 				with self.assertRaisesRegex(ValueError, "amplitude mismatch"):
-					analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+					analysis.verify_package(package, analysis.REPORT_COPY)
 
 
 class FD3CorrectionPackageTests(unittest.TestCase):
@@ -298,6 +307,20 @@ class FD3CorrectionPackageTests(unittest.TestCase):
 		manifest["identityMaterial"] = material
 		manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
 		with self.assertRaisesRegex(ValueError, "endpoint disturbance contribution mismatch"):
+			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
+
+	def test_corrected_verifier_rejects_duplicate_table_artifact_records(self) -> None:
+		temporary, package = self.copied_package(analysis.CORRECTED_OUTPUT_DIR)
+		self.addCleanup(temporary.cleanup)
+		manifest_path = package / "analysis_manifest.v2.json"
+		manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+		material = manifest["identityMaterial"]
+		material["tables"][1] = material["tables"][0]
+		manifest["tables"] = material["tables"]
+		manifest["analysisIdentity"] = f"{analysis.CORRECTED_IDENTITY_SCHEMA}:{analysis.sha256(analysis.canonical_json(material))}"
+		manifest["identityMaterial"] = material
+		manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+		with self.assertRaisesRegex(ValueError, "table artifact inventory"):
 			analysis.verify_corrected_package(package, analysis.CORRECTED_REPORT_COPY)
 
 
