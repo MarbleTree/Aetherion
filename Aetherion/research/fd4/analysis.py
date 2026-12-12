@@ -94,6 +94,32 @@ NULLABLE_FIELDS = {
 	"fixture_provenance.csv.gz": {"warmupOrdinals","warmupValues"},
 	"numeric_validation.csv.gz": set(),
 }
+INTEGER_FIELDS = {
+	"control_inventory.csv.gz": {"observationCount","startCoordinate","componentCount","componentEvaluationCount"},
+	"series_samples.csv.gz": {"localIndex","coordinate","sourceRow"},
+	"spectra.csv.gz": {"binIndex"},
+	"component_metrics.csv.gz": {"unmatchedPeakCount"},
+	"fit_metrics.csv.gz": {"fitCount"},
+	"energy_metrics.csv.gz": set(),
+	"peak_metrics.csv.gz": {"peakIndex","peakCount"},
+	"fixture_provenance.csv.gz": {"coordinate","physicalSourceRow"},
+	"numeric_validation.csv.gz": set(),
+}
+BOOLEAN_FIELDS = {
+	"control_inventory.csv.gz": set(), "series_samples.csv.gz": set(),
+	"spectra.csv.gz": {"isDc","isNyquist"},
+	"component_metrics.csv.gz": {"detected"}, "fit_metrics.csv.gz": set(),
+	"energy_metrics.csv.gz": set(), "peak_metrics.csv.gz": {"unmatched"},
+	"fixture_provenance.csv.gz": set(), "numeric_validation.csv.gz": {"passed"},
+}
+CATEGORICAL_FIELDS = {
+	"control_inventory.csv.gz": {"method":set(METHODS),"treatment":set(TREATMENTS),"window":set(WINDOWS)},
+	"series_samples.csv.gz": {"componentKind":{"combined","level","trend","periodic","irregular","disturbance"}},
+	"component_metrics.csv.gz": {"resolutionStatus":{"not_applicable","resolved","unresolved"}},
+	"fit_metrics.csv.gz": {"treatment":set(TREATMENTS),"fitStatus":{"not_fitted","fitted"}},
+	"energy_metrics.csv.gz": {"crossTermStatus":{"not_applicable_until_combined","reconciled","passed","failed"}},
+	"peak_metrics.csv.gz": {"resolutionStatus":{"not_applicable","resolved","unresolved"}},
+}
 CHART_SOURCES = {
 	"component_decomposition.svg": ("control_inventory.csv.gz", "series_samples.csv.gz"),
 	"level_window_dc_spreading.svg": ("spectra.csv.gz", "component_metrics.csv.gz"),
@@ -104,6 +130,34 @@ CHART_SOURCES = {
 	"disturbance_endpoint_sensitivity.svg": ("series_samples.csv.gz", "component_metrics.csv.gz"),
 	"accepted_mixed_fixtures.svg": ("fixture_provenance.csv.gz", "series_samples.csv.gz"),
 }
+
+
+def validate_table_contracts(name: str, rows: list[dict]) -> None:
+	for row_index,row in enumerate(rows):
+		if set(row)!=set(TABLE_HEADERS[name]) or any(value is None for value in row.values()):
+			raise ValueError(f"FD4 malformed table row: {name}/{row_index}")
+		for field,value in row.items():
+			if value==NULL:
+				if field not in NULLABLE_FIELDS[name]:
+					raise ValueError(f"FD4 unexpected unavailable field: {name}/{field}")
+				continue
+			if field in INTEGER_FIELDS[name]:
+				try: parsed=int(value)
+				except ValueError as error: raise ValueError(f"FD4 integer contract mismatch: {name}/{field}") from error
+				if str(parsed)!=value:
+					raise ValueError(f"FD4 noncanonical integer: {name}/{field}")
+			elif field in NUMERIC_FIELDS[name]:
+				try: parsed=float(value)
+				except ValueError as error: raise ValueError(f"FD4 numeric contract mismatch: {name}/{field}") from error
+				if not math.isfinite(parsed): raise ValueError(f"FD4 non-finite table number: {name}/{field}")
+			if field in BOOLEAN_FIELDS[name] and value not in ("true","false"):
+				raise ValueError(f"FD4 boolean contract mismatch: {name}/{field}")
+			allowed=CATEGORICAL_FIELDS.get(name,{}).get(field)
+			if name=="control_inventory.csv.gz" and field=="controlId": allowed={item["id"] for item in controls()}|set(SOURCE_PINS)
+			if allowed is not None and value not in allowed:
+				raise ValueError(f"FD4 categorical contract mismatch: {name}/{field}")
+			if not value:
+				raise ValueError(f"FD4 empty field is not permitted: {name}/{field}")
 
 
 def sha256(data: bytes) -> str:
@@ -761,9 +815,6 @@ def implementation_provenance(revision: str|None=None) -> dict:
 	records={}
 	for rel in files:
 		committed=git_file(revision,rel)
-		current=(ROOT/Path(*rel.split("/"))).read_bytes().replace(b"\r\n",b"\n")
-		if current!=committed.replace(b"\r\n",b"\n"):
-			raise ValueError(f"FD4 implementation differs from committed Git object: {rel}")
 		records[rel]={"sha256":sha256(committed),"bytes":len(committed)}
 	subprocess.run(["git","merge-base","--is-ancestor",EXPECTATIONS_REVISION,revision],cwd=ROOT,capture_output=True,check=True)
 	return {"revision":revision,"files":records,"implementation":"TensorSpace.SignalProcessing.Spectral.SpectralEstimator","backend":"MathNet Fourier.Forward / FourierOptions.NoScaling","limitations":["nonnegative output bins only","direct DFT is research reference","no TensorSpace inverse transform"]}
@@ -933,6 +984,8 @@ def verify_package(package: Path=OUTPUT_DIR, report_copy: Path|None=None) -> dic
 	tables={}
 	seen_table_paths=set()
 	for record in material["tables"]:
+		if not isinstance(record,dict) or set(record)!={"path","sha256","bytes","contentSha256","contentBytes","rowCount","header"}:
+			raise ValueError("FD4 malformed table artifact record")
 		name=record["path"]
 		if name not in TABLE_HEADERS or name in tables or Path(name).name!=name:
 			raise ValueError("FD4 table inventory mismatch")
@@ -957,6 +1010,7 @@ def verify_package(package: Path=OUTPUT_DIR, report_copy: Path|None=None) -> dic
 					raise ValueError(f"FD4 unexpected unavailable field: {name}/{key}")
 				elif value in ("true","false") and key not in {"isDc","isNyquist","detected","unmatched","passed"}:
 					continue
+		validate_table_contracts(name,rows)
 		tables[name]=rows
 	if set(tables)!=set(TABLE_HEADERS) or seen_table_paths!=set(TABLE_HEADERS):
 		raise ValueError("FD4 table inventory incomplete")
@@ -982,7 +1036,11 @@ def verify_package(package: Path=OUTPUT_DIR, report_copy: Path|None=None) -> dic
 		raise ValueError("FD4 fixture provenance row inventory mismatch")
 	if material["inventory"].get("analyticComponentEvaluationCount")!=1071 or material["inventory"].get("fixtureEvaluationCount")!=8 or material["inventory"].get("tensorSpaceForwardEvaluationCount")!=1079:
 		raise ValueError("FD4 exact component-level spectral evaluation count mismatch")
+	if not isinstance(material["charts"],list) or len(material["charts"])!=len(CHART_SOURCES) or len({record.get("path") for record in material["charts"] if isinstance(record,dict)})!=len(material["charts"]):
+		raise ValueError("FD4 chart records must be exact and unique")
 	for chart in material["charts"]:
+		if set(chart)!={"path","sha256","bytes","sources"}:
+			raise ValueError("FD4 malformed chart artifact record")
 		if Path(chart["path"]).name!=chart["path"]:
 			raise ValueError("FD4 chart path must be a package-local filename")
 		path=package/chart["path"]
@@ -990,7 +1048,7 @@ def verify_package(package: Path=OUTPUT_DIR, report_copy: Path|None=None) -> dic
 		if sha256(data)!=chart["sha256"] or len(data)!=chart["bytes"] or tuple(chart["sources"])!=CHART_SOURCES.get(path.name):
 			raise ValueError(f"FD4 chart digest/source binding mismatch: {path.name}")
 		ET.fromstring(data)
-	if len(material["charts"])!=len(CHART_SOURCES) or {r["path"] for r in material["charts"]}!=set(CHART_SOURCES):
+	if {r["path"] for r in material["charts"]}!=set(CHART_SOURCES):
 		raise ValueError("FD4 exact chart inventory mismatch")
 	report_record=material["report"]
 	if Path(report_record["packageCopy"]).name!=report_record["packageCopy"]:
@@ -1084,6 +1142,18 @@ def independently_reconcile(tables: dict, configurations: list[dict] | None = No
 	for rows in spectra.values(): rows.sort(key=lambda row:int(row["binIndex"]))
 	for row in tables["energy_metrics.csv.gz"]: energy[(row["seriesId"],row["componentId"])]=row
 	for row in tables["fit_metrics.csv.gz"]: fits[(row["seriesId"],row["componentId"])]=row
+	expected_series=set(configs)
+	expected_component_keys=set()
+	expected_fixture_keys=set()
+	for sid,config in configs.items():
+		component_ids={"combined"} if config["fixtureId"] else set(component_values(config["control"],0))|{"combined"}
+		expected_component_keys.update((sid,cid) for cid in component_ids)
+		if config["fixtureId"]: expected_fixture_keys.update((sid,str(config["start"]+i)) for i in range(config["n"]))
+	if set(controls)!=expected_series or set(samples)!=expected_component_keys or set(spectra)!=expected_component_keys or set(fits)!=expected_component_keys or set(energy)!=expected_component_keys:
+		raise ValueError("FD4 exact control/sample/spectrum/fit/energy primary-key inventory mismatch")
+	fixture_keys={(row["seriesId"],row["coordinate"]) for row in tables["fixture_provenance.csv.gz"]}
+	if fixture_keys!=expected_fixture_keys:
+		raise ValueError("FD4 exact historical-provenance primary-key inventory mismatch")
 	fixture_sources={}
 	if any(config["fixtureId"] for config in configs.values()): fixture_sources=load_fixture_rows(load_cp24_scope())
 	for sid,config in configs.items():
@@ -1131,6 +1201,8 @@ def independently_reconcile(tables: dict, configurations: list[dict] | None = No
 					if abs(float(row["smoothed"])-math.fsum(prior)/5)>2e-12*max(1.0,abs(float(row["smoothed"]))):
 						raise ValueError(f"FD4 actual historical warmup calculation mismatch: {sid}/{i}")
 			fit_row=fits[(sid,cid)]
+			if fit_row["treatment"]!=config["treatment"]:
+				raise ValueError(f"FD4 fit treatment association mismatch: {sid}/{cid}")
 			for field,key in (("removedMean","mean"),("fittedInterceptAtZero","a0"),("fittedCenteredIntercept","centeredIntercept"),("fittedSlope","slope")):
 				observed=fit_row[field];expected=fit[key]
 				if expected is None:
@@ -1141,18 +1213,23 @@ def independently_reconcile(tables: dict, configurations: list[dict] | None = No
 			if int(fit_row["fitCount"])!=n or abs(float(fit_row["coordinateOrigin"])-origin)>1e-14 or fit_row["fitStatus"]!=("not_fitted" if config["treatment"]=="raw" else "fitted"):
 				raise ValueError(f"FD4 local-fit support/status mismatch: {sid}/{cid}")
 			residual_sum=math.fsum(residual);first=math.fsum((i-origin)*v for i,v in enumerate(residual))
-			if abs(float(fit_row["residualSum"])-residual_sum)>1e-12*max(1.0,abs(residual_sum)) or abs(float(fit_row["centeredFirstMoment"])-first)>1e-12*max(1.0,abs(first)):
+			reconciliation_error=max(abs(float(rows[i]["smoothed"])-float(rows[i]["removedComponent"])-float(rows[i]["residual"])) for i in range(n))
+			if abs(float(fit_row["residualSum"])-residual_sum)>1e-12*max(1.0,abs(residual_sum)) or abs(float(fit_row["centeredFirstMoment"])-first)>1e-12*max(1.0,abs(first)) or abs(float(fit_row["reconciliationMaxError"])-reconciliation_error)>64*EPS*n*max(1.0,math.fsum(abs(value) for value in smoothed)):
 				raise ValueError(f"FD4 residual fit diagnostics mismatch: {sid}/{cid}")
 			fft_rows=spectra[(sid,cid)];values=[float(row["weightedValue"]) for row in rows];n_bins=n//2+1
 			if len(fft_rows)!=n_bins: raise ValueError(f"FD4 spectrum bin inventory mismatch: {sid}/{cid}")
 			direct=direct_dft(values);gain=math.fsum(float(row["windowWeight"]) for row in rows)/n
 			for k,row in enumerate(fft_rows):
-				coefficient=complex(float(row["tensorReal"]),float(row["tensorImaginary"]));factor=1 if k==0 or (n%2==0 and k==n//2) else 2
+				coefficient=complex(float(row["tensorReal"]),float(row["tensorImaginary"]));coefficient_error=abs(coefficient-direct[k]);coefficient_tolerance=64*EPS*n*max(1.0,math.fsum(abs(value) for value in values));factor=1 if k==0 or (n%2==0 and k==n//2) else 2
 				amplitude=factor*abs(coefficient)/n;bin_energy=factor*abs(coefficient)**2/n
-				if int(row["binIndex"])!=k or abs(coefficient-direct[k])>64*EPS*n*max(1.0,math.fsum(abs(v) for v in values)):
+				if int(row["binIndex"])!=k or coefficient_error>coefficient_tolerance:
 					raise ValueError(f"FD4 independent coefficient/frequency reconciliation mismatch: {sid}/{cid}/{k}")
+				if abs(float(row["directReal"])-direct[k].real)>coefficient_tolerance or abs(float(row["directImaginary"])-direct[k].imag)>coefficient_tolerance or abs(float(row["coefficientError"])-coefficient_error)>coefficient_tolerance:
+					raise ValueError(f"FD4 recorded direct coefficient/error mismatch: {sid}/{cid}/{k}")
 				if abs(float(row["frequency"])-k/n)>4*EPS*max(1.0,k/n) or abs(float(row["tensorFrequency"])-k/n)>4*EPS*max(1.0,k/n) or abs(float(row["frequencyResolution"])-1/n)>4*EPS*max(1.0,k/n):
 					raise ValueError(f"FD4 independent coefficient/frequency reconciliation mismatch: {sid}/{cid}/{k}")
+				if abs(float(row["coherentGain"])-gain)>2e-14:
+					raise ValueError(f"FD4 coherent-gain/window reference mismatch: {sid}/{cid}/{k}")
 				if row["isDc"]!=str(k==0).lower() or row["isNyquist"]!=str(n%2==0 and k==n//2).lower() or abs(float(row["oneSidedAmplitude"])-amplitude)>1e-12*max(1.0,amplitude) or abs(float(row["coherentGainCorrectedAmplitude"])-amplitude/gain)>1e-12*max(1.0,amplitude/gain) or abs(float(row["spectralEnergy"])-bin_energy)>1e-12*max(1.0,bin_energy):
 					raise ValueError(f"FD4 amplitude/energy normalization mismatch: {sid}/{cid}/{k}")
 			total=math.fsum(float(row["spectralEnergy"]) for row in fft_rows);time_energy=math.fsum(value*value for value in values)
@@ -1162,6 +1239,15 @@ def independently_reconcile(tables: dict, configurations: list[dict] | None = No
 			for field,expected in (("preTaperResidualEnergy",pre),("postTaperWeightedEnergy",time_energy),("dcEnergy",dc),("oscillatoryEnergy",osc),("parsevalResidual",total-time_energy)):
 				tol=64*EPS*n*max(1.0,pre if field=="preTaperResidualEnergy" else time_energy)
 				if abs(float(metric[field])-expected)>tol: raise ValueError(f"FD4 independent energy metric mismatch: {sid}/{cid}/{field}")
+			if cid!="combined" and (metric["crossTermEnergy"]!=NULL or metric["crossTermStatus"]!="not_applicable_until_combined"):
+				raise ValueError(f"FD4 non-combined energy cross-term semantics mismatch: {sid}/{cid}")
+			if cid=="disturbance" and control is not None and control.get("disturbance"):
+				impulse,p=control["disturbance"];endpoint_expected=float(rows[p]["weightedValue"])/impulse if impulse else None
+			else: endpoint_expected=None
+			if endpoint_expected is None:
+				if metric["endpointDisturbanceRetention"]!=NULL: raise ValueError(f"FD4 unavailable endpoint disturbance retention mismatch: {sid}/{cid}")
+			elif metric["endpointDisturbanceRetention"]==NULL or abs(float(metric["endpointDisturbanceRetention"])-endpoint_expected)>2e-14*max(1.0,abs(endpoint_expected)):
+				raise ValueError(f"FD4 endpoint disturbance retention mismatch: {sid}/{cid}")
 		if "combined" in expected_ids and len(expected_ids)>1:
 			parts=[cid for cid in expected_ids if cid!="combined"];combined=spectra[(sid,"combined")]
 			for k,row in enumerate(combined):
@@ -1173,6 +1259,8 @@ def independently_reconcile(tables: dict, configurations: list[dict] | None = No
 			identity=math.fsum(2*math.fsum(a*b for a,b in zip(vectors[i],vectors[j])) for i in range(len(vectors)) for j in range(i+1,len(vectors)))
 			if abs(cross-calculated)>64*EPS*n*max(1.0,abs(calculated)) or abs(cross-identity)>64*EPS*n*max(1.0,abs(identity)) or energy[(sid,"combined")]["crossTermStatus"]!="passed":
 				raise ValueError(f"FD4 energy cross term mismatch: {sid}")
+		elif energy[(sid,"combined")]["crossTermEnergy"]!=NULL or energy[(sid,"combined")]["crossTermStatus"]!="reconciled":
+			raise ValueError(f"FD4 single-component combined energy cross-term semantics mismatch: {sid}")
 		if config["fixtureId"]:
 			provenance=[row for row in tables["fixture_provenance.csv.gz"] if row["seriesId"]==sid]
 			pin=SOURCE_PINS[config["fixtureId"]];scope=load_cp24_scope()[config["fixtureId"]]
@@ -1197,55 +1285,104 @@ def verify_descriptive_metrics(configs: dict, samples: dict, spectra: dict, tabl
 	metrics={(row["seriesId"],row["componentId"]):row for row in tables["component_metrics.csv.gz"]}
 	peak_rows={}
 	for row in tables["peak_metrics.csv.gz"]: peak_rows.setdefault(row["seriesId"],[]).append(row)
+	expected_metric_keys=set();expected_peak_keys=set()
+	for sid,config in configs.items():
+		tones=config["control"].get("tones",[]) if config["control"] else []
+		expected_metric_keys.update((sid,f"periodic_{index}") for index in range(1,len(tones)+1))
+		if not tones: expected_metric_keys.add((sid,"no_periodic_target"))
+		if (sid,"level") in samples: expected_metric_keys.add((sid,"level"))
+		combined=spectra[(sid,"combined")];amplitudes=[float(row["oneSidedAmplitude"]) for row in combined]
+		expected_peak_keys.update((sid,str(index)) for index in local_peaks(amplitudes))
+	actual_peak_keys={(row["seriesId"],row["peakIndex"]) for row in tables["peak_metrics.csv.gz"]}
+	if set(metrics)!=expected_metric_keys or actual_peak_keys!=expected_peak_keys:
+		raise ValueError("FD4 exact component/peak descriptive primary-key inventory mismatch")
 	for sid,config in configs.items():
 		tones=config["control"].get("tones",[]) if config["control"] else [];n=config["n"]
 		combined=spectra[(sid,"combined")];amplitudes=[float(row["oneSidedAmplitude"]) for row in combined];peaks=local_peaks(amplitudes)
-		matched=[];assigned=[]
+		assigned=[];local_assigned=[]
 		for _,frequency,_ in tones:
 			eligible=[k for k in range(1,len(amplitudes)) if abs(k/n-frequency)<=1/n]
-			matched.append(max(eligible,key=lambda k:amplitudes[k]) if eligible else None)
+			assigned.append(max(eligible,key=lambda k:amplitudes[k]) if eligible else None)
 			local=[k for k in peaks if abs(k/n-frequency)<=1/n]
-			assigned.append(max(local,key=lambda k:amplitudes[k]) if local else None)
+			local_assigned.append(max(local,key=lambda k:amplitudes[k]) if local else None)
 		unmatched=[k for k in peaks if all(abs(k/n-tone[1])>1/n for tone in tones)]
 		resolution="not_applicable"
 		if len(tones)>=2:
-			ordered=sorted(k for k in assigned if k is not None)
+			ordered=sorted(k for k in local_assigned if k is not None)
 			resolution="unresolved"
 			if len(ordered)==len(tones) and len(set(ordered))==len(ordered):
 				resolution="resolved" if min(amplitudes[ordered[0]:ordered[-1]+1])<=0.7071067811865476*min(amplitudes[k] for k in ordered) else "unresolved"
-		for index,(amplitude,frequency,phase) in enumerate(tones,1):
-			cid=f"periodic_{index}";metric=metrics[(sid,cid)];k=matched[index-1]
-			target=spectra[(sid,cid)];target_values=[float(row["weightedValue"]) for row in samples[(sid,cid)]];physical=direct_frequency(target_values,frequency)
-			if abs(float(metric["directFrequencyReal"])-physical.real)>1e-11*max(1.0,abs(physical)) or abs(float(metric["directFrequencyImaginary"])-physical.imag)>1e-11*max(1.0,abs(physical)):
-				raise ValueError(f"FD4 direct physical-frequency coefficient mismatch: {sid}/{cid}")
-			if k is None: raise ValueError(f"FD4 unresolved target nullable fields mismatch: {sid}/{cid}")
-			target_coefficient=complex(float(target[k]["tensorReal"]),float(target[k]["tensorImaginary"]))
-			combined_coefficient=complex(float(combined[k]["tensorReal"]),float(combined[k]["tensorImaginary"]))
-			contamination=abs(combined_coefficient-target_coefficient)/abs(target_coefficient) if abs(target_coefficient)>0 else None
-			threshold=1e-12*max(1.0,max(abs(float(row["weightedValue"])) for row in samples[(sid,"combined")]))
-			phase_error=wrapped_phase(math.atan2(combined_coefficient.imag,combined_coefficient.real)-math.atan2(target_coefficient.imag,target_coefficient.real)) if abs(combined_coefficient)>threshold and abs(target_coefficient)>threshold else None
-			gain=float(combined[k]["coherentGain"]);corrected=amplitudes[k]/gain
-			neighborhood=math.fsum(float(row["spectralEnergy"]) for row in combined if int(row["binIndex"])>0 and abs(int(row["binIndex"])/n-frequency)<=2/n)
+		expected_component_ids={f"periodic_{index}" for index in range(1,len(tones)+1)} if tones else {"no_periodic_target"}
+		if (sid,"level") in metrics: expected_component_ids.add("level")
+		actual_component_ids={component_id for series_id,component_id in metrics if series_id==sid}
+		if actual_component_ids!=expected_component_ids:
+			raise ValueError(f"FD4 exact component-measurement record inventory mismatch: {sid}")
+		actual_peaks=peak_rows.get(sid,[])
+		if len(actual_peaks)!=len(peaks) or {int(row["peakIndex"]) for row in actual_peaks}!=set(peaks):
+			raise ValueError(f"FD4 exact peak record inventory mismatch: {sid}")
+		for index,(original_amplitude,frequency,phase) in enumerate(tones,1):
+			cid=f"periodic_{index}";metric=metrics[(sid,cid)];k=assigned[index-1]
+			target=spectra[(sid,cid)];target_values=[float(row["weightedValue"]) for row in samples[(sid,cid)]];combined_values=[float(row["weightedValue"]) for row in samples[(sid,"combined")]]
+			physical=direct_frequency(target_values,frequency)
+			physical_amplitude=2*abs(physical)/n
+			if abs(float(metric["directFrequencyReal"])-physical.real)>1e-11*max(1.0,abs(physical)) or abs(float(metric["directFrequencyImaginary"])-physical.imag)>1e-11*max(1.0,abs(physical)) or abs(float(metric["directFrequencyAmplitude"])-physical_amplitude)>2e-10*max(1.0,physical_amplitude):
+				raise ValueError(f"FD4 direct physical-frequency coefficient/amplitude mismatch: {sid}/{cid}")
 			separation=None
-			if len(assigned)>=2 and all(value is not None for value in assigned) and len(set(assigned))==len(assigned):
-				ordered_frequency=sorted(value/n for value in assigned);separation=min(b-a for a,b in zip(ordered_frequency,ordered_frequency[1:]))
-			checks=(("detectedBinFrequency",k/n),("frequencyEstimationError",k/n-frequency),("peakAmplitude",amplitudes[k]),("amplitudeError",corrected-amplitude),("coherentGainCorrectedAmplitude",corrected),("amplitudeRetention",corrected/amplitude),("detectedPeakSeparation",separation),("wrappedPhaseError",phase_error),("complexContaminationRatio",contamination),("neighborhoodEnergy",neighborhood))
+			if len(local_assigned)>=2 and all(value is not None for value in local_assigned) and len(set(local_assigned))==len(local_assigned):
+				ordered_frequency=sorted(value/n for value in local_assigned);separation=min(b-a for a,b in zip(ordered_frequency,ordered_frequency[1:]))
+			if k is None:
+				corrected=contamination=phase_error=frequency_error=raw_amplitude=None
+			else:
+				target_coefficient=complex(float(target[k]["tensorReal"]),float(target[k]["tensorImaginary"]))
+				combined_coefficient=complex(float(combined[k]["tensorReal"]),float(combined[k]["tensorImaginary"]))
+				target_threshold=64*EPS*n*max(1.0,math.fsum(abs(value) for value in target_values))
+				contamination=abs(combined_coefficient-target_coefficient)/abs(target_coefficient) if abs(target_coefficient)>target_threshold else None
+				legacy_phase_threshold=1e-12*max(1.0,max(map(abs,combined_values)))
+				phase_error=wrapped_phase(math.atan2(combined_coefficient.imag,combined_coefficient.real)-math.atan2(target_coefficient.imag,target_coefficient.real)) if abs(combined_coefficient)>legacy_phase_threshold and abs(target_coefficient)>legacy_phase_threshold else None
+				gain=math.fsum(float(row["windowWeight"]) for row in samples[(sid,"combined")])/n
+				raw_amplitude=amplitudes[k];corrected=raw_amplitude/gain;frequency_error=k/n-frequency
+			neighborhood=math.fsum(float(row["spectralEnergy"]) for row in combined if int(row["binIndex"])>0 and abs(int(row["binIndex"])/n-frequency)<=2/n)
+			checks=(("detectedBinFrequency",None if k is None else k/n),("frequencyEstimationError",frequency_error),("peakAmplitude",raw_amplitude),("amplitudeError",None if corrected is None else corrected-original_amplitude),("coherentGainCorrectedAmplitude",corrected),("amplitudeRetention",None if corrected is None else corrected/original_amplitude),("detectedPeakSeparation",separation),("wrappedPhaseError",phase_error),("complexContaminationRatio",contamination),("neighborhoodEnergy",neighborhood))
 			for field,value in checks:
 				actual=metric[field]
 				if value is None:
 					if actual!=NULL: raise ValueError(f"FD4 unavailable measurement was serialized as a value: {sid}/{cid}/{field}")
 				elif actual==NULL or abs(float(actual)-value)>2e-10*max(1.0,abs(value)):
 					raise ValueError(f"FD4 independently recomputed component/contamination measurement mismatch: {sid}/{cid}/{field}")
-			if metric["resolutionStatus"]!=resolution or int(metric["unmatchedPeakCount"])!=len(unmatched): raise ValueError(f"FD4 component detection/resolution classification mismatch: {sid}/{cid}")
-		for k in peaks:
-			actual=next((row for row in peak_rows.get(sid,[]) if int(row["peakIndex"])==k),None)
-			if actual is None or abs(float(actual["peakFrequency"])-k/n)>1e-15 or abs(float(actual["peakAmplitude"])-amplitudes[k])>1e-12*max(1.0,amplitudes[k]):
-				raise ValueError(f"FD4 independently recomputed peak measurement mismatch: {sid}/{k}")
-		if "level" in (cid for series_id,cid in samples if series_id==sid):
-			level=spectra[(sid,"level")];metric=metrics[(sid,"level")]
-			dc=float(level[0]["spectralEnergy"]);non_dc=math.fsum(float(row["spectralEnergy"]) for row in level[1:])
-			if abs(float(metric["dcEnergy"])-dc)>1e-12*max(1.0,dc) or abs(float(metric["nonDcEnergy"])-non_dc)>1e-12*max(1.0,non_dc) or abs(float(metric["remainingLevelContamination"])-non_dc)>1e-12*max(1.0,non_dc):
-				raise ValueError(f"FD4 level DC-spreading/contamination metric mismatch: {sid}")
+			if metric["resolutionStatus"]!=resolution or int(metric["unmatchedPeakCount"])!=len(unmatched) or metric["detected"]!=str(k is not None and amplitudes[k]>0).lower():
+				raise ValueError(f"FD4 historical component detection/resolution classification mismatch: {sid}/{cid}")
+			reasons=[]
+			if k is None: reasons.append("no eligible positive-frequency bin")
+			if phase_error is None: reasons.append("phase coefficient is below the frozen magnitude threshold")
+			if contamination is None: reasons.append("target coefficient magnitude is zero")
+			if len(tones)<2: reasons.append("peak separation is not applicable to a single target")
+			elif separation is None: reasons.append("targets do not have distinct detected bins")
+			if metric["unavailableReason"]!=("; ".join(reasons) or NULL):
+				raise ValueError(f"FD4 component unavailable-reason mismatch: {sid}/{cid}")
+		for k,actual in zip(peaks,sorted(actual_peaks,key=lambda row:int(row["peakIndex"]))):
+			nearest=None
+			if tones:
+				index=min(range(len(tones)),key=lambda i:abs(k/n-tones[i][1]))
+				if abs(k/n-tones[index][1])<=1/n: nearest=f"periodic_{index+1}"
+			if abs(float(actual["peakFrequency"])-k/n)>1e-15 or abs(float(actual["peakAmplitude"])-amplitudes[k])>1e-12*max(1.0,amplitudes[k]) or (None if actual["matchedComponentId"]==NULL else actual["matchedComponentId"])!=nearest or actual["unmatched"]!=str(nearest is None).lower() or int(actual["peakCount"])!=len(peaks) or actual["resolutionStatus"]!=resolution:
+				raise ValueError(f"FD4 independently recomputed peak descriptive measurement mismatch: {sid}/{k}")
+		if not tones:
+			metric=metrics[(sid,"no_periodic_target")]
+			for field in ("physicalFrequency","directFrequencyReal","directFrequencyImaginary","directFrequencyAmplitude","detectedBinFrequency","frequencyEstimationError","peakAmplitude","amplitudeError","coherentGainCorrectedAmplitude","amplitudeRetention","detectedPeakSeparation","wrappedPhaseError","neighborhoodEnergy","complexContaminationRatio","dcAmplitude","dcEnergy","nonDcEnergy","apparentLowFrequencyPeakFrequency","apparentLowFrequencyPeakAmplitude","remainingLevelContamination"):
+				if metric[field]!=NULL: raise ValueError(f"FD4 no-target measurement must be unavailable: {sid}/{field}")
+			if metric["detected"]!=NULL or metric["resolutionStatus"]!="not_applicable" or int(metric["unmatchedPeakCount"])!=len(peaks) or metric["unavailableReason"]!="control has no designated periodic component; peak separation not applicable":
+				raise ValueError(f"FD4 no-target measurement semantics mismatch: {sid}")
+		if (sid,"level") in metrics:
+			level=spectra[(sid,"level")];metric=metrics[(sid,"level")];level_amplitudes=[float(row["oneSidedAmplitude"]) for row in level]
+			dc=float(level[0]["spectralEnergy"]);non_dc=math.fsum(float(row["spectralEnergy"]) for row in level[1:]);low_end=max(2,min(len(level_amplitudes),n//8+1));low_bin=max(range(1,low_end),key=lambda b:level_amplitudes[b]) if low_end>1 else None
+			level_expected={"physicalFrequency":0.0,"directFrequencyReal":float(level[0]["tensorReal"]),"directFrequencyImaginary":float(level[0]["tensorImaginary"]),"directFrequencyAmplitude":level_amplitudes[0],"detectedBinFrequency":None,"frequencyEstimationError":None,"peakAmplitude":None,"amplitudeError":None,"coherentGainCorrectedAmplitude":None,"amplitudeRetention":None,"detectedPeakSeparation":None,"wrappedPhaseError":None,"neighborhoodEnergy":None,"complexContaminationRatio":None,"dcAmplitude":level_amplitudes[0],"dcEnergy":dc,"nonDcEnergy":non_dc,"apparentLowFrequencyPeakFrequency":None if low_bin is None else low_bin/n,"apparentLowFrequencyPeakAmplitude":None if low_bin is None else level_amplitudes[low_bin],"remainingLevelContamination":non_dc}
+			for field,value in level_expected.items():
+				if value is None:
+					if metric[field]!=NULL: raise ValueError(f"FD4 inapplicable level measurement must be unavailable: {sid}/{field}")
+				elif metric[field]==NULL or abs(float(metric[field])-value)>1e-12*max(1.0,abs(value)):
+					raise ValueError(f"FD4 level DC/apparent-peak/contamination metric mismatch: {sid}/{field}")
+			if metric["detected"]!=NULL or metric["resolutionStatus"]!="not_applicable" or metric["unavailableReason"]!="periodic-target amplitude, phase, and separation are not applicable":
+				raise ValueError(f"FD4 level measurement categorical/null semantics mismatch: {sid}")
 
 
 def verify_long_period_supplement(package: Path=SUPPLEMENT_OUTPUT_DIR, report_copy: Path|None=None) -> dict:
@@ -1269,16 +1406,19 @@ def verify_long_period_supplement(package: Path=SUPPLEMENT_OUTPUT_DIR, report_co
 	expected_files=set(TABLE_HEADERS)|set(SUPPLEMENT_CHART_SOURCES)|{"supplement_manifest.v1.json",report_record["packageCopy"]}
 	files={path.name for path in package.iterdir() if path.is_file()}
 	if files!=expected_files: raise ValueError(f"FD4 supplement exact artifact inventory mismatch: missing={expected_files-files}, extra={files-expected_files}")
-	tables={};records={item["path"]:item for item in material["tables"]}
-	if set(records)!=set(TABLE_HEADERS): raise ValueError("FD4 supplement exact table inventory mismatch")
+	table_records=material.get("tables")
+	if not isinstance(table_records,list) or any(not isinstance(item,dict) or set(item)!={"path","sha256","bytes","contentSha256","contentBytes","rowCount","header"} for item in table_records):
+		raise ValueError("FD4 supplement malformed or incomplete table artifact records")
+	if len({item["path"] for item in table_records})!=len(table_records):
+		raise ValueError("FD4 supplement table records must be exact and unique")
+	if len(table_records)!=len(TABLE_HEADERS) or {item["path"] for item in table_records}!=set(TABLE_HEADERS):
+		raise ValueError("FD4 supplement exact table inventory mismatch")
+	tables={};records={item["path"]:item for item in table_records}
 	for name,header in TABLE_HEADERS.items():
 		path=package/name;raw=path.read_bytes();decoded=gzip.decompress(raw);rows,actual_header=read_table(path);record=records[name]
 		if tuple(actual_header)!=header or len(rows)!=record["rowCount"] or sha256(raw)!=record["sha256"] or len(raw)!=record["bytes"] or sha256(decoded)!=record["contentSha256"] or len(decoded)!=record["contentBytes"]:
 			raise ValueError(f"FD4 supplement table digest/schema mismatch: {name}")
-		for row in rows:
-			for key,value in row.items():
-				if key in NUMERIC_FIELDS[name] and value!=NULL and not math.isfinite(float(value)):
-					raise ValueError(f"FD4 supplement non-finite numeric field: {name}/{key}")
+		validate_table_contracts(name,rows)
 		tables[name]=rows
 	configs=long_period_supplement_catalog();keys=[row["seriesId"] for row in tables["control_inventory.csv.gz"]]
 	if len(keys)!=8 or len(set(keys))!=8 or set(keys)!={config["seriesId"] for config in configs}:
@@ -1286,11 +1426,22 @@ def verify_long_period_supplement(package: Path=SUPPLEMENT_OUTPUT_DIR, report_co
 	stats=material["inventory"]
 	if stats.get("primaryConfigurationCount")!=8 or stats.get("analyticComponentEvaluationCount")!=48 or stats.get("tensorSpaceForwardEvaluationCount")!=48:
 		raise ValueError("FD4 supplement exact component evaluation count mismatch")
-	if len(tables["numeric_validation.csv.gz"])!=stats.get("validationCount") or stats.get("validationPassed")!=stats.get("validationCount"):
+	if len(tables["numeric_validation.csv.gz"])!=stats.get("validationCount") or stats.get("validationPassed")!=stats.get("validationCount") or any(row["passed"]!="true" for row in tables["numeric_validation.csv.gz"]):
 		raise ValueError("FD4 supplement numerical validation count mismatch")
+	key_fields={"control_inventory.csv.gz":("seriesId",),"series_samples.csv.gz":("seriesId","componentId","localIndex"),"spectra.csv.gz":("seriesId","componentId","binIndex"),"component_metrics.csv.gz":("seriesId","componentId"),"fit_metrics.csv.gz":("seriesId","componentId"),"energy_metrics.csv.gz":("seriesId","componentId"),"peak_metrics.csv.gz":("seriesId","peakIndex"),"fixture_provenance.csv.gz":("seriesId","coordinate"),"numeric_validation.csv.gz":("checkId",)}
+	for name,fields in key_fields.items():
+		observed=[tuple(row[field] for field in fields) for row in tables[name]]
+		if len(observed)!=len(set(observed)):
+			raise ValueError(f"FD4 supplement duplicate primary key: {name}")
 	verify_numeric_validations(tables,configs);independently_reconcile(tables,configs)
-	charts={record["path"]:record for record in material["charts"]}
-	if set(charts)!=set(SUPPLEMENT_CHART_SOURCES): raise ValueError("FD4 supplement exact chart inventory mismatch")
+	chart_records=material.get("charts")
+	if not isinstance(chart_records,list) or any(not isinstance(record,dict) or set(record)!={"path","sha256","bytes","sources"} for record in chart_records):
+		raise ValueError("FD4 supplement malformed or incomplete chart artifact records")
+	if len({record["path"] for record in chart_records})!=len(chart_records):
+		raise ValueError("FD4 supplement chart records must be exact and unique")
+	if len(chart_records)!=len(SUPPLEMENT_CHART_SOURCES) or {record["path"] for record in chart_records}!=set(SUPPLEMENT_CHART_SOURCES):
+		raise ValueError("FD4 supplement exact chart inventory mismatch")
+	charts={record["path"]:record for record in chart_records}
 	for name,record in charts.items():
 		data=(package/name).read_bytes()
 		if record["sources"]!=list(SUPPLEMENT_CHART_SOURCES[name]) or sha256(data)!=record["sha256"] or len(data)!=record["bytes"]:

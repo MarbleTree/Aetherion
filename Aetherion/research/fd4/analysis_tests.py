@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 from Aetherion.research.fd4 import analysis
+from Aetherion.research.fd4 import final_review
 
 
 class FD4MathematicsTests(unittest.TestCase):
@@ -170,6 +171,54 @@ class FD4VerifierNegativeTests(unittest.TestCase):
 			row["tensorFrequency"] = str(float(row["tensorFrequency"]) + 0.01)
 		self.assert_rejected("spectra.csv.gz", mutate, "independently recomputed numerical acceptance status mismatch|independent coefficient/frequency reconciliation mismatch")
 
+	def test_digest_rebound_incorrect_direct_coefficient_reference_is_rejected(self) -> None:
+		def mutate(rows):
+			row = next(item for item in rows if item["componentId"] == "combined" and item["binIndex"] == "4")
+			row["directReal"] = str(float(row["directReal"]) + 0.25)
+		self.assert_rejected("spectra.csv.gz", mutate, "recorded direct coefficient/error mismatch")
+
+	def test_digest_rebound_incorrect_coefficient_error_is_rejected(self) -> None:
+		def mutate(rows):
+			row = next(item for item in rows if item["componentId"] == "combined" and item["binIndex"] == "4")
+			row["coefficientError"] = str(float(row["coefficientError"]) + 0.25)
+		self.assert_rejected("spectra.csv.gz", mutate, "recorded direct coefficient/error mismatch")
+
+	def test_digest_rebound_incorrect_coherent_gain_is_rejected(self) -> None:
+		def mutate(rows):
+			row = next(item for item in rows if item["componentId"] == "combined" and item["binIndex"] == "4")
+			row["coherentGain"] = str(float(row["coherentGain"]) + 0.125)
+		self.assert_rejected("spectra.csv.gz", mutate, "coherent-gain/window reference mismatch")
+
+	def test_digest_rebound_direct_frequency_amplitude_is_rejected(self) -> None:
+		def mutate(rows):
+			row = next(item for item in rows if item["componentId"].startswith("periodic_"))
+			row["directFrequencyAmplitude"] = str(float(row["directFrequencyAmplitude"]) + 0.25)
+		self.assert_rejected("component_metrics.csv.gz", mutate, "direct physical-frequency coefficient/amplitude mismatch")
+
+	def test_digest_rebound_level_apparent_peak_amplitude_is_rejected(self) -> None:
+		def mutate(rows):
+			row = next(item for item in rows if item["componentId"] == "level" and item["apparentLowFrequencyPeakAmplitude"] != analysis.NULL)
+			row["apparentLowFrequencyPeakAmplitude"] = str(float(row["apparentLowFrequencyPeakAmplitude"]) + 0.25)
+		self.assert_rejected("component_metrics.csv.gz", mutate, "level DC/apparent-peak/contamination metric mismatch")
+
+	def test_digest_rebound_peak_assignment_is_rejected(self) -> None:
+		def mutate(rows):
+			row = next(item for item in rows if item["matchedComponentId"] != analysis.NULL)
+			row["matchedComponentId"] = analysis.NULL
+		self.assert_rejected("peak_metrics.csv.gz", mutate, "peak descriptive measurement mismatch")
+
+	def test_digest_rebound_endpoint_disturbance_retention_is_rejected(self) -> None:
+		def mutate(rows):
+			row = next(item for item in rows if item["endpointDisturbanceRetention"] != analysis.NULL)
+			row["endpointDisturbanceRetention"] = str(float(row["endpointDisturbanceRetention"]) + 0.25)
+		self.assert_rejected("energy_metrics.csv.gz", mutate, "endpoint disturbance retention mismatch")
+
+	def test_digest_rebound_fit_reconciliation_diagnostic_is_rejected(self) -> None:
+		def mutate(rows):
+			row = next(item for item in rows if item["treatment"] == "ols_linear_detrended")
+			row["reconciliationMaxError"] = str(float(row["reconciliationMaxError"]) + 0.25)
+		self.assert_rejected("fit_metrics.csv.gz", mutate, "residual fit diagnostics mismatch")
+
 
 class FD4SupplementVerifierTests(unittest.TestCase):
 	@classmethod
@@ -184,6 +233,169 @@ class FD4SupplementVerifierTests(unittest.TestCase):
 		self.assertEqual(result["primaryConfigurationCount"],8)
 		self.assertEqual(result["componentEvaluationCount"],48)
 		self.assertEqual(result["reportAssociated"],True)
+
+	def _rebind_manifest(self, package: Path, mutation) -> None:
+		path = package / "supplement_manifest.v1.json"
+		manifest = json.loads(path.read_text(encoding="utf-8")); material = manifest["identityMaterial"]
+		mutation(material)
+		identity = f"{analysis.SUPPLEMENT_IDENTITY_SCHEMA}:{analysis.sha256(analysis.canonical_json(material))}"
+		path.write_text(json.dumps({**material,"identityMaterial":material,"analysisIdentity":identity,"verificationMode":manifest["verificationMode"]},ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8",newline="\n")
+
+	def _rebind_table(self, package: Path, table_name: str, mutation) -> None:
+		path=package/table_name;decoded=gzip.decompress(path.read_bytes()).decode("utf-8");reader=csv.DictReader(io.StringIO(decoded,newline=""));rows=list(reader);mutation(rows)
+		output=io.StringIO(newline="");writer=csv.DictWriter(output,fieldnames=reader.fieldnames,lineterminator="\n",extrasaction="raise");writer.writeheader();writer.writerows(rows)
+		content=output.getvalue().encode("utf-8");raw=gzip.compress(content,compresslevel=9,mtime=0);path.write_bytes(raw)
+		manifest_path=package/"supplement_manifest.v1.json";manifest=json.loads(manifest_path.read_text(encoding="utf-8"));material=manifest["identityMaterial"];record=next(item for item in material["tables"] if item["path"]==table_name)
+		record.update(sha256=analysis.sha256(raw),bytes=len(raw),contentSha256=analysis.sha256(content),contentBytes=len(content));identity=f"{analysis.SUPPLEMENT_IDENTITY_SCHEMA}:{analysis.sha256(analysis.canonical_json(material))}"
+		manifest_path.write_text(json.dumps({**material,"identityMaterial":material,"analysisIdentity":identity,"verificationMode":manifest["verificationMode"]},ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8",newline="\n")
+
+	def test_digest_rebound_duplicate_table_record_is_rejected_before_mapping(self) -> None:
+		temporary = tempfile.TemporaryDirectory(prefix="fd4-supplement-duplicate-table-");self.addCleanup(temporary.cleanup)
+		package = Path(temporary.name) / "package";shutil.copytree(self.package,package)
+		self._rebind_manifest(package,lambda material: material["tables"].append(dict(material["tables"][0])))
+		with self.assertRaisesRegex(ValueError,"table records must be exact and unique"):
+			analysis.verify_long_period_supplement(package)
+
+	def test_digest_rebound_duplicate_chart_record_is_rejected_before_mapping(self) -> None:
+		temporary = tempfile.TemporaryDirectory(prefix="fd4-supplement-duplicate-chart-");self.addCleanup(temporary.cleanup)
+		package = Path(temporary.name) / "package";shutil.copytree(self.package,package)
+		self._rebind_manifest(package,lambda material: material["charts"].append(dict(material["charts"][0])))
+		with self.assertRaisesRegex(ValueError,"chart records must be exact and unique"):
+			analysis.verify_long_period_supplement(package)
+
+	def test_digest_rebound_nonfinite_supplement_number_is_rejected(self) -> None:
+		temporary=tempfile.TemporaryDirectory(prefix="fd4-supplement-nonfinite-");self.addCleanup(temporary.cleanup);package=Path(temporary.name)/"package";shutil.copytree(self.package,package)
+		self._rebind_table(package,"fit_metrics.csv.gz",lambda rows:rows.__setitem__(0,{**rows[0],"fittedSlope":"NaN"}))
+		with self.assertRaisesRegex(ValueError,"non-finite table number"):
+			analysis.verify_long_period_supplement(package)
+
+	def test_digest_rebound_fractional_supplement_integer_is_rejected(self) -> None:
+		temporary=tempfile.TemporaryDirectory(prefix="fd4-supplement-integer-");self.addCleanup(temporary.cleanup);package=Path(temporary.name)/"package";shutil.copytree(self.package,package)
+		self._rebind_table(package,"fit_metrics.csv.gz",lambda rows:rows.__setitem__(0,{**rows[0],"fitCount":"8.5"}))
+		with self.assertRaisesRegex(ValueError,"integer contract mismatch"):
+			analysis.verify_long_period_supplement(package)
+
+	def test_digest_rebound_invalid_supplement_category_is_rejected(self) -> None:
+		temporary=tempfile.TemporaryDirectory(prefix="fd4-supplement-category-");self.addCleanup(temporary.cleanup);package=Path(temporary.name)/"package";shutil.copytree(self.package,package)
+		self._rebind_table(package,"fit_metrics.csv.gz",lambda rows:rows.__setitem__(0,{**rows[0],"fitStatus":"unknown"}))
+		with self.assertRaisesRegex(ValueError,"categorical contract mismatch"):
+			analysis.verify_long_period_supplement(package)
+
+
+class FD4FinalReviewDefinitionTests(unittest.TestCase):
+	def test_correction_protocol_is_frozen_and_source_packages_are_verified(self) -> None:
+		protocol=final_review.verify_protocol()
+		self.assertEqual(protocol["revision"],final_review.PROTOCOL_REVISION)
+		self.assertEqual(protocol["blob"],final_review.PROTOCOL_BLOB)
+		verified=final_review.verify_sources()
+		self.assertEqual(verified["primary"]["primaryConfigurationCount"],168)
+		self.assertEqual(verified["supplement"]["primaryConfigurationCount"],8)
+
+	def test_target_amplitude_is_separate_from_combined_signal_interference(self) -> None:
+		tables=final_review._read_tables(final_review.PRIMARY_SOURCE)
+		derived=final_review._expected_derived(analysis.config_catalog(),tables)["refined_component_metrics.csv.gz"]
+		identity=next(row for row in derived if row["seriesId"]=="A01-identity-raw-rectangular" and row["componentId"]=="periodic_1")
+		ma5=next(row for row in derived if row["seriesId"]=="A01-trailing_ma5-raw-rectangular" and row["componentId"]=="periodic_1")
+		self.assertAlmostEqual(identity["targetAmplitudeRelativeToOriginal"],1.0,places=13)
+		self.assertAlmostEqual(identity["combinedAmplitudeRelativeToOriginal"],0.966153520240014,places=12)
+		self.assertAlmostEqual(ma5["targetAmplitudeRelativeToOriginal"],0.482842712474619,places=12)
+		self.assertAlmostEqual(ma5["combinedAmplitudeRelativeToOriginal"],0.454418887819268,places=12)
+
+	def test_unresolved_target_denominator_never_produces_contamination_ratio(self) -> None:
+		sid="A01-identity-raw-rectangular";config=next(item for item in analysis.config_catalog() if item["seriesId"]==sid)
+		tables=final_review._read_tables(final_review.PRIMARY_SOURCE)
+		target=next(row for row in tables["spectra.csv.gz"] if row["seriesId"]==sid and row["componentId"]=="periodic_1" and row["binIndex"]=="8")
+		target["tensorReal"]="0";target["tensorImaginary"]="0"
+		selected={name:[row for row in rows if row["seriesId"]==sid and (name!="component_metrics.csv.gz" or row["componentId"]=="periodic_1") and (name not in ("series_samples.csv.gz","spectra.csv.gz") or row["componentId"] in ("periodic_1","combined"))] for name,rows in tables.items()}
+		row=final_review._refined_components([config],selected)[0]
+		self.assertFalse(row["targetCoefficientNumericallyResolved"])
+		self.assertIsNone(row["refinedContaminationRatio"])
+		self.assertEqual(row["contaminationRatioAvailability"],"target_coefficient_unresolved")
+
+
+class FD4FinalReviewNegativeTests(unittest.TestCase):
+	@classmethod
+	def setUpClass(cls) -> None:
+		cls.package=final_review.PRIMARY_OUTPUT
+		if not (cls.package/final_review.MANIFEST_NAME).is_file():
+			raise AssertionError("Build the corrected FD4 review packages before running overlay verifier tests")
+		cls.supplement_package=final_review.SUPPLEMENT_OUTPUT
+		if not (cls.supplement_package/final_review.MANIFEST_NAME).is_file():
+			raise AssertionError("Build the corrected FD4 supplement review package before running overlay verifier tests")
+
+	def copied_package(self):
+		temporary=tempfile.TemporaryDirectory(prefix="fd4-review-verifier-")
+		package=Path(temporary.name)/"package";shutil.copytree(self.package,package)
+		return temporary,package
+
+	def rebind_table(self,package:Path,name:str,mutation) -> None:
+		path=package/name;rows,header=analysis.read_table(path);mutation(rows)
+		analysis.write_table(path,tuple(header),rows)
+		manifest_path=package/final_review.MANIFEST_NAME;manifest=json.loads(manifest_path.read_text(encoding="utf-8"));material=manifest["identityMaterial"]
+		record=next(item for item in material["tables"] if item["path"]==name);decoded=__import__("gzip").decompress(path.read_bytes());record.update(analysis.file_record(path),contentSha256=analysis.sha256(decoded),contentBytes=len(decoded),rowCount=len(rows),header=header)
+		identity=f"{manifest['analysisIdentitySchema']}:{analysis.sha256(analysis.canonical_json(material))}"
+		manifest_path.write_text(json.dumps({**material,"identityMaterial":material,"analysisIdentity":identity,"verificationMode":manifest["verificationMode"]},ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8",newline="\n")
+
+	def rebind_manifest(self,package:Path,mutation) -> None:
+		manifest_path=package/final_review.MANIFEST_NAME;manifest=json.loads(manifest_path.read_text(encoding="utf-8"));material=manifest["identityMaterial"]
+		mutation(material)
+		identity=f"{manifest['analysisIdentitySchema']}:{analysis.sha256(analysis.canonical_json(material))}"
+		manifest_path.write_text(json.dumps({**material,"identityMaterial":material,"analysisIdentity":identity,"verificationMode":manifest["verificationMode"]},ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8",newline="\n")
+
+	def assert_rejected(self,name:str,mutation,message:str) -> None:
+		temporary,package=self.copied_package();self.addCleanup(temporary.cleanup);self.rebind_table(package,name,mutation)
+		with self.assertRaisesRegex((ValueError,KeyError,OSError),message): final_review.verify_overlay(package)
+
+	def test_current_corrected_primary_package_passes_full_reconciliation(self) -> None:
+		result=final_review.verify_overlay(self.package)
+		self.assertEqual(result["packageIntegrity"],"passed")
+		self.assertEqual(result["spectralAuditRowCount"],1079)
+		self.assertEqual(result["spectralAuditPassedCount"],1079)
+		self.assertEqual(result["componentRecordCount"],439)
+
+	def test_current_corrected_supplement_package_passes_full_reconciliation(self) -> None:
+		result=final_review.verify_overlay(self.supplement_package,True)
+		self.assertEqual(result["packageIntegrity"],"passed")
+		self.assertEqual(result["spectralAuditRowCount"],48)
+		self.assertEqual(result["componentRecordCount"],16)
+
+	def test_digest_rebound_incorrect_audited_direct_coefficient_is_rejected(self) -> None:
+		def mutate(rows): rows[0]["directRealReference"]=str(float(rows[0]["directRealReference"])+0.25)
+		self.assert_rejected("spectral_reference_audit.csv.gz",mutate,"derived measurement mismatch")
+
+	def test_digest_rebound_inconsistent_refined_detection_status_is_rejected(self) -> None:
+		def mutate(rows):
+			row=next(item for item in rows if item["componentId"].startswith("periodic_"))
+			row["detectionStatus"]="no_assigned_bin"
+		self.assert_rejected("refined_component_metrics.csv.gz",mutate,"derived measurement mismatch")
+
+	def test_digest_rebound_unavailable_target_field_is_rejected(self) -> None:
+		def mutate(rows):
+			row=next(item for item in rows if item["componentId"]=="periodic_1")
+			row["targetAssignedBinAmplitude"]=analysis.NULL
+		self.assert_rejected("refined_component_metrics.csv.gz",mutate,"derived measurement mismatch")
+
+	def test_digest_rebound_incomplete_peak_inventory_is_rejected(self) -> None:
+		def mutate(rows): rows.pop()
+		self.assert_rejected("refined_peak_metrics.csv.gz",mutate,"schema/inventory mismatch")
+
+	def test_digest_rebound_incorrect_refined_contamination_ratio_is_rejected(self) -> None:
+		def mutate(rows):
+			row=next(item for item in rows if item["componentId"]=="periodic_1" and item["refinedContaminationRatio"]!=analysis.NULL)
+			row["refinedContaminationRatio"]=str(float(row["refinedContaminationRatio"])+0.25)
+		self.assert_rejected("refined_component_metrics.csv.gz",mutate,"derived measurement mismatch")
+
+	def test_digest_rebound_duplicate_table_record_is_rejected_before_mapping(self) -> None:
+		temporary,package=self.copied_package();self.addCleanup(temporary.cleanup)
+		self.rebind_manifest(package,lambda material:material["tables"].append(dict(material["tables"][0])))
+		with self.assertRaisesRegex(ValueError,"duplicate table artifact record"):
+			final_review.verify_overlay(package)
+
+	def test_digest_rebound_duplicate_chart_record_is_rejected_before_mapping(self) -> None:
+		temporary,package=self.copied_package();self.addCleanup(temporary.cleanup)
+		self.rebind_manifest(package,lambda material:material["charts"].append(dict(material["charts"][0])))
+		with self.assertRaisesRegex(ValueError,"duplicate chart artifact record"):
+			final_review.verify_overlay(package)
 
 
 if __name__ == "__main__":
