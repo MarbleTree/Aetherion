@@ -1,6 +1,6 @@
 # Aetherion FD5.0 — Implementation Plan and Approval Gates
 
-**Status: FD5.0 accepted at `952d8074fb242c69c5c96a13695f1846685045a9`; FD5.1 protocol frozen in `FD5_1_FROZEN_PROTOCOL.md`.** FD5.1 implementation and execution are authorized only within that frozen scope. FD5.2–FD5.5 remain unauthorized and require separate authorization.
+**Status: FD5.0 accepted at `952d8074fb242c69c5c96a13695f1846685045a9`; FD5.1 protocol frozen in `FD5_1_FROZEN_PROTOCOL.md`.** FD5.1 implementation and execution are complete as a review candidate; package-only and accepted-complete verification passed. The candidate awaits architectural review. FD5.2–FD5.5 remain unauthorized and require separate authorization.
 
 ## 1. Milestone sequence and stop gates
 
@@ -23,11 +23,11 @@ The only accepted observation-derived fixture windows proposed are L10–L13 wit
 
 The design intentionally avoids multiplying every input by every transform, preprocessing choice, taper, selector, and reconstruction method. Each group answers a bounded contrast: exact reconstruction, window effect, matched trend/level restoration, causal smoothing, accepted-fixture demonstration, selector behavior, taper-guided RM3 frequency refitting, selected-component smoothing, or endpoint shift. No post-outcome expansion is allowed; an added cell requires a protocol amendment, new freeze, and authorization.
 
-## 3. Implementation and evidence responsibilities (future only)
+## 3. Implementation and evidence responsibilities
 
 ### FD5.1: mathematical controls
 
-- Implement or adapt only a research-runner direct complex DFT/IDFT reference, independently validated from TensorSpace coefficients. It must not be presented as a TensorSpace API or production implementation.
+- The committed research runner implements direct complex DFT/IDFT references, independently verified against TensorSpace-derived coefficients. The inverse remains research-only and is not a TensorSpace or production API.
 - Reuse the unchanged public `SpectralEstimator` for forward FFT output and verify its one-sided complex coefficients against a direct reference.
 - Establish `N`, odd/even endpoint rules, complex scaling, inverse `1/N`, conjugate reconstruction, real-valued residuals, and Parseval using known controls.
 - Keep full-spectrum CS0 separate from selected approximations. Include output-specific statuses and immutable raw input references.
@@ -129,3 +129,11 @@ The R2 decision record closed F1–F7 at the design level. FD5.1-specific defini
 ## 9. Completion boundary
 
 FD5.0 is accepted and complete. FD5.1 ends with the frozen protocol, committed research implementation, reproducible evidence package, independent verification, report copy, and governance updates. Commit and push that review candidate, report all requested identities/results/limitations, and stop for architectural review. Do not begin FD5.2, alter TensorSpace, or expand the frozen scope.
+
+## 10. FD5.1 R1 review-candidate execution record
+
+- **Implementation:** Commit `ef6de39e8b6c2e72439af257f5f066734ac2f307` adds the isolated runner, independent verifier, and focused adversarial tests. The verifier has no project dependency on the runner; accepted-complete checks the implementation source against its committed Git objects.
+- **Evidence identity:** `aetherion.a2.fd5.reconstruction-study.v1:421604c6c1c56ea110edda208d8d66b46bbb744d3f514643c149464c09f81ce8` (`analysis_manifest.v1.json`, 12,063 bytes). The frozen report copy is `Aetherion/docs/evidence/FD5/FD5_1_SCIENTIFIC_REPORT_R1.md` (2,994 bytes; SHA-256 `c293f8e184ecd1f6c463348e8d9a66b2c755496f12c8069df5c98760718b0620`).
+- **Reconciled results:** 18 configurations, fresh forward evaluations and selector results; 36 outputs (RT1=18, RT2=18, RT3=0); 36 available RT4 records; 6,138 representation, 1,023 signed-spectrum, 529 selection, 2,046 reconstruction, 108 metric, 18 provenance, and 469 validation rows. All 469 mandatory checks passed.
+- **Verification and boundary:** Independent package-only and accepted-complete verification passed. Accepted historical evidence/report pins, frozen protocol/source objects, TensorSpace source/package identity, and implementation Git objects were checked; historical FD1–FD4/CP2.4 numerical campaigns were not rerun. Focused Release tests passed 29/29 and the Aetherion Release solution build succeeded with zero warnings/errors. TensorSpace source/API and accepted evidence remain unchanged. No forecasting, market analysis, or FD5.2 work was performed.
+- **Disposition:** Review candidate only. Commit/push the final evidence and governance update, then stop for architectural review.

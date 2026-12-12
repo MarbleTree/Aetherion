@@ -1,0 +1,302 @@
+{
+  "schema_id": "aetherion.a2.fd5.reconstruction-study.v1",
+  "schema_version": 1,
+  "study_id": "aetherion.a2.fd5.1.mathematical-reconstruction-controls.v1",
+  "frozen_protocol_commit": "6021981cbab689db1a6b882eaa7ed72067470e78",
+  "frozen_protocol_blob_oid": "15ad66e31b67d9a09984ffa23f803c6e00ffe94d",
+  "accepted_fd5_0_commit": "952d8074fb242c69c5c96a13695f1846685045a9",
+  "implementation_commit": "ef6de39e8b6c2e72439af257f5f066734ac2f307",
+  "implementation_source_sha256": "f0f11fec48406fa05d94efff1fd99b728449ddd6f7ba061af0f9a59aab34062d",
+  "tensor_space": {
+    "project_id": "TensorSpace.SignalProcessing",
+    "package_version": "1.0.0",
+    "source_commit": "952d8074fb242c69c5c96a13695f1846685045a9",
+    "estimator_blob_oid": "79411366299f8e32e577eeffe59a2b3f2ccb6aab",
+    "spectrum_result_blob_oid": "2c6bb591895a5039d3011e0b7b337a74ef0b77a1",
+    "project_blob_oid": "f14e44071676a2ff1216ed18ae68a37b41597cb4",
+    "mathnet_version": "5.0.0",
+    "forward_convention": "UnnormalizedForward",
+    "fresh_call_count": 18,
+    "public_api_modified": false
+  },
+  "runtime": {
+    "dotnet_sdk": "11.0.101",
+    "dotnet_runtime": ".NET 10.0.16",
+    "operating_system": "Microsoft Windows 10.0.26300",
+    "process_architecture": "X64",
+    "compression": "Aetherion fixed-header gzip; System.IO.Compression.DeflateStream",
+    "compression_level": "Optimal"
+  },
+  "fixture_inventory": [
+    {
+      "fixture_id": "C01",
+      "source_protocol_path": "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "9a7f5df915f5ffd413d4fe1b6d23915f527a41a6",
+      "observation_count": 16,
+      "support_id": "SUP/C01/N16/ORIGIN0"
+    },
+    {
+      "fixture_id": "C02",
+      "source_protocol_path": "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "9a7f5df915f5ffd413d4fe1b6d23915f527a41a6",
+      "observation_count": 15,
+      "support_id": "SUP/C02/N15/ORIGIN0"
+    },
+    {
+      "fixture_id": "C03",
+      "source_protocol_path": "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "9a7f5df915f5ffd413d4fe1b6d23915f527a41a6",
+      "observation_count": 16,
+      "support_id": "SUP/C03/N16/ORIGIN0"
+    },
+    {
+      "fixture_id": "C05",
+      "source_protocol_path": "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "9a7f5df915f5ffd413d4fe1b6d23915f527a41a6",
+      "observation_count": 40,
+      "support_id": "SUP/C05/N40/ORIGIN0"
+    },
+    {
+      "fixture_id": "C06",
+      "source_protocol_path": "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "9a7f5df915f5ffd413d4fe1b6d23915f527a41a6",
+      "observation_count": 16,
+      "support_id": "SUP/C06/N16/ORIGIN0"
+    },
+    {
+      "fixture_id": "C07",
+      "source_protocol_path": "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "9a7f5df915f5ffd413d4fe1b6d23915f527a41a6",
+      "observation_count": 40,
+      "support_id": "SUP/C07/N40/ORIGIN0"
+    },
+    {
+      "fixture_id": "C08",
+      "source_protocol_path": "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "9a7f5df915f5ffd413d4fe1b6d23915f527a41a6",
+      "observation_count": 16,
+      "support_id": "SUP/C08/N16/ORIGIN0"
+    },
+    {
+      "fixture_id": "C09",
+      "source_protocol_path": "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "9a7f5df915f5ffd413d4fe1b6d23915f527a41a6",
+      "observation_count": 32,
+      "support_id": "SUP/C09/N32/ORIGIN0"
+    },
+    {
+      "fixture_id": "A01",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 64,
+      "support_id": "SUP/A01/N64/ORIGIN0"
+    },
+    {
+      "fixture_id": "A04a",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 64,
+      "support_id": "SUP/A04a/N64/ORIGIN0"
+    },
+    {
+      "fixture_id": "A04b",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 64,
+      "support_id": "SUP/A04b/N64/ORIGIN0"
+    },
+    {
+      "fixture_id": "A04c",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 64,
+      "support_id": "SUP/A04c/N64/ORIGIN0"
+    },
+    {
+      "fixture_id": "A05",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 128,
+      "support_id": "SUP/A05/N128/ORIGIN0"
+    },
+    {
+      "fixture_id": "A07",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 128,
+      "support_id": "SUP/A07/N128/ORIGIN0"
+    },
+    {
+      "fixture_id": "A08",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 64,
+      "support_id": "SUP/A08/N64/ORIGIN0"
+    },
+    {
+      "fixture_id": "A09",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 64,
+      "support_id": "SUP/A09/N64/ORIGIN0"
+    },
+    {
+      "fixture_id": "A09b",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 128,
+      "support_id": "SUP/A09b/N128/ORIGIN0"
+    },
+    {
+      "fixture_id": "A10",
+      "source_protocol_path": "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md",
+      "source_commit": "3a4e119da391440dcbf873a6fda86f64d5e168c6",
+      "source_protocol_git_blob": "eda30b1b5a426d77a849ddeb3d1eeef07892eb09",
+      "observation_count": 64,
+      "support_id": "SUP/A10/N64/ORIGIN0"
+    }
+  ],
+  "counts": {
+    "configurations": 18,
+    "forward_spectrum_evaluations": 18,
+    "selector_results": 18,
+    "reconstruction_outputs": 36,
+    "RT1": 18,
+    "RT2": 18,
+    "RT3": 0,
+    "RT4_available": 36,
+    "RT4_unavailable": 0,
+    "RT4_not_applicable": 0,
+    "representation_rows": 6138,
+    "spectral_rows": 1023,
+    "selection_rows": 529,
+    "reconstruction_rows": 2046,
+    "metric_rows": 108,
+    "fixture_provenance_rows": 18,
+    "numeric_validation_rows": 469
+  },
+  "artifacts": [
+    {
+      "path": "study_configurations.csv.gz",
+      "media_type": "text/csv; charset=utf-8",
+      "compression": "gzip",
+      "row_count": 18,
+      "raw_sha256": "4b21e87d6efd4b2f0cb4d8474156978af5ebf7e5aede3578f79c60c23f2acee7",
+      "raw_bytes": 718,
+      "decoded_sha256": "b19868ccb0fb2b8aa68a487609e42f80c4f42108bdc5d725588e2c856fd172cf",
+      "decoded_bytes": 5403
+    },
+    {
+      "path": "representation_samples.csv.gz",
+      "media_type": "text/csv; charset=utf-8",
+      "compression": "gzip",
+      "row_count": 6138,
+      "raw_sha256": "6b5251a29585eaad67f7b6b9363f40e4664222a1da44784c75e3189559224ded",
+      "raw_bytes": 31020,
+      "decoded_sha256": "47f2b3eda94741a90ac4c2621a2139f5865e7c00ee84c85a73300e87d8ec6354",
+      "decoded_bytes": 535730
+    },
+    {
+      "path": "spectral_coefficients.csv.gz",
+      "media_type": "text/csv; charset=utf-8",
+      "compression": "gzip",
+      "row_count": 1023,
+      "raw_sha256": "42ea347c18b49b609f4f7a91204b71931685731a474fe694b1ebbc9fc2ab1ad3",
+      "raw_bytes": 28425,
+      "decoded_sha256": "3396fe455041300406cf2be4171873339696b41fe95e6a419d2a887ea6218cc3",
+      "decoded_bytes": 132739
+    },
+    {
+      "path": "selection_components.csv.gz",
+      "media_type": "text/csv; charset=utf-8",
+      "compression": "gzip",
+      "row_count": 529,
+      "raw_sha256": "6642e611add30c8b350e96f18015d3a25029bb626a457d8dd500d982e94803cb",
+      "raw_bytes": 2821,
+      "decoded_sha256": "21c710824509e430fa6dad6f8c32542d1ddad8d6ae153dc88a359a61b21c4196",
+      "decoded_bytes": 45688
+    },
+    {
+      "path": "reconstruction_samples.csv.gz",
+      "media_type": "text/csv; charset=utf-8",
+      "compression": "gzip",
+      "row_count": 2046,
+      "raw_sha256": "e5f7ca0d8b61b910a8f4fa4e7a5b28b7d59a3df060f9a98d6569a0f7e4da165f",
+      "raw_bytes": 25934,
+      "decoded_sha256": "ff768fe18e4ff13a424c0ca3a8c3de06f944ba42ca41d7915b80dab9b329c09d",
+      "decoded_bytes": 307102
+    },
+    {
+      "path": "metric_results.csv.gz",
+      "media_type": "text/csv; charset=utf-8",
+      "compression": "gzip",
+      "row_count": 108,
+      "raw_sha256": "f9fce48e53a7a84f44aaee27d59a8f02b2590835e4f41be74dcb6cfb56915bfd",
+      "raw_bytes": 1482,
+      "decoded_sha256": "2ebcb8c5ca8fcf912916068156cf05fade06bb5cb348ba0fd519b07c91f638dc",
+      "decoded_bytes": 14630
+    },
+    {
+      "path": "fixture_provenance.csv.gz",
+      "media_type": "text/csv; charset=utf-8",
+      "compression": "gzip",
+      "row_count": 18,
+      "raw_sha256": "08764d55aec46c38a695c6faa6e771491c820e108784c6a01d01c9e55d4c967b",
+      "raw_bytes": 571,
+      "decoded_sha256": "3c36654745431db3ca69fd7e18a45f67c1e7a59f8783c7dc6942d691cdc6c824",
+      "decoded_bytes": 4714
+    },
+    {
+      "path": "rt4_availability.csv.gz",
+      "media_type": "text/csv; charset=utf-8",
+      "compression": "gzip",
+      "row_count": 36,
+      "raw_sha256": "5ca6067788e7e63b7ef977e4c0797d49ece3e1879756a142aa27d13b1bb93baf",
+      "raw_bytes": 567,
+      "decoded_sha256": "7c2a09bd8dffa3c8d425d4bf1aa00e382da910e6cd64dcc341a026591e551e0e",
+      "decoded_bytes": 4772
+    },
+    {
+      "path": "numeric_validation.csv.gz",
+      "media_type": "text/csv; charset=utf-8",
+      "compression": "gzip",
+      "row_count": 469,
+      "raw_sha256": "7b092e4fe01dc31890b538d9434bff643abd4e20c84f48a86a49067d5527762a",
+      "raw_bytes": 5491,
+      "decoded_sha256": "65a4a2f92413f14cf34b92b99b97022e4beaaaf01062b4e9dd2b646bd1a1c22d",
+      "decoded_bytes": 68261
+    }
+  ],
+  "report_copy": {
+    "path": "Aetherion/docs/evidence/FD5/FD5_1_SCIENTIFIC_REPORT_R1.md",
+    "raw_sha256": "c293f8e184ecd1f6c463348e8d9a66b2c755496f12c8069df5c98760718b0620",
+    "byte_length": 2994,
+    "encoding": "UTF-8/LF",
+    "manifest_digest_embedded": false
+  },
+  "verification_policy": {
+    "modes": [
+      "package_only",
+      "accepted_complete"
+    ],
+    "historical_prerequisites_rerun": false,
+    "prerequisite_claim": "accepted pins and report copies checked; historical numerical campaigns not rerun"
+  }
+}
