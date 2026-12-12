@@ -17,11 +17,11 @@ No gate is inherited merely because the previous milestone passes. Approval of t
 
 ## 2. Bounded execution inventory and scope controls
 
-The proposed protocol enumerates 18 accepted analytic definitions (FD1 C01/C02/C03/C05/C06/C07/C08/C09 plus FD4 A01/A04a/A04b/A04c/A05/A07/A08/A09/A09b/A10), one additional FD4 A02 trend/mixed definition used only in its declared contrasts, and the four accepted FD4 source fixture windows L10–L13 at coordinates 400–431. It proposes a finite, non-Cartesian total of **105 analysis configurations**, specified by group and exact expansion in `FD5_EXPERIMENTAL_PROTOCOL_DRAFT.md`. This number is a draft arithmetic invariant requiring independent check before any freeze; it is not an implemented inventory or evidence count.
+The proposed protocol enumerates 18 reference analytical definitions (FD1 C01/C02/C03/C05/C06/C07/C08/C09 plus FD4 A01/A04a/A04b/A04c/A05/A07/A08/A09/A09b/A10), the additional FD4 A02 trend/mixed definition for matched G2 contrasts, and four accepted FD4 source windows L10–L13 at coordinates 400–431. The revised non-Cartesian inventory is **126 unique analysis configurations** and **256 unique method outputs** (`RT1=99`, `RT2=139`, `RT3=18`; `RT4=219 available, 24 unavailable, 13 not applicable`), specified exactly in `FD5_EXPERIMENTAL_PROTOCOL_DRAFT.md`. These are proposed arithmetic invariants, not an implemented inventory or evidence count.
 
 The only accepted observation-derived fixture windows proposed are L10–L13 with actual eligible coordinates and warm-up. No new fixture file, synthetic artifact, market input, or source sample is to be created during FD5.0. Any future fixture load must be read-only and independently verify accepted source row, date, availability, checksum, accepted identity, and warm-up association before inclusion.
 
-The design intentionally avoids multiplying every input by every transform, preprocessing choice, taper, selector, and reconstruction method. Each group answers a bounded contrast: exact reconstruction, window effect, trend/level restoration, causal smoothing, accepted-fixture demonstration, selector behavior, direct-vs-bin harmonic fitting, or endpoint shift. No post-outcome expansion is allowed; an added cell requires a protocol amendment, new freeze, and authorization.
+The design intentionally avoids multiplying every input by every transform, preprocessing choice, taper, selector, and reconstruction method. Each group answers a bounded contrast: exact reconstruction, window effect, matched trend/level restoration, causal smoothing, accepted-fixture demonstration, selector behavior, taper-guided RM3 frequency refitting, selected-component smoothing, or endpoint shift. No post-outcome expansion is allowed; an added cell requires a protocol amendment, new freeze, and authorization.
 
 ## 3. Implementation and evidence responsibilities (future only)
 
@@ -61,7 +61,18 @@ The design intentionally avoids multiplying every input by every transform, prep
 - Verify exact package identity, raw manifest digest, all artifact and table hashes/lengths, exact report-copy path/bytes, source fixture pins and historical implementation Git objects. Package-only mode must not claim historical prerequisites were freshly rerun. Accepted-complete mode checks the approved exact report associations.
 - Confirm preservation by byte/digest comparison and explicit Git path inventory; maintain original and correction packages in separate paths. No evidence identity is reused for different content.
 
-## 4. Prerequisite and preservation matrix
+## 4. FD5.0-R1 review refinement record
+
+- **F1 — method/output matrix:** The G0–G9 matrix assigns RT targets, separates the 126 configuration rows from 256 method outputs, pins RT1/RT2/RT3 totals, gives RT4 status totals, and records not-emitted combinations. Tapered-domain values remain confined to RT1.
+- **F2 — matched A02 baseline:** G2 includes the A02 no-removal CS0 control and matched mean/linear variants; support, selector, frequency lists and RM1/RM2/RM3 outputs align. The no-removal case includes explicit `D=0` RT3 branches.
+- **F3 — CS4 coverage:** Requests, exactly representable bins, selected IDs, unrepresented off-bin IDs and coverage status are recorded. C03/C07 are complete, A01/A04a partial, C09 unavailable; no nearest-bin snapping.
+- **F4 — taper-guided RM3:** Rectangular and periodic-Hann CS1 K=1/K=2 discovery feeds fits on identical untapered residuals; known-frequency references and provenance remain distinct from selected frequency sources.
+- **F5 — selected-component smoothing:** A01/A09 compare Identity and trailing MA-2/3/5 on matched support and settings. Causal warm-up is fixed by formula; transformed-domain errors and original-domain discrepancies are separate and do not imply forecasting or method superiority.
+- **Proposed evidence contract:** Schema ID `aetherion.a2.fd5.reconstruction-study.v1`, version 1; exact artifact names, keys, provenance, null/status and verifier requirements are specified consistently in the architecture, protocol and metric contracts. The protocol is still draft, not frozen.
+
+All R1 dispositions remain pending architectural approval. No FD5.1 execution, fixture generation, implementation, experiment, or TensorSpace change is authorized.
+
+## 5. Prerequisite and preservation matrix
 
 | Prerequisite | Allowed use in FD5 work | Preservation requirement |
 |---|---|---|
@@ -74,7 +85,7 @@ The design intentionally avoids multiplying every input by every transform, prep
 
 An accepted package pin and a fresh prerequisite execution are different facts. A verifier must say which occurred. Do not claim accepted-complete prerequisite reruns merely because package manifests are present.
 
-## 5. Acceptance gates for the FD5.0 documentation candidate
+## 6. Acceptance gates for the FD5.0 documentation candidate
 
 All must pass before commit/push:
 
@@ -89,9 +100,9 @@ All must pass before commit/push:
 9. Git diff is documentation-only, expected file inventory only, no unrelated user changes; exact `git diff --check` passes.
 10. Commit is created on the authorized branch and pushed to `origin` only after confirming remote `main`/tracking state has not advanced unexpectedly. Do not force-push or rewrite history. If the remote advanced, stop and reconcile safely rather than overwrite.
 
-## 6. Open architectural questions
+## 7. Open architectural questions
 
-1. Is the stated 105-configuration non-Cartesian proposal balanced and necessary, or should the architect narrow/expand it before freeze?
+1. Is the revised 126-configuration, 256-method-output non-Cartesian proposal balanced and necessary, or should the architect narrow/expand it before freeze?
 2. Are FD1 Cxx and FD4 Axx mathematical definitions sufficient as reusable fixtures, or must later execution consume only accepted serialized rows to avoid regeneration?
 3. Are L10–L13 accepted source mappings suitable for a reconstruction cohort with `N=32` and MA-5 warm-up, given source-availability and historical provenance constraints?
 4. Is the numerical coefficient threshold `64 ε N max(1,Σ|x|)` suitable for candidate eligibility, separate from significance? Should selection use a different numerical-availability rule?
@@ -101,9 +112,9 @@ All must pass before commit/push:
 8. Should RT3/OLS fit trend use the current centered-support projection only, or are more explicit level-plus-slope removal semantics required?
 9. Are machine-precision references sufficient for all numerical gates, while reconstruction/dynamic fidelity remains descriptive rather than enforcing one global threshold?
 10. Which FD5.x milestones may reuse already accepted spectrum rows as read-only operands, and what exact proof is required before skipping fresh TensorSpace execution?
-11. What canonical FD5 study identity namespace, report/package association and artifact schema should be approved before FD5.1 freeze?
+11. Should the proposed FD5 study identity namespace, report/package association and artifact schema be approved before FD5.1 freeze?
 12. Should a future TensorSpace dependency proposal be opened only if later acceptance gates demonstrate a concrete reusable gap, or should RM3 endpoint support be resolved before FD5.2?
 
-## 7. Completion boundary
+## 8. Completion boundary
 
 FD5.0 is complete only as a reviewable documentation candidate. After its commit/push, report the commit SHA, changed documents, unresolved decisions, TensorSpace dependency assessment, and proposed next milestone. Then stop. Do not start FD5.1, freeze the protocol, generate fixtures, run experiments, modify TensorSpace, or continue without architectural approval and explicit authorization.
