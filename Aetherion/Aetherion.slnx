@@ -15,4 +15,7 @@
   <Folder Name="/Visualization/">
     <Project Path="src/Aetherion.Visualization/Aetherion.Visualization.csproj" />
   </Folder>
+  <Project Path="research/fd5/runner/Aetherion.FD5.Runner.csproj" />
+  <Project Path="research/fd5/tests/Aetherion.FD5.Tests.csproj" />
+  <Project Path="research/fd5/verifier/Aetherion.FD5.Verifier.csproj" />
 </Solution>
