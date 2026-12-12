@@ -1,0 +1,3318 @@
+{
+  "analysisIdentity": "aetherion.a2.fd3.finite-window-spectral-leakage-corrected.v2:0b77a8e4b0ed7a3562f06f4530d0c702a4ef7306dd2bf29d7d7b1ed1dfee8e3c",
+  "analysisIdentitySchema": "aetherion.a2.fd3.finite-window-spectral-leakage-corrected.v2",
+  "charts": [
+    {
+      "bytes": 9228,
+      "path": "fixtures_endpoint_disturbance.svg",
+      "sha256": "2f317cabce8719fddb0a471cbcc3e0f145884db88c85a5bf3c6804852f97cdc5",
+      "sources": [
+        "fixture_provenance.csv.gz",
+        "series_samples.csv.gz",
+        "window_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 3715,
+      "path": "leakage_bin_alignment.svg",
+      "sha256": "39450efbc94ebffae922e510d4c925d2e2a726ffa7524fe3ded1414c205d30c9",
+      "sources": [
+        "spectra.csv.gz",
+        "component_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 6190,
+      "path": "length_resolution.svg",
+      "sha256": "c4f15f47633dc9b6abe35603fd400622e9e55541fa63784a1ddc0505ea5d68a0",
+      "sources": [
+        "spectra.csv.gz",
+        "peak_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 10603,
+      "path": "smoothing_taper_interaction.svg",
+      "sha256": "f90a485706aec4e442e9080d1047352cd8e061a94066292ea946b1451929f4d1",
+      "sources": [
+        "spectra.csv.gz",
+        "component_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 3697,
+      "path": "window_leakage_amplitude.svg",
+      "sha256": "1a12b76ace706c1310f08f3f4e1d202c20929e4cd0b9e3beedbb5a755570855b",
+      "sources": [
+        "spectra.csv.gz",
+        "component_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 18716,
+      "path": "window_origin_boundary.svg",
+      "sha256": "a1773a1be5aa5b13487aa0a6f6f0d9cc9b90dc4defb74c385f80f55e356a920a",
+      "sources": [
+        "series_samples.csv.gz",
+        "spectra.csv.gz",
+        "peak_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 6878,
+      "path": "window_shapes_responses.svg",
+      "sha256": "d95a1b71bf1551a1ac6423cb2a8ec7d72b82ab59b383b4cada87654d76fbd3a8",
+      "sources": [
+        "series_samples.csv.gz",
+        "spectra.csv.gz",
+        "window_metrics.csv.gz"
+      ]
+    },
+    {
+      "bytes": 10101,
+      "path": "zero_padding_observation_history.svg",
+      "sha256": "f331da39a319805a9493be4be2565a2954a6914947b7b5658bf52bb31f1b3944",
+      "sources": [
+        "spectra.csv.gz",
+        "series_samples.csv.gz"
+      ]
+    }
+  ],
+  "correctedPeakArtifact": {
+    "changedFields": [
+      "peakSeparationCycles",
+      "resolvedPair",
+      "valleyAmplitude"
+    ],
+    "newBytes": 3802,
+    "newSha256": "d2117c6bfab5f13a0400ba74c41327fdee32bb6c5b726ebc89dfe24c44e33489",
+    "oldBytes": 3832,
+    "oldSha256": "c87959eb0a1c3e6f60434472acf30580c08a78eea5da319481355b7a390e9fc1",
+    "path": "peak_metrics.csv.gz"
+  },
+  "correctsOriginalCandidate": {
+    "identity": "aetherion.a2.fd3.finite-window-spectral-leakage.v1:196cb051defe0202f22ab3aa72da6ca6d7d99337c44ee0d6721dbd7533ab0ad7",
+    "implementationRevision": "3108800161fcdff65866c872a627f5aa2f16f967",
+    "manifestSha256": "4d336ec02bb55257d7f24992645cc4632f45b146f22e5ece193fab42cddf830f"
+  },
+  "dependencyProvenance": {
+    "files": {
+      "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+        "bytes": 395,
+        "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+      },
+      "TensorSpace/Directory.Build.props": {
+        "bytes": 357,
+        "sha256": "606c3afaa4287bae8d37e50bdb1d4866e1e4de9de693214ce9e0a26a357ed875"
+      },
+      "TensorSpace/src/TensorSpace.Core/TensorSpace.Core.csproj": {
+        "bytes": 832,
+        "sha256": "d5f01457131bf4e7d59a9c1a2043570b40dabcc2ea00cb3e5ee680875484fd53"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj": {
+        "bytes": 1085,
+        "sha256": "aef429871041fcb05215e22910043102d77479bb6ab3899c77666dfbde7d0956"
+      }
+    },
+    "revision": "706919e2ce62ff34e3a8b985c19ab41b60c32946"
+  },
+  "frozenExpectations": {
+    "blob": "2ae6f137310453216bea154f943dd5091c631062",
+    "bytes": 20871,
+    "path": "Aetherion/docs/evidence/FD3/EXPECTATIONS_V1.md",
+    "revision": "6a51efc7c0dee78f959601b6526315564b82060d",
+    "sha256": "bcd23ab05372178f69a242148d527eec822a49cfc66342e7e15b3ba2dd9d1022"
+  },
+  "identityMaterial": {
+    "analysisIdentitySchema": "aetherion.a2.fd3.finite-window-spectral-leakage-corrected.v2",
+    "charts": [
+      {
+        "bytes": 9228,
+        "path": "fixtures_endpoint_disturbance.svg",
+        "sha256": "2f317cabce8719fddb0a471cbcc3e0f145884db88c85a5bf3c6804852f97cdc5",
+        "sources": [
+          "fixture_provenance.csv.gz",
+          "series_samples.csv.gz",
+          "window_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 3715,
+        "path": "leakage_bin_alignment.svg",
+        "sha256": "39450efbc94ebffae922e510d4c925d2e2a726ffa7524fe3ded1414c205d30c9",
+        "sources": [
+          "spectra.csv.gz",
+          "component_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 6190,
+        "path": "length_resolution.svg",
+        "sha256": "c4f15f47633dc9b6abe35603fd400622e9e55541fa63784a1ddc0505ea5d68a0",
+        "sources": [
+          "spectra.csv.gz",
+          "peak_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 10603,
+        "path": "smoothing_taper_interaction.svg",
+        "sha256": "f90a485706aec4e442e9080d1047352cd8e061a94066292ea946b1451929f4d1",
+        "sources": [
+          "spectra.csv.gz",
+          "component_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 3697,
+        "path": "window_leakage_amplitude.svg",
+        "sha256": "1a12b76ace706c1310f08f3f4e1d202c20929e4cd0b9e3beedbb5a755570855b",
+        "sources": [
+          "spectra.csv.gz",
+          "component_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 18716,
+        "path": "window_origin_boundary.svg",
+        "sha256": "a1773a1be5aa5b13487aa0a6f6f0d9cc9b90dc4defb74c385f80f55e356a920a",
+        "sources": [
+          "series_samples.csv.gz",
+          "spectra.csv.gz",
+          "peak_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 6878,
+        "path": "window_shapes_responses.svg",
+        "sha256": "d95a1b71bf1551a1ac6423cb2a8ec7d72b82ab59b383b4cada87654d76fbd3a8",
+        "sources": [
+          "series_samples.csv.gz",
+          "spectra.csv.gz",
+          "window_metrics.csv.gz"
+        ]
+      },
+      {
+        "bytes": 10101,
+        "path": "zero_padding_observation_history.svg",
+        "sha256": "f331da39a319805a9493be4be2565a2954a6914947b7b5658bf52bb31f1b3944",
+        "sources": [
+          "spectra.csv.gz",
+          "series_samples.csv.gz"
+        ]
+      }
+    ],
+    "correctedPeakArtifact": {
+      "changedFields": [
+        "peakSeparationCycles",
+        "resolvedPair",
+        "valleyAmplitude"
+      ],
+      "newBytes": 3802,
+      "newSha256": "d2117c6bfab5f13a0400ba74c41327fdee32bb6c5b726ebc89dfe24c44e33489",
+      "oldBytes": 3832,
+      "oldSha256": "c87959eb0a1c3e6f60434472acf30580c08a78eea5da319481355b7a390e9fc1",
+      "path": "peak_metrics.csv.gz"
+    },
+    "correctsOriginalCandidate": {
+      "identity": "aetherion.a2.fd3.finite-window-spectral-leakage.v1:196cb051defe0202f22ab3aa72da6ca6d7d99337c44ee0d6721dbd7533ab0ad7",
+      "implementationRevision": "3108800161fcdff65866c872a627f5aa2f16f967",
+      "manifestSha256": "4d336ec02bb55257d7f24992645cc4632f45b146f22e5ece193fab42cddf830f"
+    },
+    "dependencyProvenance": {
+      "files": {
+        "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+          "bytes": 395,
+          "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+        },
+        "TensorSpace/Directory.Build.props": {
+          "bytes": 357,
+          "sha256": "606c3afaa4287bae8d37e50bdb1d4866e1e4de9de693214ce9e0a26a357ed875"
+        },
+        "TensorSpace/src/TensorSpace.Core/TensorSpace.Core.csproj": {
+          "bytes": 832,
+          "sha256": "d5f01457131bf4e7d59a9c1a2043570b40dabcc2ea00cb3e5ee680875484fd53"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/TensorSpace.SignalProcessing.csproj": {
+          "bytes": 1085,
+          "sha256": "aef429871041fcb05215e22910043102d77479bb6ab3899c77666dfbde7d0956"
+        }
+      },
+      "revision": "706919e2ce62ff34e3a8b985c19ab41b60c32946"
+    },
+    "frozenExpectations": {
+      "blob": "2ae6f137310453216bea154f943dd5091c631062",
+      "bytes": 20871,
+      "path": "Aetherion/docs/evidence/FD3/EXPECTATIONS_V1.md",
+      "revision": "6a51efc7c0dee78f959601b6526315564b82060d",
+      "sha256": "bcd23ab05372178f69a242148d527eec822a49cfc66342e7e15b3ba2dd9d1022"
+    },
+    "implementationProvenance": {
+      "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+      "files": {
+        "Aetherion/research/fd3/analysis.py": {
+          "bytes": 156026,
+          "sha256": "c8ea5ae4bd16653ba2358296235ca1fc3afb1d4ea28449f8ec5b35a64c2bd8c0"
+        },
+        "Aetherion/research/fd3/analysis_tests.py": {
+          "bytes": 19078,
+          "sha256": "b02da67b7cbdc957d561d7fd4eaa6199f4c8992545854fed188cc5fbae2f22e9"
+        },
+        "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+          "bytes": 395,
+          "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+        },
+        "Aetherion/research/fd3/runner/Program.cs": {
+          "bytes": 2809,
+          "sha256": "4fb0f31101723af7021165a9a5d488a7824dddb1c887133a95b4bb97b025f757"
+        },
+        "TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs": {
+          "bytes": 2593,
+          "sha256": "114bf8c1caaace1c37b3a845c90b9f5c6495bcd96ba4294a41a5e67236878c85"
+        },
+        "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs": {
+          "bytes": 4100,
+          "sha256": "6f6e534ea590880bb7df2bf584020588b43f0ee1c38ccdf2f5066fc64d4e4c80"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs": {
+          "bytes": 13756,
+          "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs": {
+          "bytes": 306,
+          "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs": {
+          "bytes": 1178,
+          "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+        },
+        "TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs": {
+          "bytes": 8565,
+          "sha256": "71b00842ac039802669d35d87882d19b76f0f6992865b977b0c63b0a04644cab"
+        }
+      },
+      "implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+      "limitations": [
+        "TensorSpace exposes nonnegative bins",
+        "negative-frequency bins are conjugate-derived for real signals",
+        "direct DFT is a research reference; no TensorSpace inverse transform is claimed"
+      ],
+      "revision": "706919e2ce62ff34e3a8b985c19ab41b60c32946"
+    },
+    "originalTables": {
+      "component_metrics.csv.gz": {
+        "bytes": 9360,
+        "contentBytes": 37930,
+        "contentSha256": "ef26b270052bf5e0db5b960534851572ba5160ee8fd831ae817987a4bb13f6be",
+        "header": [
+          "seriesId",
+          "componentIndex",
+          "frequency",
+          "inputAmplitude",
+          "dominantFrequency",
+          "dominantAmplitude",
+          "absoluteFrequencyError",
+          "dominantAmplitudeError",
+          "phaseRadians",
+          "expectedLocalPhase",
+          "wrappedPhaseError",
+          "energyInsideNeighborhood",
+          "energyOutsideNeighborhood",
+          "outsideNeighborhoodFraction",
+          "dcEnergy",
+          "oscillatoryEnergy"
+        ],
+        "path": "component_metrics.csv.gz",
+        "rowCount": 211,
+        "sha256": "e2cfddbf8caa83ec90d91b05b9da9d0cd31ddc281e596050825e036485d01428"
+      },
+      "fixture_provenance.csv.gz": {
+        "bytes": 13478,
+        "contentBytes": 656333,
+        "contentSha256": "7bd3767416637d86baf51b5e1907ce0d5b1b2a3ab51608ca0a60c64f0df204e4",
+        "header": [
+          "seriesId",
+          "fixtureId",
+          "sourceFile",
+          "sourceSha256",
+          "sourceIdentity",
+          "datasetFingerprint",
+          "fixtureManifestIdentity",
+          "fixtureManifestSha256",
+          "sourceManifestSha256",
+          "acceptedExperimentIdentity",
+          "acceptedExperimentManifestSha256",
+          "observationCount",
+          "startOrdinal",
+          "coordinate",
+          "physicalSourceRow",
+          "sessionDate",
+          "dataAvailableAtUtc",
+          "providerRevisionId",
+          "warmupOrdinals",
+          "warmupValues",
+          "availabilityBoundaryUtc"
+        ],
+        "path": "fixture_provenance.csv.gz",
+        "rowCount": 768,
+        "sha256": "50b63f3a854b90081471285dd958f49f58cfe09412e717db1cf4b0dd6da49ba6"
+      },
+      "numeric_validation.csv.gz": {
+        "bytes": 176673,
+        "contentBytes": 2264001,
+        "contentSha256": "bcd771f35c8689baa05adeb32b67ca44414bc1db04e0dee0deb551af58c3429c",
+        "header": [
+          "checkId",
+          "seriesId",
+          "checkName",
+          "observedValue",
+          "tolerance",
+          "passed",
+          "detail"
+        ],
+        "path": "numeric_validation.csv.gz",
+        "rowCount": 14847,
+        "sha256": "889d9d7446a4c47c45e04d025605960474fcb07a8af3017c688d4830242b62a8"
+      },
+      "peak_metrics.csv.gz": {
+        "bytes": 3832,
+        "contentBytes": 22213,
+        "contentSha256": "c5b5907727c5db2426a3220e55fee36d67d7505a48319b547b5e1314a2f200c9",
+        "header": [
+          "seriesId",
+          "componentIndex",
+          "expectedFrequency",
+          "nearestPeakFrequency",
+          "nearestPeakAmplitude",
+          "peakSeparationCycles",
+          "valleyAmplitude",
+          "resolvedPair",
+          "mainLobeWidth",
+          "peakSidelobeLevelDb",
+          "extremaStatus"
+        ],
+        "path": "peak_metrics.csv.gz",
+        "rowCount": 229,
+        "sha256": "c87959eb0a1c3e6f60434472acf30580c08a78eea5da319481355b7a390e9fc1"
+      },
+      "series_samples.csv.gz": {
+        "bytes": 195563,
+        "contentBytes": 1718795,
+        "contentSha256": "5453102cf1354024c83622a372809f6d7f077fe20933bc792d93c98fb30102a0",
+        "header": [
+          "seriesId",
+          "wp",
+          "observationCount",
+          "fftLength",
+          "localIndex",
+          "coordinate",
+          "observed",
+          "rawInput",
+          "preprocessed",
+          "windowWeight",
+          "weightedValue",
+          "fftInput",
+          "sourceFile",
+          "physicalSourceRow",
+          "sessionDate",
+          "dataAvailableAtUtc",
+          "providerRevisionId"
+        ],
+        "path": "series_samples.csv.gz",
+        "rowCount": 13312,
+        "sha256": "8688f8d95aae8f69147a6b91e10d2c791dc73968967306497fb6d8e1038101cb"
+      },
+      "spectra.csv.gz": {
+        "bytes": 496683,
+        "contentBytes": 1694862,
+        "contentSha256": "fbfa6e50e817c1eb64527f91072619a11e985f3de886a3ee64a9badb20bf0c30",
+        "header": [
+          "seriesId",
+          "observationCount",
+          "fftLength",
+          "observationBinSpacing",
+          "fftGridSpacing",
+          "binIndex",
+          "frequencyCyclesPerObservation",
+          "tensorFrequencyCyclesPerObservation",
+          "tensorFrequencyResolution",
+          "tensorReal",
+          "tensorImaginary",
+          "directReal",
+          "directImaginary",
+          "coefficientAbsoluteError",
+          "tensorEstimatorAmplitude",
+          "oneSidedAmplitude",
+          "spectralEnergy",
+          "isDc",
+          "isNyquist"
+        ],
+        "path": "spectra.csv.gz",
+        "rowCount": 6826,
+        "sha256": "c64a252689b93c4f6dcd7e8120bb96d210125edc7762ddf6e1a9718effbd7d41"
+      },
+      "window_metrics.csv.gz": {
+        "bytes": 3196,
+        "contentBytes": 24913,
+        "contentSha256": "c449a39793ce4417f5f7265c06ebfc9db8566e0a6e5431cf035ae4680dc2905d",
+        "header": [
+          "seriesId",
+          "observationCount",
+          "window",
+          "definition",
+          "coherentGain",
+          "meanSquareGain",
+          "enbwBins",
+          "rawWeightedEnergy",
+          "firstWeight",
+          "lastWeight",
+          "observedEndpointDifference",
+          "periodicExtensionSeamDiscontinuity",
+          "endpointDisturbanceLocalIndex",
+          "endpointDisturbanceWeight",
+          "endpointDisturbanceWeightedValue"
+        ],
+        "path": "window_metrics.csv.gz",
+        "rowCount": 170,
+        "sha256": "d82b1fe75a5ff08268cc5ffb58b2b9b31d8db296afa53677fd54efc5e1b6946d"
+      }
+    },
+    "peakMetricCorrections": [
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.25",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-007"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "4.8506289428161189e-17",
+        "oldValue": "1.0000000000000002",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-007"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-007"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.0625",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-008"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "9.6526434515642622e-17",
+        "oldValue": "0.99999999999999978",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-008"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-008"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-015"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "3.4553291623688315e-16",
+        "oldValue": "0.99999999999999978",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-015"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-015"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.03125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-016"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "4.7441558238918827e-17",
+        "oldValue": "0.99999999999999989",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-016"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-016"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.0625",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-023"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "4.696045390296638e-17",
+        "oldValue": "1.0000000000000007",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-023"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-023"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.015625",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-024"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "2.0277941529495521e-16",
+        "oldValue": "1.0000000000000002",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-024"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-024"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.03125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-031"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "4.97967807689539e-16",
+        "oldValue": "0.99999999999999967",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-031"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-031"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.0078125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-032"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "2.0982593397453934e-16",
+        "oldValue": "1.0000000000000002",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-032"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP1-032"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.03125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP3-053"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "4.7441558238918827e-17",
+        "oldValue": "0.99999999999999989",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP3-053"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP3-053"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.03125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP3-056"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.03125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP3-059"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "0.85185185185185175",
+        "oldValue": "0.99999999999999978",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP3-059"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-066"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "3.4553291623688315e-16",
+        "oldValue": "0.99999999999999978",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-066"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-066"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-067"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "3.4553291623688315e-16",
+        "oldValue": "0.99999999999999978",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-067"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-067"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-068"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "3.4553291623688315e-16",
+        "oldValue": "0.99999999999999978",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-068"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-068"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.03125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-069"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "4.7441558238918827e-17",
+        "oldValue": "0.99999999999999989",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-069"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-069"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.03125",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-070"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "4.7441558238918827e-17",
+        "oldValue": "0.99999999999999989",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-070"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-070"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.03515625",
+        "oldValue": "0.03125",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-071"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.03515625",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-071"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "4.7441558238918827e-17",
+        "oldValue": "1.0370191247540876",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-071"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP4-071"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-090"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-091"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-091"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "6.0221937394895493e-17",
+        "oldValue": "0.99999999999999978",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-091"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-091"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-092"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-093"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-094"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-094"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "7.6985799577230951e-17",
+        "oldValue": "1",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-094"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-094"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-095"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-096"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-097"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-097"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "1.5925673470082273e-17",
+        "oldValue": "1",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-097"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-097"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-098"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-099"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-100"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-100"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "0.033952896275922254",
+        "oldValue": "1.000005762948448",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-100"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-100"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-101"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-102"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-103"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-103"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "0.03395289627592233",
+        "oldValue": "1.0000057629484482",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-103"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-103"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-104"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-105"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-106"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-106"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "0.033952896275922351",
+        "oldValue": "1.0013041175085668",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-106"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-106"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP5-107"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-129"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-130"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-130"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "6.0221937394895493e-17",
+        "oldValue": "0.99999999999999978",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-130"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-130"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-131"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-132"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-133"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-133"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "3.2082911264667206e-17",
+        "oldValue": "0.98078528040323043",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-133"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-133"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-134"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-135"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-136"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-136"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "1.2842645148272671e-16",
+        "oldValue": "0.94925302167419112",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-136"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-136"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-137"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-138"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-139"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-139"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "1.2689528993223449e-16",
+        "oldValue": "0.85239452547913352",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-139"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-139"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-140"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-141"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-142"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-142"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "0.033952896275922254",
+        "oldValue": "1.000005762948448",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-142"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-142"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-143"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-144"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-145"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-145"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "0.033952896275922177",
+        "oldValue": "0.98145325772066272",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-145"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-145"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-146"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-147"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-148"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-148"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "0.033952896275922254",
+        "oldValue": "0.95055740144975343",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-148"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-148"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-149"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-150"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-151"
+      },
+      {
+        "componentIndex": 1,
+        "field": "peakSeparationCycles",
+        "newValue": "0.046875",
+        "oldValue": "0",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-151"
+      },
+      {
+        "componentIndex": 1,
+        "field": "valleyAmplitude",
+        "newValue": "0.03395289627592224",
+        "oldValue": "0.85479851407524277",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-151"
+      },
+      {
+        "componentIndex": 1,
+        "field": "resolvedPair",
+        "newValue": "true",
+        "oldValue": "false",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-151"
+      },
+      {
+        "componentIndex": 0,
+        "field": "peakSeparationCycles",
+        "newValue": "0",
+        "oldValue": "0.0625",
+        "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+        "seriesId": "WP6-152"
+      }
+    ],
+    "report": {
+      "bytes": 9900,
+      "copyPath": "Aetherion/docs/evidence/FD3/FD3_SCIENTIFIC_REPORT_R2.md",
+      "path": "FD3_SCIENTIFIC_REPORT_R2.md",
+      "sha256": "f8c20ed20728865543525020d439a3c7a2c78a18660bad0ec1b4ceb8ca61d512"
+    },
+    "schema": "aetherion.a2.fd3.corrected.manifest.v2",
+    "supplementalExpectations": {
+      "blob": "bf048263926149c8cb7ba6897a69f96f0ad30ceb",
+      "bytes": 2346,
+      "path": "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_V1.md",
+      "revision": "cd5ee30b0b6e74ecc4e9f8cfed6711c73d07943b",
+      "sha256": "95c48d4d259c2b52a36ae4cdd2eb313e7af69303893343e3014884c8357b0a68"
+    },
+    "supplementalPackage": {
+      "identity": "aetherion.a2.fd3.fixed-frequency-resolution-supplement.v1:bc1f9491be161dc99fcfb31c7537c68292ca4753acfa4f8f32e21b25ddb17025",
+      "manifestSha256": "75be083a1a4ceea1a0e44a960f3365473a07500778ab81d43c35a67b495b533d",
+      "path": "Aetherion/research/fd3/supplemental-fixed-r1",
+      "reportPath": "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md"
+    },
+    "tables": [
+      {
+        "bytes": 195563,
+        "contentBytes": 1718795,
+        "contentSha256": "5453102cf1354024c83622a372809f6d7f077fe20933bc792d93c98fb30102a0",
+        "header": [
+          "seriesId",
+          "wp",
+          "observationCount",
+          "fftLength",
+          "localIndex",
+          "coordinate",
+          "observed",
+          "rawInput",
+          "preprocessed",
+          "windowWeight",
+          "weightedValue",
+          "fftInput",
+          "sourceFile",
+          "physicalSourceRow",
+          "sessionDate",
+          "dataAvailableAtUtc",
+          "providerRevisionId"
+        ],
+        "path": "series_samples.csv.gz",
+        "rowCount": 13312,
+        "sha256": "8688f8d95aae8f69147a6b91e10d2c791dc73968967306497fb6d8e1038101cb"
+      },
+      {
+        "bytes": 496683,
+        "contentBytes": 1694862,
+        "contentSha256": "fbfa6e50e817c1eb64527f91072619a11e985f3de886a3ee64a9badb20bf0c30",
+        "header": [
+          "seriesId",
+          "observationCount",
+          "fftLength",
+          "observationBinSpacing",
+          "fftGridSpacing",
+          "binIndex",
+          "frequencyCyclesPerObservation",
+          "tensorFrequencyCyclesPerObservation",
+          "tensorFrequencyResolution",
+          "tensorReal",
+          "tensorImaginary",
+          "directReal",
+          "directImaginary",
+          "coefficientAbsoluteError",
+          "tensorEstimatorAmplitude",
+          "oneSidedAmplitude",
+          "spectralEnergy",
+          "isDc",
+          "isNyquist"
+        ],
+        "path": "spectra.csv.gz",
+        "rowCount": 6826,
+        "sha256": "c64a252689b93c4f6dcd7e8120bb96d210125edc7762ddf6e1a9718effbd7d41"
+      },
+      {
+        "bytes": 3196,
+        "contentBytes": 24913,
+        "contentSha256": "c449a39793ce4417f5f7265c06ebfc9db8566e0a6e5431cf035ae4680dc2905d",
+        "header": [
+          "seriesId",
+          "observationCount",
+          "window",
+          "definition",
+          "coherentGain",
+          "meanSquareGain",
+          "enbwBins",
+          "rawWeightedEnergy",
+          "firstWeight",
+          "lastWeight",
+          "observedEndpointDifference",
+          "periodicExtensionSeamDiscontinuity",
+          "endpointDisturbanceLocalIndex",
+          "endpointDisturbanceWeight",
+          "endpointDisturbanceWeightedValue"
+        ],
+        "path": "window_metrics.csv.gz",
+        "rowCount": 170,
+        "sha256": "d82b1fe75a5ff08268cc5ffb58b2b9b31d8db296afa53677fd54efc5e1b6946d"
+      },
+      {
+        "bytes": 9360,
+        "contentBytes": 37930,
+        "contentSha256": "ef26b270052bf5e0db5b960534851572ba5160ee8fd831ae817987a4bb13f6be",
+        "header": [
+          "seriesId",
+          "componentIndex",
+          "frequency",
+          "inputAmplitude",
+          "dominantFrequency",
+          "dominantAmplitude",
+          "absoluteFrequencyError",
+          "dominantAmplitudeError",
+          "phaseRadians",
+          "expectedLocalPhase",
+          "wrappedPhaseError",
+          "energyInsideNeighborhood",
+          "energyOutsideNeighborhood",
+          "outsideNeighborhoodFraction",
+          "dcEnergy",
+          "oscillatoryEnergy"
+        ],
+        "path": "component_metrics.csv.gz",
+        "rowCount": 211,
+        "sha256": "e2cfddbf8caa83ec90d91b05b9da9d0cd31ddc281e596050825e036485d01428"
+      },
+      {
+        "bytes": 3802,
+        "contentBytes": 22383,
+        "contentSha256": "686679e9b3b3a9f6a0384713d967ba9193a9cf0d7853fb83d7db0501c971dd37",
+        "header": [
+          "seriesId",
+          "componentIndex",
+          "expectedFrequency",
+          "nearestPeakFrequency",
+          "nearestPeakAmplitude",
+          "peakSeparationCycles",
+          "valleyAmplitude",
+          "resolvedPair",
+          "mainLobeWidth",
+          "peakSidelobeLevelDb",
+          "extremaStatus"
+        ],
+        "path": "peak_metrics.csv.gz",
+        "rowCount": 229,
+        "sha256": "d2117c6bfab5f13a0400ba74c41327fdee32bb6c5b726ebc89dfe24c44e33489"
+      },
+      {
+        "bytes": 13478,
+        "contentBytes": 656333,
+        "contentSha256": "7bd3767416637d86baf51b5e1907ce0d5b1b2a3ab51608ca0a60c64f0df204e4",
+        "header": [
+          "seriesId",
+          "fixtureId",
+          "sourceFile",
+          "sourceSha256",
+          "sourceIdentity",
+          "datasetFingerprint",
+          "fixtureManifestIdentity",
+          "fixtureManifestSha256",
+          "sourceManifestSha256",
+          "acceptedExperimentIdentity",
+          "acceptedExperimentManifestSha256",
+          "observationCount",
+          "startOrdinal",
+          "coordinate",
+          "physicalSourceRow",
+          "sessionDate",
+          "dataAvailableAtUtc",
+          "providerRevisionId",
+          "warmupOrdinals",
+          "warmupValues",
+          "availabilityBoundaryUtc"
+        ],
+        "path": "fixture_provenance.csv.gz",
+        "rowCount": 768,
+        "sha256": "50b63f3a854b90081471285dd958f49f58cfe09412e717db1cf4b0dd6da49ba6"
+      },
+      {
+        "bytes": 176673,
+        "contentBytes": 2264001,
+        "contentSha256": "bcd771f35c8689baa05adeb32b67ca44414bc1db04e0dee0deb551af58c3429c",
+        "header": [
+          "checkId",
+          "seriesId",
+          "checkName",
+          "observedValue",
+          "tolerance",
+          "passed",
+          "detail"
+        ],
+        "path": "numeric_validation.csv.gz",
+        "rowCount": 14847,
+        "sha256": "889d9d7446a4c47c45e04d025605960474fcb07a8af3017c688d4830242b62a8"
+      },
+      {
+        "bytes": 454,
+        "contentBytes": 936,
+        "contentSha256": "6632020c2024df9ba05002e46278ee56ee6a816c9702478dfa68dc658363d70d",
+        "header": [
+          "seriesId",
+          "startCoordinate",
+          "window",
+          "localIndex",
+          "windowWeight",
+          "weightedTotalSampleValue",
+          "weightedPeriodicBackground",
+          "weightedIsolatedDisturbanceContribution"
+        ],
+        "path": "endpoint_disturbance_metrics.csv.gz",
+        "rowCount": 9,
+        "sha256": "4425830b35465bb364ae57597c2137d4c9381f04256a2ed29dca877cfa396c6e"
+      }
+    ],
+    "verificationSummary": {
+      "endpointDisturbanceRows": 9,
+      "originalArtifactsPreserved": true,
+      "originalPackage": {
+        "analysisIdentity": "aetherion.a2.fd3.finite-window-spectral-leakage.v1:196cb051defe0202f22ab3aa72da6ca6d7d99337c44ee0d6721dbd7533ab0ad7",
+        "chartCount": 8,
+        "manifestSha256": "4d336ec02bb55257d7f24992645cc4632f45b146f22e5ece193fab42cddf830f",
+        "preserved": true,
+        "scientificVerification": "superseded by corrected R2 reconciliation",
+        "tableCount": 7
+      },
+      "supplementalPackage": {
+        "analysisIdentity": "aetherion.a2.fd3.fixed-frequency-resolution-supplement.v1:bc1f9491be161dc99fcfb31c7537c68292ca4753acfa4f8f32e21b25ddb17025",
+        "coefficientCount": 244,
+        "manifestSha256": "75be083a1a4ceea1a0e44a960f3365473a07500778ab81d43c35a67b495b533d",
+        "packageIntegrity": "passed",
+        "reportAssociated": true,
+        "resolutionCount": 4,
+        "seriesCount": 4
+      }
+    }
+  },
+  "implementationProvenance": {
+    "backend": "MathNet.Numerics.IntegralTransforms.Fourier.Forward / FourierOptions.NoScaling",
+    "files": {
+      "Aetherion/research/fd3/analysis.py": {
+        "bytes": 156026,
+        "sha256": "c8ea5ae4bd16653ba2358296235ca1fc3afb1d4ea28449f8ec5b35a64c2bd8c0"
+      },
+      "Aetherion/research/fd3/analysis_tests.py": {
+        "bytes": 19078,
+        "sha256": "b02da67b7cbdc957d561d7fd4eaa6199f4c8992545854fed188cc5fbae2f22e9"
+      },
+      "Aetherion/research/fd3/runner/Aetherion.FD3.Runner.csproj": {
+        "bytes": 395,
+        "sha256": "94b5d07f75398fcf007c769cbc4fc78b6b650396c496fda36b7f722f7926c596"
+      },
+      "Aetherion/research/fd3/runner/Program.cs": {
+        "bytes": 2809,
+        "sha256": "4fb0f31101723af7021165a9a5d488a7824dddb1c887133a95b4bb97b025f757"
+      },
+      "TensorSpace/src/TensorSpace.Core/Data/SampledSeries.cs": {
+        "bytes": 2593,
+        "sha256": "114bf8c1caaace1c37b3a845c90b9f5c6495bcd96ba4294a41a5e67236878c85"
+      },
+      "TensorSpace/src/TensorSpace.Core/Data/TimeAxis.cs": {
+        "bytes": 4100,
+        "sha256": "6f6e534ea590880bb7df2bf584020588b43f0ee1c38ccdf2f5066fc64d4e4c80"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectralEstimator.cs": {
+        "bytes": 13756,
+        "sha256": "1678384f0014cf29476e1b48f7b3b09bcc11815e585d10711e0a48d3f66f12a6"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumBin.cs": {
+        "bytes": 306,
+        "sha256": "d1696ab342c1e40d210e77e0e974efd3bcfc61937b6adfef786dade3f028cbdb"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Spectral/SpectrumResult.cs": {
+        "bytes": 1178,
+        "sha256": "8340ce7329af996c9a43d468291f8627dfe466a6f661c973ede1e8b0ab4e2f53"
+      },
+      "TensorSpace/src/TensorSpace.SignalProcessing/Windows/WindowFunction.cs": {
+        "bytes": 8565,
+        "sha256": "71b00842ac039802669d35d87882d19b76f0f6992865b977b0c63b0a04644cab"
+      }
+    },
+    "implementation": "TensorSpace.SignalProcessing.Spectral.SpectralEstimator",
+    "limitations": [
+      "TensorSpace exposes nonnegative bins",
+      "negative-frequency bins are conjugate-derived for real signals",
+      "direct DFT is a research reference; no TensorSpace inverse transform is claimed"
+    ],
+    "revision": "706919e2ce62ff34e3a8b985c19ab41b60c32946"
+  },
+  "originalTables": {
+    "component_metrics.csv.gz": {
+      "bytes": 9360,
+      "contentBytes": 37930,
+      "contentSha256": "ef26b270052bf5e0db5b960534851572ba5160ee8fd831ae817987a4bb13f6be",
+      "header": [
+        "seriesId",
+        "componentIndex",
+        "frequency",
+        "inputAmplitude",
+        "dominantFrequency",
+        "dominantAmplitude",
+        "absoluteFrequencyError",
+        "dominantAmplitudeError",
+        "phaseRadians",
+        "expectedLocalPhase",
+        "wrappedPhaseError",
+        "energyInsideNeighborhood",
+        "energyOutsideNeighborhood",
+        "outsideNeighborhoodFraction",
+        "dcEnergy",
+        "oscillatoryEnergy"
+      ],
+      "path": "component_metrics.csv.gz",
+      "rowCount": 211,
+      "sha256": "e2cfddbf8caa83ec90d91b05b9da9d0cd31ddc281e596050825e036485d01428"
+    },
+    "fixture_provenance.csv.gz": {
+      "bytes": 13478,
+      "contentBytes": 656333,
+      "contentSha256": "7bd3767416637d86baf51b5e1907ce0d5b1b2a3ab51608ca0a60c64f0df204e4",
+      "header": [
+        "seriesId",
+        "fixtureId",
+        "sourceFile",
+        "sourceSha256",
+        "sourceIdentity",
+        "datasetFingerprint",
+        "fixtureManifestIdentity",
+        "fixtureManifestSha256",
+        "sourceManifestSha256",
+        "acceptedExperimentIdentity",
+        "acceptedExperimentManifestSha256",
+        "observationCount",
+        "startOrdinal",
+        "coordinate",
+        "physicalSourceRow",
+        "sessionDate",
+        "dataAvailableAtUtc",
+        "providerRevisionId",
+        "warmupOrdinals",
+        "warmupValues",
+        "availabilityBoundaryUtc"
+      ],
+      "path": "fixture_provenance.csv.gz",
+      "rowCount": 768,
+      "sha256": "50b63f3a854b90081471285dd958f49f58cfe09412e717db1cf4b0dd6da49ba6"
+    },
+    "numeric_validation.csv.gz": {
+      "bytes": 176673,
+      "contentBytes": 2264001,
+      "contentSha256": "bcd771f35c8689baa05adeb32b67ca44414bc1db04e0dee0deb551af58c3429c",
+      "header": [
+        "checkId",
+        "seriesId",
+        "checkName",
+        "observedValue",
+        "tolerance",
+        "passed",
+        "detail"
+      ],
+      "path": "numeric_validation.csv.gz",
+      "rowCount": 14847,
+      "sha256": "889d9d7446a4c47c45e04d025605960474fcb07a8af3017c688d4830242b62a8"
+    },
+    "peak_metrics.csv.gz": {
+      "bytes": 3832,
+      "contentBytes": 22213,
+      "contentSha256": "c5b5907727c5db2426a3220e55fee36d67d7505a48319b547b5e1314a2f200c9",
+      "header": [
+        "seriesId",
+        "componentIndex",
+        "expectedFrequency",
+        "nearestPeakFrequency",
+        "nearestPeakAmplitude",
+        "peakSeparationCycles",
+        "valleyAmplitude",
+        "resolvedPair",
+        "mainLobeWidth",
+        "peakSidelobeLevelDb",
+        "extremaStatus"
+      ],
+      "path": "peak_metrics.csv.gz",
+      "rowCount": 229,
+      "sha256": "c87959eb0a1c3e6f60434472acf30580c08a78eea5da319481355b7a390e9fc1"
+    },
+    "series_samples.csv.gz": {
+      "bytes": 195563,
+      "contentBytes": 1718795,
+      "contentSha256": "5453102cf1354024c83622a372809f6d7f077fe20933bc792d93c98fb30102a0",
+      "header": [
+        "seriesId",
+        "wp",
+        "observationCount",
+        "fftLength",
+        "localIndex",
+        "coordinate",
+        "observed",
+        "rawInput",
+        "preprocessed",
+        "windowWeight",
+        "weightedValue",
+        "fftInput",
+        "sourceFile",
+        "physicalSourceRow",
+        "sessionDate",
+        "dataAvailableAtUtc",
+        "providerRevisionId"
+      ],
+      "path": "series_samples.csv.gz",
+      "rowCount": 13312,
+      "sha256": "8688f8d95aae8f69147a6b91e10d2c791dc73968967306497fb6d8e1038101cb"
+    },
+    "spectra.csv.gz": {
+      "bytes": 496683,
+      "contentBytes": 1694862,
+      "contentSha256": "fbfa6e50e817c1eb64527f91072619a11e985f3de886a3ee64a9badb20bf0c30",
+      "header": [
+        "seriesId",
+        "observationCount",
+        "fftLength",
+        "observationBinSpacing",
+        "fftGridSpacing",
+        "binIndex",
+        "frequencyCyclesPerObservation",
+        "tensorFrequencyCyclesPerObservation",
+        "tensorFrequencyResolution",
+        "tensorReal",
+        "tensorImaginary",
+        "directReal",
+        "directImaginary",
+        "coefficientAbsoluteError",
+        "tensorEstimatorAmplitude",
+        "oneSidedAmplitude",
+        "spectralEnergy",
+        "isDc",
+        "isNyquist"
+      ],
+      "path": "spectra.csv.gz",
+      "rowCount": 6826,
+      "sha256": "c64a252689b93c4f6dcd7e8120bb96d210125edc7762ddf6e1a9718effbd7d41"
+    },
+    "window_metrics.csv.gz": {
+      "bytes": 3196,
+      "contentBytes": 24913,
+      "contentSha256": "c449a39793ce4417f5f7265c06ebfc9db8566e0a6e5431cf035ae4680dc2905d",
+      "header": [
+        "seriesId",
+        "observationCount",
+        "window",
+        "definition",
+        "coherentGain",
+        "meanSquareGain",
+        "enbwBins",
+        "rawWeightedEnergy",
+        "firstWeight",
+        "lastWeight",
+        "observedEndpointDifference",
+        "periodicExtensionSeamDiscontinuity",
+        "endpointDisturbanceLocalIndex",
+        "endpointDisturbanceWeight",
+        "endpointDisturbanceWeightedValue"
+      ],
+      "path": "window_metrics.csv.gz",
+      "rowCount": 170,
+      "sha256": "d82b1fe75a5ff08268cc5ffb58b2b9b31d8db296afa53677fd54efc5e1b6946d"
+    }
+  },
+  "peakMetricCorrections": [
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.25",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-007"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "4.8506289428161189e-17",
+      "oldValue": "1.0000000000000002",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-007"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-007"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.0625",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-008"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "9.6526434515642622e-17",
+      "oldValue": "0.99999999999999978",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-008"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-008"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-015"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "3.4553291623688315e-16",
+      "oldValue": "0.99999999999999978",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-015"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-015"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.03125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-016"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "4.7441558238918827e-17",
+      "oldValue": "0.99999999999999989",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-016"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-016"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.0625",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-023"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "4.696045390296638e-17",
+      "oldValue": "1.0000000000000007",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-023"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-023"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.015625",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-024"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "2.0277941529495521e-16",
+      "oldValue": "1.0000000000000002",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-024"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-024"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.03125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-031"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "4.97967807689539e-16",
+      "oldValue": "0.99999999999999967",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-031"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-031"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.0078125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-032"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "2.0982593397453934e-16",
+      "oldValue": "1.0000000000000002",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-032"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP1-032"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.03125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP3-053"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "4.7441558238918827e-17",
+      "oldValue": "0.99999999999999989",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP3-053"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP3-053"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.03125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP3-056"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.03125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP3-059"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "0.85185185185185175",
+      "oldValue": "0.99999999999999978",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP3-059"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-066"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "3.4553291623688315e-16",
+      "oldValue": "0.99999999999999978",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-066"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-066"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-067"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "3.4553291623688315e-16",
+      "oldValue": "0.99999999999999978",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-067"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-067"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-068"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "3.4553291623688315e-16",
+      "oldValue": "0.99999999999999978",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-068"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-068"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.03125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-069"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "4.7441558238918827e-17",
+      "oldValue": "0.99999999999999989",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-069"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-069"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.03125",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-070"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "4.7441558238918827e-17",
+      "oldValue": "0.99999999999999989",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-070"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-070"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.03515625",
+      "oldValue": "0.03125",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-071"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.03515625",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-071"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "4.7441558238918827e-17",
+      "oldValue": "1.0370191247540876",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-071"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP4-071"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-090"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-091"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-091"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "6.0221937394895493e-17",
+      "oldValue": "0.99999999999999978",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-091"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-091"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-092"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-093"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-094"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-094"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "7.6985799577230951e-17",
+      "oldValue": "1",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-094"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-094"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-095"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-096"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-097"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-097"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "1.5925673470082273e-17",
+      "oldValue": "1",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-097"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-097"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-098"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-099"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-100"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-100"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "0.033952896275922254",
+      "oldValue": "1.000005762948448",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-100"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-100"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-101"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-102"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-103"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-103"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "0.03395289627592233",
+      "oldValue": "1.0000057629484482",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-103"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-103"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-104"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-105"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-106"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-106"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "0.033952896275922351",
+      "oldValue": "1.0013041175085668",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-106"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-106"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP5-107"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-129"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-130"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-130"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "6.0221937394895493e-17",
+      "oldValue": "0.99999999999999978",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-130"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-130"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-131"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-132"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-133"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-133"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "3.2082911264667206e-17",
+      "oldValue": "0.98078528040323043",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-133"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-133"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-134"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-135"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-136"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-136"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "1.2842645148272671e-16",
+      "oldValue": "0.94925302167419112",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-136"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-136"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-137"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-138"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-139"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-139"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "1.2689528993223449e-16",
+      "oldValue": "0.85239452547913352",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-139"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-139"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-140"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-141"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-142"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-142"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "0.033952896275922254",
+      "oldValue": "1.000005762948448",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-142"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-142"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-143"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-144"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-145"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-145"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "0.033952896275922177",
+      "oldValue": "0.98145325772066272",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-145"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-145"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-146"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-147"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-148"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-148"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "0.033952896275922254",
+      "oldValue": "0.95055740144975343",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-148"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-148"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-149"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-150"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-151"
+    },
+    {
+      "componentIndex": 1,
+      "field": "peakSeparationCycles",
+      "newValue": "0.046875",
+      "oldValue": "0",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-151"
+    },
+    {
+      "componentIndex": 1,
+      "field": "valleyAmplitude",
+      "newValue": "0.03395289627592224",
+      "oldValue": "0.85479851407524277",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-151"
+    },
+    {
+      "componentIndex": 1,
+      "field": "resolvedPair",
+      "newValue": "true",
+      "oldValue": "false",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-151"
+    },
+    {
+      "componentIndex": 0,
+      "field": "peakSeparationCycles",
+      "newValue": "0",
+      "oldValue": "0.0625",
+      "reason": "pair-level measurement must describe the two detected component peaks, not the current component against itself",
+      "seriesId": "WP6-152"
+    }
+  ],
+  "report": {
+    "bytes": 9900,
+    "copyPath": "Aetherion/docs/evidence/FD3/FD3_SCIENTIFIC_REPORT_R2.md",
+    "path": "FD3_SCIENTIFIC_REPORT_R2.md",
+    "sha256": "f8c20ed20728865543525020d439a3c7a2c78a18660bad0ec1b4ceb8ca61d512"
+  },
+  "schema": "aetherion.a2.fd3.corrected.manifest.v2",
+  "supplementalExpectations": {
+    "blob": "bf048263926149c8cb7ba6897a69f96f0ad30ceb",
+    "bytes": 2346,
+    "path": "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_V1.md",
+    "revision": "cd5ee30b0b6e74ecc4e9f8cfed6711c73d07943b",
+    "sha256": "95c48d4d259c2b52a36ae4cdd2eb313e7af69303893343e3014884c8357b0a68"
+  },
+  "supplementalPackage": {
+    "identity": "aetherion.a2.fd3.fixed-frequency-resolution-supplement.v1:bc1f9491be161dc99fcfb31c7537c68292ca4753acfa4f8f32e21b25ddb17025",
+    "manifestSha256": "75be083a1a4ceea1a0e44a960f3365473a07500778ab81d43c35a67b495b533d",
+    "path": "Aetherion/research/fd3/supplemental-fixed-r1",
+    "reportPath": "Aetherion/docs/evidence/FD3/SUPPLEMENTAL_FIXED_FREQUENCY_RESOLUTION_R1.md"
+  },
+  "tables": [
+    {
+      "bytes": 195563,
+      "contentBytes": 1718795,
+      "contentSha256": "5453102cf1354024c83622a372809f6d7f077fe20933bc792d93c98fb30102a0",
+      "header": [
+        "seriesId",
+        "wp",
+        "observationCount",
+        "fftLength",
+        "localIndex",
+        "coordinate",
+        "observed",
+        "rawInput",
+        "preprocessed",
+        "windowWeight",
+        "weightedValue",
+        "fftInput",
+        "sourceFile",
+        "physicalSourceRow",
+        "sessionDate",
+        "dataAvailableAtUtc",
+        "providerRevisionId"
+      ],
+      "path": "series_samples.csv.gz",
+      "rowCount": 13312,
+      "sha256": "8688f8d95aae8f69147a6b91e10d2c791dc73968967306497fb6d8e1038101cb"
+    },
+    {
+      "bytes": 496683,
+      "contentBytes": 1694862,
+      "contentSha256": "fbfa6e50e817c1eb64527f91072619a11e985f3de886a3ee64a9badb20bf0c30",
+      "header": [
+        "seriesId",
+        "observationCount",
+        "fftLength",
+        "observationBinSpacing",
+        "fftGridSpacing",
+        "binIndex",
+        "frequencyCyclesPerObservation",
+        "tensorFrequencyCyclesPerObservation",
+        "tensorFrequencyResolution",
+        "tensorReal",
+        "tensorImaginary",
+        "directReal",
+        "directImaginary",
+        "coefficientAbsoluteError",
+        "tensorEstimatorAmplitude",
+        "oneSidedAmplitude",
+        "spectralEnergy",
+        "isDc",
+        "isNyquist"
+      ],
+      "path": "spectra.csv.gz",
+      "rowCount": 6826,
+      "sha256": "c64a252689b93c4f6dcd7e8120bb96d210125edc7762ddf6e1a9718effbd7d41"
+    },
+    {
+      "bytes": 3196,
+      "contentBytes": 24913,
+      "contentSha256": "c449a39793ce4417f5f7265c06ebfc9db8566e0a6e5431cf035ae4680dc2905d",
+      "header": [
+        "seriesId",
+        "observationCount",
+        "window",
+        "definition",
+        "coherentGain",
+        "meanSquareGain",
+        "enbwBins",
+        "rawWeightedEnergy",
+        "firstWeight",
+        "lastWeight",
+        "observedEndpointDifference",
+        "periodicExtensionSeamDiscontinuity",
+        "endpointDisturbanceLocalIndex",
+        "endpointDisturbanceWeight",
+        "endpointDisturbanceWeightedValue"
+      ],
+      "path": "window_metrics.csv.gz",
+      "rowCount": 170,
+      "sha256": "d82b1fe75a5ff08268cc5ffb58b2b9b31d8db296afa53677fd54efc5e1b6946d"
+    },
+    {
+      "bytes": 9360,
+      "contentBytes": 37930,
+      "contentSha256": "ef26b270052bf5e0db5b960534851572ba5160ee8fd831ae817987a4bb13f6be",
+      "header": [
+        "seriesId",
+        "componentIndex",
+        "frequency",
+        "inputAmplitude",
+        "dominantFrequency",
+        "dominantAmplitude",
+        "absoluteFrequencyError",
+        "dominantAmplitudeError",
+        "phaseRadians",
+        "expectedLocalPhase",
+        "wrappedPhaseError",
+        "energyInsideNeighborhood",
+        "energyOutsideNeighborhood",
+        "outsideNeighborhoodFraction",
+        "dcEnergy",
+        "oscillatoryEnergy"
+      ],
+      "path": "component_metrics.csv.gz",
+      "rowCount": 211,
+      "sha256": "e2cfddbf8caa83ec90d91b05b9da9d0cd31ddc281e596050825e036485d01428"
+    },
+    {
+      "bytes": 3802,
+      "contentBytes": 22383,
+      "contentSha256": "686679e9b3b3a9f6a0384713d967ba9193a9cf0d7853fb83d7db0501c971dd37",
+      "header": [
+        "seriesId",
+        "componentIndex",
+        "expectedFrequency",
+        "nearestPeakFrequency",
+        "nearestPeakAmplitude",
+        "peakSeparationCycles",
+        "valleyAmplitude",
+        "resolvedPair",
+        "mainLobeWidth",
+        "peakSidelobeLevelDb",
+        "extremaStatus"
+      ],
+      "path": "peak_metrics.csv.gz",
+      "rowCount": 229,
+      "sha256": "d2117c6bfab5f13a0400ba74c41327fdee32bb6c5b726ebc89dfe24c44e33489"
+    },
+    {
+      "bytes": 13478,
+      "contentBytes": 656333,
+      "contentSha256": "7bd3767416637d86baf51b5e1907ce0d5b1b2a3ab51608ca0a60c64f0df204e4",
+      "header": [
+        "seriesId",
+        "fixtureId",
+        "sourceFile",
+        "sourceSha256",
+        "sourceIdentity",
+        "datasetFingerprint",
+        "fixtureManifestIdentity",
+        "fixtureManifestSha256",
+        "sourceManifestSha256",
+        "acceptedExperimentIdentity",
+        "acceptedExperimentManifestSha256",
+        "observationCount",
+        "startOrdinal",
+        "coordinate",
+        "physicalSourceRow",
+        "sessionDate",
+        "dataAvailableAtUtc",
+        "providerRevisionId",
+        "warmupOrdinals",
+        "warmupValues",
+        "availabilityBoundaryUtc"
+      ],
+      "path": "fixture_provenance.csv.gz",
+      "rowCount": 768,
+      "sha256": "50b63f3a854b90081471285dd958f49f58cfe09412e717db1cf4b0dd6da49ba6"
+    },
+    {
+      "bytes": 176673,
+      "contentBytes": 2264001,
+      "contentSha256": "bcd771f35c8689baa05adeb32b67ca44414bc1db04e0dee0deb551af58c3429c",
+      "header": [
+        "checkId",
+        "seriesId",
+        "checkName",
+        "observedValue",
+        "tolerance",
+        "passed",
+        "detail"
+      ],
+      "path": "numeric_validation.csv.gz",
+      "rowCount": 14847,
+      "sha256": "889d9d7446a4c47c45e04d025605960474fcb07a8af3017c688d4830242b62a8"
+    },
+    {
+      "bytes": 454,
+      "contentBytes": 936,
+      "contentSha256": "6632020c2024df9ba05002e46278ee56ee6a816c9702478dfa68dc658363d70d",
+      "header": [
+        "seriesId",
+        "startCoordinate",
+        "window",
+        "localIndex",
+        "windowWeight",
+        "weightedTotalSampleValue",
+        "weightedPeriodicBackground",
+        "weightedIsolatedDisturbanceContribution"
+      ],
+      "path": "endpoint_disturbance_metrics.csv.gz",
+      "rowCount": 9,
+      "sha256": "4425830b35465bb364ae57597c2137d4c9381f04256a2ed29dca877cfa396c6e"
+    }
+  ],
+  "verificationMode": "corrected package with independent original and supplemental verification",
+  "verificationSummary": {
+    "endpointDisturbanceRows": 9,
+    "originalArtifactsPreserved": true,
+    "originalPackage": {
+      "analysisIdentity": "aetherion.a2.fd3.finite-window-spectral-leakage.v1:196cb051defe0202f22ab3aa72da6ca6d7d99337c44ee0d6721dbd7533ab0ad7",
+      "chartCount": 8,
+      "manifestSha256": "4d336ec02bb55257d7f24992645cc4632f45b146f22e5ece193fab42cddf830f",
+      "preserved": true,
+      "scientificVerification": "superseded by corrected R2 reconciliation",
+      "tableCount": 7
+    },
+    "supplementalPackage": {
+      "analysisIdentity": "aetherion.a2.fd3.fixed-frequency-resolution-supplement.v1:bc1f9491be161dc99fcfb31c7537c68292ca4753acfa4f8f32e21b25ddb17025",
+      "coefficientCount": 244,
+      "manifestSha256": "75be083a1a4ceea1a0e44a960f3365473a07500778ab81d43c35a67b495b533d",
+      "packageIntegrity": "passed",
+      "reportAssociated": true,
+      "resolutionCount": 4,
+      "seriesCount": 4
+    }
+  }
+}
