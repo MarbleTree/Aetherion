@@ -1772,6 +1772,19 @@ def verify_corrected_package(package: Path = CORRECTED_OUTPUT_DIR,
 		raise ValueError("FD3 corrected table artifact inventory or original association mismatch")
 	if len(correction_record_by_path) != len(expected_table_paths):
 		raise ValueError("FD3 corrected artifact records contain duplicate paths")
+	original_peak_rows = read_gzip_rows(OUTPUT_DIR / "peak_metrics.csv.gz")[1]
+	recomputed_peak_rows, expected_corrections = correct_pair_peak_metrics(experiment_catalog(),
+		original_samples, read_gzip_rows(OUTPUT_DIR / "spectra.csv.gz")[1], original_peak_rows)
+	corrected_peak_rows = read_gzip_rows(package / "peak_metrics.csv.gz")[1]
+	if (corrected_peak_rows != recomputed_peak_rows or material.get("peakMetricCorrections") != expected_corrections
+			or not expected_corrections):
+		raise ValueError("FD3 corrected peak metrics or correction ledger fail independent recomputation")
+	peak_record = correction_record_by_path["peak_metrics.csv.gz"]
+	peak_artifact = material.get("correctedPeakArtifact")
+	if peak_artifact != {"path": "peak_metrics.csv.gz", "oldSha256": original_records["peak_metrics.csv.gz"]["sha256"],
+		"newSha256": peak_record["sha256"], "oldBytes": original_records["peak_metrics.csv.gz"]["bytes"],
+		"newBytes": peak_record["bytes"], "changedFields": sorted({row["field"] for row in expected_corrections})}:
+		raise ValueError("FD3 corrected peak artifact association or correction fields differ")
 	charts = material.get("charts")
 	if charts != original_manifest["identityMaterial"]["charts"]:
 		raise ValueError("FD3 corrected chart inventory differs from original exact associations")
