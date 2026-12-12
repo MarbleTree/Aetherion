@@ -79,7 +79,7 @@ NULLABLE_FIELDS = {
 	"control_inventory.csv.gz": {"fixtureId"},
 	"series_samples.csv.gz": {"coordinate","sourceRow","availableAtUtc"},
 	"spectra.csv.gz": set(),
-	"component_metrics.csv.gz": {"physicalFrequency","directFrequencyReal","directFrequencyImaginary","directFrequencyAmplitude","detectedBinFrequency","frequencyEstimationError","peakAmplitude","amplitudeError","coherentGainCorrectedAmplitude","amplitudeRetention","detectedPeakSeparation","wrappedPhaseError","neighborhoodEnergy","complexContaminationRatio","dcAmplitude","dcEnergy","nonDcEnergy","apparentLowFrequencyPeakFrequency","apparentLowFrequencyPeakAmplitude","remainingLevelContamination","detected"},
+	"component_metrics.csv.gz": {"physicalFrequency","directFrequencyReal","directFrequencyImaginary","directFrequencyAmplitude","detectedBinFrequency","frequencyEstimationError","peakAmplitude","amplitudeError","coherentGainCorrectedAmplitude","amplitudeRetention","detectedPeakSeparation","wrappedPhaseError","neighborhoodEnergy","complexContaminationRatio","dcAmplitude","dcEnergy","nonDcEnergy","apparentLowFrequencyPeakFrequency","apparentLowFrequencyPeakAmplitude","remainingLevelContamination","detected","unavailableReason"},
 	"fit_metrics.csv.gz": {"removedMean","fittedInterceptAtZero","fittedCenteredIntercept","fittedSlope"},
 	"energy_metrics.csv.gz": {"crossTermEnergy","endpointDisturbanceRetention"},
 	"peak_metrics.csv.gz": {"matchedComponentId"},
