@@ -1772,6 +1772,7 @@ def verify_corrected_package(package: Path = CORRECTED_OUTPUT_DIR,
 		raise ValueError("FD3 corrected table artifact inventory or original association mismatch")
 	if len(correction_record_by_path) != len(expected_table_paths):
 		raise ValueError("FD3 corrected artifact records contain duplicate paths")
+	original_samples = read_gzip_rows(OUTPUT_DIR / "series_samples.csv.gz")[1]
 	original_peak_rows = read_gzip_rows(OUTPUT_DIR / "peak_metrics.csv.gz")[1]
 	recomputed_peak_rows, expected_corrections = correct_pair_peak_metrics(experiment_catalog(),
 		original_samples, read_gzip_rows(OUTPUT_DIR / "spectra.csv.gz")[1], original_peak_rows)
@@ -1795,7 +1796,6 @@ def verify_corrected_package(package: Path = CORRECTED_OUTPUT_DIR,
 	if (sha256((package / endpoint_record["path"]).read_bytes()), len((package / endpoint_record["path"]).read_bytes()), sha256(decoded), len(decoded)) != (endpoint_record["sha256"], endpoint_record["bytes"], endpoint_record["contentSha256"], endpoint_record["contentBytes"]) or tuple(header) != CORRECTION_TABLE_HEADERS[endpoint_record["path"]] or len(endpoint_rows) != endpoint_record["rowCount"]:
 		raise ValueError("FD3 endpoint correction table digest/schema mismatch")
 	validate_table_contract(endpoint_record["path"], endpoint_rows, CORRECTION_TABLE_HEADERS[endpoint_record["path"]])
-	original_samples = read_gzip_rows(OUTPUT_DIR / "series_samples.csv.gz")[1]
 	expected_endpoint_rows = endpoint_disturbance_rows(original_samples)
 	if len(endpoint_rows) != len(expected_endpoint_rows):
 		raise ValueError("FD3 endpoint disturbance inventory mismatch")
