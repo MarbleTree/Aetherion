@@ -1,6 +1,52 @@
 using System.Text.Json;
 using Aetherion.FD5.Verifier;
 
+if (args.Length > 0 && args[0] == "--study")
+{
+    if (args.Length < 4 || args[1] != "fd5.2" || (args.Length - 2) % 2 != 0)
+    {
+        throw new ArgumentException("Usage: Aetherion.FD5.Verifier --study fd5.2 --package <directory> --report <path> --repo-root <path> --mode package-only|review-candidate|accepted-complete [--acceptance-anchor <path> --expected-anchor-sha256 <sha256>]");
+    }
+
+    Dictionary<string, string> selectionOptions = new(StringComparer.Ordinal);
+    for (int index = 2; index < args.Length; index += 2)
+    {
+        if (!args[index].StartsWith("--", StringComparison.Ordinal) || !selectionOptions.TryAdd(args[index], args[index + 1]))
+        {
+            throw new ArgumentException($"Invalid or duplicate option '{args[index]}'.");
+        }
+    }
+
+    string[] selectionRequired = ["--package", "--report", "--repo-root", "--mode"];
+    string[] selectionPermitted = [.. selectionRequired, "--acceptance-anchor", "--expected-anchor-sha256"];
+    if (selectionRequired.Any(key => !selectionOptions.ContainsKey(key))
+        || selectionOptions.Keys.Except(selectionPermitted, StringComparer.Ordinal).Any())
+    {
+        throw new ArgumentException("FD5.2 requires package, report, repository root, and mode; optional review/accepted modes require both anchor arguments.");
+    }
+
+    Fd5VerificationMode selectionMode = selectionOptions["--mode"] switch
+    {
+        "package-only" => Fd5VerificationMode.PackageOnly,
+        "review-candidate" => Fd5VerificationMode.ReviewCandidate,
+        "accepted-complete" => Fd5VerificationMode.AcceptedComplete,
+        _ => throw new ArgumentException("Mode must be package-only, review-candidate, or accepted-complete."),
+    };
+    string? selectionAnchor = selectionOptions.TryGetValue("--acceptance-anchor", out string? selectionAnchorPath) ? selectionAnchorPath : null;
+    string? selectionAnchorDigest = selectionOptions.TryGetValue("--expected-anchor-sha256", out string? selectionAnchorSha256) ? selectionAnchorSha256 : null;
+    if ((selectionMode == Fd5VerificationMode.PackageOnly && (selectionAnchor is not null || selectionAnchorDigest is not null))
+        || (selectionMode != Fd5VerificationMode.PackageOnly && (selectionAnchor is null || selectionAnchorDigest is null)))
+    {
+        throw new ArgumentException("Package-only mode takes no anchor; review-candidate and accepted-complete require both anchor arguments.");
+    }
+
+    Fd5SelectionVerificationSummary selectionResult = Fd5SelectionPackageVerifier.Verify(
+        selectionOptions["--package"], selectionOptions["--report"], selectionOptions["--repo-root"],
+        selectionMode, selectionAnchor, selectionAnchorDigest);
+    Console.WriteLine(JsonSerializer.Serialize(selectionResult));
+    return;
+}
+
 Dictionary<string, string> options = new(StringComparer.Ordinal);
 for (int index = 0; index < args.Length; index += 2)
 {

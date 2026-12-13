@@ -1,6 +1,6 @@
 # Aetherion FD5.0 — Implementation Plan and Approval Gates
 
-**Status: FD5.0 accepted at `952d8074fb242c69c5c96a13695f1846685045a9`; FD5.1 protocol frozen in `FD5_1_FROZEN_PROTOCOL.md`.** FD5.1 implementation and execution are complete as a review candidate; package-only and accepted-complete verification passed. The candidate awaits architectural review. FD5.2–FD5.5 remain unauthorized and require separate authorization.
+**Status: FD5.0–FD5.2 are architecturally accepted; FD5.2 final acceptance anchor awaits external digest confirmation.** FD5.2 was accepted at `5217f667e1e72e699b811b86606731aca7447c6a`; FD5.3–FD5.5 remain unauthorized.
 
 ## 1. Milestone sequence and stop gates
 
@@ -8,7 +8,7 @@
 |---|---|---|---|
 | **FD5.0 — Architecture and protocol** | Representation domains, selection/reconstruction contracts, metrics, bounded inventory, dependencies, adversarial cases and provenance rules. | Accepted R2 design documents; the broad FD5 protocol remains a design reference. FD5.1 has its own separately frozen protocol. | Accepted at `952d8074`. |
 | **FD5.1 — Mathematical reconstruction controls** | Validate rectangular-window CS0 full-spectrum reconstruction on the exact G0 18-fixture set using RM1→RT1 and RM2→RT2 only. | Exact 18 configuration/36 method-output subset, direct DFT reference and independent verifier; normalization, conjugate/DC/Nyquist, imaginary residual, Parseval and sample-error gates; exact artifact/report association. Stop for architectural review. | Authorized only as specified by `FD5_1_FROZEN_PROTOCOL.md`. |
-| **FD5.2 — Frequency component selection** | After separate authorization, evaluate deterministic CS0–CS4 eligibility, ties, energy accounting, zero-energy and insufficient-component behavior on the approved controls. | Frozen selection definitions and exact inventory; selection verifier independently recomputes keys/order/energy/status; CS4 restricted to synthetic controls. Stop for architectural review. | Not authorized. |
+| **FD5.2 — Frequency component selection** | Evaluate deterministic CS1–CS4 eligibility, ties, energy accounting, zero-energy and insufficient-component behavior on the approved controls; reuse accepted CS0. | Frozen protocol `FD5_2_FROZEN_PROTOCOL.md`; exact 35 configurations and seven accepted source references; independent selection/reconstruction verifier; review and acceptance anchors. Stop for external digest confirmation. | Architecturally accepted at `5217f667`; final acceptance anchor issued. |
 | **FD5.3 — Preprocessing and reconstruction** | After separate authorization, compare `P/S/D/R/W` and RT1–RT4 across approved causal transforms, level/trend removal and tapers; compare RM1/RM2/RM3 only where supported. | Frozen matched support/domain cohorts, warm-up, taper convention, restoration semantics, conditioning policy and no-inverse-windowing rule; independent numeric audits. Stop for architectural review. | Not authorized. |
 | **FD5.4 — Dynamic fidelity and endpoints** | After separate authorization, execute approved first/second-difference, turning-point, endpoint, window-length and endpoint-shift comparisons. | Frozen metric/flat/tie/turn-matching rules and support availability; independent metric verifier; no predictive interpretation. Stop for architectural review. | Not authorized. |
 | **FD5.5 — Scientific synthesis and final acceptance** | After separate authorization, synthesize all accepted FD5 packages, evidence limits, disagreements and open questions; finalize acceptance candidate. | All package and historical provenance gates; exact source/report associations; complete deviations/negative outcomes; independent final review and explicit architectural acceptance. | Not authorized. |
@@ -58,6 +58,7 @@ The design intentionally avoids multiplying every input by every transform, prep
 
 - Preserve source and package candidates; create corrected overlays only if a predeclared discrepancy requires one, never rewriting accepted bytes.
 - Separate mandatory numerical correctness from descriptive outcomes and from any quality comparison. Report null/error statuses and failures.
+- **Observation O1:** Use matched fixture-level comparisons and report paired per-fixture outcomes; do not infer selector rankings from aggregate absolute reconstruction-error summaries. This records a future synthesis consideration only and does not authorize FD5.5.
 - Verify exact package identity, raw manifest digest, all artifact and table hashes/lengths, exact report-copy path/bytes, source fixture pins and historical implementation Git objects. Package-only mode must not claim historical prerequisites were freshly rerun. Accepted-complete mode checks the approved exact report associations.
 - Confirm preservation by byte/digest comparison and explicit Git path inventory; maintain original and correction packages in separate paths. No evidence identity is reused for different content.
 
@@ -128,7 +129,7 @@ The R2 decision record closed F1–F7 at the design level. FD5.1-specific defini
 
 ## 9. Completion boundary
 
-FD5.0 is accepted and complete. FD5.1 ends with the frozen protocol, committed research implementation, reproducible evidence package, independent verification, report copy, and governance updates. Commit and push that review candidate, report all requested identities/results/limitations, and stop for architectural review. Do not begin FD5.2, alter TensorSpace, or expand the frozen scope.
+FD5.0 and FD5.1 are accepted and complete. FD5.2 has a separately frozen protocol and completed R1 review candidate; its acceptance remains pending architectural review. Commit and push the candidate, report all requested identities/results/limitations, and stop. Do not create an accepted FD5.2 anchor, merge it into main, begin FD5.3+, or alter TensorSpace.
 
 ## 10. FD5.1 R1 review-candidate execution record
 
@@ -152,3 +153,27 @@ FD5.0 is accepted and complete. FD5.1 ends with the frozen protocol, committed r
 - **Accepted anchor:** `Aetherion/docs/evidence/FD5/FD5_1_R1_ACCEPTANCE_ANCHOR.json` independently binds the architecturally authorized R1 package, report, implementation and frozen protocol identities. Raw file bytes are stable CRLF across checkouts: 692 bytes, SHA-256 `2e060a50b19e3fd75320d9fc32b96e8599096e291148924732a78785d997f245`. The original 700-byte review anchor and digest `86acaa0cf026ca6640d51f2fdaff9a446bf91ded5531b547ba194aff1974066d` remain unchanged.
 - **Completion evidence:** Release-focused verifier tests pass 39/39. The Release Aetherion solution build succeeds with zero warnings/errors. Direct CLI verification passed package-only (469 mandatory checks), review-candidate (review anchor), and accepted-complete (accepted anchor and historical-source digest). The R1 package manifest (12,063 bytes), report (2,994 bytes), and frozen protocol were not regenerated or modified; no numerical execution occurred.
 - **Disposition:** F1–F3 are closed. FD5.1 final acceptance is subject only to confirmation of the external raw anchor pin. FD5.2 and later remain unauthorized.
+
+## 13. FD5.2 R1 frequency-selection review candidate
+
+- **Authorization and freeze:** Starting from accepted main revision `747b3ce77d7caa9133c3998295b668842763a196`, FD5.2 protocol freeze, implementation, numerical execution, evidence generation, verification, and review-candidate push were authorized. Protocol commit `a07cbace8096add2674c94f6d7e04ecea5393a7d` (blob `f1cbc5d42f7c7f75cf0ff3cc092c88be19214832`) precedes all implementation and campaign execution.
+- **Implementation identity:** Final implementation revision `67506ded973fa336ac6b132ed185281dde4b05b4` includes CS1–CS4 selectors, research-only inverse, deterministic generator, independent verifier, and adversarial unit controls. No TensorSpace source/API change was made.
+- **Evidence identity:** `aetherion.a2.fd5.frequency-component-selection.v1:99194323e975bcb669515bdcf985045a137f95e4f1f75549555be5e2e01881bd`; manifest 18,222 bytes. The report is `Aetherion/docs/evidence/FD5/FD5_2_SCIENTIFIC_REPORT_R1.md`, 7,433 bytes, SHA-256 `8f7cb9b13e0ffe381f6da5413a84b9170cabde173a84c05e9e8bc23b3a87b629`. The external review-candidate anchor is `Aetherion/docs/evidence/FD5/FD5_2_R1_REVIEW_ANCHOR.json`, 709 bytes, SHA-256 `af408ff2f6c2625c730b5c0015dcc2d440efc96a055698225ac7c9ab86ac32d8`; no accepted FD5.2 anchor exists.
+- **Reconciled results:** 35 configurations/results; seven reused FD5.1 spectra; zero new TensorSpace FFTs; 70 RM1/RM2 outputs; 70 RT4 records; 296 spectrum, 723 selection, 2,752 reconstruction, 420 metric, eight CS4 coverage, and 1,445 numeric-validation rows. All 1,445 checks passed. Deterministic reproduction, package-only verification, externally pinned review-candidate verification, and FD5.1 accepted-complete verification pass. Focused Release tests pass 15/15; Release solution build succeeds with zero warnings/errors.
+- **Disposition and stop:** R1 was pending architectural review at initial submission; this candidate state is superseded by final acceptance in Section 15.
+
+## 14. FD5.2-R2 final numerical-evidence verification (pre-acceptance)
+
+- **F1:** The verifier independently reconstructs all 1,445 mandatory audit rows from the frozen inventory and independently verified evidence operands. It checks every field, including canonical order and exact null/detail semantics; the runner's validation-generation code is not called. Deterministic-reproduction is treated only as reconciliation of the recorded execution result, not a new execution.
+- **Adversarial tests:** Eleven modified-table tests rebind both numeric artifact and manifest hashes, then verify package-only rejection of subject, ordering, numeric, status/value, unit, null, and detail tampering. All eleven controls and the unchanged original R1 package verification pass.
+- **Evidence and scope:** Original R1 manifest/report/review-anchor identities are preserved. No evidence package or report was regenerated; no TensorSpace FFT, selector, protocol, tolerance, or FD5.1 artifact was changed. Historical implementation-source provenance remains checked from pinned Git objects.
+- **Disposition at R2 submission:** F1 was closed and the candidate awaited final architectural review. No accepted anchor had been created at that stage; this state is superseded by Section 15.
+
+## 15. FD5.2 final acceptance
+
+- **Architectural acceptance:** FD5.2-R2 is approved at revision `5217f667e1e72e699b811b86606731aca7447c6a`; F1 is closed. No R3 refinement or campaign regeneration is required or authorized.
+- **Accepted anchor:** `Aetherion/docs/evidence/FD5/FD5_2_R1_ACCEPTANCE_ANCHOR.json` has status `accepted`, raw SHA-256 `d98e1da044adcd0e316d075ac6ea9d353c6182c35e1c0ac7ab4a78de1d350c33`, 701 bytes, and explicit CRLF Git attributes. Original R1 package, report, and review-anchor bytes remain unchanged.
+- **Verification:** Package-only, pinned review-candidate, and accepted-complete passed; review-candidate anchor was rejected by accepted-complete; all 1,445 validation records were independently reconciled. Historical implementation-source digest and frozen protocol Git object passed; FD5.1 accepted-complete passed 469/469. Release tests pass 66/66 and the tracked solution build has zero warnings/errors.
+- **Execution boundary:** No fresh campaign reproduction or TensorSpace FFT was executed. The deterministic-reproduction row is reconciled as recorded evidence only.
+- **Observation O1:** FD5.5 synthesis should use matched fixture-level comparisons and paired per-fixture outcomes, not aggregate absolute reconstruction-error rankings. No FD5.3 or FD5.5 work is authorized by this observation.
+- **Stop:** Acceptance-anchor commit `bc905011a10e5a1c35f3c4f3be14b040ec4f7a64` is pushed to `origin/draft/FD5.2`. Stop for external confirmation of the anchor digest. Do not merge into main or begin FD5.3.

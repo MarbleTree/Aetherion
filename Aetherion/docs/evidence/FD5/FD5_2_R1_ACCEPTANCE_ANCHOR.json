@@ -1,0 +1,12 @@
+{
+  "schema_id": "aetherion.a2.fd5.external-acceptance-anchor.v1",
+  "status": "accepted",
+  "package_identity": "aetherion.a2.fd5.frequency-component-selection.v1:99194323e975bcb669515bdcf985045a137f95e4f1f75549555be5e2e01881bd",
+  "manifest_sha256": "99194323e975bcb669515bdcf985045a137f95e4f1f75549555be5e2e01881bd",
+  "manifest_bytes": 18222,
+  "report_copy_path": "Aetherion/docs/evidence/FD5/FD5_2_SCIENTIFIC_REPORT_R1.md",
+  "report_sha256": "8f7cb9b13e0ffe381f6da5413a84b9170cabde173a84c05e9e8bc23b3a87b629",
+  "report_bytes": 7433,
+  "implementation_revision": "67506ded973fa336ac6b132ed185281dde4b05b4",
+  "frozen_protocol_revision": "a07cbace8096add2674c94f6d7e04ecea5393a7d"
+}
