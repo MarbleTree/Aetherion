@@ -114,7 +114,7 @@ public static class Fd5SelectionPackageVerifier
         Dictionary<string, Output> outputs = VerifyReconstructionsAndMetrics(tables, configs, sources, selections);
         VerifyRt4(tables["rt4_availability.csv.gz"], configs, outputs, sources);
         VerifyNumericInventory(tables["numeric_validation.csv.gz"]);
-        byte[] expectedReport = BuildVerifiedReport(configs, selections, tables["numeric_validation.csv.gz"].Rows.Count);
+        byte[] expectedReport = BuildVerifiedReport(configs, selections, outputs, sources, tables["numeric_validation.csv.gz"].Rows.Count);
         byte[] actualReport = File.ReadAllBytes(report);
         VerifyManifestReportDigest(manifest, actualReport);
         if (!actualReport.AsSpan().SequenceEqual(expectedReport))
@@ -1059,7 +1059,8 @@ public static class Fd5SelectionPackageVerifier
         }
     }
 
-    private static byte[] BuildVerifiedReport(IReadOnlyList<Config> configs, IReadOnlyDictionary<string, Selection> selections, int numericCheckCount)
+    private static byte[] BuildVerifiedReport(IReadOnlyList<Config> configs, IReadOnlyDictionary<string, Selection> selections,
+        IReadOnlyDictionary<string, Output> outputs, IReadOnlyDictionary<string, SourceFixture> sources, int numericCheckCount)
     {
         StringBuilder report = new();
         report.AppendLine("# Aetherion FD5.2 — Frequency Component Selection R1");
@@ -1087,6 +1088,30 @@ public static class Fd5SelectionPackageVerifier
         }
 
         report.AppendLine();
+        report.AppendLine("## Descriptive reconstruction metrics");
+        report.AppendLine();
+        report.AppendLine("The summaries below average RT-target MAE/RMSE over each selector's reconstruction outputs and report the largest per-output MaxAbsError. Each selector output has six underlying metric records (RT target and RT4/P); target and RT4 values are identical here because accepted P, R and W are identical under Identity/rectangular preprocessing. These metrics describe this finite fixture set and are not selector rankings.");
+        report.AppendLine();
+        report.AppendLine("| Selector | Outputs | Mean MAE | Mean RMSE | Largest MaxAbsError |");
+        report.AppendLine("|---|---:|---:|---:|---:|");
+        foreach (string selectorId in new[] { "CS1", "CS2", "CS3", "CS4" })
+        {
+            List<double[]> metrics = configs.Where(config => config.SelectorId == selectorId)
+                .SelectMany(config => new[] { "RM1", "RM2" }.Select(method => outputs[$"OUT/{config.Id}/{method}/{(method == "RM1" ? "RT1" : "RT2")}"]))
+                .Select(output =>
+                {
+                    SourceFixture source = sources[output.Configuration.FixtureId];
+                    double[] target = output.Target == "RT1" ? source.WindowedResidual : source.Residual;
+                    double[] errors = output.Values.Select((value, index) => value.Real - target[index]).ToArray();
+                    double absoluteSum = errors.Sum(Math.Abs);
+                    double squaredSum = errors.Sum(value => value * value);
+                    return new[] { absoluteSum / source.Length, Math.Sqrt(squaredSum / source.Length), errors.Max(Math.Abs) };
+                })
+                .ToList();
+            report.AppendLine($"| {selectorId} | {metrics.Count} | {F(metrics.Average(values => values[0]))} | {F(metrics.Average(values => values[1]))} | {F(metrics.Max(values => values[2]))} |");
+        }
+
+        report.AppendLine();
         report.AppendLine("## Reconstruction error and known-component coverage");
         report.AppendLine();
         report.AppendLine("MAE, RMSE and maximum absolute error are computed over exact full support against each RT target and separately against original P for RT4. These descriptive reconstruction errors are not a universal selector score. CS4 reports analytical component coverage independently: C03/C07 complete, A01/A04a partial, and C09 unavailable. The empty C09 selected spectrum is a valid zero-valued mathematical reconstruction; its unavailable component coverage is not converted into a successful scientific coverage claim.");
@@ -1095,7 +1120,7 @@ public static class Fd5SelectionPackageVerifier
         report.AppendLine();
         report.AppendLine("## Boundary behavior and limitations");
         report.AppendLine();
-        report.AppendLine("CS1 and CS3 exclude DC and Nyquist; CS2 uses 0<f≤2/N with an inclusive upper boundary while also excluding DC/Nyquist. Energy denominators therefore distinguish eligible interior energy from total spectrum energy, which retains endpoint energy. CS1 records insufficient components rather than padding with numerical zeros; CS2 records an empty eligible band; CS3 exposes a zero eligible-energy denominator. CS4 has complete, partial and unavailable cases. These are finite synthetic-control outcomes only and do not establish forecasting performance, market behavior, or a universally superior selector.");
+        report.AppendLine("CS1 and CS3 exclude DC and Nyquist; CS2 uses 0<f≤2/N with an inclusive upper boundary while also excluding DC/Nyquist. Energy denominators therefore distinguish eligible interior energy from total spectrum energy, which retains endpoint energy. C03 CS1-K2 was insufficient and C03 CS2 had no eligible component; no CS3 configuration had zero eligible energy (zero-denominator behavior is covered by deterministic unit controls). CS4 had complete, partial and unavailable outcomes. These are finite synthetic-control outcomes only and do not establish forecasting performance, market behavior, or a universally superior selector.");
         report.AppendLine();
         report.AppendLine("## Numerical correctness");
         report.AppendLine();
