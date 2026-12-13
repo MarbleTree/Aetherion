@@ -799,8 +799,9 @@ public static class Fd5SelectionStudy
                 ["prerequisite_claim"] = "FD5.1 accepted package, anchor, source spectra and report were verified and reused; no FD5.2 forward FFT was executed",
             },
         };
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(manifest, new JsonSerializerOptions { WriteIndented = true });
-        return [.. bytes, (byte)'\n'];
+        string text = JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true })
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        return new UTF8Encoding(false, true).GetBytes(text + "\n");
     }
 
     private static JsonArray BuildFixtureInventory(IReadOnlyList<FixtureSource> fixtures) => new(fixtures.Select(fixture => (JsonNode)new JsonObject
