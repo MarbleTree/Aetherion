@@ -1,0 +1,12 @@
+{
+  "schema_id": "aetherion.a2.fd5.external-acceptance-anchor.v1",
+  "status": "accepted",
+  "package_identity": "aetherion.a2.fd5.reconstruction-study.v1:421604c6c1c56ea110edda208d8d66b46bbb744d3f514643c149464c09f81ce8",
+  "manifest_sha256": "421604c6c1c56ea110edda208d8d66b46bbb744d3f514643c149464c09f81ce8",
+  "manifest_bytes": 12063,
+  "report_copy_path": "Aetherion/docs/evidence/FD5/FD5_1_SCIENTIFIC_REPORT_R1.md",
+  "report_sha256": "c293f8e184ecd1f6c463348e8d9a66b2c755496f12c8069df5c98760718b0620",
+  "report_bytes": 2994,
+  "implementation_revision": "ef6de39e8b6c2e72439af257f5f066734ac2f307",
+  "frozen_protocol_revision": "6021981cbab689db1a6b882eaa7ed72067470e78"
+}

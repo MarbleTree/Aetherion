@@ -6,6 +6,9 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Runtime.CompilerServices;
+
+[assembly: InternalsVisibleTo("Aetherion.FD5.Tests")]
 
 namespace Aetherion.FD5.Verifier;
 
@@ -35,6 +38,8 @@ public static class Fd5PackageVerifier
     private const string AcceptedFd50Commit = "952d8074fb242c69c5c96a13695f1846685045a9";
     private const string FrozenProtocolCommit = "6021981cbab689db1a6b882eaa7ed72067470e78";
     private const string FrozenProtocolBlob = "15ad66e31b67d9a09984ffa23f803c6e00ffe94d";
+    private const string HistoricalImplementationCommit = "ef6de39e8b6c2e72439af257f5f066734ac2f307";
+    private const string HistoricalImplementationSourceSha256 = "f0f11fec48406fa05d94efff1fd99b728449ddd6f7ba061af0f9a59aab34062d";
     private const string AcceptedDefinitionCommit = "3a4e119da391440dcbf873a6fda86f64d5e168c6";
     private const string Fd1Path = "Aetherion/docs/evidence/FD1/EXPECTATIONS_V1.md";
     private const string Fd4Path = "Aetherion/docs/evidence/FD4/EXPECTATIONS_V1.md";
@@ -48,6 +53,17 @@ public static class Fd5PackageVerifier
     private const string TensorProjectBlob = "f14e44071676a2ff1216ed18ae68a37b41597cb4";
     private const string ReportRelativePath = "Aetherion/docs/evidence/FD5/FD5_1_SCIENTIFIC_REPORT_R1.md";
     private const string SignalUnit = "arbitrary-signal-unit";
+    private static readonly string[] HistoricalImplementationPaths =
+    [
+        "Aetherion/research/fd5/runner/Aetherion.FD5.Runner.csproj",
+        "Aetherion/research/fd5/runner/Fd5Study.cs",
+        "Aetherion/research/fd5/runner/Program.cs",
+        "Aetherion/research/fd5/tests/Aetherion.FD5.Tests.csproj",
+        "Aetherion/research/fd5/tests/Fd5PackageVerifierTests.cs",
+        "Aetherion/research/fd5/verifier/Aetherion.FD5.Verifier.csproj",
+        "Aetherion/research/fd5/verifier/Fd5PackageVerifier.cs",
+        "Aetherion/research/fd5/verifier/Program.cs",
+    ];
 
     private static readonly FixtureSpec[] Fixtures =
     [
@@ -1186,7 +1202,7 @@ public static class Fd5PackageVerifier
         string implementationCommit = manifest.GetProperty("implementation_commit").GetString() ?? string.Empty;
         Check(implementationCommit == anchor.ImplementationRevision, "Accepted implementation revision differs from the external anchor.");
         Check(anchor.FrozenProtocolRevision == FrozenProtocolCommit, "Accepted protocol revision differs from the frozen protocol pin.");
-        Check(GitObjectExists(root, implementationCommit + "^{commit}"), "Implementation commit is not available in Git history.");
+        VerifyHistoricalImplementationSource(root, implementationCommit, manifest.GetProperty("implementation_source_sha256").GetString() ?? string.Empty);
 
         foreach ((string relativePath, (int length, string digest)) in AcceptedReports)
         {
@@ -1207,6 +1223,47 @@ public static class Fd5PackageVerifier
             && fd2Json.Contains("23d1d738a724a1b5de4e156cf8bc97430f5936e9caf5063246164066d84a05c1", StringComparison.Ordinal), "Recorded external CP2.4 pin is absent from accepted FD2 evidence.");
         Check(manifestDigest == anchor.ManifestSha256 && new FileInfo(Path.Combine(package, "analysis_manifest.v1.json")).Length == anchor.ManifestBytes,
             "Accepted-complete manifest differs from the immutable external anchor.");
+    }
+
+    internal static void VerifyHistoricalImplementationSource(string root, string implementationCommit, string claimedDigest)
+    {
+        Check(implementationCommit == HistoricalImplementationCommit, "Implementation source is not associated with the architecturally pinned R1 revision.");
+        Check(claimedDigest == HistoricalImplementationSourceSha256, "Manifest implementation-source digest differs from the frozen R1 digest.");
+        Check(GitObjectExists(root, implementationCommit + "^{commit}"), "Implementation commit is not available in Git history.");
+
+        string[] paths = RunGit(root, ["ls-tree", "-r", "--name-only", implementationCommit])
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(path => path.TrimEnd('\r'))
+            .Where(path => path.StartsWith("Aetherion/research/fd5/runner/", StringComparison.Ordinal)
+                || path.StartsWith("Aetherion/research/fd5/verifier/", StringComparison.Ordinal)
+                || path.StartsWith("Aetherion/research/fd5/tests/", StringComparison.Ordinal))
+            .Where(path => !path.Split('/').Any(segment => segment is "bin" or "obj"))
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+        Check(paths.SequenceEqual(HistoricalImplementationPaths, StringComparer.Ordinal), "Historical implementation-source inventory or path associations differ from the frozen inventory.");
+
+        StringBuilder canonical = new();
+        foreach (string path in paths)
+        {
+            byte[] blob = RunGitBytes(root, ["cat-file", "blob", $"{implementationCommit}:{path}"]);
+            string sourceText;
+            try
+            {
+                sourceText = new UTF8Encoding(false, true).GetString(blob);
+            }
+            catch (DecoderFallbackException exception)
+            {
+                throw new InvalidDataException($"Historical implementation source is not UTF-8: {path}.", exception);
+            }
+
+            Check(!sourceText.Contains('\r'), $"Historical Git blob unexpectedly contains carriage returns: {path}.");
+            byte[] originalCheckoutBytes = new UTF8Encoding(false).GetBytes(sourceText.Replace("\n", "\r\n", StringComparison.Ordinal));
+            canonical.Append(path).Append('\0').Append(Hash(originalCheckoutBytes)).Append('\n');
+        }
+
+        string actualDigest = Hash(Encoding.UTF8.GetBytes(canonical.ToString()));
+        Check(actualDigest == HistoricalImplementationSourceSha256 && actualDigest == claimedDigest,
+            "Historical implementation-source digest does not match the manifest's original checkout-byte contract.");
     }
 
     private static string ProtocolRelativePath() => "Aetherion/docs/FD5_1_FROZEN_PROTOCOL.md";
@@ -1267,6 +1324,35 @@ public static class Fd5PackageVerifier
         }
 
         return output;
+    }
+
+    private static byte[] RunGitBytes(string root, IEnumerable<string> arguments)
+    {
+        using Process process = new();
+        process.StartInfo = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (string argument in arguments)
+        {
+            process.StartInfo.ArgumentList.Add(argument);
+        }
+
+        process.Start();
+        using MemoryStream output = new();
+        process.StandardOutput.BaseStream.CopyTo(output);
+        string error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Git command failed: {error}");
+        }
+
+        return output.ToArray();
     }
 
     private static byte[] DecodeGzip(byte[] raw)

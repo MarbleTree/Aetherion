@@ -89,6 +89,54 @@ public sealed class Fd5PackageVerifierTests : IClassFixture<PackageFixture>
     }
 
     [Fact]
+    public void AcceptsR1WithTheSeparatelyPinnedAcceptedAnchor()
+    {
+        string packagePath = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "research", "fd5", "results-fd5-1-r1");
+        string reportPath = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_1_SCIENTIFIC_REPORT_R1.md");
+        string acceptanceAnchorPath = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_1_R1_ACCEPTANCE_ANCHOR.json");
+        Fd5VerificationSummary result = Fd5PackageVerifier.Verify(
+            packagePath,
+            reportPath,
+            _fixture.RepositoryRoot,
+            Fd5VerificationMode.AcceptedComplete,
+            acceptanceAnchorPath,
+            _fixture.AcceptanceAnchorSha256);
+
+        Assert.Equal("AcceptedComplete", result.VerificationMode);
+        Assert.Equal(_fixture.AcceptanceAnchorSha256, result.ExternalAnchorSha256);
+    }
+
+    [Fact]
+    public void HistoricalSourceDigestUsesPinnedGitObjectsNotCurrentVerifier()
+    {
+        string currentVerifier = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "research", "fd5", "verifier", "Fd5PackageVerifier.cs");
+        Assert.Contains("VerifyHistoricalImplementationSource", File.ReadAllText(currentVerifier), StringComparison.Ordinal);
+
+        Fd5PackageVerifier.VerifyHistoricalImplementationSource(
+            _fixture.RepositoryRoot,
+            "ef6de39e8b6c2e72439af257f5f066734ac2f307",
+            "f0f11fec48406fa05d94efff1fd99b728449ddd6f7ba061af0f9a59aab34062d");
+    }
+
+    [Fact]
+    public void RejectsIncorrectHistoricalSourceRevisionAssociation()
+    {
+        Assert.Throws<InvalidDataException>(() => Fd5PackageVerifier.VerifyHistoricalImplementationSource(
+            _fixture.RepositoryRoot,
+            "3668c384965205704c0afcc42345fe4ade41f7a6",
+            "f0f11fec48406fa05d94efff1fd99b728449ddd6f7ba061af0f9a59aab34062d"));
+    }
+
+    [Fact]
+    public void RejectsHistoricalSourceDigestMismatch()
+    {
+        Assert.Throws<InvalidDataException>(() => Fd5PackageVerifier.VerifyHistoricalImplementationSource(
+            _fixture.RepositoryRoot,
+            "ef6de39e8b6c2e72439af257f5f066734ac2f307",
+            new string('0', 64)));
+    }
+
+    [Fact]
     public void RejectsReboundScientificReportWithIncorrectClaim()
     {
         string package = _fixture.CopyPackage("false-report-rebound");
@@ -368,7 +416,9 @@ public sealed class PackageFixture : IDisposable
     public string PackagePath => Path.Combine(_temporaryRoot, "base-package");
     public string ReportPath => Path.Combine(_temporaryRoot, "base-report.md");
     public string AnchorPath => Path.Combine(_temporaryRoot, "review-anchor.json");
+    public string AcceptanceAnchorPath => Path.Combine(_temporaryRoot, "acceptance-anchor.json");
     public string AnchorSha256 { get; private set; } = string.Empty;
+    public string AcceptanceAnchorSha256 { get; } = "2e060a50b19e3fd75320d9fc32b96e8599096e291148924732a78785d997f245";
 
     public PackageFixture()
     {
@@ -377,6 +427,7 @@ public sealed class PackageFixture : IDisposable
         CopyDirectory(Path.Combine(RepositoryRoot, "Aetherion", "research", "fd5", "results-fd5-1-r1"), PackagePath);
         File.Copy(Path.Combine(RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_1_SCIENTIFIC_REPORT_R1.md"), ReportPath);
         File.Copy(Path.Combine(RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_1_R1_REVIEW_ANCHOR.json"), AnchorPath);
+        File.Copy(Path.Combine(RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_1_R1_ACCEPTANCE_ANCHOR.json"), AcceptanceAnchorPath);
         AnchorSha256 = Hash(File.ReadAllBytes(AnchorPath));
     }
 
