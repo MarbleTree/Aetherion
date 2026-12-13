@@ -9,6 +9,9 @@
 # The external review-anchor digest binds the exact file bytes across checkouts.
 /Aetherion/docs/evidence/FD5/FD5_1_R1_REVIEW_ANCHOR.json text eol=crlf
 /Aetherion/docs/evidence/FD5/FD5_1_R1_ACCEPTANCE_ANCHOR.json text eol=crlf
+/Aetherion/docs/evidence/FD5/FD5_2_R1_REVIEW_ANCHOR.json text eol=crlf
+/Aetherion/research/fd5/results-fd5-2-r1/analysis_manifest.v1.json text eol=lf
+/Aetherion/research/fd5/results-fd5-2-r1/**/*.gz binary !eol
 /Aetherion/docs/A2_1_2_2A_3_3_CP2_1_MATHEMATICAL_CONTROL_SIGNALS.md text eol=lf
 /Aetherion/docs/A2_1_2_2A_3_3_CP2_2_TRANSIENT_AND_PERSISTENT_LOCAL_DYNAMICS.md text eol=lf
 # Preserve manifest-bound CP2.2 R1 report bytes.
