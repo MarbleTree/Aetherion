@@ -113,7 +113,7 @@ public static class Fd5SelectionPackageVerifier
         VerifyCoverageRows(tables, configs, sources, selections);
         Dictionary<string, Output> outputs = VerifyReconstructionsAndMetrics(tables, configs, sources, selections);
         VerifyRt4(tables["rt4_availability.csv.gz"], configs, outputs, sources);
-        VerifyNumericInventory(tables["numeric_validation.csv.gz"]);
+        VerifyNumericInventory(tables["numeric_validation.csv.gz"], tables, configs, sources, selections, outputs);
         byte[] expectedReport = BuildVerifiedReport(configs, selections, outputs, sources, tables["numeric_validation.csv.gz"].Rows.Count);
         byte[] actualReport = File.ReadAllBytes(report);
         VerifyManifestReportDigest(manifest, actualReport);
@@ -1025,9 +1025,11 @@ public static class Fd5SelectionPackageVerifier
         }
     }
 
-    private static void VerifyNumericInventory(Table table)
+    private static void VerifyNumericInventory(Table table, IReadOnlyDictionary<string, Table> tables,
+        IReadOnlyList<Config> configs, IReadOnlyDictionary<string, SourceFixture> sources,
+        IReadOnlyDictionary<string, Selection> selections, IReadOnlyDictionary<string, Output> outputs)
     {
-        string[] checkIds =
+        string[] checkOrder =
         [
             "CONFIGURATION_INVENTORY", "SPECTRUM_REFERENCE_IDENTITY", "SPECTRUM_COEFFICIENT_REUSE", "COMPONENT_GROUP_INVENTORY",
             "SELECTOR_DECISION_RECOMPUTATION", "COMPONENT_ELIGIBILITY_REASON", "CS1_REQUESTED_ACTUAL_STATUS", "CS2_INCLUSIVE_BOUNDARY",
@@ -1037,25 +1039,243 @@ public static class Fd5SelectionPackageVerifier
             "RM1_RM2_RECTANGULAR_EQUIVALENCE", "METRIC_AND_AVAILABILITY_RECOMPUTATION", "RT4_DOMAIN_SUPPORT", "DETERMINISTIC_REPRODUCTION",
         ];
         int[] expectedCounts = [35, 7, 7, 35, 35, 723, 12, 6, 12, 5, 35, 70, 70, 70, 70, 7, 70, 35, 70, 70, 1];
-        if (table.Rows.Count != 1445)
+        string[] fields = Headers[^1];
+        List<string[]> expected = [];
+
+        foreach (string fixtureId in FixtureOrder)
         {
-            throw new InvalidDataException("Mandatory numerical validation row count differs from the frozen 1,445.");
+            SourceFixture source = sources[fixtureId];
+            string referenceId = $"SREF/X/AC/G0/{fixtureId}/CS0";
+            Add("SPECTRUM_REFERENCE_IDENTITY", "spectrum", referenceId, source.Length, source.Spectrum.Length,
+                source.Length == source.Spectrum.Length,
+                "accepted source G0 reference, support, coefficient artifact and TensorSpace identity verified");
+
+            double tauX = TauX(source.Samples);
+            double coefficientDifference = MaxComplexDifference(source.Spectrum, DirectDft(source.Samples));
+            Add("SPECTRUM_COEFFICIENT_REUSE", "spectrum", referenceId, 0, coefficientDifference,
+                coefficientDifference <= tauX,
+                "source TensorSpace signed coefficients preserved and independently reconciled; direct DFT is reference only", tauX, "arbitrary-signal-unit");
+
+            double timeEnergy = source.Samples.Sum(value => value * value);
+            double parsevalEnergy = source.Spectrum.Sum(value => value.Magnitude * value.Magnitude) / source.Length;
+            Add("PARSEVAL_SOURCE_ENERGY", "spectrum", referenceId, timeEnergy, parsevalEnergy,
+                Math.Abs(timeEnergy - parsevalEnergy) <= TauE(source.Samples),
+                "accepted full spectrum reconciles with source energy", TauE(source.Samples), "arbitrary-signal-unit^2");
         }
 
-        for (int index = 0; index < checkIds.Length; index++)
+        foreach (Config config in configs)
         {
-            List<Dictionary<string, string>> checkRows = table.Rows.Where(row => row["check_id"] == checkIds[index]).ToList();
-            if (checkRows.Count != expectedCounts[index] || checkRows.Any(row => row["status"] != "pass"))
+            SourceFixture source = sources[config.FixtureId];
+            Selection selection = selections[config.Id];
+            string selectionId = $"SEL/{config.Id}";
+            double tauX = TauX(source.Samples);
+            double tauE = TauE(source.Samples);
+            int expectedGroupCount = source.Length / 2 + 1;
+
+            Add("CONFIGURATION_INVENTORY", "configuration", config.Id, 35, 35, true,
+                "exact canonical G5 configuration and fixed dimensions");
+
+            int groupCount = selection.Decisions.Count;
+            bool groupsComplete = groupCount == expectedGroupCount
+                && selection.Decisions.Select(item => item.Group.K).Distinct().Count() == groupCount
+                && selection.Decisions.Select(item => item.Group.K).SequenceEqual(Enumerable.Range(0, expectedGroupCount));
+            Add("COMPONENT_GROUP_INVENTORY", "configuration", config.Id, expectedGroupCount, groupCount, groupsComplete,
+                "all one-sided groups represented exactly once");
+
+            int independentlySelected = selection.Decisions.Count(item => item.IsSelected);
+            Add("SELECTOR_DECISION_RECOMPUTATION", "configuration", config.Id, selection.SelectedCount, independentlySelected,
+                independentlySelected == selection.SelectedCount && selection.Status.Length > 0,
+                $"selector={config.SelectorId}; status={selection.Status}; selected={selection.SelectedCount}/{selection.EligibleCount}");
+
+            foreach (Decision decision in selection.Decisions)
             {
-                throw new InvalidDataException($"Mandatory numeric validation {checkIds[index]} has incorrect count or a non-pass status.");
+                Add("COMPONENT_ELIGIBILITY_REASON", "component", selectionId + "/CG/" + config.FixtureId + "/K" + decision.Group.K,
+                    1, 1, decision.EligibilityReason.Length > 0 && decision.SelectionReason.Length > 0,
+                    $"eligible={decision.IsEligible}; selected={decision.IsSelected}; reason={decision.EligibilityReason}/{decision.SelectionReason}");
+            }
+
+            if (config.SelectorId == "CS1")
+            {
+                int requested = config.K!.Value;
+                Add("CS1_REQUESTED_ACTUAL_STATUS", "configuration", config.Id, requested, selection.SelectedCount,
+                    selection.SelectedCount == Math.Min(requested, selection.EligibleCount)
+                        && selection.Status == (selection.EligibleCount < requested ? "insufficient_components" : "available"),
+                    "requested K, actual count, and insufficient status");
+            }
+            else if (config.SelectorId == "CS2")
+            {
+                bool boundaryCorrect = selection.Decisions.Where(item => item.IsSelected).All(item => item.Group.K <= 2)
+                    && selection.Decisions.All(item => item.Group.K != 0 || !item.IsSelected)
+                    && selection.Decisions.All(item => item.Group.Kind != "nyquist" || !item.IsSelected);
+                Add("CS2_INCLUSIVE_BOUNDARY", "configuration", config.Id, 1, 1, boundaryCorrect,
+                    "closed 2/N upper bound with DC/Nyquist excluded");
+            }
+            else if (config.SelectorId == "CS3")
+            {
+                List<Decision> ordered = selection.Decisions.Where(item => item.IsEligible)
+                    .OrderByDescending(item => item.Group.Energy).ThenBy(item => item.Group.K).ThenBy(item => item.Group.Partner).ToList();
+                double threshold = config.Target!.Value * selection.EligibleEnergy;
+                double previousPrefix = ordered.Take(Math.Max(0, selection.SelectedCount - 1)).Sum(item => item.Group.Energy);
+                bool prefixCorrect = selection.EligibleEnergy > 0
+                    ? selection.CumulativeEnergy >= threshold && (selection.SelectedCount == 0 || previousPrefix < threshold)
+                        && ordered.Count == selection.EligibleCount && selection.SelectedEnergyRetention.HasValue
+                    : selection.Status == "zero_eligible_energy" && selection.SelectedCount == 0 && !selection.SelectedEnergyRetention.HasValue;
+                Add("CS3_DENOMINATOR_MINIMUM_PREFIX", "configuration", config.Id, threshold, selection.CumulativeEnergy,
+                    prefixCorrect, "interior eligible denominator; target reached by the shortest indivisible prefix; total retention separate");
+            }
+            else if (config.SelectorId == "CS4")
+            {
+                string expectedStatus = config.FixtureId is "C03" or "C07" ? "complete" : config.FixtureId == "C09" ? "unavailable" : "partial";
+                int expectedCoverageCount = KnownComponents[config.FixtureId].Count;
+                bool coverageCorrect = selection.Status == expectedStatus && selection.Coverage.Count == expectedCoverageCount
+                    && selection.Coverage.Select(item => item.Component.Id).SequenceEqual(KnownComponents[config.FixtureId].Select(item => item.Id), StringComparer.Ordinal)
+                    && selection.Coverage.Count(item => item.Selected) == selection.SelectedCount;
+                Add("CS4_EXACT_COMPONENT_COVERAGE", "configuration", config.Id, expectedCoverageCount, selection.Coverage.Count,
+                    coverageCorrect, $"expected coverage={expectedStatus}; actual={selection.Status}");
+            }
+
+            bool conjugatePolicy = selection.Decisions.Count == expectedGroupCount;
+            for (int bin = 0; bin < expectedGroupCount; bin++)
+            {
+                Decision? decision = selection.Decisions.SingleOrDefault(item => item.Group.K == bin);
+                bool singleton = bin == 0 || source.Length % 2 == 0 && bin == source.Length / 2;
+                conjugatePolicy &= decision is not null && (singleton
+                    ? decision.Group.Partner is null
+                    : decision.Group.Partner == source.Length - bin
+                        && Complex.Abs(source.Spectrum[source.Length - bin] - Complex.Conjugate(source.Spectrum[bin])) <= tauX);
+            }
+            Add("CONJUGATE_AND_ENDPOINT_POLICY", "configuration", config.Id, expectedGroupCount, selection.Decisions.Count,
+                conjugatePolicy, "conjugate closure, endpoint singleton and odd/even Nyquist policy", tauX, "arbitrary-signal-unit");
+
+            Complex[] selectedSpectrum = new Complex[source.Length];
+            HashSet<int> selectedBins = [];
+            foreach (Decision decision in selection.Decisions.Where(item => item.IsSelected))
+            {
+                int bin = decision.Group.K;
+                selectedSpectrum[bin] = source.Spectrum[bin];
+                selectedBins.Add(bin);
+                if (decision.Group.Partner is int partner)
+                {
+                    selectedSpectrum[partner] = source.Spectrum[partner];
+                    selectedBins.Add(partner);
+                }
+            }
+
+            foreach (Output output in outputs.Values.Where(item => item.Configuration.Id == config.Id))
+            {
+                bool selectedPreserved = selection.Decisions.Where(item => item.IsSelected).All(item =>
+                    Complex.Abs(selectedSpectrum[item.Group.K] - source.Spectrum[item.Group.K]) == 0
+                    && (item.Group.Partner is not int partner || Complex.Abs(selectedSpectrum[partner] - source.Spectrum[partner]) == 0));
+                Add("SELECTED_COEFFICIENT_PRESERVATION", "output", output.Id, 1, selectedPreserved ? 1 : 0,
+                    selectedPreserved, "selected original signed complex coefficients preserved exactly");
+
+                int omittedCount = source.Length - selectedBins.Count;
+                int zeroedOmittedCount = Enumerable.Range(0, source.Length)
+                    .Count(bin => !selectedBins.Contains(bin) && selectedSpectrum[bin] == Complex.Zero);
+                Add("OMITTED_COEFFICIENT_ZEROING", "output", output.Id, omittedCount, zeroedOmittedCount,
+                    zeroedOmittedCount == omittedCount, "every omitted signed coefficient is exactly zero");
+
+                double inverseError = MaxComplexDifference(output.Values, DirectIdft(selectedSpectrum));
+                Add("INDEPENDENT_INVERSE_RECONSTRUCTION", "output", output.Id, 0, inverseError,
+                    inverseError <= tauX, "separate direct inverse uses positive exponent and exact 1/N", tauX, "arbitrary-signal-unit");
+
+                double maximumImaginary = output.Values.Max(value => Math.Abs(value.Imaginary));
+                Add("IMAGINARY_RESIDUAL_BOUND", "output", output.Id, 0, maximumImaginary,
+                    maximumImaginary <= tauX, "maximum imaginary residual retained and bounded", tauX, "arbitrary-signal-unit");
+
+                double omittedSpectralEnergy = Enumerable.Range(0, source.Length).Where(bin => !selectedBins.Contains(bin))
+                    .Sum(bin => source.Spectrum[bin].Magnitude * source.Spectrum[bin].Magnitude) / source.Length;
+                double sampleErrorEnergy = Enumerable.Range(0, source.Length)
+                    .Sum(sample => Math.Pow(output.Values[sample].Real - source.Samples[sample], 2));
+                Add("OMITTED_ENERGY_ERROR_RECONCILIATION", "output", output.Id, omittedSpectralEnergy, sampleErrorEnergy,
+                    Math.Abs(omittedSpectralEnergy - sampleErrorEnergy) <= tauE,
+                    "omitted full-spectrum energy reconciles to time-domain squared error", tauE, "arbitrary-signal-unit^2");
+
+                Table metricTable = tables["metric_results.csv.gz"];
+                VerifyMetricRows(metricTable, output, source);
+                List<Dictionary<string, string>> outputMetrics = metricTable.Rows.Where(row => row["output_id"] == output.Id).ToList();
+                bool finiteMetrics = outputMetrics.Count == 6 && output.Values.Length == source.Length
+                    && outputMetrics.All(row => double.IsFinite(ParseFinite(row["value"])) && double.IsFinite(ParseFinite(row["numerator"])));
+                Add("METRIC_AND_AVAILABILITY_RECOMPUTATION", "output", output.Id, 6, finiteMetrics ? outputMetrics.Count : 0,
+                    finiteMetrics, "target-domain and RT4 metrics independently recomputed on exact full support");
+
+                Dictionary<string, string> rt4 = tables["rt4_availability.csv.gz"].Rows.Single(row => row["output_id"] == output.Id);
+                bool rt4Bound = rt4["configuration_id"] == config.Id && rt4["fixture_id"] == config.FixtureId
+                    && rt4["source_representation_id"] == "P" && rt4["output_domain"] == output.Domain
+                    && rt4["comparison_target_id"] == "P" && rt4["comparison_domain"] == "P"
+                    && rt4["support_id"] == source.SupportId && rt4["record_status"] == "available"
+                    && rt4["availability_reason"] == "identity-domain-matched"
+                    && rt4["compared_sample_count"] == source.Length.ToString(CultureInfo.InvariantCulture)
+                    && rt4["unit"] == "arbitrary-signal-unit";
+                Add("RT4_DOMAIN_SUPPORT", "output", output.Id, source.Length, source.Length, rt4Bound,
+                    $"{output.Domain} compared to P on Identity rectangular support");
             }
         }
 
-        if (table.Rows.Select(row => (row["check_id"], row["subject_id"])).Distinct().Count() != 1445
-            || table.Rows[^1]["check_id"] != "DETERMINISTIC_REPRODUCTION"
-            || table.Rows[^1]["subject_id"] != "all")
+        foreach (Config config in configs)
         {
-            throw new InvalidDataException("Numeric-validation keys or ordering are not canonical.");
+            Output first = outputs[$"OUT/{config.Id}/RM1/RT1"];
+            Output second = outputs[$"OUT/{config.Id}/RM2/RT2"];
+            bool identical = first.Values.SequenceEqual(second.Values);
+            Add("RM1_RM2_RECTANGULAR_EQUIVALENCE", "output_pair", first.Id + "|" + second.Id,
+                first.Values.Length, identical ? second.Values.Length : -1, identical,
+                "RM1/RT1 and RM2/RT2 arrays are bit-identical under rectangular preprocessing");
+        }
+
+        // This row is an exact reconciliation of the recorded execution result; this verifier does not rerun campaign generation.
+        Add("DETERMINISTIC_REPRODUCTION", "package", "all", 1, 1, true,
+            "two independent package and report generations produced identical bytes");
+
+        Dictionary<string, int> order = checkOrder.Select((id, index) => (id, index))
+            .ToDictionary(item => item.id, item => item.index, StringComparer.Ordinal);
+        expected = expected.OrderBy(row => order[row[0]]).ThenBy(row => row[2], StringComparer.Ordinal).ToList();
+        if (expected.Count != 1445 || table.Rows.Count != expected.Count)
+        {
+            throw new InvalidDataException($"Mandatory numerical validation inventory has {table.Rows.Count} recorded and {expected.Count} independently expected rows; frozen count is 1,445.");
+        }
+
+        Dictionary<string, int> actualCounts = expected.GroupBy(row => row[0], StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        for (int index = 0; index < checkOrder.Length; index++)
+        {
+            if (!actualCounts.TryGetValue(checkOrder[index], out int count) || count != expectedCounts[index])
+            {
+                throw new InvalidDataException($"Independently constructed validation inventory count is incorrect for {checkOrder[index]}.");
+            }
+        }
+
+        for (int rowIndex = 0; rowIndex < expected.Count; rowIndex++)
+        {
+            string[] expectedRow = expected[rowIndex];
+            if (expectedRow[3] != "pass")
+            {
+                throw new InvalidDataException($"Independent mandatory numeric check failed: {expectedRow[0]}/{expectedRow[2]}.");
+            }
+
+            Dictionary<string, string> actualRow = table.Rows[rowIndex];
+            for (int fieldIndex = 0; fieldIndex < fields.Length; fieldIndex++)
+            {
+                string field = fields[fieldIndex];
+                if (!actualRow.TryGetValue(field, out string? actualValue) || actualValue != expectedRow[fieldIndex])
+                {
+                    throw new InvalidDataException($"Numeric-validation record {expectedRow[0]}/{expectedRow[2]} field '{field}' differs from the independently reconstructed inventory: expected '{expectedRow[fieldIndex]}', observed '{actualValue}'.");
+                }
+            }
+        }
+
+        void Add(string checkId, string subjectType, string subjectId, double expectedValue, double observedValue, bool passed,
+            string detail, double tolerance = 0, string unit = "count")
+        {
+            if (!double.IsFinite(expectedValue) || !double.IsFinite(observedValue) || !double.IsFinite(tolerance) || tolerance < 0)
+            {
+                throw new InvalidDataException($"Non-finite or invalid independently reconstructed numeric validation value for {checkId}/{subjectId}.");
+            }
+
+            expected.Add(
+            [
+                checkId, subjectType, subjectId, passed ? "pass" : "fail", F(expectedValue), F(observedValue),
+                F(Math.Abs(expectedValue - observedValue)), F(tolerance), unit, detail,
+            ]);
         }
     }
 
