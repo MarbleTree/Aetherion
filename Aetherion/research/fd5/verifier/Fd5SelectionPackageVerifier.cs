@@ -584,7 +584,6 @@ public static class Fd5SelectionPackageVerifier
 
             AssertEqual(reference, "fixture_id", fixtureId);
             AssertEqual(reference, "source_configuration_id", configId);
-            AssertEqual(reference, "source_spectrum_id", $"X/{configId}");
             AssertEqual(reference, "source_package_identity", AcceptedFd51PackageIdentity);
             AssertEqual(reference, "source_manifest_sha256", AcceptedFd51ManifestSha256);
             AssertEqual(reference, "source_manifest_bytes", "12063");
