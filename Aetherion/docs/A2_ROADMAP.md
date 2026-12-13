@@ -272,4 +272,4 @@ FD5.2 is architecturally approved at revision `5217f667e1e72e699b811b86606731aca
 
 **Observation O1 — FD5.5 synthesis:** Use matched fixture-level comparisons and report paired per-fixture outcomes; do not rank selectors from aggregate absolute reconstruction-error summaries. Keep synthesis within a separately authorized FD5.5 scope.
 
-Stop for external confirmation of the acceptance-anchor digest. Do not merge into main or begin FD5.3.
+Acceptance-anchor commit `bc905011a10e5a1c35f3c4f3be14b040ec4f7a64` is pushed to `origin/draft/FD5.2`. Stop for external confirmation of the acceptance-anchor digest. Do not merge into main or begin FD5.3.
