@@ -3,6 +3,10 @@
 **/obj/
 TensorSpace/artifacts/packages/
 Aetherion/TensorSpace/artifacts/packages/
+!Aetherion/TensorSpace/artifacts/packages/
+Aetherion/TensorSpace/artifacts/packages/*
+!Aetherion/TensorSpace/artifacts/packages/TensorSpace.Core.1.0.0.nupkg
+!Aetherion/TensorSpace/artifacts/packages/TensorSpace.SignalProcessing.1.0.0.nupkg
 Aetherion/research-store/
 /Aetherion/samples/a1.8/SPY_Aetherion_A1_8.csv
 

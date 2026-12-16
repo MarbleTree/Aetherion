@@ -1,8 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode>true</RestoreLockedMode>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\TensorSpace\src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj" />
+    <PackageReference Include="TensorSpace.Core" />
+    <PackageReference Include="TensorSpace.SignalProcessing" />
   </ItemGroup>
 </Project>
