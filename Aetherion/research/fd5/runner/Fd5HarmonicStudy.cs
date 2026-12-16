@@ -819,17 +819,7 @@ public static partial class Fd5SelectionStudy
         + (1.2 * Math.Cos((2 * Math.PI * (1d / 8) * n) + 0.20))
         + (0.7 * Math.Cos((2 * Math.PI * (5.25 / 64) * n) - 0.35));
 
-    private static double EvaluateAnalyticalWarmup(string fixtureId, int n) => fixtureId switch
-    {
-        "C03" => 2 * Math.Cos((2 * Math.PI * 3 * n) / 16),
-        "C07" => 100 + (4 * Math.Sin((2 * Math.PI * n) / 20)) + (1.5 * Math.Sin((2 * Math.PI * n) / 4)),
-        "C09" => Math.Cos((2 * Math.PI * 2.5 * n) / 32),
-        "A01" => 4 + (1.2 * Math.Cos((2 * Math.PI * (1d / 8) * n) + 0.20))
-            + (0.7 * Math.Cos((2 * Math.PI * (5.25 / 64) * n) - 0.35)),
-        "A09" => (0.020 * n) + Math.Cos((2 * Math.PI * (1d / 96) * n) + 0.30),
-        "A10" => 4,
-        _ => throw new ArgumentOutOfRangeException(nameof(fixtureId), fixtureId, "No trailing-MA warm-up formula is defined for this fixture."),
-    };
+    private static double EvaluateAnalyticalWarmup(string fixtureId, int n) => Fd5Study.Evaluate(fixtureId, n);
 
     private static HarmonicFixture LoadObservedFixture(string root, string id)
     {
