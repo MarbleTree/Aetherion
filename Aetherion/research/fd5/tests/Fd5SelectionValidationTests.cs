@@ -56,10 +56,14 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
         Assert.Equal(AcceptedAnchorSha256, result.ExternalAnchorSha256);
         Assert.All(result.NonExactNumericReconciliations, reconciliation =>
         {
-            Assert.Equal("SPECTRUM_COEFFICIENT_REUSE", reconciliation.CheckId);
             Assert.Contains(reconciliation.Field, new[] { "observed_value", "absolute_error" });
             Assert.Equal("arbitrary-signal-unit", reconciliation.Unit);
-            Assert.Equal("direct-dft-max-coefficient-error", reconciliation.NumericalOperation);
+            Assert.Equal(reconciliation.CheckId switch
+            {
+                "SPECTRUM_COEFFICIENT_REUSE" => "direct-dft-max-coefficient-error",
+                "INDEPENDENT_INVERSE_RECONSTRUCTION" => "direct-idft-max-complex-error",
+                _ => throw new InvalidDataException($"Unexpected portable reconciliation category {reconciliation.CheckId}."),
+            }, reconciliation.NumericalOperation);
             Assert.InRange(reconciliation.AbsoluteDifference, 0, reconciliation.ComparisonBound);
         });
 
@@ -101,13 +105,16 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
     public void PortableReconciliationBoundIsOperationSpecificAndInclusive()
     {
         double bound = Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 16, 1);
+        double inverseBound = Fd5SelectionPackageVerifier.GetPortableReconciliationBound("INDEPENDENT_INVERSE_RECONSTRUCTION", 16, 1);
 
         Assert.True(bound > 0);
+        Assert.True(inverseBound > bound);
         Assert.True(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(bound, bound));
         Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(Math.BitIncrement(bound), bound));
         Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(double.NaN, bound));
         Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("PARSEVAL_SOURCE_ENERGY", 16, 1));
         Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 0, 1));
+        Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 129, 1));
         Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 16, double.NaN));
     }
 
@@ -128,6 +135,8 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
     [InlineData("altered-spectrum-tolerance")]
     [InlineData("wrong-spectrum-unit")]
     [InlineData("null-spectrum-value")]
+    [InlineData("altered-inverse-observed-value")]
+    [InlineData("altered-inverse-absolute-error-small")]
     public void PortableModeRejectsReboundNumericTampering(string attack)
     {
         string package = _fixture.CopyPackage("portable-" + attack);
@@ -175,12 +184,17 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
         }
         else
         {
-            bool spectrumAttack = attack.StartsWith("altered-spectrum-", StringComparison.Ordinal)
+            bool portableOperationAttack = attack.StartsWith("altered-spectrum-", StringComparison.Ordinal)
                 || attack.StartsWith("wrong-spectrum-", StringComparison.Ordinal)
-                || attack == "null-spectrum-value";
+                || attack == "null-spectrum-value"
+                || attack.StartsWith("altered-inverse-", StringComparison.Ordinal);
             int lineIndex = attack == "fabricated-pass"
                 ? FindValidationLine(lines, "SELECTOR_DECISION_RECOMPUTATION")
-                : FindValidationLine(lines, spectrumAttack ? "SPECTRUM_COEFFICIENT_REUSE" : "CONFIGURATION_INVENTORY");
+                : FindValidationLine(lines, portableOperationAttack
+                    ? attack.StartsWith("altered-inverse-", StringComparison.Ordinal)
+                        ? "INDEPENDENT_INVERSE_RECONSTRUCTION"
+                        : "SPECTRUM_COEFFICIENT_REUSE"
+                    : "CONFIGURATION_INVENTORY");
             string[] row = lines[lineIndex].Split(',');
             switch (attack)
             {
@@ -232,6 +246,13 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
                     break;
                 case "null-spectrum-value":
                     row[5] = "\\N";
+                    break;
+                case "altered-inverse-observed-value":
+                    row[5] = "1";
+                    break;
+                case "altered-inverse-absolute-error-small":
+                    row[6] = Math.BitIncrement(double.Parse(row[6], NumberStyles.Float, CultureInfo.InvariantCulture))
+                        .ToString("R", CultureInfo.InvariantCulture);
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(attack), attack, "Unknown numeric-validation attack.");

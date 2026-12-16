@@ -1301,14 +1301,23 @@ public static class Fd5SelectionPackageVerifier
                     continue;
                 }
 
-                if (!portable || expectedRow[0] != "SPECTRUM_COEFFICIENT_REUSE"
+                if (!portable || expectedRow[0] is not ("SPECTRUM_COEFFICIENT_REUSE" or "INDEPENDENT_INVERSE_RECONSTRUCTION")
                     || field is not ("observed_value" or "absolute_error"))
                 {
                     throw new InvalidDataException($"Numeric-validation record {expectedRow[0]}/{expectedRow[2]} field '{field}' differs from the independently reconstructed inventory: expected '{expectedRow[fieldIndex]}', observed '{actualValue}'.");
                 }
 
-                SourceFixture source = sources[expectedRow[2].Split('/')[4]];
-                double bound = GetPortableReconciliationBound(expectedRow[0], source.Length, source.Samples.Sum(sample => Math.Abs(sample)));
+                SourceFixture source = expectedRow[0] == "SPECTRUM_COEFFICIENT_REUSE"
+                    ? sources[expectedRow[2].Split('/')[4]]
+                    : sources[outputs[expectedRow[2]].Configuration.FixtureId];
+                double operandSum = expectedRow[0] switch
+                {
+                    "SPECTRUM_COEFFICIENT_REUSE" => source.Samples.Sum(sample => Math.Abs(sample)),
+                    "INDEPENDENT_INVERSE_RECONSTRUCTION" => SumSelectedCoefficientMagnitudes(
+                        selections[outputs[expectedRow[2]].Configuration.Id], source) / source.Length,
+                    _ => throw new InvalidDataException($"Portable numerical reconciliation is not defined for check category '{expectedRow[0]}'."),
+                };
+                double bound = GetPortableReconciliationBound(expectedRow[0], source.Length, operandSum);
                 double recordedNumber = ParseFinite(actualValue);
                 double recomputedNumber = ParseFinite(expectedRow[fieldIndex]);
                 double difference = Math.Abs(recordedNumber - recomputedNumber);
@@ -1342,7 +1351,7 @@ public static class Fd5SelectionPackageVerifier
                     difference,
                     bound,
                     actualRow["unit"],
-                    "direct-dft-max-coefficient-error"));
+                    GetPortableNumericalOperation(expectedRow[0])));
             }
         }
         return reconciliations;
@@ -1366,20 +1375,23 @@ public static class Fd5SelectionPackageVerifier
 
     internal static double GetPortableReconciliationBound(string checkId, int sampleCount, double absoluteOperandSum)
     {
-        if (!string.Equals(checkId, "SPECTRUM_COEFFICIENT_REUSE", StringComparison.Ordinal))
+        if (checkId is not ("SPECTRUM_COEFFICIENT_REUSE" or "INDEPENDENT_INVERSE_RECONSTRUCTION"))
         {
             throw new InvalidDataException($"Portable numerical reconciliation is not defined for check category '{checkId}'.");
         }
 
-        if (sampleCount <= 0 || !double.IsFinite(absoluteOperandSum) || absoluteOperandSum < 0)
+        if (sampleCount is <= 0 or > 128 || !double.IsFinite(absoluteOperandSum) || absoluteOperandSum < 0)
         {
-            throw new InvalidDataException("Portable direct-DFT reconciliation requires a positive sample count and a finite nonnegative operand sum.");
+            throw new InvalidDataException("Portable DFT/IDFT reconciliation requires a sample count from 1 through 128 and a finite nonnegative operand sum.");
         }
 
         double unitRoundoff = Epsilon / 2;
         double angle = 2 * Math.PI * (sampleCount - 1d) * (sampleCount - 1d) / sampleCount;
         double angleError = Gamma(4, unitRoundoff) * angle;
-        double arithmeticError = Gamma(sampleCount + 2, unitRoundoff);
+        int arithmeticOperations = checkId == "SPECTRUM_COEFFICIENT_REUSE"
+            ? sampleCount + 2
+            : 8 * sampleCount + 2;
+        double arithmeticError = Gamma(arithmeticOperations, unitRoundoff);
         double singleRunComponentError = angleError + arithmeticError + 4 * Epsilon;
         double bound = 2 * Math.Sqrt(2) * singleRunComponentError * absoluteOperandSum;
         if (!double.IsFinite(bound))
@@ -1389,6 +1401,27 @@ public static class Fd5SelectionPackageVerifier
 
         return bound;
     }
+
+    private static double SumSelectedCoefficientMagnitudes(Selection selection, SourceFixture source)
+    {
+        return selection.Decisions.Where(item => item.IsSelected).Sum(decision =>
+        {
+            double magnitude = source.Spectrum[decision.Group.K].Magnitude;
+            if (decision.Group.Partner is int partner)
+            {
+                magnitude += source.Spectrum[partner].Magnitude;
+            }
+
+            return magnitude;
+        });
+    }
+
+    private static string GetPortableNumericalOperation(string checkId) => checkId switch
+    {
+        "SPECTRUM_COEFFICIENT_REUSE" => "direct-dft-max-coefficient-error",
+        "INDEPENDENT_INVERSE_RECONSTRUCTION" => "direct-idft-max-complex-error",
+        _ => throw new InvalidDataException($"Portable numerical reconciliation is not defined for check category '{checkId}'."),
+    };
 
     internal static bool IsWithinPortableReconciliationBound(double difference, double bound) =>
         double.IsFinite(difference) && difference >= 0 && double.IsFinite(bound) && bound >= 0 && difference <= bound;
