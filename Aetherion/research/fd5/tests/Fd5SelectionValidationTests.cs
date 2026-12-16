@@ -83,6 +83,21 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
     }
 
     [Fact]
+    public void PortableModeRejectsCorruptedArtifactBytes()
+    {
+        string package = _fixture.CopyPackage("portable-corrupt-artifact");
+        string artifact = Path.Combine(package, "study_configurations.csv.gz");
+        byte[] bytes = File.ReadAllBytes(artifact);
+        bytes[0] ^= 0x01;
+        File.WriteAllBytes(artifact, bytes);
+        string anchor = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_2_R1_ACCEPTANCE_ANCHOR.json");
+
+        Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.Verify(
+            package, _fixture.ReportPath, _fixture.RepositoryRoot,
+            Fd5VerificationMode.Portable, anchor, AcceptedAnchorSha256));
+    }
+
+    [Fact]
     public void PortableReconciliationBoundIsOperationSpecificAndInclusive()
     {
         double bound = Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 16, 1);
