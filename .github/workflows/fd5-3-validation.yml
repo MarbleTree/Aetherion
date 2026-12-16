@@ -50,7 +50,7 @@ jobs:
         shell: pwsh
         run: |
           $evidencePath = Join-Path $env:GITHUB_WORKSPACE 'artifacts/stage-a/production/t5-dependency-identity.json'
-          & pwsh -NoProfile -File ./Aetherion/scripts/Verify-TensorSpaceT5.ps1 `
+          & pwsh -NoProfile -File ./scripts/Verify-TensorSpaceT5.ps1 `
             -AetherionRoot (Join-Path $env:GITHUB_WORKSPACE 'Aetherion') `
             -PackageCachePath $env:NUGET_PACKAGES `
             -EvidencePath $evidencePath 2>&1 | Tee-Object -FilePath artifacts/stage-a/production/t5-verification.log
