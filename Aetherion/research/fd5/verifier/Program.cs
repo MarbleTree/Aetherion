@@ -44,7 +44,7 @@ if (args.Length > 0 && args[0] == "--study")
 {
     if (args.Length < 4 || args[1] != "fd5.2" || (args.Length - 2) % 2 != 0)
     {
-        throw new ArgumentException("Usage: Aetherion.FD5.Verifier --study fd5.2 --package <directory> --report <path> --repo-root <path> --mode package-only|review-candidate|accepted-complete [--acceptance-anchor <path> --expected-anchor-sha256 <sha256>]");
+        throw new ArgumentException("Usage: Aetherion.FD5.Verifier --study fd5.2 --package <directory> --report <path> --repo-root <path> --mode package-only|review-candidate|accepted-complete|portable [--acceptance-anchor <path> --expected-anchor-sha256 <sha256>]");
     }
 
     Dictionary<string, string> selectionOptions = new(StringComparer.Ordinal);
@@ -69,14 +69,15 @@ if (args.Length > 0 && args[0] == "--study")
         "package-only" => Fd5VerificationMode.PackageOnly,
         "review-candidate" => Fd5VerificationMode.ReviewCandidate,
         "accepted-complete" => Fd5VerificationMode.AcceptedComplete,
-        _ => throw new ArgumentException("Mode must be package-only, review-candidate, or accepted-complete."),
+        "portable" => Fd5VerificationMode.Portable,
+        _ => throw new ArgumentException("Mode must be package-only, review-candidate, accepted-complete, or portable."),
     };
     string? selectionAnchor = selectionOptions.TryGetValue("--acceptance-anchor", out string? selectionAnchorPath) ? selectionAnchorPath : null;
     string? selectionAnchorDigest = selectionOptions.TryGetValue("--expected-anchor-sha256", out string? selectionAnchorSha256) ? selectionAnchorSha256 : null;
     if ((selectionMode == Fd5VerificationMode.PackageOnly && (selectionAnchor is not null || selectionAnchorDigest is not null))
         || (selectionMode != Fd5VerificationMode.PackageOnly && (selectionAnchor is null || selectionAnchorDigest is null)))
     {
-        throw new ArgumentException("Package-only mode takes no anchor; review-candidate and accepted-complete require both anchor arguments.");
+        throw new ArgumentException("Package-only mode takes no anchor; review-candidate, accepted-complete, and portable require both anchor arguments.");
     }
 
     Fd5SelectionVerificationSummary selectionResult = Fd5SelectionPackageVerifier.Verify(

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,6 +12,7 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
     private const string ManifestSha256 = "99194323e975bcb669515bdcf985045a137f95e4f1f75549555be5e2e01881bd";
     private const string ReportSha256 = "8f7cb9b13e0ffe381f6da5413a84b9170cabde173a84c05e9e8bc23b3a87b629";
     private const string ReviewAnchorSha256 = "af408ff2f6c2625c730b5c0015dcc2d440efc96a055698225ac7c9ab86ac32d8";
+    private const string AcceptedAnchorSha256 = "d98e1da044adcd0e316d075ac6ea9d353c6182c35e1c0ac7ab4a78de1d350c33";
     private readonly Fd5SelectionValidationFixture _fixture;
 
     public Fd5SelectionValidationTests(Fd5SelectionValidationFixture fixture) => _fixture = fixture;
@@ -37,6 +39,89 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
         Assert.Equal(1_445, result.NumericChecks);
         Assert.Equal("PackageOnly", result.VerificationMode);
         Assert.Null(result.ExternalAnchorSha256);
+    }
+
+    [Fact]
+    public void PortableModePreservesAcceptedIdentitiesAndReportsEveryReconciliation()
+    {
+        string anchor = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_2_R1_ACCEPTANCE_ANCHOR.json");
+        Fd5SelectionVerificationSummary result = Fd5SelectionPackageVerifier.Verify(
+            _fixture.PackagePath, _fixture.ReportPath, _fixture.RepositoryRoot,
+            Fd5VerificationMode.Portable, anchor, AcceptedAnchorSha256);
+
+        Assert.Equal(ManifestSha256, result.ManifestSha256);
+        Assert.Equal(11, result.ArtifactCount);
+        Assert.Equal(1_445, result.NumericChecks);
+        Assert.Equal("Portable", result.VerificationMode);
+        Assert.Equal(AcceptedAnchorSha256, result.ExternalAnchorSha256);
+        Assert.All(result.NonExactNumericReconciliations, reconciliation =>
+        {
+            Assert.Equal("SPECTRUM_COEFFICIENT_REUSE", reconciliation.CheckId);
+            Assert.Contains(reconciliation.Field, new[] { "observed_value", "absolute_error" });
+            Assert.Equal("arbitrary-signal-unit", reconciliation.Unit);
+            Assert.Equal("direct-dft-max-coefficient-error", reconciliation.NumericalOperation);
+            Assert.InRange(reconciliation.AbsoluteDifference, 0, reconciliation.ComparisonBound);
+        });
+
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.NotEmpty(result.NonExactNumericReconciliations);
+        }
+    }
+
+    [Fact]
+    public void PortableModeRequiresTheIndependentlyPinnedAcceptedAnchor()
+    {
+        Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.Verify(
+            _fixture.PackagePath, _fixture.ReportPath, _fixture.RepositoryRoot,
+            Fd5VerificationMode.Portable));
+
+        string anchor = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_2_R1_ACCEPTANCE_ANCHOR.json");
+        Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.Verify(
+            _fixture.PackagePath, _fixture.ReportPath, _fixture.RepositoryRoot,
+            Fd5VerificationMode.Portable, anchor, new string('0', 64)));
+    }
+
+    [Fact]
+    public void PortableReconciliationBoundIsOperationSpecificAndInclusive()
+    {
+        double bound = Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 16, 1);
+
+        Assert.True(bound > 0);
+        Assert.True(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(bound, bound));
+        Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(Math.BitIncrement(bound), bound));
+        Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(double.NaN, bound));
+        Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("PARSEVAL_SOURCE_ENERGY", 16, 1));
+        Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 0, 1));
+        Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 16, double.NaN));
+    }
+
+    [Theory]
+    [InlineData("wrong-subject-id")]
+    [InlineData("wrong-subject-type")]
+    [InlineData("noncanonical-order")]
+    [InlineData("altered-expected-value")]
+    [InlineData("altered-observed-value")]
+    [InlineData("altered-absolute-error")]
+    [InlineData("altered-tolerance")]
+    [InlineData("wrong-unit")]
+    [InlineData("null-numeric-field")]
+    [InlineData("fabricated-pass")]
+    [InlineData("altered-detail")]
+    [InlineData("altered-spectrum-observed-value")]
+    [InlineData("altered-spectrum-absolute-error-small")]
+    [InlineData("altered-spectrum-tolerance")]
+    [InlineData("wrong-spectrum-unit")]
+    [InlineData("null-spectrum-value")]
+    public void PortableModeRejectsReboundNumericTampering(string attack)
+    {
+        string package = _fixture.CopyPackage("portable-" + attack);
+        string report = _fixture.CopyReport("portable-" + attack);
+        MutateAndRebindNumericValidation(package, attack);
+        string anchor = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_2_R1_ACCEPTANCE_ANCHOR.json");
+
+        Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.Verify(
+            package, report, _fixture.RepositoryRoot, Fd5VerificationMode.Portable, anchor, AcceptedAnchorSha256));
     }
 
     [Theory]
@@ -75,9 +160,12 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
         }
         else
         {
+            bool spectrumAttack = attack.StartsWith("altered-spectrum-", StringComparison.Ordinal)
+                || attack.StartsWith("wrong-spectrum-", StringComparison.Ordinal)
+                || attack == "null-spectrum-value";
             int lineIndex = attack == "fabricated-pass"
                 ? FindValidationLine(lines, "SELECTOR_DECISION_RECOMPUTATION")
-                : FindValidationLine(lines, "CONFIGURATION_INVENTORY");
+                : FindValidationLine(lines, spectrumAttack ? "SPECTRUM_COEFFICIENT_REUSE" : "CONFIGURATION_INVENTORY");
             string[] row = lines[lineIndex].Split(',');
             switch (attack)
             {
@@ -113,6 +201,22 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
                     break;
                 case "altered-detail":
                     row[9] = "fabricated but passing";
+                    break;
+                case "altered-spectrum-observed-value":
+                    row[5] = "1";
+                    break;
+                case "altered-spectrum-absolute-error-small":
+                    row[6] = Math.BitIncrement(double.Parse(row[6], NumberStyles.Float, CultureInfo.InvariantCulture))
+                        .ToString("R", CultureInfo.InvariantCulture);
+                    break;
+                case "altered-spectrum-tolerance":
+                    row[7] = "1";
+                    break;
+                case "wrong-spectrum-unit":
+                    row[8] = "wrong-unit";
+                    break;
+                case "null-spectrum-value":
+                    row[5] = "\\N";
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(attack), attack, "Unknown numeric-validation attack.");

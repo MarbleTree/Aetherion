@@ -8,7 +8,25 @@ using System.Text.Json;
 
 namespace Aetherion.FD5.Verifier;
 
-public sealed record Fd5SelectionVerificationSummary(string ManifestSha256, long ManifestBytes, int ArtifactCount, int NumericChecks, string VerificationMode, string? ExternalAnchorSha256);
+public sealed record Fd5SelectionNumericReconciliation(
+    string CheckId,
+    string SubjectId,
+    string Field,
+    string RecordedValue,
+    string RecomputedValue,
+    double AbsoluteDifference,
+    double ComparisonBound,
+    string Unit,
+    string NumericalOperation);
+
+public sealed record Fd5SelectionVerificationSummary(
+    string ManifestSha256,
+    long ManifestBytes,
+    int ArtifactCount,
+    int NumericChecks,
+    string VerificationMode,
+    string? ExternalAnchorSha256,
+    IReadOnlyList<Fd5SelectionNumericReconciliation> NonExactNumericReconciliations);
 
 public static class Fd5SelectionPackageVerifier
 {
@@ -68,6 +86,18 @@ public static class Fd5SelectionPackageVerifier
         string? anchorPath = null,
         string? expectedAnchorSha256 = null)
     {
+        if (mode is not (Fd5VerificationMode.PackageOnly or Fd5VerificationMode.ReviewCandidate
+            or Fd5VerificationMode.AcceptedComplete or Fd5VerificationMode.Portable))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "FD5.2 does not support this verification mode.");
+        }
+
+        if (mode == Fd5VerificationMode.PackageOnly && (anchorPath is not null || expectedAnchorSha256 is not null)
+            || mode != Fd5VerificationMode.PackageOnly && (string.IsNullOrWhiteSpace(anchorPath) || string.IsNullOrWhiteSpace(expectedAnchorSha256)))
+        {
+            throw new InvalidDataException("Package-only takes no anchor; review-candidate, accepted-complete, and portable require an external anchor and independent SHA-256 pin.");
+        }
+
         string root = Path.GetFullPath(repositoryRoot);
         string package = Path.GetFullPath(packageDirectory);
         string report = Path.GetFullPath(reportPath);
@@ -113,7 +143,9 @@ public static class Fd5SelectionPackageVerifier
         VerifyCoverageRows(tables, configs, sources, selections);
         Dictionary<string, Output> outputs = VerifyReconstructionsAndMetrics(tables, configs, sources, selections);
         VerifyRt4(tables["rt4_availability.csv.gz"], configs, outputs, sources);
-        VerifyNumericInventory(tables["numeric_validation.csv.gz"], tables, configs, sources, selections, outputs);
+        List<Fd5SelectionNumericReconciliation> numericReconciliations = VerifyNumericInventory(
+            tables["numeric_validation.csv.gz"], tables, configs, sources, selections, outputs,
+            mode == Fd5VerificationMode.Portable);
         byte[] expectedReport = BuildVerifiedReport(configs, selections, outputs, sources, tables["numeric_validation.csv.gz"].Rows.Count);
         byte[] actualReport = File.ReadAllBytes(report);
         VerifyManifestReportDigest(manifest, actualReport);
@@ -123,7 +155,7 @@ public static class Fd5SelectionPackageVerifier
         }
 
         string? externalAnchorSha256 = null;
-        if (mode is Fd5VerificationMode.ReviewCandidate or Fd5VerificationMode.AcceptedComplete)
+        if (mode is Fd5VerificationMode.ReviewCandidate or Fd5VerificationMode.AcceptedComplete or Fd5VerificationMode.Portable)
         {
             Anchor anchor = VerifyExternalAnchor(anchorPath, expectedAnchorSha256, mode, manifest, manifestSha256, manifestBytes.LongLength, actualReport);
             externalAnchorSha256 = anchor.Digest;
@@ -154,7 +186,8 @@ public static class Fd5SelectionPackageVerifier
             throw new InvalidDataException("Package-only mode does not accept an external anchor.");
         }
 
-        return new(manifestSha256, manifestBytes.LongLength, ArtifactNames.Length, 1445, mode.ToString(), externalAnchorSha256);
+        return new(manifestSha256, manifestBytes.LongLength, ArtifactNames.Length, 1445, mode.ToString(), externalAnchorSha256,
+            numericReconciliations);
     }
 
     private static void VerifySourcePrerequisite(string root)
@@ -1025,9 +1058,10 @@ public static class Fd5SelectionPackageVerifier
         }
     }
 
-    private static void VerifyNumericInventory(Table table, IReadOnlyDictionary<string, Table> tables,
+    private static List<Fd5SelectionNumericReconciliation> VerifyNumericInventory(Table table, IReadOnlyDictionary<string, Table> tables,
         IReadOnlyList<Config> configs, IReadOnlyDictionary<string, SourceFixture> sources,
-        IReadOnlyDictionary<string, Selection> selections, IReadOnlyDictionary<string, Output> outputs)
+        IReadOnlyDictionary<string, Selection> selections, IReadOnlyDictionary<string, Output> outputs,
+        bool portable)
     {
         string[] checkOrder =
         [
@@ -1244,6 +1278,7 @@ public static class Fd5SelectionPackageVerifier
             }
         }
 
+        List<Fd5SelectionNumericReconciliation> reconciliations = [];
         for (int rowIndex = 0; rowIndex < expected.Count; rowIndex++)
         {
             string[] expectedRow = expected[rowIndex];
@@ -1256,12 +1291,62 @@ public static class Fd5SelectionPackageVerifier
             for (int fieldIndex = 0; fieldIndex < fields.Length; fieldIndex++)
             {
                 string field = fields[fieldIndex];
-                if (!actualRow.TryGetValue(field, out string? actualValue) || actualValue != expectedRow[fieldIndex])
+                if (!actualRow.TryGetValue(field, out string? actualValue))
+                {
+                    throw new InvalidDataException($"Numeric-validation record {expectedRow[0]}/{expectedRow[2]} is missing field '{field}'.");
+                }
+
+                if (actualValue == expectedRow[fieldIndex])
+                {
+                    continue;
+                }
+
+                if (!portable || expectedRow[0] != "SPECTRUM_COEFFICIENT_REUSE"
+                    || field is not ("observed_value" or "absolute_error"))
                 {
                     throw new InvalidDataException($"Numeric-validation record {expectedRow[0]}/{expectedRow[2]} field '{field}' differs from the independently reconstructed inventory: expected '{expectedRow[fieldIndex]}', observed '{actualValue}'.");
                 }
+
+                SourceFixture source = sources[expectedRow[2].Split('/')[4]];
+                double bound = GetPortableReconciliationBound(expectedRow[0], source.Length, source.Samples.Sum(sample => Math.Abs(sample)));
+                double recordedNumber = ParseFinite(actualValue);
+                double recomputedNumber = ParseFinite(expectedRow[fieldIndex]);
+                double difference = Math.Abs(recordedNumber - recomputedNumber);
+                if (!IsWithinPortableReconciliationBound(difference, bound))
+                {
+                    throw new InvalidDataException($"Portable reconciliation exceeded the {expectedRow[0]} bound for {expectedRow[2]}/{field}: difference {F(difference)}, bound {F(bound)}.");
+                }
+
+                double recordedExpected = ParseFinite(actualRow["expected_value"]);
+                double recordedTolerance = ParseFinite(actualRow["tolerance"]);
+                double recordedObserved = ParseFinite(actualRow["observed_value"]);
+                double recordedError = Math.Abs(recordedExpected - recordedObserved);
+                double recomputedExpected = ParseFinite(expectedRow[4]);
+                double recomputedTolerance = ParseFinite(expectedRow[7]);
+                double recomputedObserved = ParseFinite(expectedRow[5]);
+                double recomputedError = Math.Abs(recomputedExpected - recomputedObserved);
+                if (actualRow["absolute_error"] != F(recordedError)
+                    || actualRow["status"] != (recordedError <= recordedTolerance ? "pass" : "fail")
+                    || expectedRow[6] != F(recomputedError)
+                    || expectedRow[3] != (recomputedError <= recomputedTolerance ? "pass" : "fail"))
+                {
+                    throw new InvalidDataException($"Recorded or recomputed pass/fail outcome or absolute error is inconsistent for {expectedRow[0]}/{expectedRow[2]}.");
+                }
+
+                reconciliations.Add(new(
+                    expectedRow[0],
+                    expectedRow[2],
+                    field,
+                    actualValue,
+                    expectedRow[fieldIndex],
+                    difference,
+                    bound,
+                    actualRow["unit"],
+                    "direct-dft-max-coefficient-error"));
             }
         }
+        return reconciliations;
+
 
         void Add(string checkId, string subjectType, string subjectId, double expectedValue, double observedValue, bool passed,
             string detail, double tolerance = 0, string unit = "count")
@@ -1277,6 +1362,46 @@ public static class Fd5SelectionPackageVerifier
                 F(Math.Abs(expectedValue - observedValue)), F(tolerance), unit, detail,
             ]);
         }
+    }
+
+    internal static double GetPortableReconciliationBound(string checkId, int sampleCount, double absoluteOperandSum)
+    {
+        if (!string.Equals(checkId, "SPECTRUM_COEFFICIENT_REUSE", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Portable numerical reconciliation is not defined for check category '{checkId}'.");
+        }
+
+        if (sampleCount <= 0 || !double.IsFinite(absoluteOperandSum) || absoluteOperandSum < 0)
+        {
+            throw new InvalidDataException("Portable direct-DFT reconciliation requires a positive sample count and a finite nonnegative operand sum.");
+        }
+
+        double unitRoundoff = Epsilon / 2;
+        double angle = 2 * Math.PI * (sampleCount - 1d) * (sampleCount - 1d) / sampleCount;
+        double angleError = Gamma(4, unitRoundoff) * angle;
+        double arithmeticError = Gamma(sampleCount + 2, unitRoundoff);
+        double singleRunComponentError = angleError + arithmeticError + 4 * Epsilon;
+        double bound = 2 * Math.Sqrt(2) * singleRunComponentError * absoluteOperandSum;
+        if (!double.IsFinite(bound))
+        {
+            throw new InvalidDataException("Portable direct-DFT operation bound is non-finite for the supplied operands.");
+        }
+
+        return bound;
+    }
+
+    internal static bool IsWithinPortableReconciliationBound(double difference, double bound) =>
+        double.IsFinite(difference) && difference >= 0 && double.IsFinite(bound) && bound >= 0 && difference <= bound;
+
+    private static double Gamma(int operationCount, double unitRoundoff)
+    {
+        double product = operationCount * unitRoundoff;
+        if (product >= 1)
+        {
+            throw new InvalidDataException("Portable direct-DFT operation bound is undefined for the supplied sample count.");
+        }
+
+        return product / (1 - product);
     }
 
     private static byte[] BuildVerifiedReport(IReadOnlyList<Config> configs, IReadOnlyDictionary<string, Selection> selections,
@@ -1604,8 +1729,11 @@ public static class Fd5SelectionPackageVerifier
     }
     private static double ParseFinite(string text)
     {
-        double value = double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
-        if (!double.IsFinite(value)) throw new InvalidDataException("Evidence contains nonfinite numeric value.");
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value))
+        {
+            throw new InvalidDataException("Evidence contains an invalid or nonfinite numeric value.");
+        }
+
         return value;
     }
     private static string F(double value) => value.ToString("R", CultureInfo.InvariantCulture);

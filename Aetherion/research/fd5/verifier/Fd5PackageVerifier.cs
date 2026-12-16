@@ -17,6 +17,7 @@ public enum Fd5VerificationMode
     PackageOnly,
     ReviewCandidate,
     AcceptedComplete,
+    Portable,
 }
 
 public sealed record Fd5VerificationSummary(string ManifestSha256, long ManifestBytes, int ArtifactCount, int NumericChecks, string VerificationMode, string? ExternalAnchorSha256);
@@ -143,6 +144,11 @@ public static class Fd5PackageVerifier
         ArgumentException.ThrowIfNullOrWhiteSpace(packageDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
+        if (mode is not (Fd5VerificationMode.PackageOnly or Fd5VerificationMode.ReviewCandidate or Fd5VerificationMode.AcceptedComplete))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "FD5.1 does not support this verification mode.");
+        }
+
         string package = Path.GetFullPath(packageDirectory);
         string report = Path.GetFullPath(reportPath);
         string root = Path.GetFullPath(repositoryRoot);

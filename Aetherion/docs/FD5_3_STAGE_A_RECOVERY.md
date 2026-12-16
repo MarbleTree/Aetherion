@@ -2,9 +2,9 @@
 
 ## Status and boundary
 
-This recovery is limited to resolving the Stage A dependency-isolation and cross-platform blockers. It does not execute the FD5.3 scientific campaign, generate an FD5.3 evidence package or scientific report, change frozen scientific thresholds/protocols, modify TensorSpace source, change accepted historical evidence, begin FD5.4, or merge into `main`.
+This document records the original R0 findings and the R0-R1 recovery refinement below. The latest status is in the final section. This recovery does not execute the FD5.3 scientific campaign, generate an FD5.3 evidence package or scientific report, change frozen scientific thresholds/protocols, modify TensorSpace source, change accepted historical evidence, begin FD5.4, or merge into `main`.
 
-The original accepted T5 package archives are still missing from the repository's configured T5 archive feed. The recovery workflow is fail-closed: production T5 restore/build/test and full production regression remain blocked until the original archives are supplied. T2.6 diagnostics are kept in distinct jobs and are not represented as production T5 validation.
+At the original R0 baseline, the accepted T5 package archives were missing from the configured feed. Their later recovery and verification status is recorded below. The recovery workflow remains fail-closed; T2.6 diagnostics are kept in distinct jobs and are not represented as production T5 validation.
 
 ## Confirmed dependency root cause
 
@@ -104,10 +104,50 @@ These are validation logs, dependency identities and test results only; no gener
 
 The existing accepted T5 and T2.6 artifacts cannot be rebuilt, relabeled or replaced under R0. For future TensorSpace closures, assign distinct package versions to each accepted implementation closure rather than reusing `1.0.0` for different source revisions. Record the source commit in package repository metadata and the dependency gate, lock exact package versions, and verify archive SHA-256, package-derived assembly identity/hash and consumer-loaded assembly hash. Keep source mapping and isolated caches as defense in depth. Do not retroactively alter historical packages or evidence.
 
-## Remaining blockers and stop point
+## Remaining blockers at the end of initial R0
 
 - Original accepted T5 archives are absent, so production T5 dependency verification and complete production builds/tests remain blocked. Hosted cross-platform diagnostic tests passed 2/2 per OS; FD5 T2.6 tests passed 80/80 on Windows and 79/80 on Ubuntu.
 - FD5.2's exact-string versus cross-platform recomputation policy needs architectural disposition. No tolerance change or weaker verifier was implemented.
 - The FD4 full verifier and 48-test Python suite remain blocked by the separately accepted external `scope_inventory.csv.gz` being absent from its configured location; no replacement was constructed.
 
 No FD5.3 scientific campaign or evidence generation was run. Hosted R0 results are recorded, but the missing T5 archives and Ubuntu FD5.2 verifier discrepancy remain open for architectural review. Do not merge to `main` or begin FD5.4.
+
+## FD5.3-R0-R1 — Recovery refinement
+
+### Accepted T5 archive recovery
+
+Both original accepted T5 `.nupkg` files were recovered without modification from `Aetherion/TensorSpace/artifacts/packages/` in Aetherion commit `4f335277b840161557fd9bd27a6c79ebd866beb4` and restored to the isolated feed `Aetherion/TensorSpace.T5/artifacts/packages/`. Local SHA-256 verification matches the required archive pins:
+
+| Package | Archive SHA-256 | Assembly identity | Assembly SHA-256 |
+|---|---|---|---|
+| `TensorSpace.Core/1.0.0` | `B6EC08F72388552A85AE23BC85AE2C05E2F86142417FF421AE5927D5760FE74F` | `TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null` | `d8aac149904e9634299d1e8a69f982fc65c13f3989cebef225caa506f0620525` |
+| `TensorSpace.SignalProcessing/1.0.0` | `A486D219C990BE2A7FD2B562DC003B6AC326CE5608558B1782ABC059F739E642` | `TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null` | `3923a46537755c9d260e3b6be28d357b697f9f76a719a88891a74b2469e9c3d7` |
+
+The archive nuspecs confirm the package IDs and versions. No package was rebuilt, relabeled, or substituted; the existing production dependency baseline and accepted pins are unchanged. Hosted archive/cache/consumer verification and production regressions are pending below.
+
+### FD5.2 canonical and portable verification
+
+The existing canonical mode remains exact and unchanged in behavior. A separately named `Portable` mode is available only through the FD5.2 `--study fd5.2` verifier route; FD5.1 and FD5.3 verifiers reject it. Portable mode still verifies exact package artifact digests, manifest/report bytes and identities, the independently SHA-256-pinned accepted external anchor, and every record's keys, order, units, status, nullability, tolerance, detail and other fields. It permits a numeric difference only for `observed_value` and its derived `absolute_error` in `SPECTRUM_COEFFICIENT_REUSE`, the direct-DFT max-coefficient-error calculation. No frozen scientific tolerance is reused as a portable comparison bound.
+
+For `N` samples, `A = sum(abs(samples))`, binary64 unit roundoff `u = 2^-53`, and `gamma_k = ku/(1-ku)`, the operation-specific cross-platform bound is `2*sqrt(2)*(gamma_4*theta_max + gamma_(N+2) + 4*epsilon)*A`, where `theta_max = 2*pi*(N-1)^2/N` bounds the DirectDft angle expression and `epsilon = 2^-52`. The terms account for angle arithmetic, products/summation, a bounded trigonometric-library allowance, and the difference between two platform results. The accepted historical `tolerance` remains exact record metadata and is used only to independently reconcile each recorded and recomputed pass/fail outcome. All non-exact numeric fields and their applied bounds are included in the verifier summary; unsupported categories/fields and non-finite/out-of-bound differences fail closed.
+
+Adversarial tests cover portable acceptance/reporting, inclusive/exceeded numeric boundaries, unsupported operations, invalid numbers, missing/wrong external pins, and rebound record tampering for keys, ordering, values, units, nulls, tolerance, status and detail. The prior exact canonical tests remain. Windows continues to run `accepted-complete`; Ubuntu explicitly runs `portable` with the same accepted anchor SHA-256 `d98e1da044adcd0e316d075ac6ea9d353c6182c35e1c0ac7ab4a78de1d350c33`. Hosted verification is pending.
+
+### CP2.4 external artifact search
+
+The historical `draft/A2.1.2.2a.3.3-CP2.4` branch tip (`9f3df6c0bbedb1997285406a4d1ee951dacb7fb9`) contains the CP2.4 research source, schema, tests and reports, but not `scope_inventory.csv.gz`. Exact-filename GitHub code search returned no copy. The available Actions workflow/run inventory and artifacts inspected are FD5.3 recovery validation outputs, not the CP2.4 artifact; the releases API endpoint returned 404 and exposed no downloadable release asset. Existing local history/object checks likewise found no accepted artifact. No replacement was fabricated. FD4 full verification and the associated 48-test Python suite remain blocked on the original external artifact.
+
+### F1-F3 and validation status
+
+The specific FD5.3 verifier findings F1-F3 were not present in the accessible repository review notes, issue search or pull-request search. They remain open and must be explicitly specified and resolved before scientific campaign authorization; this recovery does not claim their closure.
+
+Local Release build of `Aetherion.FD5.Tests.csproj` succeeded. Visual Studio test discovery could not load the test assembly because Windows Application Control returned `0x800711C7`; no local test pass is claimed. Hosted Windows/Ubuntu recovery validation, including full production T5 regression, complete research/FD5 suites, accepted prerequisites and read-only preflight, is pending. No campaign or evidence generation ran.
+
+### Current remaining blockers and stop point
+
+- Hosted validation must verify the restored exact T5 archives and run all production regressions on Windows and Ubuntu; no such pass is yet claimed.
+- Hosted canonical Windows and explicit portable Ubuntu verification must pass, with exact test inventories and results recorded.
+- The CP2.4 external `scope_inventory.csv.gz` remains unavailable; FD4 full verification is still blocked.
+- FD5.3 verifier findings F1-F3 remain open pending concrete finding descriptions and fixes.
+
+Stop for architectural review after the recovery validations and handoff are recorded. Do not run the FD5.3 scientific campaign, generate FD5.3 evidence, modify accepted historical evidence, merge to `main`, or begin FD5.4.

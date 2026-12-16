@@ -83,9 +83,9 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
         ArgumentException.ThrowIfNullOrWhiteSpace(packageDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
-        if (mode == Fd5VerificationMode.AcceptedComplete)
+        if (mode is not (Fd5VerificationMode.PackageOnly or Fd5VerificationMode.ReviewCandidate))
         {
-            throw new InvalidDataException("FD5.3 is not accepted-complete; only package-only and externally pinned review-candidate verification are authorized.");
+            throw new InvalidDataException("FD5.3 supports only package-only and externally pinned review-candidate verification.");
         }
 
         if (mode == Fd5VerificationMode.PackageOnly && (anchorPath is not null || expectedAnchorSha256 is not null)

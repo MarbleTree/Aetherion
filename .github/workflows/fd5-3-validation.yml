@@ -275,14 +275,16 @@ jobs:
           & dotnet $runner --study fd5.3 --preflight --repo-root $env:GITHUB_WORKSPACE 2>&1 | Tee-Object -FilePath artifacts/stage-a/prerequisites/fd5-3-preflight.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify accepted FD5.1 and FD5.2 evidence
+      - name: Verify accepted FD5.1 and FD5.2 evidence (canonical Windows, explicit portable Ubuntu)
         shell: pwsh
         run: |
           $verifier = 'Aetherion/research/fd5/verifier/bin/Release/net10.0/Aetherion.FD5.Verifier.dll'
           $repo = $env:GITHUB_WORKSPACE
+          $fd52Mode = if ($env:RUNNER_OS -eq 'Linux') { 'portable' } else { 'accepted-complete' }
+          Write-Output "FD5.2 verification mode: $fd52Mode"
           & dotnet $verifier --package Aetherion/research/fd5/results-fd5-1-r1 --report Aetherion/docs/evidence/FD5/FD5_1_SCIENTIFIC_REPORT_R1.md --repo-root $repo --mode accepted-complete --acceptance-anchor Aetherion/docs/evidence/FD5/FD5_1_R1_ACCEPTANCE_ANCHOR.json --expected-anchor-sha256 2e060a50b19e3fd75320d9fc32b96e8599096e291148924732a78785d997f245 2>&1 | Tee-Object -FilePath artifacts/stage-a/prerequisites/fd5-1-accepted-complete.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & dotnet $verifier --study fd5.2 --package Aetherion/research/fd5/results-fd5-2-r1 --report Aetherion/docs/evidence/FD5/FD5_2_SCIENTIFIC_REPORT_R1.md --repo-root $repo --mode accepted-complete --acceptance-anchor Aetherion/docs/evidence/FD5/FD5_2_R1_ACCEPTANCE_ANCHOR.json --expected-anchor-sha256 d98e1da044adcd0e316d075ac6ea9d353c6182c35e1c0ac7ab4a78de1d350c33 2>&1 | Tee-Object -FilePath artifacts/stage-a/prerequisites/fd5-2-accepted-complete.log
+          & dotnet $verifier --study fd5.2 --package Aetherion/research/fd5/results-fd5-2-r1 --report Aetherion/docs/evidence/FD5/FD5_2_SCIENTIFIC_REPORT_R1.md --repo-root $repo --mode $fd52Mode --acceptance-anchor Aetherion/docs/evidence/FD5/FD5_2_R1_ACCEPTANCE_ANCHOR.json --expected-anchor-sha256 d98e1da044adcd0e316d075ac6ea9d353c6182c35e1c0ac7ab4a78de1d350c33 2>&1 | Tee-Object -FilePath "artifacts/stage-a/prerequisites/fd5-2-$fd52Mode.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload prerequisite verification logs
