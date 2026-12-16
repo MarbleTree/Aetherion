@@ -20,6 +20,10 @@
 # Preserve manifest-bound CP2.1 R1 report bytes.
 /Aetherion/docs/A2_1_2_2A_3_3_CP2_1_R1_MATHEMATICAL_CONTROL_SIGNALS.md text eol=lf
 
+# Preserve accepted FD5.1 package bytes across checkouts.
+/Aetherion/research/fd5/results-fd5-1-r1/** text eol=lf
+/Aetherion/research/fd5/results-fd5-1-r1/**/*.gz binary !eol
+
 # Preserve accepted research implementation byte representations.
 /Aetherion/research/cp2_1/analysis.py text eol=crlf
 /Aetherion/research/cp2_1/analysis_tests.py text eol=crlf
