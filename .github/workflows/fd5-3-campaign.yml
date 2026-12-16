@@ -1,0 +1,298 @@
+name: FD5.3 controlled scientific campaign
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorize_campaign:
+        description: Explicitly authorize the frozen FD5.3 campaign on draft/FD5.3
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fd5-3-campaign-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  production-t5-gate:
+    name: Production T5 regression gate (Windows)
+    if: github.ref == 'refs/heads/draft/FD5.3' && inputs.authorize_campaign == true
+    runs-on: windows-latest
+    steps:
+      - name: Checkout exact revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Install pinned .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.101
+
+      - name: Create isolated T5 package cache
+        shell: pwsh
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP 'fd5-d-t5-nuget'
+          [System.IO.Directory]::CreateDirectory($cache) | Out-Null
+          [System.IO.File]::AppendAllText($env:GITHUB_ENV, "NUGET_PACKAGES=$cache`n", [System.Text.UTF8Encoding]::new($false))
+          [System.IO.Directory]::CreateDirectory('artifacts/fd5-3-campaign/t5') | Out-Null
+          & dotnet --info 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/t5/dotnet-info.log
+
+      - name: Verify accepted T5 dependency identities
+        shell: pwsh
+        run: |
+          $evidencePath = Join-Path $env:GITHUB_WORKSPACE 'artifacts/fd5-3-campaign/t5/t5-dependency-identity.json'
+          & pwsh -NoProfile -File ./scripts/Verify-TensorSpaceT5.ps1 `
+            -AetherionRoot (Join-Path $env:GITHUB_WORKSPACE 'Aetherion') `
+            -PackageCachePath $env:NUGET_PACKAGES `
+            -EvidencePath $evidencePath 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/t5/t5-verification.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Restore, build, and test complete production suites
+        shell: pwsh
+        run: |
+          $projects = @(
+            'Aetherion/tests/Aetherion.UnitTests/Aetherion.UnitTests.csproj',
+            'Aetherion/tests/Aetherion.IntegrationTests/Aetherion.IntegrationTests.csproj',
+            'Aetherion/tests/Aetherion.ResearchTests/Aetherion.ResearchTests.csproj'
+          )
+          foreach ($project in $projects) {
+            $name = [System.IO.Path]::GetFileNameWithoutExtension($project)
+            $log = "artifacts/fd5-3-campaign/t5/$name"
+            & dotnet restore $project --configfile Aetherion/NuGet.T5.config --force --no-cache --packages $env:NUGET_PACKAGES 2>&1 | Tee-Object -FilePath "$log-restore.log"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & dotnet build $project --configuration Release --no-restore 2>&1 | Tee-Object -FilePath "$log-build.log"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $results = "artifacts/fd5-3-campaign/t5/trx/$name"
+            [System.IO.Directory]::CreateDirectory($results) | Out-Null
+            & dotnet test $project --configuration Release --no-build --no-restore --results-directory $results --logger "trx;LogFileName=$name.trx" 2>&1 | Tee-Object -FilePath "$log-tests.log"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Upload production gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fd5-3-campaign-t5-gate
+          path: artifacts/fd5-3-campaign/t5/
+          if-no-files-found: warn
+          retention-days: 30
+
+  fd5-t26-prerequisite-gate:
+    name: FD5 T2.6 and accepted-prerequisite gate (Windows)
+    if: github.ref == 'refs/heads/draft/FD5.3' && inputs.authorize_campaign == true
+    runs-on: windows-latest
+    steps:
+      - name: Checkout exact revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Install pinned .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.101
+
+      - name: Create isolated T2.6 package cache
+        shell: pwsh
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP 'fd5-d-t26-nuget'
+          [System.IO.Directory]::CreateDirectory($cache) | Out-Null
+          [System.IO.File]::AppendAllText($env:GITHUB_ENV, "NUGET_PACKAGES=$cache`n", [System.Text.UTF8Encoding]::new($false))
+          [System.IO.Directory]::CreateDirectory('artifacts/fd5-3-campaign/t26') | Out-Null
+          & dotnet --info 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/t26/dotnet-info.log
+
+      - name: Restore and build FD5 tests, runner, and verifier
+        shell: pwsh
+        run: |
+          $projects = @(
+            'Aetherion/research/fd5/tests/Aetherion.FD5.Tests.csproj',
+            'Aetherion/research/fd5/runner/Aetherion.FD5.Runner.csproj',
+            'Aetherion/research/fd5/verifier/Aetherion.FD5.Verifier.csproj'
+          )
+          foreach ($project in $projects) {
+            $name = [System.IO.Path]::GetFileNameWithoutExtension($project)
+            & dotnet restore $project --configfile Aetherion/NuGet.T26.config --force --no-cache --locked-mode --packages $env:NUGET_PACKAGES 2>&1 | Tee-Object -FilePath "artifacts/fd5-3-campaign/t26/$name-restore.log"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & dotnet build $project --configuration Release --no-restore 2>&1 | Tee-Object -FilePath "artifacts/fd5-3-campaign/t26/$name-build.log"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Verify exact T2.6 dependency and consumer assemblies
+        shell: pwsh
+        run: |
+          $identityPath = Join-Path $env:GITHUB_WORKSPACE 'artifacts/fd5-3-campaign/t26/t26-dependency-identity.json'
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File ./Aetherion/research/fd5/scripts/Verify-Fd5HostedDependencies.ps1 -RepositoryRoot $env:GITHUB_WORKSPACE -OutputPath $identityPath 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/t26/dependency-verification.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run read-only FD5.3 and available FD4 source preflight
+        shell: pwsh
+        run: |
+          $runner = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/runner/bin/Release/net10.0/Aetherion.FD5.Runner.dll'
+          & dotnet $runner --study fd5.3 --preflight --repo-root $env:GITHUB_WORKSPACE 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/t26/fd5-3-read-only-preflight.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run full FD5 T2.6 regression and F1-F3 focused hardening tests
+        shell: pwsh
+        run: |
+          $results = 'artifacts/fd5-3-campaign/t26/trx'
+          [System.IO.Directory]::CreateDirectory($results) | Out-Null
+          & dotnet test Aetherion/research/fd5/tests/Aetherion.FD5.Tests.csproj --configuration Release --no-build --no-restore --results-directory $results --logger 'trx;LogFileName=fd5-tests.trx' 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/t26/fd5-tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify accepted FD5.1 and canonical FD5.2 packages
+        shell: pwsh
+        run: |
+          $verifier = 'Aetherion/research/fd5/verifier/bin/Release/net10.0/Aetherion.FD5.Verifier.dll'
+          $repo = $env:GITHUB_WORKSPACE
+          & dotnet $verifier --package Aetherion/research/fd5/results-fd5-1-r1 --report Aetherion/docs/evidence/FD5/FD5_1_SCIENTIFIC_REPORT_R1.md --repo-root $repo --mode accepted-complete --acceptance-anchor Aetherion/docs/evidence/FD5/FD5_1_R1_ACCEPTANCE_ANCHOR.json --expected-anchor-sha256 2e060a50b19e3fd75320d9fc32b96e8599096e291148924732a78785d997f245 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/t26/fd5-1-verification.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & dotnet $verifier --study fd5.2 --package Aetherion/research/fd5/results-fd5-2-r1 --report Aetherion/docs/evidence/FD5/FD5_2_SCIENTIFIC_REPORT_R1.md --repo-root $repo --mode accepted-complete --acceptance-anchor Aetherion/docs/evidence/FD5/FD5_2_R1_ACCEPTANCE_ANCHOR.json --expected-anchor-sha256 d98e1da044adcd0e316d075ac6ea9d353c6182c35e1c0ac7ab4a78de1d350c33 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/t26/fd5-2-canonical-verification.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload T2.6 and prerequisite gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fd5-3-campaign-t26-gate
+          path: artifacts/fd5-3-campaign/t26/
+          if-no-files-found: warn
+          retention-days: 30
+
+  scientific-campaign:
+    name: Canonical FD5.3 campaign (Windows)
+    needs:
+      - production-t5-gate
+      - fd5-t26-prerequisite-gate
+    if: github.ref == 'refs/heads/draft/FD5.3' && inputs.authorize_campaign == true
+    runs-on: windows-latest
+    steps:
+      - name: Checkout exact gated revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Install pinned .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.101
+
+      - name: Create isolated campaign T2.6 package cache and log directory
+        shell: pwsh
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP 'fd5-d-campaign-t26-nuget'
+          [System.IO.Directory]::CreateDirectory($cache) | Out-Null
+          [System.IO.File]::AppendAllText($env:GITHUB_ENV, "NUGET_PACKAGES=$cache`n", [System.Text.UTF8Encoding]::new($false))
+          [System.IO.Directory]::CreateDirectory('artifacts/fd5-3-campaign/canonical') | Out-Null
+          & dotnet --info 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/dotnet-info.log
+          & dotnet --list-runtimes 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/dotnet-runtimes.log
+
+      - name: Restore and build FD5 T2.6 runner, verifier, and focused tests
+        shell: pwsh
+        run: |
+          $project = 'Aetherion/research/fd5/tests/Aetherion.FD5.Tests.csproj'
+          & dotnet restore $project --configfile Aetherion/NuGet.T26.config --force --no-cache --locked-mode --packages $env:NUGET_PACKAGES 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/restore.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & dotnet build $project --configuration Release --no-restore 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Reverify campaign-environment T2.6 dependency identities
+        shell: pwsh
+        run: |
+          $identityPath = Join-Path $env:GITHUB_WORKSPACE 'artifacts/fd5-3-campaign/canonical/t26-dependency-identity.json'
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File ./Aetherion/research/fd5/scripts/Verify-Fd5HostedDependencies.ps1 -RepositoryRoot $env:GITHUB_WORKSPACE -OutputPath $identityPath 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/dependency-verification.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Reverify FD5.3 read-only preflight
+        shell: pwsh
+        run: |
+          $runner = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/runner/bin/Release/net10.0/Aetherion.FD5.Runner.dll'
+          & dotnet $runner --study fd5.3 --preflight --repo-root $env:GITHUB_WORKSPACE 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/fd5-3-preflight.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Execute frozen FD5.3 campaign in two isolated worktrees
+        shell: pwsh
+        run: |
+          $runner = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/runner/bin/Release/net10.0/Aetherion.FD5.Runner.dll'
+          $worktreeRoot = Join-Path $env:RUNNER_TEMP ("fd5-d-reproduction-" + [guid]::NewGuid().ToString('N'))
+          $firstRoot = Join-Path $worktreeRoot 'first'
+          $secondRoot = Join-Path $worktreeRoot 'second'
+          [System.IO.Directory]::CreateDirectory($worktreeRoot) | Out-Null
+          try {
+            & git worktree add --detach $firstRoot $env:GITHUB_SHA 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/worktree-first.log
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & git worktree add --detach $secondRoot $env:GITHUB_SHA 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/worktree-second.log
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            foreach ($root in @($firstRoot, $secondRoot)) {
+              $package = Join-Path $root 'Aetherion/research/fd5/results-fd5-3-r1'
+              $report = Join-Path $root 'Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md'
+              $log = if ($root -eq $firstRoot) { 'campaign-first.json' } else { 'campaign-second.json' }
+              & dotnet $runner --study fd5.3 --package $package --report $report --repo-root $root --dotnet-sdk-version 11.0.101 --implementation-commit $env:GITHUB_SHA 2>&1 | Tee-Object -FilePath (Join-Path 'artifacts/fd5-3-campaign/canonical' $log)
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+
+            $firstPackage = Join-Path $firstRoot 'Aetherion/research/fd5/results-fd5-3-r1'
+            $secondPackage = Join-Path $secondRoot 'Aetherion/research/fd5/results-fd5-3-r1'
+            $firstFiles = @(Get-ChildItem -LiteralPath $firstPackage -File | Sort-Object Name)
+            $secondFiles = @(Get-ChildItem -LiteralPath $secondPackage -File | Sort-Object Name)
+            if (($firstFiles.Name -join '|') -ne ($secondFiles.Name -join '|') -or $firstFiles.Count -ne 13) {
+              throw 'The two isolated FD5.3 reproductions have different file inventories or a non-frozen artifact count.'
+            }
+            foreach ($index in 0..($firstFiles.Count - 1)) {
+              $firstHash = (Get-FileHash -LiteralPath $firstFiles[$index].FullName -Algorithm SHA256).Hash
+              $secondHash = (Get-FileHash -LiteralPath $secondFiles[$index].FullName -Algorithm SHA256).Hash
+              if ($firstHash -ne $secondHash) { throw "Reproduction artifact bytes differ: $($firstFiles[$index].Name)." }
+            }
+            $firstReport = Join-Path $firstRoot 'Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md'
+            $secondReport = Join-Path $secondRoot 'Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md'
+            if ((Get-FileHash -LiteralPath $firstReport -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $secondReport -Algorithm SHA256).Hash) {
+              throw 'The two isolated FD5.3 report copies are not byte-identical.'
+            }
+            $firstManifestHash = (Get-FileHash -LiteralPath (Join-Path $firstPackage 'analysis_manifest.v1.json') -Algorithm SHA256).Hash
+            [System.IO.File]::WriteAllText('artifacts/fd5-3-campaign/canonical/reproduction-manifest-sha256.txt', $firstManifestHash + "`n", [System.Text.UTF8Encoding]::new($false))
+
+            foreach ($root in @($firstRoot, $secondRoot)) {
+              $verifier = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/verifier/bin/Release/net10.0/Aetherion.FD5.Verifier.dll'
+              $package = Join-Path $root 'Aetherion/research/fd5/results-fd5-3-r1'
+              $report = Join-Path $root 'Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md'
+              $log = if ($root -eq $firstRoot) { 'package-only-first.json' } else { 'package-only-second.json' }
+              & dotnet $verifier --study fd5.3 --package $package --report $report --repo-root $root --mode package-only 2>&1 | Tee-Object -FilePath (Join-Path 'artifacts/fd5-3-campaign/canonical' $log)
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+
+            $finalPackage = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/results-fd5-3-r1'
+            $finalReport = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md'
+            Copy-Item -LiteralPath $firstPackage -Destination $finalPackage -Recurse
+            Copy-Item -LiteralPath $firstReport -Destination $finalReport
+          }
+          finally {
+            & git worktree remove --force $firstRoot 2>$null
+            & git worktree remove --force $secondRoot 2>$null
+            if (Test-Path -LiteralPath $worktreeRoot) { Remove-Item -LiteralPath $worktreeRoot -Recurse -Force }
+          }
+
+      - name: Independently verify complete package
+        shell: pwsh
+        run: |
+          $verifier = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/verifier/bin/Release/net10.0/Aetherion.FD5.Verifier.dll'
+          & dotnet $verifier --study fd5.3 --package Aetherion/research/fd5/results-fd5-3-r1 --report Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md --repo-root $env:GITHUB_WORKSPACE --mode package-only 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/package-only-verification.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload canonical campaign package, report, and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fd5-3-canonical-campaign-${{ github.sha }}
+          path: |
+            Aetherion/research/fd5/results-fd5-3-r1/
+            Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md
+            artifacts/fd5-3-campaign/canonical/
+          if-no-files-found: error
+          retention-days: 90

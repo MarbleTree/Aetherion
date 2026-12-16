@@ -1430,9 +1430,40 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
         report.AppendLine();
         report.AppendLine("The independent validation path recomputes fresh spectra by direct DFT, checks selector decisions and group eligibility, validates RM1/RM2 inverse outputs and independently solves the small fixed-frequency least-squares reference for RM3. Metrics and RT4 availability are reported per output, with unavailable comparisons explicitly represented rather than filled with success-shaped values.");
         report.AppendLine();
+        report.AppendLine("## Scientific comparisons");
+        report.AppendLine();
+        report.AppendLine("The following descriptive ranges summarize only the frozen per-output RT_TARGET MAE values. They are not new metrics or pass/fail thresholds; each value is evaluated against that output's prescribed same-support target. Ranges across different target domains are not direct performance rankings.");
+        report.AppendLine();
+        report.AppendLine("| Comparison | Frozen evidence contrasted | Outputs | RT_TARGET MAE range |");
+        report.AppendLine("|---|---|---:|---:|");
+        Dictionary<string, Dictionary<string, string>> configurationById = configurations
+            .ToDictionary(row => row["configuration_id"], StringComparer.Ordinal);
+        List<Dictionary<string, string>> targetMaeRows = tables["metric_results.csv.gz"]
+            .Where(row => row["comparison_id"] == "RT_TARGET" && row["metric_id"] == "MAE"
+                && row["availability_status"] == "available")
+            .ToList();
+        AppendComparison("Smoothing", "G3 MA2/MA3/MA5; RM1→RT1 and RM2→RT2",
+            row => configurationById[row["configuration_id"]]["configuration_id"].StartsWith("AC/G3/", StringComparison.Ordinal));
+        AppendComparison("Detrending", "G2 D-MEAN/D-LINEAR; RM2/RM3→RT3",
+            row => configurationById[row["configuration_id"]]["configuration_id"].StartsWith("AC/G2/", StringComparison.Ordinal)
+                && configurationById[row["configuration_id"]]["removed_component_id"].StartsWith("D-", StringComparison.Ordinal)
+                && row["output_id"].EndsWith("/RT3", StringComparison.Ordinal)
+                && (row["output_id"].Contains("/RM2/", StringComparison.Ordinal) || row["output_id"].Contains("/RM3/", StringComparison.Ordinal)));
+        AppendComparison("Tapering", "G1 periodic Hann vs periodic Hamming; RM1→RT1; RT4 is not applicable",
+            row => configurationById[row["configuration_id"]]["configuration_id"].StartsWith("AC/G1/", StringComparison.Ordinal));
+        AppendComparison("Component selection", "G6 direct-known and G8/G9 CS1 selected-component outputs",
+            row => new[] { "AC/G6/", "AC/G8/", "AC/G9/" }.Any(prefix => configurationById[row["configuration_id"]]["configuration_id"].StartsWith(prefix, StringComparison.Ordinal)));
+        AppendComparison("Harmonic refitting", "Paired RM2 vs RM3 outputs on shared G2/G9 RT2 targets",
+            row => (configurationById[row["configuration_id"]]["configuration_id"].StartsWith("AC/G2/", StringComparison.Ordinal)
+                    || configurationById[row["configuration_id"]]["configuration_id"].StartsWith("AC/G9/", StringComparison.Ordinal))
+                && row["output_id"].EndsWith("/RT2", StringComparison.Ordinal)
+                && (row["output_id"].Contains("/RM2/", StringComparison.Ordinal) || row["output_id"].Contains("/RM3/", StringComparison.Ordinal)));
+        report.AppendLine();
+        report.AppendLine("Smoothing contrasts use the existing G3 outputs; detrending contrasts use the restored RT3 targets; tapering contrasts are against the weighted target and are not represented as recovery of the original signal. Component-selection and refitting comparisons use their exact frozen selector/configuration keys. These finite reconstruction results do not establish forecasting capability or predictive superiority.");
+        report.AppendLine();
         report.AppendLine("## Dependency and source identity");
         report.AppendLine();
-        report.AppendLine("- TensorSpace source revision: `952d8074fb242c69c5c96a13695f1846685045a9`.");
+        report.AppendLine("- TensorSpace source revision: `d8e3257a8a99138058b7a21653c8655884f2f078`.");
         report.AppendLine("- Accepted FD5.1 package identity: `aetherion.a2.fd5.reconstruction-study.v1:421604c6c1c56ea110edda208d8d66b46bbb744d3f514643c149464c09f81ce8`.");
         report.AppendLine("- Accepted FD5.2 package identity: `aetherion.a2.fd5.frequency-component-selection.v1:99194323e975bcb669515bdcf985045a137f95e4f1f75549555be5e2e01881bd`.");
         report.AppendLine("- FD4 L10–L13 source CSV digests and coordinate/warm-up mappings were checked against the frozen source pins; the external CP2.4 scope artifact remains unavailable in this checkout, so no claim is made that the full historical FD4 verifier was rerun.");
@@ -1443,6 +1474,18 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
         report.AppendLine();
         report.AppendLine("The package is eligible only for architectural review. Do not create an accepted-complete anchor, merge to main, or begin FD5.4 before that review.");
         return new UTF8Encoding(false, true).GetBytes(report.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+
+        void AppendComparison(string comparison, string evidence, Func<Dictionary<string, string>, bool> predicate)
+        {
+            Dictionary<string, string>[] selected = targetMaeRows.Where(predicate).ToArray();
+            double[] values = selected.Select(row => ParseDouble(row["value"])).ToArray();
+            if (selected.Length == 0 || values.Length != selected.Length || values.Any(value => !double.IsFinite(value)))
+            {
+                throw new InvalidDataException($"FD5.3 canonical report comparison '{comparison}' has no finite same-support MAE values.");
+            }
+
+            report.AppendLine($"| {comparison} | {evidence} | {selected.Length} | {FormatDouble(values.Min())}–{FormatDouble(values.Max())} |");
+        }
     }
 
     internal static void VerifyNumericRowsAgainstReconstruction(

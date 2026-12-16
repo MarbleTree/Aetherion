@@ -105,10 +105,11 @@ public sealed class Fd5HarmonicVerificationHardeningTests
     {
         Dictionary<string, List<Dictionary<string, string>>> tables = CreateReportTables();
         byte[] canonical = Fd5HarmonicDiagnosticsPackageVerifier.BuildCanonicalReport(tables);
+        Assert.Contains("TensorSpace source revision: `d8e3257a8a99138058b7a21653c8655884f2f078`.", Encoding.UTF8.GetString(canonical), StringComparison.Ordinal);
         using JsonDocument validManifest = CreateManifest(canonical);
         Fd5HarmonicDiagnosticsPackageVerifier.VerifyReport(validManifest.RootElement, canonical, tables);
 
-        byte[] changed = Replace(canonical, "| Method outputs | 3 |", "| Method outputs | 2 |");
+        byte[] changed = Replace(canonical, "| Method outputs | 12 |", "| Method outputs | 11 |");
         using JsonDocument reboundManifest = CreateManifest(changed);
         Assert.Throws<InvalidDataException>(() => Fd5HarmonicDiagnosticsPackageVerifier.VerifyReport(
             reboundManifest.RootElement, changed, tables));
@@ -207,7 +208,16 @@ public sealed class Fd5HarmonicVerificationHardeningTests
                 Row(("record_status", "unavailable_incompatible_domain")),
                 Row(("record_status", "not_applicable_tapered_domain")),
             ],
-            ["study_configurations.csv.gz"] = [Row(("configuration_id", "a")), Row(("configuration_id", "b"))],
+            ["study_configurations.csv.gz"] =
+            [
+                Row(("configuration_id", "AC/G1/C03/PER-HANN/CS0"), ("removed_component_id", "IDENTITY")),
+                Row(("configuration_id", "AC/G1/C03/PER-HAMM/CS0"), ("removed_component_id", "IDENTITY")),
+                Row(("configuration_id", "AC/G3/C03/MA2/CS0"), ("removed_component_id", "IDENTITY")),
+                Row(("configuration_id", "AC/G2/A02/D-MEAN/CS0"), ("removed_component_id", "D-MEAN")),
+                Row(("configuration_id", "AC/G6/C03/DIRECT-KNOWN"), ("removed_component_id", "IDENTITY")),
+                Row(("configuration_id", "AC/G8/C09/CS1-K1"), ("removed_component_id", "IDENTITY")),
+                Row(("configuration_id", "AC/G9/A01/MA2/CS1-K1"), ("removed_component_id", "IDENTITY")),
+            ],
             ["spectrum_references.csv.gz"] =
             [
                 Row(("reference_kind", "fresh_tensorspace")),
@@ -217,12 +227,40 @@ public sealed class Fd5HarmonicVerificationHardeningTests
             ["fit_diagnostics.csv.gz"] = [Row(("fit_id", "fit"))],
             ["reconstruction_samples.csv.gz"] =
             [
-                Row(("output_id", "OUT/a/RM1/RT1")),
-                Row(("output_id", "OUT/b/RM2/RT2")),
-                Row(("output_id", "OUT/c/RM3/RT3")),
+                Row(("output_id", "OUT/AC/G1/C03/PER-HANN/CS0/RM1/RT1")),
+                Row(("output_id", "OUT/AC/G1/C03/PER-HAMM/CS0/RM1/RT1")),
+                Row(("output_id", "OUT/AC/G3/C03/MA2/CS0/RM1/RT1")),
+                Row(("output_id", "OUT/AC/G3/C03/MA2/CS0/RM2/RT2")),
+                Row(("output_id", "OUT/AC/G2/A02/D-MEAN/CS0/RM2/RT3")),
+                Row(("output_id", "OUT/AC/G2/A02/D-MEAN/CS0/RM3/RT3")),
+                Row(("output_id", "OUT/AC/G2/A02/D-MEAN/CS0/RM2/RT2")),
+                Row(("output_id", "OUT/AC/G2/A02/D-MEAN/CS0/RM3/RT2")),
+                Row(("output_id", "OUT/AC/G6/C03/DIRECT-KNOWN/RM3/RT2")),
+                Row(("output_id", "OUT/AC/G8/C09/CS1-K1/RM3/RT2")),
+                Row(("output_id", "OUT/AC/G9/A01/MA2/CS1-K1/RM2/RT2")),
+                Row(("output_id", "OUT/AC/G9/A01/MA2/CS1-K1/RM3/RT2")),
+            ],
+            ["metric_results.csv.gz"] =
+            [
+                TargetMae("OUT/AC/G1/C03/PER-HANN/CS0/RM1/RT1", "AC/G1/C03/PER-HANN/CS0", "0.1"),
+                TargetMae("OUT/AC/G1/C03/PER-HAMM/CS0/RM1/RT1", "AC/G1/C03/PER-HAMM/CS0", "0.2"),
+                TargetMae("OUT/AC/G3/C03/MA2/CS0/RM1/RT1", "AC/G3/C03/MA2/CS0", "0.3"),
+                TargetMae("OUT/AC/G3/C03/MA2/CS0/RM2/RT2", "AC/G3/C03/MA2/CS0", "0.4"),
+                TargetMae("OUT/AC/G2/A02/D-MEAN/CS0/RM2/RT3", "AC/G2/A02/D-MEAN/CS0", "0.5"),
+                TargetMae("OUT/AC/G2/A02/D-MEAN/CS0/RM3/RT3", "AC/G2/A02/D-MEAN/CS0", "0.6"),
+                TargetMae("OUT/AC/G2/A02/D-MEAN/CS0/RM2/RT2", "AC/G2/A02/D-MEAN/CS0", "0.7"),
+                TargetMae("OUT/AC/G2/A02/D-MEAN/CS0/RM3/RT2", "AC/G2/A02/D-MEAN/CS0", "0.8"),
+                TargetMae("OUT/AC/G6/C03/DIRECT-KNOWN/RM3/RT2", "AC/G6/C03/DIRECT-KNOWN", "0.9"),
+                TargetMae("OUT/AC/G8/C09/CS1-K1/RM3/RT2", "AC/G8/C09/CS1-K1", "1.0"),
+                TargetMae("OUT/AC/G9/A01/MA2/CS1-K1/RM2/RT2", "AC/G9/A01/MA2/CS1-K1", "1.1"),
+                TargetMae("OUT/AC/G9/A01/MA2/CS1-K1/RM3/RT2", "AC/G9/A01/MA2/CS1-K1", "1.2"),
             ],
             ["numeric_validation.csv.gz"] = [Row(("check_id", "check"))],
         };
+
+        static Dictionary<string, string> TargetMae(string outputId, string configurationId, string value) =>
+            Row(("output_id", outputId), ("configuration_id", configurationId), ("comparison_id", "RT_TARGET"),
+                ("metric_id", "MAE"), ("availability_status", "available"), ("value", value));
     }
 
     private static JsonDocument CreateManifest(byte[] report)

@@ -375,6 +375,35 @@ public static partial class Fd5SelectionStudy
         report.AppendLine();
         report.AppendLine("The independent validation path recomputes fresh spectra by direct DFT, checks selector decisions and group eligibility, validates RM1/RM2 inverse outputs and independently solves the small fixed-frequency least-squares reference for RM3. Metrics and RT4 availability are reported per output, with unavailable comparisons explicitly represented rather than filled with success-shaped values.");
         report.AppendLine();
+        report.AppendLine("## Scientific comparisons");
+        report.AppendLine();
+        report.AppendLine("The following descriptive ranges summarize only the frozen per-output RT_TARGET MAE values. They are not new metrics or pass/fail thresholds; each value is evaluated against that output's prescribed same-support target. Ranges across different target domains are not direct performance rankings.");
+        report.AppendLine();
+        report.AppendLine("| Comparison | Frozen evidence contrasted | Outputs | RT_TARGET MAE range |");
+        report.AppendLine("|---|---|---:|---:|");
+        IReadOnlyDictionary<string, HarmonicRepresentation> comparisonRepresentations = run.Representations
+            .ToDictionary(value => value.Configuration.ConfigurationId, StringComparer.Ordinal);
+        AppendComparison("Smoothing", "G3 MA2/MA3/MA5; RM1→RT1 and RM2→RT2",
+            run.Outputs.Where(output => output.Definition.ConfigurationId.StartsWith("AC/G3/", StringComparison.Ordinal)));
+        AppendComparison("Detrending", "G2 D-MEAN/D-LINEAR; RM2/RM3→RT3",
+            run.Outputs.Where(output => output.Definition.ConfigurationId.StartsWith("AC/G2/", StringComparison.Ordinal)
+                && output.Definition.ConfigurationId.Contains("D-", StringComparison.Ordinal)
+                && output.Definition.TargetId == "RT3"
+                && output.Definition.MethodId is "RM2" or "RM3"));
+        AppendComparison("Tapering", "G1 periodic Hann vs periodic Hamming; RM1→RT1; RT4 is not applicable",
+            run.Outputs.Where(output => output.Definition.ConfigurationId.StartsWith("AC/G1/", StringComparison.Ordinal)));
+        AppendComparison("Component selection", "G6 direct-known and G8/G9 CS1 selected-component outputs",
+            run.Outputs.Where(output => output.Definition.ConfigurationId.StartsWith("AC/G6/", StringComparison.Ordinal)
+                || output.Definition.ConfigurationId.StartsWith("AC/G8/", StringComparison.Ordinal)
+                || output.Definition.ConfigurationId.StartsWith("AC/G9/", StringComparison.Ordinal)));
+        AppendComparison("Harmonic refitting", "Paired RM2 vs RM3 outputs on shared G2/G9 RT2 targets",
+            run.Outputs.Where(output => (output.Definition.ConfigurationId.StartsWith("AC/G2/", StringComparison.Ordinal)
+                    || output.Definition.ConfigurationId.StartsWith("AC/G9/", StringComparison.Ordinal))
+                && output.Definition.TargetId == "RT2"
+                && output.Definition.MethodId is "RM2" or "RM3"));
+        report.AppendLine();
+        report.AppendLine("Smoothing contrasts use the existing G3 outputs; detrending contrasts use the restored RT3 targets; tapering contrasts are against the weighted target and are not represented as recovery of the original signal. Component-selection and refitting comparisons use their exact frozen selector/configuration keys. These finite reconstruction results do not establish forecasting capability or predictive superiority.");
+        report.AppendLine();
         report.AppendLine("## Dependency and source identity");
         report.AppendLine();
         report.AppendLine($"- TensorSpace source revision: `{HarmonicSourceCommit}`.");
@@ -388,6 +417,29 @@ public static partial class Fd5SelectionStudy
         report.AppendLine();
         report.AppendLine("The package is eligible only for architectural review. Do not create an accepted-complete anchor, merge to main, or begin FD5.4 before that review.");
         return new UTF8Encoding(false, true).GetBytes(report.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+
+        void AppendComparison(string comparison, string evidence, IEnumerable<HarmonicOutputExecution> selectedOutputs)
+        {
+            HarmonicOutputExecution[] outputs = selectedOutputs.ToArray();
+            double[] values = outputs.Select(output =>
+            {
+                HarmonicRepresentation representation = comparisonRepresentations[output.Definition.ConfigurationId];
+                double[] target = output.Definition.TargetId switch
+                {
+                    "RT1" => representation.W,
+                    "RT2" => representation.R,
+                    "RT3" => representation.S,
+                    _ => throw new InvalidDataException($"Unknown FD5.3 comparison target {output.Definition.TargetId}."),
+                };
+                return CalculateMetrics(output.Values.Select(value => value.Real).ToArray(), target).Values[0];
+            }).ToArray();
+            if (outputs.Length == 0 || values.Length != outputs.Length || values.Any(value => !double.IsFinite(value)))
+            {
+                throw new InvalidDataException($"FD5.3 report comparison '{comparison}' has no finite same-support MAE values.");
+            }
+
+            report.AppendLine($"| {comparison} | {evidence} | {outputs.Length} | {F(values.Min())}–{F(values.Max())} |");
+        }
     }
 
     private static byte[] BuildHarmonicManifest(string root, HarmonicRun run, IReadOnlyList<ArtifactPayload> artifacts,
