@@ -299,6 +299,61 @@ jobs:
           & dotnet $verifier --study fd5.3 --package Aetherion/research/fd5/results-fd5-3-r1 --report Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md --repo-root $env:GITHUB_WORKSPACE --mode package-only 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/package-only-verification.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Install Python for disposable package adversaries
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run public package-only F1-F3 hash-rebound adversaries
+        shell: pwsh
+        run: |
+          $verifier = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/verifier/bin/Release/net10.0/Aetherion.FD5.Verifier.dll'
+          $package = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/results-fd5-3-r1'
+          $report = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md'
+          $results = Join-Path $env:GITHUB_WORKSPACE 'artifacts/fd5-3-campaign/canonical/adversarial-results.json'
+          & python Aetherion/research/fd5/scripts/Test-Fd5HarmonicAdversarialPackage.py `
+            --verifier $verifier --package $package --report $report --repo-root $env:GITHUB_WORKSPACE --results $results 2>&1 |
+            Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/adversarial-tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Create review-candidate anchor after adversarial acceptance
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/results-fd5-3-r1'
+          $report = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md'
+          $manifestPath = Join-Path $package 'analysis_manifest.v1.json'
+          $manifestBytes = [System.IO.File]::ReadAllBytes($manifestPath)
+          $manifest = [System.Text.Json.JsonDocument]::Parse($manifestBytes)
+          try {
+            $manifestRoot = $manifest.RootElement
+            $manifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $reportSha256 = $manifestRoot.GetProperty('report_copy').GetProperty('raw_sha256').GetString()
+            $reportBytes = (Get-Item -LiteralPath $report).Length
+            $anchor = [ordered]@{
+              schema_id = 'aetherion.a2.fd5.external-acceptance-anchor.v1'
+              status = 'review_candidate'
+              package_identity = "aetherion.a2.fd5.harmonic-fit-diagnostics.v1:$manifestSha256"
+              manifest_sha256 = $manifestSha256
+              manifest_bytes = $manifestBytes.LongLength
+              report_copy_path = 'Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md'
+              report_sha256 = $reportSha256
+              report_bytes = $reportBytes
+              implementation_revision = $manifestRoot.GetProperty('implementation_commit').GetString()
+              frozen_protocol_revision = $manifestRoot.GetProperty('frozen_protocol_commit').GetString()
+            }
+          }
+          finally {
+            $manifest.Dispose()
+          }
+          $anchorPath = 'Aetherion/docs/evidence/FD5/FD5_3_R1_REVIEW_CANDIDATE_ANCHOR.json'
+          $anchorJson = ($anchor | ConvertTo-Json -Depth 5) + "`n"
+          [System.IO.File]::WriteAllText($anchorPath, $anchorJson, [System.Text.UTF8Encoding]::new($false))
+          $anchorSha256 = (Get-FileHash -LiteralPath $anchorPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          [System.IO.File]::WriteAllText('artifacts/fd5-3-campaign/canonical/review-candidate-anchor-sha256.txt', $anchorSha256 + "`n", [System.Text.UTF8Encoding]::new($false))
+          $verifier = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/verifier/bin/Release/net10.0/Aetherion.FD5.Verifier.dll'
+          & dotnet $verifier --study fd5.3 --package $package --report $report --repo-root $env:GITHUB_WORKSPACE --mode review-candidate --acceptance-anchor $anchorPath --expected-anchor-sha256 $anchorSha256 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/review-candidate-verification.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload canonical campaign package, report, and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -307,6 +362,7 @@ jobs:
           path: |
             Aetherion/research/fd5/results-fd5-3-r1/
             Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md
+            Aetherion/docs/evidence/FD5/FD5_3_R1_REVIEW_CANDIDATE_ANCHOR.json
             artifacts/fd5-3-campaign/canonical/
           if-no-files-found: error
           retention-days: 90
