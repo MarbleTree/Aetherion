@@ -31,14 +31,20 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
         Assert.Equal(ReviewAnchorSha256, Hash(anchor));
         Assert.Equal(709, anchor.Length);
 
+        bool portable = OperatingSystem.IsLinux();
+        string? acceptanceAnchor = portable
+            ? Path.Combine(_fixture.RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_2_R1_ACCEPTANCE_ANCHOR.json")
+            : null;
         Fd5SelectionVerificationSummary result = Fd5SelectionPackageVerifier.Verify(
-            _fixture.PackagePath, _fixture.ReportPath, _fixture.RepositoryRoot, Fd5VerificationMode.PackageOnly);
+            _fixture.PackagePath, _fixture.ReportPath, _fixture.RepositoryRoot,
+            portable ? Fd5VerificationMode.Portable : Fd5VerificationMode.PackageOnly,
+            acceptanceAnchor, portable ? AcceptedAnchorSha256 : null);
 
         Assert.Equal(ManifestSha256, result.ManifestSha256);
         Assert.Equal(11, result.ArtifactCount);
         Assert.Equal(1_445, result.NumericChecks);
-        Assert.Equal("PackageOnly", result.VerificationMode);
-        Assert.Null(result.ExternalAnchorSha256);
+        Assert.Equal(portable ? "Portable" : "PackageOnly", result.VerificationMode);
+        Assert.Equal(portable ? AcceptedAnchorSha256 : null, result.ExternalAnchorSha256);
     }
 
     [Fact]
