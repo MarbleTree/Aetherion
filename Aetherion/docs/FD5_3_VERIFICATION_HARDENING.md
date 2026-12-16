@@ -1,6 +1,6 @@
 # FD5.3 Verification Hardening — R1 Implementation
 
-**Status:** recovery run 26 passed; campaign run 27 exposed a shared-reference resolution defect; local correction verified, hosted retry pending
+**Status:** recovery run 28 passed; campaign run 29 reached mandatory reconciliation but reported failing validation checks; bounded diagnostics added, hosted retry pending
 **Branch:** `draft/FD5.3`
 **Starting revision:** `0f55992be044a4e24d34d73b15317d351e09727b`
 
@@ -97,3 +97,10 @@ Added `scripts/Test-Fd5HarmonicAdversarialPackage.py` to mutate disposable copie
 - Workflow 456760640 was manually dispatched once at the exact revision with campaign mode and explicit authorization. Campaign run 27 (`49912205588`) passed dispatch authorization, both Windows regression/pre-execution gate jobs, dependency checks, and read-only preflight. It then failed while independently reconstructing outputs: `GetSpectrum` used `Single` on representation rows for a fresh spectrum reference, but valid G1/G8 cache reuse gives that one reference to multiple configurations.
 - `GetSpectrum` now resolves all rows for the shared reference and accepts them only when they point to the same cached `Complex[]` instance; missing references or divergent arrays fail explicitly. A focused test checks valid shared-instance reuse, inconsistent duplicate references, and missing references. Local Release build succeeded and both focused spectrum-cache/reference tests passed.
 - Run 27 did not complete deterministic reproduction, package-only verification, public hash-rebound F1-F3 adversaries, or review-candidate-anchor creation. Its uploaded artifact `fd5-3-canonical-campaign-9b4d9d2baf91a7ffdb4ffaa00dcd2a61f00b43ca` (ID `17053152560`, SHA-256 `9438cb11a5653d94a03a01806715a095b7e5e43bbb8242ba3ffe0135a92534bb`) is a failed-run workspace/log artifact, not verified scientific evidence. No complete campaign package/report or review-candidate anchor exists. Recovery validation and a new exact-SHA dispatch are required after this correction.
+
+## FD5.3-D — fourth hosted campaign attempt and validation diagnostics
+
+- Recovery run 28 (`49914461445`) passed on `a179878619f4253fabaf6e5728a6391c4cc5b279`. Production T5 passed 667/667 per platform; FD5 T2.6 passed 129/129 per platform; diagnostics passed 2/2 per platform; accepted FD5.1 and FD5.2 gates, dependency identities, and read-only preflight all passed. Campaign execution was skipped on push.
+- Campaign run 29 (`49915621311`) passed exact-SHA dispatch authorization and both Windows gates. The canonical runner advanced past representation and output reconstruction but stopped during mandatory validation: it produced 2,519 rows, with one or more failed checks. The previous exception exposed only row count, so it did not identify which independent check failed.
+- The validation failure now reports the failed-check count and a bounded list of up to 12 check IDs, subjects, errors, and tolerances. This is diagnostic only; it does not change validation inputs, tolerances, outcomes, or the frozen 2,519-row requirement. Local Release build and the two focused spectrum-cache/reference tests passed.
+- Run 29 did not reach independent package-only verification, deterministic reproduction acceptance, public hash-rebound F1-F3 adversaries, or review-candidate-anchor creation. Its uploaded artifact `fd5-3-canonical-campaign-a179878619f4253fabaf6e5728a6391c4cc5b279` (ID `17052304055`, SHA-256 `82a7d21506bde89bf3dfd291be85eb0b584978f1b01fbebfec5917978b33d3e7`) contains failed-run output/logs only and is not verified scientific evidence. No complete campaign package/report or review-candidate anchor exists; recovery and a new exact-SHA campaign dispatch are pending.

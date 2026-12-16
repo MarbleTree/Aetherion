@@ -1693,10 +1693,14 @@ public static partial class Fd5SelectionStudy
             .ThenBy(item => item.index)
             .Select(item => item.check)
             .ToList();
-        if (orderedChecks.Count != 2519 || orderedChecks.Any(check => check.Status != "pass")
+        ValidationRow[] failedChecks = orderedChecks.Where(check => check.Status != "pass").Take(12).ToArray();
+        int failedCheckCount = orderedChecks.Count(check => check.Status != "pass");
+        if (orderedChecks.Count != 2519 || failedCheckCount > 0
             || orderedChecks.Any(check => !checkOrder.ContainsKey(check.CheckId)))
         {
-            throw new InvalidOperationException($"FD5.3 mandatory validation failed or has the wrong count: {orderedChecks.Count} rows.");
+            string failureDetails = string.Join("; ", failedChecks.Select(check =>
+                $"{check.CheckId}/{check.SubjectId}: error={check.AbsoluteError?.ToString("R", CultureInfo.InvariantCulture) ?? "null"}, tolerance={check.Tolerance?.ToString("R", CultureInfo.InvariantCulture) ?? "null"}"));
+            throw new InvalidOperationException($"FD5.3 mandatory validation failed or has the wrong count: {orderedChecks.Count} rows, {failedCheckCount} failed checks. First failures: {failureDetails}");
         }
 
         return orderedChecks;
