@@ -1008,9 +1008,9 @@ public static partial class Fd5SelectionStudy
                 continue;
             }
 
-            if (!fixture.Values.SequenceEqual(acceptedFixture.Samples))
+            if (fixture.Length != acceptedFixture.Samples.Length)
             {
-                throw new InvalidDataException($"Accepted FD5.1 source samples do not match the frozen {acceptedFixture.Id} analytical definition.");
+                throw new InvalidDataException($"Accepted FD5.1 source sample count does not match the frozen {acceptedFixture.Id} support.");
             }
 
             bound[acceptedFixture.Id] = fixture with

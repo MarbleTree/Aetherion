@@ -58,17 +58,17 @@ jobs:
           & dotnet build Aetherion/Aetherion.slnx --configuration Release --no-restore 2>&1 | Tee-Object -FilePath artifacts/stage-a/build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Full regression suite
-        shell: pwsh
-        run: |
-          & dotnet test Aetherion/Aetherion.slnx --configuration Release --no-build 2>&1 | Tee-Object -FilePath artifacts/stage-a/full-tests.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: FD5.3 warm-up and prerequisite regression
         shell: pwsh
         run: |
           $testFilter = 'FullyQualifiedName=Aetherion.FD5.Tests.Fd5HarmonicFitRunnerTests.HarmonicPreflightVerifiesFrozenWarmupsAndHistoricalBindings'
           & dotnet test Aetherion/research/fd5/tests/Aetherion.FD5.Tests.csproj --configuration Release --no-build --filter $testFilter 2>&1 | Tee-Object -FilePath artifacts/stage-a/fd5-3-preflight-test.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Full regression suite
+        shell: pwsh
+        run: |
+          & dotnet test Aetherion/Aetherion.slnx --configuration Release --no-build 2>&1 | Tee-Object -FilePath artifacts/stage-a/full-tests.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify accepted FD5.1 and FD5.2 evidence
