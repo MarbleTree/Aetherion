@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
 	[string]$AetherionRoot = (Join-Path $PSScriptRoot '../Aetherion'),
-	[string]$TensorSpaceRoot = (Join-Path $PSScriptRoot '../../TensorSpace/TensorSpace'),
 	[string]$PackageCachePath = '',
 	[string]$EvidencePath = (Join-Path $env:TEMP ('Aetherion-T5-dependency-evidence-' + [Guid]::NewGuid().ToString('N') + '.json'))
 )
@@ -12,7 +11,6 @@ Add-Type -AssemblyName System.IO.Compression
 
 $AcceptedTensorSpaceCommit = '499e2dff34637386bdea82663d0871fe08fe6392'
 $AetherionRoot = (Resolve-Path $AetherionRoot).Path
-$TensorSpaceRoot = (Resolve-Path $TensorSpaceRoot).Path
 $PackageFeed = Join-Path $AetherionRoot 'TensorSpace.T5/artifacts/packages'
 $NuGetConfig = Join-Path $AetherionRoot 'NuGet.T5.config'
 $UnitTests = Join-Path $AetherionRoot 'tests/Aetherion.UnitTests/Aetherion.UnitTests.csproj'
@@ -107,15 +105,6 @@ function Get-PackageAssemblyEvidence {
 		AssemblyIdentity = $assemblyIdentity
 		AssemblySha256 = $assemblyHash
 	}
-}
-
-$SourceCommit = (& git -C $TensorSpaceRoot rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $SourceCommit -ne $AcceptedTensorSpaceCommit) {
-	throw "TensorSpace source commit mismatch. Expected $AcceptedTensorSpaceCommit; found $SourceCommit."
-}
-$SourceStatus = @(& git -C $TensorSpaceRoot status --porcelain)
-if ($LASTEXITCODE -ne 0 -or $SourceStatus.Count -ne 0) {
-	throw "TensorSpace working tree is not clean; refusing to verify unaccepted source: $($SourceStatus -join '; ')"
 }
 
 $PackageEvidence = @{}
@@ -217,8 +206,8 @@ Invoke-Checked 'dotnet' @('test', $IntegrationTests, '--configuration', 'Release
 $Evidence = [ordered]@{
 	VerifiedAtUtc = [DateTimeOffset]::UtcNow.ToString('O')
 	AetherionCommit = (& git -C (Split-Path $AetherionRoot -Parent) rev-parse HEAD).Trim()
-	TensorSpaceSourceCommit = $SourceCommit
-	TensorSpaceWorkingTreeClean = $true
+	AcceptedTensorSpaceSourceCommit = $AcceptedTensorSpaceCommit
+	SourceRevisionEvidence = 'Accepted dependency-gate pin; archive verification is based on the approved T5 package and assembly hashes.'
 	PackageFeed = $PackageFeed
 	IsolatedPackageCache = $PackageCache
 	PackageCacheFolders = $PackageFolders

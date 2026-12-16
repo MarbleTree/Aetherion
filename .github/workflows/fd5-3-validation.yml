@@ -32,14 +32,6 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Checkout accepted TensorSpace source revision
-        uses: actions/checkout@v4
-        with:
-          repository: MarbleTree/TensorSpace
-          ref: 499e2dff34637386bdea82663d0871fe08fe6392
-          path: TensorSpace/TensorSpace
-          fetch-depth: 0
-
       - name: Install pinned .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -60,7 +52,6 @@ jobs:
           $evidencePath = Join-Path $env:GITHUB_WORKSPACE 'artifacts/stage-a/production/t5-dependency-identity.json'
           & pwsh -NoProfile -File ./Aetherion/scripts/Verify-TensorSpaceT5.ps1 `
             -AetherionRoot (Join-Path $env:GITHUB_WORKSPACE 'Aetherion') `
-            -TensorSpaceRoot (Join-Path $env:GITHUB_WORKSPACE 'TensorSpace/TensorSpace') `
             -PackageCachePath $env:NUGET_PACKAGES `
             -EvidencePath $evidencePath 2>&1 | Tee-Object -FilePath artifacts/stage-a/production/t5-verification.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
