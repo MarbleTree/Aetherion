@@ -68,6 +68,31 @@ public sealed class Fd5HarmonicFitRunnerTests
                 configurations.Single(configuration => configuration.ConfigurationId == "AC/G9/A09/MA2/CS1-K1"), "A09"));
     }
 
+    [Theory]
+    [InlineData("RECT")]
+    [InlineData("PER-HANN")]
+    [InlineData("PER-HAMM")]
+    public void FreshHarmonicSpectrumAppliesItsWindowExactlyOnce(string windowId)
+    {
+        double[] residual = [1.25, -2.5, 0.75, 4.0, -1.5, 3.25, 2.0, -0.5];
+        double[] windowedResidual = residual.Select((value, index) => value * (windowId switch
+        {
+            "RECT" => 1,
+            "PER-HANN" => 0.5 - (0.5 * Math.Cos(2 * Math.PI * index / residual.Length)),
+            "PER-HAMM" => 0.54 - (0.46 * Math.Cos(2 * Math.PI * index / residual.Length)),
+            _ => throw new ArgumentOutOfRangeException(nameof(windowId)),
+        })).ToArray();
+
+        Complex[] actual = Fd5SelectionStudy.EstimateWindowedResidualSpectrum(residual, windowId, "TEST/windowed-residual");
+        Complex[] expected = DirectDft(windowedResidual);
+
+        Assert.Equal(expected.Length, actual.Length);
+        for (int bin = 0; bin < expected.Length; bin++)
+        {
+            Assert.InRange(Complex.Abs(actual[bin] - expected[bin]), 0, 1e-10);
+        }
+    }
+
     [Fact]
     public void SharedSpectrumReferenceRequiresOneCachedSpectrumInstance()
     {

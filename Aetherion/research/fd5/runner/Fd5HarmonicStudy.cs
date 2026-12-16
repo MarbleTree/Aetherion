@@ -1146,15 +1146,7 @@ public static partial class Fd5SelectionStudy
                 string spectrumKey = HarmonicSpectrumCacheKey(configuration, fixture.SupportId);
                 if (!spectrumCache.TryGetValue(spectrumKey, out (Complex[] Spectrum, string ReferenceId) cached))
                 {
-                    SampledSeries input = new(weighted, TimeAxis.CreateUniform(weighted.Length, 1, "observation"), HarmonicSignalUnit);
-                    WindowDefinition definition = WindowFunction.Create(r.Length, WindowTypeFor(configuration.WindowId), WindowConvention.Periodic);
-                    NumericResult<SpectrumResult> result = new SpectralEstimator().Estimate(input, definition, new NumericContext());
-                    if (!result.IsSuccess)
-                    {
-                        throw new InvalidOperationException($"Fresh FD5.3 TensorSpace estimate failed for {configuration.ConfigurationId}: {result.ErrorCode}: {result.ErrorMessage}");
-                    }
-
-                    spectrum = ExpandSpectrum(result.Value, r.Length);
+                    spectrum = EstimateWindowedResidualSpectrum(r, configuration.WindowId, configuration.ConfigurationId);
                     spectrumReferenceId = $"SP/FRESH/{configuration.ConfigurationId}";
                     spectrumCache.Add(spectrumKey, (spectrum, spectrumReferenceId));
                     estimatorCalls++;
@@ -1185,6 +1177,20 @@ public static partial class Fd5SelectionStudy
         }
 
         return representations.AsReadOnly();
+    }
+
+    internal static Complex[] EstimateWindowedResidualSpectrum(
+        IReadOnlyList<double> residual, string windowId, string configurationId)
+    {
+        SampledSeries input = new(residual.ToArray(), TimeAxis.CreateUniform(residual.Count, 1, "observation"), HarmonicSignalUnit);
+        WindowDefinition definition = WindowFunction.Create(residual.Count, WindowTypeFor(windowId), WindowConvention.Periodic);
+        NumericResult<SpectrumResult> result = new SpectralEstimator().Estimate(input, definition, new NumericContext());
+        if (!result.IsSuccess)
+        {
+            throw new InvalidOperationException($"Fresh FD5.3 TensorSpace estimate failed for {configurationId}: {result.ErrorCode}: {result.ErrorMessage}");
+        }
+
+        return ExpandSpectrum(result.Value, residual.Count);
     }
 
     internal static string HarmonicSpectrumCacheKey(Fd5HarmonicConfiguration configuration, string supportId)
