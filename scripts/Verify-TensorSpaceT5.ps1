@@ -161,7 +161,7 @@ foreach ($PackageId in @('TensorSpace.Core', 'TensorSpace.SignalProcessing')) {
 	}
 	$PackageCacheRelativePath = $Library.Value.path.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
 	$PackageCacheDirectory = Join-Path $PackageCache $PackageCacheRelativePath
-	$CachedPackage = Join-Path $PackageCacheDirectory ($PackageId + '.1.0.0.nupkg')
+  $CachedPackage = Join-Path $PackageCacheDirectory (($PackageId + '.1.0.0.nupkg').ToLowerInvariant())
 	$CachedPackageHash = Get-Sha256 $CachedPackage
 	if ($CachedPackageHash -ne $PackageEvidence[$PackageId].PackageSha256) {
 		throw "Resolved isolated-cache package hash for $PackageId differs from the intended local-feed artifact."
