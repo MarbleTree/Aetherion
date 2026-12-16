@@ -1,6 +1,6 @@
 # FD5.3 Verification Hardening — R1 Implementation
 
-**Status:** verification hardening and recovery validation complete; first hosted campaign attempt exposed a runner defect; corrected retry and architectural review pending
+**Status:** recovery validation passed; two hosted campaign attempts exposed runner defects, both corrected; next exact-SHA recovery and campaign dispatch pending
 **Branch:** `draft/FD5.3`
 **Starting revision:** `0f55992be044a4e24d34d73b15317d351e09727b`
 
@@ -82,3 +82,11 @@ Added `scripts/Test-Fd5HarmonicAdversarialPackage.py` to mutate disposable copie
 - The canonical campaign job then failed during initial representation generation: `RemoveComponent` rejected frozen transform `MA2`. MA2/MA3/MA5 first create the smoothed signal S and do not request an additional removed level/trend; their frozen removed component is D0, so R must equal S. The runner now explicitly treats these smoothing IDs like identity in the removal stage, retaining the existing D-MEAN/D-LINEAR operations. A focused regression test covers identity and all three smoothing IDs.
 - The local Release test project build succeeds. Local test execution/discovery remains blocked by Windows Application Control (`0x800711C7`); hosted recovery validation must run the new regression test before another dispatch. Run 22 did not reach independent package verification, end-to-end adversaries, or candidate-anchor creation. Its uploaded artifact (ID `17048044681`) is a failed-run workspace/log artifact, not a verified campaign package. No complete scientific package, report, or review-candidate anchor is accepted or available.
 - The new adversarial harness and candidate-anchor steps remain untested against a real generated package. The corrected implementation must be pushed, recovery-gated, and manually dispatched again at its exact commit SHA. Do not treat this failed attempt as R1 completion or acceptance.
+
+## FD5.3-D — second hosted campaign attempt and spectrum reuse correction
+
+- Recovery run 24 (`49907500714`) passed on `2a763ca9a684553f00632423879b10bedee98f4f`: FD5 T2.6 passed 127/127 on Windows and Ubuntu, including the smoothing/removal regression cases; production T5 passed 667/667 per platform, and the prerequisite, dependency identity, diagnostics, and read-only preflight gates passed.
+- Manual campaign run 25 (`49908739077`) used the exact authorized SHA. Dispatch validation, Windows pre-execution gates, and campaign setup passed, but representation generation stopped before package verification because the fresh estimator/reference inventory did not reconcile to 51. The failure diagnostic did not report the actual counters.
+- The cache key had omitted cohort provenance. That caused G9's MA2/MA3/MA5 spectra to be reused from G3 despite G9's separate frozen evaluation inventory. The cache key now keeps G9 separate, reuses only the overlapping G8 C09/A09 representations from G1, and leaves G8 A01 distinct. A focused regression test checks these reuse relationships and reconciles the filtered configuration inventory to exactly 51 distinct fresh-spectrum keys. The runner failure diagnostic now reports configuration, estimator-call, and distinct-reference counts.
+- Local Release build succeeded. The focused cache-policy test passed 1/1; the runner test class passed 13/14, with its unrelated historical-preflight test blocked by the known local FD5.1 manifest digest/byte-count mismatch. No accepted evidence was modified.
+- Run 25 did not produce a complete evidence package or report and did not reach independent package-only verification, end-to-end F1-F3 adversaries, deterministic reproduction comparison, or review-candidate-anchor creation. The next revision must pass recovery validation and be manually dispatched once at its exact SHA. No candidate or accepted anchor exists; do not merge to `main` or begin FD5.4.

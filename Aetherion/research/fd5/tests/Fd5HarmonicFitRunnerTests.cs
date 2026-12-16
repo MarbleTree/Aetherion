@@ -45,6 +45,30 @@ public sealed class Fd5HarmonicFitRunnerTests
     }
 
     [Fact]
+    public void HarmonicSpectrumReuseReconcilesTheFrozenFreshEvaluationInventory()
+    {
+        Fd5HarmonicConfiguration[] configurations = Fd5HarmonicDiagnosticsInventory.Configurations
+            .Where(configuration => configuration.WindowId != "NONE")
+            .ToArray();
+
+        string[] cacheKeys = configurations
+            .Select(configuration => Fd5SelectionStudy.HarmonicSpectrumCacheKey(configuration, configuration.FixtureId))
+            .ToArray();
+
+        Assert.Equal(51, cacheKeys.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            Fd5SelectionStudy.HarmonicSpectrumCacheKey(
+                configurations.Single(configuration => configuration.ConfigurationId == "AC/G1/C09/PER-HANN/CS0"), "C09"),
+            Fd5SelectionStudy.HarmonicSpectrumCacheKey(
+                configurations.Single(configuration => configuration.ConfigurationId == "AC/G8/C09/CS1-K1"), "C09"));
+        Assert.NotEqual(
+            Fd5SelectionStudy.HarmonicSpectrumCacheKey(
+                configurations.Single(configuration => configuration.ConfigurationId == "AC/G3/A09/MA2/CS0"), "A09"),
+            Fd5SelectionStudy.HarmonicSpectrumCacheKey(
+                configurations.Single(configuration => configuration.ConfigurationId == "AC/G9/A09/MA2/CS1-K1"), "A09"));
+    }
+
+    [Fact]
     public void HarmonicPreflightVerifiesFrozenWarmupsAndHistoricalBindings()
     {
         Fd5HarmonicPreflightResult result = Fd5SelectionStudy.VerifyHarmonicPrerequisites(FindRepositoryRoot());

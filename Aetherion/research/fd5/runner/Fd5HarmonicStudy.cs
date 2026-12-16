@@ -1143,7 +1143,7 @@ public static partial class Fd5SelectionStudy
             Fd5SelectionResult? selection = null;
             if (configuration.WindowId != "NONE")
             {
-                string spectrumKey = string.Join('|', fixture.Id, configuration.TransformId, configuration.WindowId, fixture.SupportId);
+                string spectrumKey = HarmonicSpectrumCacheKey(configuration, fixture.SupportId);
                 if (!spectrumCache.TryGetValue(spectrumKey, out (Complex[] Spectrum, string ReferenceId) cached))
                 {
                     SampledSeries input = new(weighted, TimeAxis.CreateUniform(weighted.Length, 1, "observation"), HarmonicSignalUnit);
@@ -1177,13 +1177,25 @@ public static partial class Fd5SelectionStudy
                 selection, spectrumReferenceId, $"SEL/{configuration.ConfigurationId}", "Periodic"));
         }
 
-        if (representations.Count != 67 || estimatorCalls != 51
-            || representations.Where(item => item.SpectrumReferenceId is not null).Select(item => item.SpectrumReferenceId).Distinct(StringComparer.Ordinal).Count() != 51)
+        int distinctSpectrumReferences = representations.Where(item => item.SpectrumReferenceId is not null)
+            .Select(item => item.SpectrumReferenceId).Distinct(StringComparer.Ordinal).Count();
+        if (representations.Count != 67 || estimatorCalls != 51 || distinctSpectrumReferences != 51)
         {
-            throw new InvalidOperationException("FD5.3 execution did not reconcile to 67 configurations and 51 unique fresh estimator calls.");
+            throw new InvalidOperationException($"FD5.3 execution reconciled to {representations.Count} configurations, {estimatorCalls} fresh estimator calls, and {distinctSpectrumReferences} distinct references; expected 67, 51, and 51.");
         }
 
         return representations.AsReadOnly();
+    }
+
+    internal static string HarmonicSpectrumCacheKey(Fd5HarmonicConfiguration configuration, string supportId)
+    {
+        string reuseGroup = configuration.Cohort switch
+        {
+            "G8" when configuration.FixtureId is "C09" or "A09" => "G1",
+            "G9" => "G9",
+            _ => configuration.Cohort,
+        };
+        return string.Join('|', reuseGroup, configuration.FixtureId, configuration.TransformId, configuration.WindowId, supportId);
     }
 
     private static IReadOnlyDictionary<string, HarmonicFitExecution> ExecuteHarmonicFits(
