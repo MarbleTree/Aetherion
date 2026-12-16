@@ -31,7 +31,7 @@ The T5 package and assembly identities match the currently approved baseline. Th
 
 ## Validation tooling and reproducible commands
 
-The runner is intentionally validation-only. Run the build and study commands from the **solution directory** (`D:\workspace\Aetherion\Aetherion`), after running the accepted T5 verifier from the **repository root** (`D:\workspace\Aetherion`) so that it creates the local package feed:
+The runner is intentionally validation-only. The commands below are historical A2.1.2.1D procedures. FD5.3-R0 later introduced a separate T2.6 package graph; do not run the solution-wide restore/test commands on the FD5.3 branch. Use the recovery workflow and its isolated T5/T2.6 jobs instead.
 
 ```powershell
 $feed = '.\TensorSpace\artifacts\packages'

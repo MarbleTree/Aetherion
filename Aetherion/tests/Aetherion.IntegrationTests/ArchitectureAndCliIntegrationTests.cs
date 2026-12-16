@@ -193,7 +193,7 @@ public sealed class ArchitectureAndCliIntegrationTests
             .Descendants("ProjectReference")
             .Select(element => (string?)element.Attribute("Include"))
             .Where(include => !string.IsNullOrWhiteSpace(include))
-            .Select(include => Path.GetFileNameWithoutExtension(include!))
+            .Select(include => Path.GetFileNameWithoutExtension(include!.Replace('\\', '/')))
             .ToArray();
     }
 }

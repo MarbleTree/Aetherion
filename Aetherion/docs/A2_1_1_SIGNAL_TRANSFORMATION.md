@@ -22,6 +22,8 @@ Each R1 verification records the actual source commit, package archive hashes, r
 
 Version `1.0.0` does not distinguish the accepted T4 package from an older package. Rebuild the feed from the exact sibling TensorSpace checkout and restore with a newly created package cache; never rely on a version-only warm global cache. From the Aetherion repository root:
 
+> Historical T4 procedure only. These solution-wide restore/build/test and package-build commands are not valid for the FD5.3 branch. FD5.3-R0 requires isolated T5/T2.6 graphs and forbids rebuilding or substituting the accepted T5 archives; use the current recovery workflow and [R0 report](FD5_3_STAGE_A_RECOVERY.md) instead.
+
 ```powershell
 $tensorSpace = (Resolve-Path ..\TensorSpace\TensorSpace).Path
 $feed = (Resolve-Path .\TensorSpace\artifacts\packages).Path
@@ -44,6 +46,8 @@ To run it when the machine permits PowerShell scripts:
 ```powershell
 .\scripts\Verify-TensorSpaceT4.ps1
 ```
+
+> Historical T4 procedure only; do not use this workaround for FD5.3-R0. It predates the accepted T5 archive-only policy and the separate T5/T2.6 dependency graphs.
 
 If execution policy prohibits `.ps1` execution, do not bypass the policy. Paste/run these equivalent commands interactively from the Aetherion repository root; the checks throw on any mismatch and leave the unique cache/evidence available for inspection:
 
@@ -134,9 +138,9 @@ The A2.1.0 R1 deferred observations remain intentionally unresolved and are not 
 
 The preceding T4 section, identities, and hashes are preserved as historical A2.1.1 evidence and remain unchanged. A2.1.2.1a updates only the exact-source verification baseline to accepted TensorSpace T5 closure `499e2dff34637386bdea82663d0871fe08fe6392`. Aetherion continues to consume TensorSpace through the same package-only path (`TensorSpace.SignalProcessing` with transitive `TensorSpace.Core` and `MathNet.Numerics`). No package IDs or versions changed: package identities remain `1.0.0` and assembly identities remain `1.0.0.0`. Version alone does not distinguish T4 from T5.
 
-[`scripts/Verify-TensorSpaceT5.ps1`](../../scripts/Verify-TensorSpaceT5.ps1) fails closed unless the sibling TensorSpace checkout is exactly the accepted T5 source commit and has a clean working tree. It packs `TensorSpace.Core` and `TensorSpace.SignalProcessing` into the existing local feed, restores Aetherion with a newly created isolated package cache, builds Release, verifies restore provenance from the intended feed, compares feed package SHA-256 values with the resolved cache packages, compares resolved package assemblies with assemblies loaded by the Aetherion test consumers, and runs focused descriptive-adapter, transformation-workflow, and controlled-execution consumer tests. It records source/package/assembly/restore identities and hashes in JSON evidence. As with T4 verification, archive hashes are compared only within the same run (feed artifact versus resolved cache artifact), not against an independently rebuilt historical `.nupkg`.
+[`scripts/Verify-TensorSpaceT5.ps1`](../../scripts/Verify-TensorSpaceT5.ps1) is now read-only. It requires the exact accepted source checkout and clean worktree, then requires the original T5 archives in `Aetherion/TensorSpace.T5/artifacts/packages` with their approved archive SHA-256 values. It refuses to pack, rebuild, or substitute missing packages. After the archive check, it restores only the production Unit and Integration test graphs using `NuGet.T5.config` and an isolated cache, verifies package/asset/consumer assembly identities and hashes, and runs focused production tests. The FD5.3 T2.6 graph uses a separate config, feed, cache, and test process.
 
-The verifier's effective Aetherion root is the inner `Aetherion` directory and its output feed is `Aetherion\TensorSpace\artifacts\packages` relative to the Git checkout root (`TensorSpace\artifacts\packages` relative to the inner solution root). R1 confirmed that these generated archives had been accidentally added to Git by the prior preflight implementation. The exact feed directory is now narrowly ignored and the archives are removed from Git tracking; they remain local inputs/outputs for package-only restore. The verifier path and package distribution strategy are unchanged. Historical T4 hashes and verifier instructions above remain preserved.
+The current T5 input feed is `Aetherion/TensorSpace.T5/artifacts/packages`; `Aetherion/TensorSpace/artifacts/packages` is reserved for the FD5.3 T2.6 packages. These feeds contain package IDs and versions with identical names but different accepted binaries, so they must not be shared. Historical T4/T5 validation commands above describe their original runs and do not authorize package rebuilding during FD5.3-R0 recovery.
 
 R1 verification on the accepted source commit `499e2dff34637386bdea82663d0871fe08fe6392` found a clean TensorSpace worktree and matched each feed package SHA-256 to its isolated-cache package. The package-derived assemblies matched the Core and SignalProcessing assemblies in both Aetherion Unit and Integration consumer outputs by full assembly identity and SHA-256:
 
@@ -147,7 +151,7 @@ R1 verification on the accepted source commit `499e2dff34637386bdea82663d0871fe0
 | `TensorSpace.Core.dll` | `TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null` | `D8AAC149904E9634299D1E8A69F982FC65C13F3989CEBEF225CAA506F0620525` |
 | `TensorSpace.SignalProcessing.dll` | `TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null` | `3923A46537755C9D260E3B6BE28D357B697F9F76A719A88891A74B2469E9C3D7` |
 
-These are observed hashes for the verified build, not a byte-identity requirement for future package archives. Package archive hashes are evidence for that build; specification identity pins the accepted source commit and package identities. The latest dependency-evidence JSON path and validation commands are recorded in the A2.1.2.1c migration entry; the 1b R1 evidence remains historical.
+These hashes were observed in the original T5 verification. The subsequent accepted A2.1.2.2A record designated the archive and assembly hashes in this table as the approved T5 binary baseline. FD5.3-R0 requires exact matches to those approved hashes and does not authorize repacking or adopting different bytes. The latest dependency-evidence JSON path and validation commands are recorded in the A2.1.2.1c migration entry; the 1b R1 evidence remains historical.
 
 ### R1 dependency-evidence semantics
 
@@ -161,4 +165,4 @@ Run this verifier only when local policy allows PowerShell script execution:
 .\scripts\Verify-TensorSpaceT5.ps1
 ```
 
-If script execution is blocked, do not bypass policy. Execute equivalent interactive commands from the Aetherion repository root: verify TensorSpace `HEAD` equals `499e2dff34637386bdea82663d0871fe08fe6392`, require empty `git status --porcelain`, pack `src\TensorSpace.Core\TensorSpace.Core.csproj` and `src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj` into `.\TensorSpace\artifacts\packages`, restore/build/test with a fresh temporary package cache, and record feed-package plus consumer-assembly SHA-256 values in evidence/migration logs.
+If script execution is blocked, do not bypass policy and do not pack either package. Restore script execution through the repository's approved policy, or verify existing T5 archives interactively against the accepted package and assembly hashes before restoring with `NuGet.T5.config` and a fresh cache. The FD5.3-R0 recovery report records that the original T5 archives were not available during recovery; no substitute was constructed.

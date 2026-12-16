@@ -5,7 +5,7 @@ using TensorSpace.SignalProcessing.Analysis;
 using TensorSpace.SignalProcessing.Analysis.FitQuality;
 using TensorSpace.SignalProcessing.Harmonic;
 
-namespace Aetherion.UnitTests;
+namespace Aetherion.FD5.Tests;
 
 public sealed class TensorSpaceT26HarmonicDiagnosticsIntegrationTests
 {

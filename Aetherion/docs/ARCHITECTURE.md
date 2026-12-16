@@ -26,8 +26,10 @@ Aetherion/
 ## A0.0 implementation status
 - Implemented in `Aetherion/Aetherion.slnx` with all `src/` and `tests/` projects above.
 - `Aetherion.Analysis` consumes TensorSpace via `TensorSpace.SignalProcessing` package only.
-- Temporary local package feed is configurable with `TensorSpaceLocalPackageFeed` in `Directory.Build.props`; its default is `TensorSpace/artifacts/packages`.
-- Build TensorSpace.Core and TensorSpace.SignalProcessing packages into that feed before restoring Aetherion. The exact commands are in the repository README.
+- Production projects use the accepted T5 archive feed at `TensorSpace.T5/artifacts/packages`; FD5.3 research projects use the authorized T2.6 feed at `TensorSpace/artifacts/packages`.
+- `NuGet.T5.config` and `NuGet.T26.config` source-map `TensorSpace.*` packages exclusively to the matching feed. Keep their package caches, restore assets, build outputs, and test processes separate; never restore or test the full solution as one dependency graph.
+- The T5 verifier is archive-only and fails closed if the accepted package bytes are missing or differ from their approved SHA-256 values. It never packs or substitutes a package.
+- The FD5.3-R0 cross-platform diagnostic tests run in a separate T2.6-only job and are not production regression evidence. Production tests require the accepted T5 archives; missing archives block that validation rather than falling back to T2.6.
 
 ## Dependency rule
 Aetherion may reference TensorSpace; TensorSpace must never reference Aetherion. Domain and Research do not depend on desktop/web hosts. Market data providers and storage are replaceable adapters. API and desktop invoke the same application use cases, not each other.

@@ -50,18 +50,51 @@ if ($LASTEXITCODE -ne 0 -or -not ($runtimeLines | Where-Object { $_ -match '^Mic
 	throw 'The .NET 10 runtime required by the FD5 projects is not installed.'
 }
 
-$lockPath = Join-Path $root 'Aetherion\research\fd5\runner\packages.lock.json'
+$lockPath = Join-Path $root 'Aetherion/research/fd5/runner/packages.lock.json'
 $lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
 $lockedPackages = $lock.dependencies.'net10.0'
-$feedRoot = Join-Path $root 'Aetherion\TensorSpace\artifacts\packages'
-$packageCacheRoot = Join-Path $env:NUGET_PACKAGES ''
-$assemblyRoot = Join-Path $root 'Aetherion\research\fd5\runner\bin\Release\net10.0'
+$feedRoot = Join-Path $root 'Aetherion/TensorSpace/artifacts/packages'
+$t5FeedRoot = Join-Path $root 'Aetherion/TensorSpace.T5/artifacts/packages'
+if ([string]::IsNullOrWhiteSpace($env:NUGET_PACKAGES)) {
+	throw 'NUGET_PACKAGES must identify the isolated T2.6 package cache.'
+}
+$packageCacheRoot = [System.IO.Path]::GetFullPath($env:NUGET_PACKAGES)
+$assemblyRoots = @(
+	(Join-Path $root 'Aetherion/research/fd5/runner/bin/Release/net10.0'),
+	(Join-Path $root 'Aetherion/research/fd5/tests/bin/Release/net10.0')
+)
+$assetsPath = Join-Path $root 'Aetherion/research/fd5/runner/obj/project.assets.json'
+if (-not (Test-Path -LiteralPath $assetsPath -PathType Leaf)) {
+	throw "FD5.3 runner restore assets are missing: $assetsPath"
+}
+$assets = Get-Content -LiteralPath $assetsPath -Raw | ConvertFrom-Json
+$restoreSources = @($assets.project.restore.sources.PSObject.Properties.Name)
+$expectedFeedPath = [System.IO.Path]::GetFullPath($feedRoot).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+$t5FeedPath = [System.IO.Path]::GetFullPath($t5FeedRoot).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+$feedSourceFound = $false
+foreach ($source in $restoreSources) {
+	if ($source -notmatch '^[a-zA-Z][a-zA-Z0-9+.-]*://') {
+		$normalizedSource = [System.IO.Path]::GetFullPath($source).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+		if ($normalizedSource -eq $expectedFeedPath) {
+			$feedSourceFound = $true
+		}
+		if ($normalizedSource -eq $t5FeedPath) {
+			throw 'The accepted T5 feed was present in the FD5.3 T2.6 restore graph.'
+		}
+	}
+}
+if (-not $feedSourceFound) {
+	throw 'The isolated T2.6 feed is absent from the FD5.3 runner restore graph.'
+}
+$packageFolders = @($assets.packageFolders.PSObject.Properties.Name)
+if ($packageFolders.Count -ne 1 -or [System.IO.Path]::GetFullPath($packageFolders[0]).TrimEnd([System.IO.Path]::DirectorySeparatorChar) -ne $packageCacheRoot.TrimEnd([System.IO.Path]::DirectorySeparatorChar)) {
+	throw 'The FD5.3 runner restore graph did not use only its isolated T2.6 package cache.'
+}
 $verified = foreach ($package in $expected.packages) {
 	$packageFile = "$($package.id).$($package.version).nupkg"
 	$feedPackagePath = Join-Path $feedRoot $packageFile
-	$cachePackagePath = Join-Path $packageCacheRoot ("{0}\{1}\{0}.{1}.nupkg" -f $package.id.ToLowerInvariant(), $package.version)
-	$assemblyPath = Join-Path $assemblyRoot $package.assembly
-	$requiredPaths = @($cachePackagePath, $assemblyPath)
+	$cachePackagePath = Join-Path (Join-Path (Join-Path $packageCacheRoot $package.id.ToLowerInvariant()) $package.version) ("{0}.{1}.nupkg" -f $package.id.ToLowerInvariant(), $package.version)
+	$requiredPaths = @($cachePackagePath)
 	if ($package.id.StartsWith('TensorSpace.', [System.StringComparison]::Ordinal)) {
 		$requiredPaths += $feedPackagePath
 	}
@@ -78,15 +111,30 @@ $verified = foreach ($package in $expected.packages) {
 	}
 
 	$cacheHash = (Get-FileHash -LiteralPath $cachePackagePath -Algorithm SHA256).Hash.ToLowerInvariant()
-	$assemblyHash = (Get-FileHash -LiteralPath $assemblyPath -Algorithm SHA256).Hash.ToLowerInvariant()
-	$assemblyIdentity = [System.Reflection.AssemblyName]::GetAssemblyName($assemblyPath).FullName
 	$feedHash = if ($package.id.StartsWith('TensorSpace.', [System.StringComparison]::Ordinal)) {
 		(Get-FileHash -LiteralPath $feedPackagePath -Algorithm SHA256).Hash.ToLowerInvariant()
 	} else {
 		$null
 	}
-	if (($null -ne $feedHash -and $feedHash -ne $package.packageSha256) -or $cacheHash -ne $package.packageSha256 -or $assemblyHash -ne $package.assemblySha256 -or $assemblyIdentity -ne $package.assemblyIdentity) {
-		throw "Resolved $($package.id) package or assembly identity differs from the accepted T2.6 dependency gate."
+	if (($null -ne $feedHash -and $feedHash -ne $package.packageSha256) -or $cacheHash -ne $package.packageSha256) {
+		throw "Resolved $($package.id) package identity differs from the accepted T2.6 dependency gate."
+	}
+
+	$consumerAssemblies = @{}
+	foreach ($assemblyRoot in $assemblyRoots) {
+		$assemblyPath = Join-Path $assemblyRoot $package.assembly
+		if (-not (Test-Path -LiteralPath $assemblyPath -PathType Leaf)) {
+			throw "Required T2.6 consumer assembly is missing: $assemblyPath"
+		}
+		$assemblyHash = (Get-FileHash -LiteralPath $assemblyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+		$assemblyIdentity = [System.Reflection.AssemblyName]::GetAssemblyName($assemblyPath).FullName
+		if ($assemblyHash -ne $package.assemblySha256 -or $assemblyIdentity -ne $package.assemblyIdentity) {
+			throw "Consumer assembly $assemblyPath differs from the accepted T2.6 dependency gate."
+		}
+		$consumerAssemblies[$assemblyPath] = [ordered]@{
+			assemblyIdentity = $assemblyIdentity
+			assemblySha256 = $assemblyHash
+		}
 	}
 
 	[ordered]@{
@@ -95,12 +143,11 @@ $verified = foreach ($package in $expected.packages) {
 		packageSha256 = $cacheHash
 		localFeedSha256 = $feedHash
 		lockContentHash = $lockEntry.contentHash
-		assemblyIdentity = $assemblyIdentity
-		assemblySha256 = $assemblyHash
+		consumerAssemblies = $consumerAssemblies
 	}
 }
 
-$dependencyGatePath = Join-Path $root 'Aetherion\docs\FD5_3_TENSORSPACE_DEPENDENCY_GATE.md'
+$dependencyGatePath = Join-Path $root 'Aetherion/docs/FD5_3_TENSORSPACE_DEPENDENCY_GATE.md'
 $dependencyGate = Get-Content -LiteralPath $dependencyGatePath -Raw
 if (-not $dependencyGate.Contains($expected.sourceRevision)) {
 	throw 'The dependency gate does not record the exact authorized TensorSpace source revision.'
@@ -111,6 +158,9 @@ $result = [ordered]@{
 	dotnetSdkVersion = $sdkVersion
 	dotnetRuntimeLines = $runtimeLines
 	lockFileSha256 = (Get-FileHash -LiteralPath $lockPath -Algorithm SHA256).Hash.ToLowerInvariant()
+	projectAssetsSha256 = (Get-FileHash -LiteralPath $assetsPath -Algorithm SHA256).Hash.ToLowerInvariant()
+	restoreSources = $restoreSources
+	packageCacheRoot = $packageCacheRoot
 	packages = @($verified)
 }
 $outputDirectory = Split-Path -Parent $OutputPath

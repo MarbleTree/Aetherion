@@ -313,8 +313,10 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
             Assert.Equal("3.119.0", rendered.DependencyMetadata.ResolvedNuGetPackageVersions["SkiaSharp"]);
             Assert.Equal("3.119.0", rendered.DependencyMetadata.ResolvedNuGetPackageVersions["SkiaSharp.HarfBuzz"]);
             Assert.Equal("8.3.1.1", rendered.DependencyMetadata.ResolvedNuGetPackageVersions["HarfBuzzSharp"]);
-            Assert.Equal("3.119.0", rendered.DependencyMetadata.NativeAssetPackageVersions["SkiaSharp.NativeAssets.Win32"]);
-            Assert.Equal("8.3.1.1", rendered.DependencyMetadata.NativeAssetPackageVersions["HarfBuzzSharp.NativeAssets.Win32"]);
+            (string skiaNativePackage, string harfBuzzNativePackage) = GetPlatformNativeAssetPackageIds();
+            Assert.Equal("3.119.0", rendered.DependencyMetadata.NativeAssetPackageVersions[skiaNativePackage]);
+            Assert.Equal("8.3.1.1", rendered.DependencyMetadata.NativeAssetPackageVersions[harfBuzzNativePackage]);
+            Assert.Equal(2, rendered.DependencyMetadata.NativeAssetPackageVersions.Count);
             Assert.Contains("unavailable:", rendered.DependencyMetadata.NativeRuntimeVersions["SkiaSharp"], StringComparison.Ordinal);
             Assert.Contains("ScottPlot", rendered.DependencyMetadata.ManagedAssemblyVersions.Keys);
             Assert.Contains("HarfBuzzSharp", rendered.DependencyMetadata.ManagedAssemblyVersions.Keys);
@@ -1640,6 +1642,26 @@ public sealed class HistoricalResearchWorkflowIntegrationTests
         {
             DeleteDirectory(root);
         }
+    }
+
+    private static (string Skia, string HarfBuzz) GetPlatformNativeAssetPackageIds()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return ("SkiaSharp.NativeAssets.Win32", "HarfBuzzSharp.NativeAssets.Win32");
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return ("SkiaSharp.NativeAssets.macOS", "HarfBuzzSharp.NativeAssets.macOS");
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            return ("SkiaSharp.NativeAssets.Linux.NoDependencies", "HarfBuzzSharp.NativeAssets.Linux");
+        }
+
+        throw new PlatformNotSupportedException("The visualization integration test requires Windows, macOS, or Linux.");
     }
 
     private static async Task SaveOptionalDemonstrationPngs(

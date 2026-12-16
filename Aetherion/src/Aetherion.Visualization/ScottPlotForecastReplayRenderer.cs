@@ -874,17 +874,32 @@ public sealed class ScottPlotForecastReplayRenderer
 
     private static IEnumerable<string> GetDependencyFiles()
     {
+        HashSet<string> yieldedFiles = new(StringComparer.Ordinal);
         object? configuredFiles = AppContext.GetData("APP_CONTEXT_DEPS_FILES");
         if (configuredFiles is string configuredPathList)
         {
             foreach (string path in configuredPathList.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             {
-                yield return path;
+                if (yieldedFiles.Add(path))
+                {
+                    yield return path;
+                }
             }
         }
         else if (configuredFiles is string[] configuredPaths)
         {
             foreach (string path in configuredPaths)
+            {
+                if (yieldedFiles.Add(path))
+                {
+                    yield return path;
+                }
+            }
+        }
+
+        foreach (string path in Directory.EnumerateFiles(AppContext.BaseDirectory, "*.deps.json", SearchOption.TopDirectoryOnly))
+        {
+            if (yieldedFiles.Add(path))
             {
                 yield return path;
             }
@@ -893,7 +908,11 @@ public sealed class ScottPlotForecastReplayRenderer
         Assembly? entryAssembly = Assembly.GetEntryAssembly();
         if (!string.IsNullOrWhiteSpace(entryAssembly?.Location))
         {
-            yield return Path.ChangeExtension(entryAssembly.Location, ".deps.json");
+            string path = Path.ChangeExtension(entryAssembly.Location, ".deps.json");
+            if (yieldedFiles.Add(path))
+            {
+                yield return path;
+            }
         }
     }
 

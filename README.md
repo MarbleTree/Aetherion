@@ -25,37 +25,15 @@ Aetherion/
 ```
 
 ## TensorSpace integration (A0.0)
-- Aetherion uses **version-pinned** `TensorSpace.SignalProcessing` **1.0.0**.
-- The local feed defaults to `TensorSpace\artifacts\packages` and is configurable with the `TensorSpaceLocalPackageFeed` MSBuild property. Package versions remain pinned in `Aetherion\Directory.Packages.props`.
-- This avoids source duplication and keeps TensorSpace consumption strictly through public package contracts.
-
-From the Aetherion repository root, pack the accepted TensorSpace checkout into the existing local feed and restore using a fresh NuGet package cache. A fresh cache is required because T4 intentionally retains package version `1.0.0`; an older cached package with the same version must not mask the accepted T4 binaries.
-
-```powershell
-$tensorSpace = (Resolve-Path ..\TensorSpace\TensorSpace).Path
-$feed = (Resolve-Path .\TensorSpace\artifacts\packages).Path
-dotnet pack (Join-Path $tensorSpace 'src\TensorSpace.Core\TensorSpace.Core.csproj') --configuration Release --output $feed
-dotnet pack (Join-Path $tensorSpace 'src\TensorSpace.SignalProcessing\TensorSpace.SignalProcessing.csproj') --configuration Release --output $feed
-$packageCache = Join-Path $env:TEMP ('Aetherion-NuGet-' + [Guid]::NewGuid().ToString('N'))
-dotnet restore .\Aetherion\Aetherion.slnx --packages $packageCache "-p:TensorSpaceLocalPackageFeed=$feed"
-dotnet build .\Aetherion\Aetherion.slnx --configuration Release --no-restore "-p:RestorePackagesPath=$packageCache"
-dotnet test .\Aetherion\Aetherion.slnx --configuration Release --no-build --no-restore "-p:RestorePackagesPath=$packageCache"
-```
-
-The accepted TensorSpace checkout is the sibling `..\TensorSpace\TensorSpace` repository at source commit `2eef2cf3e4fc28171915c58e4dd97f1a4fb03cdb`; the nested `TensorSpace` snapshot in this repository is not the T4 package source. Package IDs and versions remain `TensorSpace.SignalProcessing` 1.0.0, `TensorSpace.Core` 1.0.0, and transitive `MathNet.Numerics` 5.0.0. See [`A2_1_1_SIGNAL_TRANSFORMATION.md`](Aetherion/docs/A2_1_1_SIGNAL_TRANSFORMATION.md) for accepted T4 package and assembly SHA-256 values and the isolated restore evidence. For a different feed location, pass its absolute path as `TensorSpaceLocalPackageFeed` to restore.
-
-For source-commit, clean-working-tree, feed-package, isolated-cache, resolved-assembly hash/identity, and focused T4 API verification in one fail-closed procedure, run `scripts\Verify-TensorSpaceT4.ps1` where permitted. Do not bypass PowerShell execution policy; the A2.1.1 specification documents equivalent interactive commands when script execution is unavailable.
+- Production Aetherion projects retain the accepted TensorSpace T5 packages from source revision `499e2dff34637386bdea82663d0871fe08fe6392`. FD5.3 research projects alone use the authorized T2.6 packages from `d8e3257a8a99138058b7a21653c8655884f2f078`.
+- Both revisions use package version `1.0.0` and identical assembly names. Never restore or test the T5 production graph and T2.6 FD5 graph together: use `Aetherion/NuGet.T5.config` or `Aetherion/NuGet.T26.config` with separate package caches and build/test processes.
+- The T5 feed is `Aetherion/TensorSpace.T5/artifacts/packages`; the FD5.3 T2.6 feed is `Aetherion/TensorSpace/artifacts/packages`. The configs map `TensorSpace.*` packages exclusively to the selected local feed.
+- The accepted T5 archive verifier is read-only and refuses to rebuild or substitute missing archives. See [`FD5_3_STAGE_A_RECOVERY.md`](Aetherion/docs/FD5_3_STAGE_A_RECOVERY.md) for the current recovery status and validation commands.
 
 ## Build and test
-From the repository root, after the pack and restore steps above:
+The solution includes projects that intentionally consume different TensorSpace binaries, so do not run a solution-wide restore/build/test. Use the recovery workflow or restore only the explicitly selected project graph with its matching NuGet config and isolated package cache.
 
-```powershell
-dotnet build Aetherion\Aetherion.slnx --no-restore
-dotnet test Aetherion\Aetherion.slnx --no-build
-dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- --help
-dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- run
-dotnet run --project Aetherion\src\Aetherion.Cli --no-build -- research --help
-```
+The recovery workflow at `.github/workflows/fd5-3-validation.yml` is the authoritative build/test entry point. Production validation stays blocked until the original accepted T5 archives are recovered; the workflow reports that blocker explicitly and never runs the FD5.3 campaign.
 
 ## Offline research workflow (A0.4)
 
