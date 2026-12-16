@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using TensorSpace.Core.Data;
 using TensorSpace.Core.Diagnostics;
 using TensorSpace.Core.Execution;
@@ -11,6 +12,8 @@ using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Spectral;
 using TensorSpace.SignalProcessing.Windows;
 using System.Text;
+
+[assembly: InternalsVisibleTo("Aetherion.FD5.Tests")]
 
 namespace Aetherion.FD5.Runner;
 
@@ -972,9 +975,9 @@ public static partial class Fd5SelectionStudy
             samples, warmup, true, "e8db810cf7142c0e050a8906d1deaa1296d1bcd845bfc2ee65cb78bd4c2f7ab2");
     }
 
-    private static (double[] Removed, double[] Residual) RemoveComponent(IReadOnlyList<double> samples, string transformId)
+    internal static (double[] Removed, double[] Residual) RemoveComponent(IReadOnlyList<double> samples, string transformId)
     {
-        if (transformId == "IDENTITY")
+        if (transformId is "IDENTITY" or "MA2" or "MA3" or "MA5")
         {
             double[] zeros = new double[samples.Count];
             return (zeros, samples.ToArray());

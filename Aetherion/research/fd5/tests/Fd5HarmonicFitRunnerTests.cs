@@ -29,6 +29,21 @@ public sealed class Fd5HarmonicFitRunnerTests
         Assert.Empty(Fd5HarmonicDiagnosticsInventory.DirectKnownFrequencies("A10"));
     }
 
+    [Theory]
+    [InlineData("IDENTITY")]
+    [InlineData("MA2")]
+    [InlineData("MA3")]
+    [InlineData("MA5")]
+    public void IdentityAndSmoothingTransformsDoNotRemoveAnAdditionalComponent(string transformId)
+    {
+        double[] samples = [1.25, -2.5, 3.75];
+
+        (double[] removed, double[] residual) = Fd5SelectionStudy.RemoveComponent(samples, transformId);
+
+        Assert.Equal(new double[samples.Length], removed);
+        Assert.Equal(samples, residual);
+    }
+
     [Fact]
     public void HarmonicPreflightVerifiesFrozenWarmupsAndHistoricalBindings()
     {
