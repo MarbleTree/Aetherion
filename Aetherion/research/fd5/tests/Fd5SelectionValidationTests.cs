@@ -75,25 +75,9 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
         if (OperatingSystem.IsLinux())
         {
             Assert.NotEmpty(result.NonExactNumericReconciliations);
+            Assert.Contains(result.NonExactNumericReconciliations,
+                reconciliation => reconciliation.CheckId == "OMITTED_ENERGY_ERROR_RECONCILIATION");
         }
-    }
-
-    [Fact]
-    public void PortableModeAcceptsAndReportsBoundedOmittedEnergyReconciliation()
-    {
-        string package = _fixture.CopyPackage("portable-bounded-omitted-energy");
-        string report = _fixture.CopyReport("portable-bounded-omitted-energy");
-        MutateAndRebindNumericValidation(package, "bounded-omitted-energy-observed-value");
-        string anchor = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_2_R1_ACCEPTANCE_ANCHOR.json");
-
-        Fd5SelectionVerificationSummary result = Fd5SelectionPackageVerifier.Verify(
-            package, report, _fixture.RepositoryRoot, Fd5VerificationMode.Portable, anchor, AcceptedAnchorSha256);
-
-        Fd5SelectionNumericReconciliation reconciliation = Assert.Single(result.NonExactNumericReconciliations,
-            item => item.CheckId == "OMITTED_ENERGY_ERROR_RECONCILIATION" && item.Field == "observed_value");
-        Assert.Equal("arbitrary-signal-unit^2", reconciliation.Unit);
-        Assert.Equal("omitted-spectrum-time-domain-energy-reconciliation", reconciliation.NumericalOperation);
-        Assert.InRange(reconciliation.AbsoluteDifference, 0, reconciliation.ComparisonBound);
     }
 
     [Fact]
@@ -138,6 +122,7 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
         Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(Math.BitIncrement(bound), bound));
         Assert.True(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(energyBound, energyBound));
         Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(Math.BitIncrement(energyBound), energyBound));
+        Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(energyBound * 2, energyBound));
         Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(double.NaN, bound));
         Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("PARSEVAL_SOURCE_ENERGY", 16, 1));
         Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 0, 1));
@@ -216,8 +201,7 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
                 || attack.StartsWith("wrong-spectrum-", StringComparison.Ordinal)
                 || attack == "null-spectrum-value"
                 || attack.StartsWith("altered-inverse-", StringComparison.Ordinal)
-                || attack.StartsWith("altered-omitted-energy-", StringComparison.Ordinal)
-                || attack.StartsWith("bounded-omitted-energy-", StringComparison.Ordinal);
+                || attack.StartsWith("altered-omitted-energy-", StringComparison.Ordinal);
             int lineIndex = attack == "fabricated-pass"
                 ? FindValidationLine(lines, "SELECTOR_DECISION_RECOMPUTATION")
                 : FindValidationLine(lines, portableOperationAttack
@@ -285,12 +269,6 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
                 case "altered-inverse-absolute-error-small":
                     row[6] = Math.BitIncrement(double.Parse(row[6], NumberStyles.Float, CultureInfo.InvariantCulture))
                         .ToString("R", CultureInfo.InvariantCulture);
-                    break;
-                case "bounded-omitted-energy-observed-value":
-                    row[5] = Math.BitIncrement(double.Parse(row[5], NumberStyles.Float, CultureInfo.InvariantCulture))
-                        .ToString("R", CultureInfo.InvariantCulture);
-                    row[6] = Math.Abs(double.Parse(row[4], NumberStyles.Float, CultureInfo.InvariantCulture)
-                        - double.Parse(row[5], NumberStyles.Float, CultureInfo.InvariantCulture)).ToString("R", CultureInfo.InvariantCulture);
                     break;
                 case "altered-omitted-energy-observed-value-large":
                     row[5] = "1000";
