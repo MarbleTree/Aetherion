@@ -69,6 +69,28 @@ public sealed class Fd5HarmonicFitRunnerTests
     }
 
     [Fact]
+    public void SharedSpectrumReferenceRequiresOneCachedSpectrumInstance()
+    {
+        string referenceId = "SP/FRESH/AC/G1/C09/PER-HANN/CS0";
+        Complex[] cachedSpectrum = [Complex.One, Complex.ImaginaryOne];
+
+        Complex[] resolved = Fd5SelectionStudy.ResolveSharedSpectrumReference(referenceId,
+        [
+            (referenceId, cachedSpectrum),
+            (referenceId, cachedSpectrum),
+        ]);
+
+        Assert.Same(cachedSpectrum, resolved);
+        Assert.Throws<InvalidOperationException>(() => Fd5SelectionStudy.ResolveSharedSpectrumReference(referenceId,
+        [
+            (referenceId, cachedSpectrum),
+            (referenceId, [Complex.Zero]),
+        ]));
+        Assert.Throws<InvalidOperationException>(() => Fd5SelectionStudy.ResolveSharedSpectrumReference(referenceId,
+            [("SP/FRESH/OTHER", cachedSpectrum)]));
+    }
+
+    [Fact]
     public void HarmonicPreflightVerifiesFrozenWarmupsAndHistoricalBindings()
     {
         Fd5HarmonicPreflightResult result = Fd5SelectionStudy.VerifyHarmonicPrerequisites(FindRepositoryRoot());

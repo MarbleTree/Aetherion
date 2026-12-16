@@ -2143,10 +2143,34 @@ public static partial class Fd5SelectionStudy
     {
         if (output.SpectrumReferenceId is string referenceId && referenceId.StartsWith("SP/FRESH/", StringComparison.Ordinal))
         {
-            return run.Representations.Single(representation => representation.SpectrumReferenceId == referenceId).Spectrum!;
+            return ResolveSharedSpectrumReference(referenceId,
+                run.Representations.Select(representation => (representation.SpectrumReferenceId, representation.Spectrum)));
         }
 
         return run.Accepted.Spectra[output.Fixture.Id];
+    }
+
+    internal static Complex[] ResolveSharedSpectrumReference(
+        string referenceId,
+        IEnumerable<(string? SpectrumReferenceId, Complex[]? Spectrum)> candidates)
+    {
+        Complex[]? resolved = null;
+        foreach ((string? candidateReferenceId, Complex[]? candidateSpectrum) in candidates)
+        {
+            if (candidateReferenceId != referenceId)
+            {
+                continue;
+            }
+
+            if (candidateSpectrum is null || (resolved is not null && !ReferenceEquals(resolved, candidateSpectrum)))
+            {
+                throw new InvalidOperationException($"Fresh spectrum reference {referenceId} does not resolve to one cached spectrum instance.");
+            }
+
+            resolved = candidateSpectrum;
+        }
+
+        return resolved ?? throw new InvalidOperationException($"Fresh spectrum reference {referenceId} is not present in the representation inventory.");
     }
 
     private static HashSet<int> GetSelectedBins(string configurationId, HarmonicFixture fixture, HarmonicRun run)
