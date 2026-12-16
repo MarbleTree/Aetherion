@@ -16,6 +16,17 @@ namespace Aetherion.FD5.Runner;
 
 public sealed record Fd5HarmonicGenerationResult(string ManifestSha256, long ManifestBytes, string ReportSha256, long ReportBytes, int NumericChecks, int EstimatorCalls);
 
+public sealed record Fd5HarmonicPreflightResult(
+    string FrozenProtocolCommit,
+    string Fd51ManifestSha256,
+    string Fd52ManifestSha256,
+    IReadOnlyDictionary<string, string> ObservedSourceCsvSha256,
+    IReadOnlyDictionary<string, string> ObservedDatasetIdentities,
+    IReadOnlyDictionary<string, int> ObservedSampleCounts,
+    IReadOnlyDictionary<string, int> ObservedCoordinateOrigins,
+    int CausalWarmupSamplesPerFixture,
+    bool ExternalCp24ScopeArtifactAvailable);
+
 public static partial class Fd5SelectionStudy
 {
     private const string HarmonicProtocolCommit = "013a1c233692860064ea3e83752c091880833e15";
@@ -144,6 +155,57 @@ public static partial class Fd5SelectionStudy
         IReadOnlyDictionary<string, HarmonicFitExecution> Fits,
         IReadOnlyList<HarmonicOutputExecution> Outputs,
         int EstimatorCalls);
+
+    public static Fd5HarmonicPreflightResult VerifyHarmonicPrerequisites(string repositoryRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
+        string root = Path.GetFullPath(repositoryRoot);
+        VerifyHarmonicProtocol(root);
+        SourcePackage fd51Source = LoadAndVerifyAcceptedSource(root);
+        HarmonicAcceptedData accepted = LoadAcceptedHarmonicData(root, fd51Source);
+        IReadOnlyDictionary<string, HarmonicFixture> fixtures = BindAcceptedFixtureSamples(
+            LoadHarmonicFixtures(root), fd51Source, accepted);
+
+        string[] observedFixtureIds = ["L10", "L11", "L12", "L13"];
+        foreach (string fixtureId in observedFixtureIds)
+        {
+            HarmonicFixture fixture = fixtures[fixtureId];
+            if (!fixture.IsAcceptedObserved || fixture.Length != 32 || fixture.CoordinateOrigin != 400
+                || fixture.SupportId != $"SUP/{fixtureId}/N32/ORIGIN400" || fixture.WarmupValues.Length != 4
+                || fixture.SourceManifestSha256 != "e8db810cf7142c0e050a8906d1deaa1296d1bcd845bfc2ee65cb78bd4c2f7ab2")
+            {
+                throw new InvalidDataException($"FD4 {fixtureId} source fixture mapping differs from the accepted L10-L13 contract.");
+            }
+        }
+
+        foreach (HarmonicFixture fixture in fixtures.Values.Where(value => !value.IsAcceptedObserved))
+        {
+            double[] expectedWarmup = fixture.Id == "A02"
+                ? Enumerable.Range(-4, 4).Select(EvaluateA02).ToArray()
+                : Enumerable.Range(-4, 4).Select(index => Fd5Study.Evaluate(fixture.Id, index)).ToArray();
+            if (fixture.WarmupValues.Length != expectedWarmup.Length || !fixture.WarmupValues.SequenceEqual(expectedWarmup))
+            {
+                throw new InvalidDataException($"FD5.3 fixture {fixture.Id} causal warm-up differs from its frozen source formula.");
+            }
+        }
+
+        Dictionary<string, string> observedHashes = observedFixtureIds.ToDictionary(
+            fixtureId => fixtureId,
+            fixtureId => HarmonicObservedPins[fixtureId].SourceSha256,
+            StringComparer.Ordinal);
+        Dictionary<string, string> observedDatasets = observedFixtureIds.ToDictionary(
+            fixtureId => fixtureId,
+            fixtureId => HarmonicObservedPins[fixtureId].DatasetIdentity,
+            StringComparer.Ordinal);
+        Dictionary<string, int> observedCounts = observedFixtureIds.ToDictionary(
+            fixtureId => fixtureId, fixtureId => fixtures[fixtureId].Length, StringComparer.Ordinal);
+        Dictionary<string, int> observedOrigins = observedFixtureIds.ToDictionary(
+            fixtureId => fixtureId, fixtureId => fixtures[fixtureId].CoordinateOrigin, StringComparer.Ordinal);
+
+        return new(HarmonicProtocolCommit, Fd5SelectionStudy.AcceptedFd51ManifestSha256,
+            accepted.Fd52ManifestSha256, observedHashes, observedDatasets, observedCounts, observedOrigins,
+            4, ExternalCp24ScopeArtifactAvailable: false);
+    }
 
     public static Fd5HarmonicGenerationResult GenerateHarmonic(
         string repositoryRoot,

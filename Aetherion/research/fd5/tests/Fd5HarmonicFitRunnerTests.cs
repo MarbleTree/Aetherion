@@ -30,6 +30,19 @@ public sealed class Fd5HarmonicFitRunnerTests
     }
 
     [Fact]
+    public void HarmonicPreflightVerifiesFrozenWarmupsAndHistoricalBindings()
+    {
+        Fd5HarmonicPreflightResult result = Fd5SelectionStudy.VerifyHarmonicPrerequisites(FindRepositoryRoot());
+
+        Assert.Equal("013a1c233692860064ea3e83752c091880833e15", result.FrozenProtocolCommit);
+        Assert.Equal(4, result.CausalWarmupSamplesPerFixture);
+        Assert.False(result.ExternalCp24ScopeArtifactAvailable);
+        Assert.Equal(new[] { "L10", "L11", "L12", "L13" }, result.ObservedSourceCsvSha256.Keys.Order(StringComparer.Ordinal));
+        Assert.All(result.ObservedSampleCounts.Values, sampleCount => Assert.Equal(32, sampleCount));
+        Assert.All(result.ObservedCoordinateOrigins.Values, coordinateOrigin => Assert.Equal(400, coordinateOrigin));
+    }
+
+    [Fact]
     public void RunnerRejectsDirectKnownOrFixtureDeclaredFrequencyProvenanceDrift()
     {
         SampledSeries residual = CreateSeries(Enumerable.Range(0, 40).Select(index => Math.Sin(index)).ToArray());
@@ -188,6 +201,22 @@ public sealed class Fd5HarmonicFitRunnerTests
 
     private static SampledSeries CreateSeries(IReadOnlyList<double> values) =>
         new(values, TimeAxis.CreateUniform(values.Count, 1, "observation"), "unit");
+
+    private static string FindRepositoryRoot()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Aetherion", "research", "fd5", "results-fd5-2-r1", "analysis_manifest.v1.json")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate repository root containing the FD5.2 R1 package.");
+    }
 
     private static Complex[] DirectDft(IReadOnlyList<double> samples)
     {

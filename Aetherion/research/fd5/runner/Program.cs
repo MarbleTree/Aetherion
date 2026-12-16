@@ -1,6 +1,18 @@
 using System.Text.Json;
 using Aetherion.FD5.Runner;
 
+if (args.Length > 0 && args[0] == "--study" && args.Length > 2 && args[1] == "fd5.3" && args[2] == "--preflight")
+{
+    if (args.Length != 5 || args[3] != "--repo-root")
+    {
+        throw new ArgumentException("Usage: Aetherion.FD5.Runner --study fd5.3 --preflight --repo-root <path>");
+    }
+
+    Fd5HarmonicPreflightResult preflight = Fd5SelectionStudy.VerifyHarmonicPrerequisites(args[4]);
+    Console.WriteLine(JsonSerializer.Serialize(preflight));
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--study")
 {
     if (args.Length != 12 || args[1] is not ("fd5.2" or "fd5.3"))
