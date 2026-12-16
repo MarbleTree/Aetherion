@@ -85,7 +85,7 @@ public sealed class Fd5HarmonicVerificationHardeningTests
         byte[] canonical = Fd5HarmonicDiagnosticsPackageVerifier.BuildCanonicalReport(tables);
         byte[] changed = mutation switch
         {
-            "changed-count" => Replace(canonical, "| New configurations | 2 |", "| New configurations | 3 |"),
+            "changed-count" => Replace(canonical, "| New configurations | 7 |", "| New configurations | 8 |"),
             "omitted-limitation" => Replace(canonical,
                 "- FD4 L10–L13 source CSV digests and coordinate/warm-up mappings were checked against the frozen source pins; the external CP2.4 scope artifact remains unavailable in this checkout, so no claim is made that the full historical FD4 verifier was rerun.\n",
                 string.Empty),
@@ -109,7 +109,7 @@ public sealed class Fd5HarmonicVerificationHardeningTests
         using JsonDocument validManifest = CreateManifest(canonical);
         Fd5HarmonicDiagnosticsPackageVerifier.VerifyReport(validManifest.RootElement, canonical, tables);
 
-        byte[] changed = Replace(canonical, "| Method outputs | 12 |", "| Method outputs | 11 |");
+        byte[] changed = Replace(canonical, "| Method outputs | 3 |", "| Method outputs | 4 |");
         using JsonDocument reboundManifest = CreateManifest(changed);
         Assert.Throws<InvalidDataException>(() => Fd5HarmonicDiagnosticsPackageVerifier.VerifyReport(
             reboundManifest.RootElement, changed, tables));

@@ -1,13 +1,16 @@
 name: FD5.3 controlled scientific campaign
 
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       authorize_campaign:
-        description: Explicitly authorize the frozen FD5.3 campaign on draft/FD5.3
+        description: Explicit campaign authorization from the registered validation workflow
         required: true
         type: boolean
-        default: false
+      expected_implementation_commit:
+        description: Exact implementation revision authorized by the caller
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -19,7 +22,7 @@ concurrency:
 jobs:
   production-t5-gate:
     name: Production T5 regression gate (Windows)
-    if: github.ref == 'refs/heads/draft/FD5.3' && inputs.authorize_campaign == true
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/draft/FD5.3' && inputs.authorize_campaign == true && inputs.expected_implementation_commit == github.sha
     runs-on: windows-latest
     steps:
       - name: Checkout exact revision
@@ -84,7 +87,7 @@ jobs:
 
   fd5-t26-prerequisite-gate:
     name: FD5 T2.6 and accepted-prerequisite gate (Windows)
-    if: github.ref == 'refs/heads/draft/FD5.3' && inputs.authorize_campaign == true
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/draft/FD5.3' && inputs.authorize_campaign == true && inputs.expected_implementation_commit == github.sha
     runs-on: windows-latest
     steps:
       - name: Checkout exact revision
@@ -169,7 +172,7 @@ jobs:
     needs:
       - production-t5-gate
       - fd5-t26-prerequisite-gate
-    if: github.ref == 'refs/heads/draft/FD5.3' && inputs.authorize_campaign == true
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/draft/FD5.3' && inputs.authorize_campaign == true && inputs.expected_implementation_commit == github.sha
     runs-on: windows-latest
     steps:
       - name: Checkout exact gated revision
@@ -177,6 +180,17 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+
+      - name: Reconfirm authorized implementation revision
+        shell: pwsh
+        env:
+          EXPECTED_IMPLEMENTATION_COMMIT: ${{ inputs.expected_implementation_commit }}
+        run: |
+          $checkedOutRevision = (& git rev-parse HEAD).Trim()
+          if ($env:GITHUB_REF -ne 'refs/heads/draft/FD5.3') { throw 'Campaign execution is restricted to draft/FD5.3.' }
+          if ($env:EXPECTED_IMPLEMENTATION_COMMIT -ne $env:GITHUB_SHA -or $checkedOutRevision -ne $env:GITHUB_SHA) {
+            throw 'The checked-out implementation revision differs from the authorized campaign revision.'
+          }
 
       - name: Install pinned .NET SDK
         uses: actions/setup-dotnet@v4

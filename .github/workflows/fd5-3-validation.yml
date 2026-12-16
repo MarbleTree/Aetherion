@@ -5,6 +5,25 @@ on:
     branches:
       - draft/FD5.3
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Select recovery validation or the separately authorized scientific campaign
+        required: true
+        type: choice
+        default: recovery
+        options:
+          - recovery
+          - campaign
+      authorize_campaign:
+        description: Explicitly authorize the frozen FD5.3 campaign
+        required: true
+        type: boolean
+        default: false
+      expected_implementation_commit:
+        description: Exact draft/FD5.3 commit SHA authorized for execution
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -14,8 +33,65 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  dispatch-validation:
+    name: Validate manual workflow mode
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reject unsupported dispatch mode
+        env:
+          FD53_MODE: ${{ inputs.mode }}
+        run: |
+          if [[ "$FD53_MODE" != "recovery" && "$FD53_MODE" != "campaign" ]]; then
+            echo "Unsupported FD5.3 execution mode: $FD53_MODE" >&2
+            exit 1
+          fi
+
+  campaign-authorization:
+    name: Validate campaign authorization and exact revision
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'campaign'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail closed unless the dispatch authorizes this exact branch and workflow revision
+        env:
+          AUTHORIZE_CAMPAIGN: ${{ inputs.authorize_campaign }}
+          EXPECTED_IMPLEMENTATION_COMMIT: ${{ inputs.expected_implementation_commit }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          expected_workflow_ref="$REPOSITORY/.github/workflows/fd5-3-validation.yml@refs/heads/draft/FD5.3"
+          if [[ "$GITHUB_REF" != "refs/heads/draft/FD5.3" ]]; then
+            echo "Campaign dispatch must target refs/heads/draft/FD5.3." >&2
+            exit 1
+          fi
+          if [[ "$AUTHORIZE_CAMPAIGN" != "true" ]]; then
+            echo "Explicit campaign authorization is required." >&2
+            exit 1
+          fi
+          if [[ "$EXPECTED_IMPLEMENTATION_COMMIT" != "$GITHUB_SHA" ]]; then
+            echo "Expected implementation commit does not match the dispatched revision." >&2
+            exit 1
+          fi
+          if [[ "$WORKFLOW_REF" != "$expected_workflow_ref" || "$WORKFLOW_SHA" != "$EXPECTED_IMPLEMENTATION_COMMIT" ]]; then
+            echo "The registered workflow revision does not match the authorized draft revision." >&2
+            exit 1
+          fi
+
+  scientific-campaign:
+    name: FD5.3 controlled scientific campaign
+    needs:
+      - dispatch-validation
+      - campaign-authorization
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'campaign' && needs.dispatch-validation.result == 'success' && needs.campaign-authorization.result == 'success'
+    uses: ./.github/workflows/fd5-3-campaign.yml
+    with:
+      authorize_campaign: ${{ inputs.authorize_campaign }}
+      expected_implementation_commit: ${{ inputs.expected_implementation_commit }}
+
   production-t5:
     name: Production T5 (${{ matrix.platform }})
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -92,6 +168,7 @@ jobs:
 
   cross-platform-diagnostics:
     name: Cross-platform diagnostics (${{ matrix.platform }})
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -152,6 +229,7 @@ jobs:
 
   fd5-t26:
     name: FD5 T2.6 (${{ matrix.platform }})
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -224,6 +302,7 @@ jobs:
 
   fd5-prerequisites:
     name: Accepted prerequisites (${{ matrix.platform }})
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
