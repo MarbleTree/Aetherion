@@ -11,7 +11,7 @@ namespace Aetherion.FD5.Runner;
 
 public sealed record Fd5SelectionGenerationResult(string ManifestSha256, long ManifestBytes, string ReportSha256, long ReportBytes, int NumericChecks, int EstimatorCalls);
 
-public static class Fd5SelectionStudy
+public static partial class Fd5SelectionStudy
 {
     public const string AcceptedMainCommit = "747b3ce77d7caa9133c3998295b668842763a196";
     public const string AcceptedFd50Commit = "952d8074fb242c69c5c96a13695f1846685045a9";

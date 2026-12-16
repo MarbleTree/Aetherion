@@ -1,6 +1,45 @@
 using System.Text.Json;
 using Aetherion.FD5.Verifier;
 
+if (args.Length > 0 && args[0] == "--study" && args.Length > 1 && args[1] == "fd5.3")
+{
+    if (args.Length < 4 || (args.Length - 2) % 2 != 0)
+    {
+        throw new ArgumentException("Usage: Aetherion.FD5.Verifier --study fd5.3 --package <directory> --report <path> --repo-root <path> --mode package-only|review-candidate [--acceptance-anchor <path> --expected-anchor-sha256 <sha256>]");
+    }
+
+    Dictionary<string, string> harmonicOptions = new(StringComparer.Ordinal);
+    for (int index = 2; index < args.Length; index += 2)
+    {
+        if (!args[index].StartsWith("--", StringComparison.Ordinal) || !harmonicOptions.TryAdd(args[index], args[index + 1]))
+        {
+            throw new ArgumentException($"Invalid or duplicate option '{args[index]}'.");
+        }
+    }
+
+    string[] harmonicRequired = ["--package", "--report", "--repo-root", "--mode"];
+    string[] harmonicPermitted = [.. harmonicRequired, "--acceptance-anchor", "--expected-anchor-sha256"];
+    if (harmonicRequired.Any(key => !harmonicOptions.ContainsKey(key))
+        || harmonicOptions.Keys.Except(harmonicPermitted, StringComparer.Ordinal).Any())
+    {
+        throw new ArgumentException("FD5.3 requires package, report, repository root, and mode; optional review mode requires both anchor arguments.");
+    }
+
+    Fd5VerificationMode harmonicMode = harmonicOptions["--mode"] switch
+    {
+        "package-only" => Fd5VerificationMode.PackageOnly,
+        "review-candidate" => Fd5VerificationMode.ReviewCandidate,
+        _ => throw new ArgumentException("FD5.3 mode must be package-only or review-candidate."),
+    };
+    string? harmonicAnchor = harmonicOptions.TryGetValue("--acceptance-anchor", out string? harmonicAnchorPath) ? harmonicAnchorPath : null;
+    string? harmonicAnchorSha256 = harmonicOptions.TryGetValue("--expected-anchor-sha256", out string? harmonicExpectedSha256) ? harmonicExpectedSha256 : null;
+    Fd5HarmonicVerificationSummary harmonicResult = Fd5HarmonicDiagnosticsPackageVerifier.Verify(
+        harmonicOptions["--package"], harmonicOptions["--report"], harmonicOptions["--repo-root"],
+        harmonicMode, harmonicAnchor, harmonicAnchorSha256);
+    Console.WriteLine(JsonSerializer.Serialize(harmonicResult));
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--study")
 {
     if (args.Length < 4 || args[1] != "fd5.2" || (args.Length - 2) % 2 != 0)

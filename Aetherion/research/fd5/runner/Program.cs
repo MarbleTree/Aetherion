@@ -3,9 +3,9 @@ using Aetherion.FD5.Runner;
 
 if (args.Length > 0 && args[0] == "--study")
 {
-    if (args.Length != 12 || args[1] != "fd5.2")
+    if (args.Length != 12 || args[1] is not ("fd5.2" or "fd5.3"))
     {
-        throw new ArgumentException("Usage: Aetherion.FD5.Runner --study fd5.2 --package <directory> --report <path> --repo-root <path> --dotnet-sdk-version <version> --implementation-commit <sha>");
+        throw new ArgumentException("Usage: Aetherion.FD5.Runner --study fd5.2|fd5.3 --package <directory> --report <path> --repo-root <path> --dotnet-sdk-version <version> --implementation-commit <sha>");
     }
 
     Dictionary<string, string> selectionOptions = new(StringComparer.Ordinal);
@@ -20,16 +20,30 @@ if (args.Length > 0 && args[0] == "--study")
     string[] selectionRequired = ["--package", "--report", "--repo-root", "--dotnet-sdk-version", "--implementation-commit"];
     if (selectionOptions.Keys.Except(selectionRequired, StringComparer.Ordinal).Any() || selectionRequired.Any(key => !selectionOptions.ContainsKey(key)))
     {
-        throw new ArgumentException("All five named options are required for FD5.2.");
+        throw new ArgumentException("All five named options are required for FD5.2 or FD5.3.");
     }
 
-    Fd5SelectionGenerationResult selectionResult = Fd5SelectionStudy.Generate(
-        selectionOptions["--repo-root"],
-        selectionOptions["--package"],
-        selectionOptions["--report"],
-        selectionOptions["--dotnet-sdk-version"],
-        selectionOptions["--implementation-commit"]);
-    Console.WriteLine(JsonSerializer.Serialize(selectionResult));
+    if (args[1] == "fd5.2")
+    {
+        Fd5SelectionGenerationResult selectionResult = Fd5SelectionStudy.Generate(
+            selectionOptions["--repo-root"],
+            selectionOptions["--package"],
+            selectionOptions["--report"],
+            selectionOptions["--dotnet-sdk-version"],
+            selectionOptions["--implementation-commit"]);
+        Console.WriteLine(JsonSerializer.Serialize(selectionResult));
+    }
+    else
+    {
+        Fd5HarmonicGenerationResult harmonicResult = Fd5SelectionStudy.GenerateHarmonic(
+            selectionOptions["--repo-root"],
+            selectionOptions["--package"],
+            selectionOptions["--report"],
+            selectionOptions["--dotnet-sdk-version"],
+            selectionOptions["--implementation-commit"]);
+        Console.WriteLine(JsonSerializer.Serialize(harmonicResult));
+    }
+
     return;
 }
 

@@ -6,6 +6,32 @@ namespace Aetherion.FD5.Tests;
 public sealed class Fd5SelectionEngineTests
 {
     [Fact]
+    public void Cs0SelectsEveryOneSidedGroupIncludingDcAndNyquist()
+    {
+        double[] samples = [1, -1, 2, -2, 3, -3, 4, -4];
+        Complex[] spectrum = CreateSpectrum(8,
+            (0, new Complex(8, 0)),
+            (1, new Complex(4, 1)),
+            (2, new Complex(3, -2)),
+            (4, new Complex(2, 0)));
+
+        Fd5SelectionResult result = Fd5SelectionEngine.SelectAll("C03", samples, spectrum);
+        Complex[] reconstruction = Fd5SelectionEngine.Reconstruct(spectrum,
+            result.Components.Where(component => component.IsSelected).Select(component => component.PositiveBinIndex).ToHashSet());
+
+        Assert.Equal("available", result.Status);
+        Assert.Equal(5, result.EligibleCount);
+        Assert.Equal(5, result.SelectedCount);
+        Assert.All(result.Components, component =>
+        {
+            Assert.True(component.IsEligible);
+            Assert.True(component.IsSelected);
+            Assert.Equal("eligible", component.EligibilityReason);
+        });
+        Assert.Equal(DirectIdft(spectrum), reconstruction);
+    }
+
+    [Fact]
     public void TopKUsesLowerPositiveBinForEqualAmplitudeTie()
     {
         double[] samples = new double[8];

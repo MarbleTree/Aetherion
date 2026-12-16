@@ -62,6 +62,14 @@ public static class Fd5SelectionEngine
 {
     private const double Epsilon = 2.2204460492503130808472633361816e-16;
 
+    public static Fd5SelectionResult SelectAll(string fixtureId, IReadOnlyList<double> samples, IReadOnlyList<Complex> spectrum)
+    {
+        List<Group> groups = CreateGroups(fixtureId, samples, spectrum);
+        double threshold = CoefficientThreshold(samples);
+        HashSet<int> selected = groups.Select(group => group.PositiveBinIndex).ToHashSet();
+        return CreateResult(samples, groups, groups, selected, "available", 0, null, 0, null, threshold, "CS0");
+    }
+
     public static double CoefficientThreshold(IReadOnlyList<double> samples)
     {
         ArgumentNullException.ThrowIfNull(samples);
@@ -310,7 +318,9 @@ public static class Fd5SelectionEngine
         {
             bool isEligible = eligible.Any(candidate => candidate.PositiveBinIndex == group.PositiveBinIndex);
             bool isSelected = selected.Contains(group.PositiveBinIndex);
-            string eligibilityReason = selectorId == "CS4"
+            string eligibilityReason = selectorId == "CS0"
+                ? "eligible"
+                : selectorId == "CS4"
                 ? requestedBins!.Contains(group.PositiveBinIndex)
                     ? group.Coefficient.Magnitude <= threshold ? "below_numerical_zero_threshold" : "eligible"
                     : "not_requested_known_component"
@@ -328,6 +338,7 @@ public static class Fd5SelectionEngine
             string groupId = $"CG/{group.FixtureId}/K{group.PositiveBinIndex}";
             string tieBreakKey = selectorId switch
             {
+                "CS0" => $"bin-asc:bin-{group.PositiveBinIndex:D6}",
                 "CS1" => $"amplitude-desc:{group.OneSidedAmplitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:bin-{group.PositiveBinIndex:D6}",
                 "CS2" => $"frequency-asc:bin-{group.PositiveBinIndex:D6}",
                 "CS3" => $"energy-desc:{group.Energy.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}:bin-{group.PositiveBinIndex:D6}",
