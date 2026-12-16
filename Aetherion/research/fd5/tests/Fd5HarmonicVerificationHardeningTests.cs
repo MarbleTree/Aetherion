@@ -152,7 +152,7 @@ public sealed class Fd5HarmonicVerificationHardeningTests
             samples, [9, 11, 13, 15], "D-LINEAR", "PER-HAMM");
         AssertNearlyEqual(new[] { 0.3d, 2.6, 4.9, 7.2 }, linear["D"]);
         AssertNearlyEqual(new[] { 0.7d, -0.6, -0.9, 0.8 }, linear["R"]);
-        AssertNearlyEqual(new[] { 0.08d, 0.54, 0.92, 0.54 }, linear["w"]);
+        AssertNearlyEqual(new[] { 0.08d, 0.54, 1, 0.54 }, linear["w"]);
         Assert.Throws<InvalidDataException>(() => Fd5HarmonicFixtureVerifier.VerifySeries(
             new Dictionary<string, Dictionary<int, double>>
             {
