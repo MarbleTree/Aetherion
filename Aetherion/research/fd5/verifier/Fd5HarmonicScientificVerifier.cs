@@ -4,6 +4,8 @@ using System.Text.Json;
 
 namespace Aetherion.FD5.Verifier;
 
+public sealed record Fd5HarmonicOutputValidationEvidence(double ReconstructionError, double MetricError);
+
 public static class Fd5HarmonicScientificVerifier
 {
     private const double Epsilon = 2.2204460492503130808472633361816e-16;
@@ -87,7 +89,7 @@ public static class Fd5HarmonicScientificVerifier
         }
     }
 
-    public static void VerifyReconstructionsAndMetrics(
+    public static IReadOnlyDictionary<string, Fd5HarmonicOutputValidationEvidence> VerifyReconstructionsAndMetrics(
         IReadOnlyDictionary<string, List<Dictionary<string, string>>> tables,
         IReadOnlyDictionary<string, double[]> acceptedResidualsByConfiguration,
         IReadOnlyDictionary<string, double[]> acceptedSourceValuesByFixture,
@@ -126,6 +128,7 @@ public static class Fd5HarmonicScientificVerifier
             .ToDictionary(row => row["output_id"], StringComparer.Ordinal);
         Dictionary<string, Dictionary<string, string>> fixtureProvenance = tables["fixture_provenance.csv.gz"]
             .ToDictionary(row => row["fixture_id"], StringComparer.Ordinal);
+        Dictionary<string, Fd5HarmonicOutputValidationEvidence> validationEvidence = new(StringComparer.Ordinal);
 
         double[] ResolveRepresentation(string configurationId, string fixtureId, string representationId)
         {
@@ -281,9 +284,11 @@ public static class Fd5HarmonicScientificVerifier
                 _ => throw new InvalidDataException($"Reconstruction {outputGroup.Key} has an unknown target."),
             });
             double tolerance = 64 * Epsilon * sampleCount * Math.Max(1, target.Sum(Math.Abs));
+            double reconstructionError = 0;
             for (int sample = 0; sample < sampleCount; sample++)
             {
                 Complex recorded = new(ParseDouble(rows[sample]["value_real"]), ParseDouble(rows[sample]["imaginary_residual"]));
+                reconstructionError = Math.Max(reconstructionError, Complex.Abs(recorded - expected[sample]));
                 if (rows[sample]["selection_id"] != first["selection_id"]
                     || ParseInt(rows[sample]["coordinate"]) != ParseInt(first["coordinate"]) + sample
                     || Complex.Abs(recorded - expected[sample]) > tolerance)
@@ -292,12 +297,15 @@ public static class Fd5HarmonicScientificVerifier
                 }
             }
 
-            VerifyOutputMetrics(outputGroup.Key, first, rows, target, metrics[outputGroup.Key], availability[outputGroup.Key],
+            double metricError = VerifyOutputMetrics(outputGroup.Key, first, rows, target, metrics[outputGroup.Key], availability[outputGroup.Key],
                 ResolveRepresentation(configurationId, fixtureId, "P"));
+            validationEvidence.Add(outputGroup.Key, new(reconstructionError, metricError));
         }
+
+        return validationEvidence;
     }
 
-    private static void VerifyOutputMetrics(string outputId, Dictionary<string, string> output,
+    private static double VerifyOutputMetrics(string outputId, Dictionary<string, string> output,
         IReadOnlyList<Dictionary<string, string>> reconstructionRows, IReadOnlyList<double> target,
         IReadOnlyList<Dictionary<string, string>> metricRows, Dictionary<string, string> availability,
         IReadOnlyList<double> original)
@@ -335,6 +343,7 @@ public static class Fd5HarmonicScientificVerifier
 
         double[] estimate = reconstructionRows.Select(row => ParseDouble(row["value_real"])).ToArray();
         string[] metricIds = ["MAE", "RMSE", "MaxAbsError"];
+        double targetMetricError = 0;
         foreach (string comparison in new[] { "RT_TARGET", "RT4_ORIGINAL" })
         {
             IReadOnlyList<double> comparisonTarget = comparison == "RT_TARGET" ? target : original;
@@ -371,6 +380,12 @@ public static class Fd5HarmonicScientificVerifier
 
                 double[] expectedValues = comparisonValues;
                 double[] expectedNumerators = comparisonNumerators;
+                if (comparison == "RT_TARGET")
+                {
+                    targetMetricError = Math.Max(targetMetricError,
+                        Math.Abs(ParseDouble(row["value"]) - expectedValues[index]));
+                }
+
                 if (!double.IsFinite(ParseDouble(row["value"])) || !double.IsFinite(ParseDouble(row["numerator"]))
                     || Math.Abs(ParseDouble(row["value"]) - expectedValues[index]) > metricTolerance
                     || Math.Abs(ParseDouble(row["numerator"]) - expectedNumerators[index]) > metricTolerance
@@ -380,6 +395,8 @@ public static class Fd5HarmonicScientificVerifier
                 }
             }
         }
+
+        return targetMetricError;
     }
 
     private static (double[] Values, double[] Numerators) IndependentMetricValues(
@@ -639,6 +656,12 @@ public static class Fd5HarmonicScientificVerifier
 
             Dictionary<int, int> rankByBin = eligibleGroups.Select((group, index) => (group.Bin, Rank: index + 1))
                 .ToDictionary(item => item.Bin, item => item.Rank);
+            if (!recordedComponents.Select(row => ParseInt(row["positive_bin_index"]))
+                .SequenceEqual(Enumerable.Range(0, n / 2 + 1)))
+            {
+                throw new InvalidDataException($"Selector {selectionId} component rows are not in canonical ascending-bin order.");
+            }
+
             Dictionary<int, Dictionary<string, string>> componentByBin = recordedComponents.ToDictionary(
                 row => ParseInt(row["positive_bin_index"]));
             if (componentByBin.Count != groups.Count)
@@ -668,10 +691,26 @@ public static class Fd5HarmonicScientificVerifier
                 }
 
                 (int numerator, int denominator) = ReducedFraction(group.Bin, n);
+                bool dc = group.Bin == 0;
+                bool nyquist = n % 2 == 0 && group.Bin == n / 2;
+                string endpointClass = dc ? "dc" : nyquist ? "nyquist_even" : "interior_pair";
+                string eligibilityReason = group.IsEligible ? "eligible"
+                    : dc ? "excluded_dc" : nyquist ? "excluded_nyquist" : "below_numerical_zero_threshold";
+                bool selected = selectedBins.Contains(group.Bin);
+                string selectionReason = selected ? "selected"
+                    : !group.IsEligible ? "ineligible"
+                    : selectorId == "CS1" ? "ranked_beyond_requested_count" : "not_selected";
+                string tieBreakKey = selectorId == "CS0"
+                    ? $"bin-asc:bin-{group.Bin:D6}"
+                    : $"amplitude-desc:{group.OneSidedAmplitude.ToString("R", CultureInfo.InvariantCulture)}:bin-{group.Bin:D6}";
                 if (ParseInt(row["frequency_numerator"]) != numerator
-                    || ParseInt(row["frequency_denominator"]) != denominator)
+                    || ParseInt(row["frequency_denominator"]) != denominator
+                    || row["endpoint_class"] != endpointClass
+                    || row["eligibility_reason"] != eligibilityReason
+                    || row["selection_reason"] != selectionReason
+                    || row["tie_break_key"] != tieBreakKey)
                 {
-                    throw new InvalidDataException($"Selector {selectionId} frequency for group K{group.Bin} is not the exact reduced bin rational.");
+                    throw new InvalidDataException($"Selector {selectionId} component provenance/reason/tie-break for group K{group.Bin} differs from independent recomputation.");
                 }
             }
 

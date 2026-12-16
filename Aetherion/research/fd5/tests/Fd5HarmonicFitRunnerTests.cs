@@ -197,6 +197,25 @@ public sealed class Fd5HarmonicFitRunnerTests
             row with { SourceSeriesSha256 = new string('0', 64) }, values, ["1/8"],
             request.ConfigurationId, request.SelectionId, request.FrequencySource,
             request.SourceRepresentationId));
+
+        double[] alteredSingularValues = JsonSerializer.Deserialize<double[]>(row.SingularValuesJson!)!;
+        alteredSingularValues[0] *= 1.01;
+        double maximum = alteredSingularValues.Max();
+        double minimum = alteredSingularValues.Min();
+        double rankTolerance = Math.Max(values.Length, alteredSingularValues.Length)
+            * 2.2204460492503130808472633361816e-16 * maximum;
+        Fd5FitDiagnosticEvidence alteredDiagnostics = row with
+        {
+            SingularValuesJson = JsonSerializer.Serialize(alteredSingularValues),
+            MinimumSingularValue = minimum,
+            MaximumSingularValue = maximum,
+            RankTolerance = rankTolerance,
+            NumericalRank = alteredSingularValues.Count(value => value > rankTolerance),
+            ConditionNumber = maximum / minimum,
+        };
+        Assert.Throws<InvalidDataException>(() => Fd5HarmonicFitDiagnosticsVerifier.Validate(
+            alteredDiagnostics, values, ["1/8"], request.ConfigurationId,
+            request.SelectionId, request.FrequencySource, request.SourceRepresentationId));
     }
 
     private static SampledSeries CreateSeries(IReadOnlyList<double> values) =>

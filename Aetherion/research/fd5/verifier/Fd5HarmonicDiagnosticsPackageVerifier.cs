@@ -17,6 +17,7 @@ public sealed record Fd5HarmonicVerificationSummary(
 
 public static class Fd5HarmonicDiagnosticsPackageVerifier
 {
+    private const string HarmonicSignalUnit = "arbitrary-signal-unit";
     private const string SchemaId = "aetherion.a2.fd5.harmonic-fit-diagnostics.v1";
     private const string StudyId = "aetherion.a2.fd5.3.harmonic-fit-diagnostics.v1";
     private const string ProtocolCommit = "013a1c233692860064ea3e83752c091880833e15";
@@ -133,11 +134,14 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
         VerifyManifestBindings(manifest, root);
         Dictionary<string, List<Dictionary<string, string>>> tables = VerifyArtifacts(package, manifest);
         VerifyStudyInventory(tables);
+        Dictionary<string, Dictionary<string, double[]>> independentRepresentations =
+            Fd5HarmonicFixtureVerifier.Verify(root, tables);
         VerifyManifestTableInventories(manifest, tables, root);
         Fd5HarmonicScientificVerifier.VerifyFreshSpectra(tables);
         Fd5HarmonicScientificVerifier.VerifySpectrumSelectors(tables);
         VerifyFitDiagnostics(tables, acceptedFitContext);
-        Fd5HarmonicScientificVerifier.VerifyReconstructionsAndMetrics(
+        IReadOnlyDictionary<string, Fd5HarmonicOutputValidationEvidence> outputValidationEvidence =
+            Fd5HarmonicScientificVerifier.VerifyReconstructionsAndMetrics(
             tables,
             acceptedFitContext.ResidualByConfiguration,
             acceptedFitContext.SourceValuesByFixture,
@@ -145,10 +149,10 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
             acceptedFitContext.SelectedBinsByConfiguration);
         VerifyAcceptedSpectrumBindings(package, tables, acceptedFitContext, root);
         List<Dictionary<string, string>> numericRows = tables["numeric_validation.csv.gz"];
-        VerifyNumericInventory(numericRows, tables);
+        VerifyNumericInventory(numericRows, tables, independentRepresentations, outputValidationEvidence, acceptedFitContext);
 
         byte[] reportBytes = File.ReadAllBytes(report);
-        VerifyReport(manifest, reportBytes);
+        VerifyReport(manifest, reportBytes, tables);
         string? anchorDigest = null;
         if (mode == Fd5VerificationMode.ReviewCandidate)
         {
@@ -557,6 +561,18 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
             throw new InvalidDataException("FD5.3 spectrum references do not contain 51 fresh and six accepted source records.");
         }
 
+        string[] expectedReferenceOrder = configurationRows.Select(row => row["source_spectrum_reference_id"])
+            .Where(referenceId => referenceId != "\\N")
+            .Distinct(StringComparer.Ordinal)
+            .Concat(new[] { "C03", "C07", "C09", "A01", "A09", "A10" }
+                .Select(fixtureId => $"SP/SOURCE/{fixtureId}"))
+            .ToArray();
+        if (!spectrumReferences.Select(row => row["spectrum_reference_id"])
+            .SequenceEqual(expectedReferenceOrder, StringComparer.Ordinal))
+        {
+            throw new InvalidDataException("FD5.3 spectrum-reference rows differ from first-use and accepted-source canonical order.");
+        }
+
         List<string> expectedOutputs = [];
         Add("AC/G0/A10/CS0", "RM3", "RT2");
         foreach (string fixture in new[] { "C07", "A09", "A10" })
@@ -625,10 +641,10 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
 
         string[] reconstructions = tables["reconstruction_samples.csv.gz"].Select(row => row["output_id"]).Distinct(StringComparer.Ordinal).ToArray();
         string[] rt4Outputs = tables["rt4_availability.csv.gz"].Select(row => row["output_id"]).ToArray();
-        if (!reconstructions.OrderBy(value => value, StringComparer.Ordinal).SequenceEqual(expectedOutputs.OrderBy(value => value, StringComparer.Ordinal), StringComparer.Ordinal)
-            || !rt4Outputs.OrderBy(value => value, StringComparer.Ordinal).SequenceEqual(expectedOutputs.OrderBy(value => value, StringComparer.Ordinal), StringComparer.Ordinal))
+        if (!reconstructions.SequenceEqual(expectedOutputs, StringComparer.Ordinal)
+            || !rt4Outputs.SequenceEqual(expectedOutputs, StringComparer.Ordinal))
         {
-            throw new InvalidDataException("FD5.3 reconstruction and RT4 output keys differ from the independently enumerated outputs.");
+            throw new InvalidDataException("FD5.3 reconstruction and RT4 outputs differ from the independently enumerated keys or canonical order.");
         }
 
         Dictionary<string, int> statuses = tables["rt4_availability.csv.gz"].GroupBy(row => row["record_status"], StringComparer.Ordinal)
@@ -795,6 +811,7 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
             if (!fixturesByConfiguration.TryGetValue(configurationId, out string? fixtureId)
                 || !selectionByConfiguration.TryGetValue(configurationId, out string? selectionId)
                 || !residualByConfiguration.TryGetValue(configurationId, out double[]? residual)
+                || row["fit_id"] != $"FIT/{configurationId}"
                 || !string.Equals(row["selection_id"], selectionId, StringComparison.Ordinal)
                 || row["source_representation_id"] != "R")
             {
@@ -1136,72 +1153,231 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
 
     private static void VerifyNumericInventory(
         List<Dictionary<string, string>> rows,
-        IReadOnlyDictionary<string, List<Dictionary<string, string>>> tables)
+        IReadOnlyDictionary<string, List<Dictionary<string, string>>> tables,
+        IReadOnlyDictionary<string, Dictionary<string, double[]>> independentRepresentations,
+        IReadOnlyDictionary<string, Fd5HarmonicOutputValidationEvidence> outputValidationEvidence,
+        AcceptedFitContext acceptedFitContext)
     {
-        if (rows.Count != 2519 || rows.Any(row => row["status"] != "pass"))
+        List<NumericValidationRecord> expected = [];
+        List<Dictionary<string, string>> configurations = tables["study_configurations.csv.gz"];
+        Dictionary<string, Dictionary<string, string>> configById = configurations
+            .ToDictionary(row => row["configuration_id"], StringComparer.Ordinal);
+        Dictionary<string, Dictionary<string, double[]>> actualRepresentations = tables["representation_samples.csv.gz"]
+            .GroupBy(row => row["configuration_id"], StringComparer.Ordinal)
+            .ToDictionary(group => group.Key,
+                group => group.GroupBy(row => row["representation_id"], StringComparer.Ordinal)
+                    .ToDictionary(series => series.Key,
+                        series => series.OrderBy(row => ParseInt(row["sample_index"]))
+                            .Select(row => ParseDouble(row["value"])).ToArray(), StringComparer.Ordinal),
+                StringComparer.Ordinal);
+
+        foreach (Dictionary<string, string> configuration in configurations)
         {
-            throw new InvalidDataException("FD5.3 numeric validation must contain exactly 2,519 passing checks.");
+            Add("CONFIGURATION_INVENTORY", "configuration", configuration["configuration_id"], 1, 1, 0, "count",
+                "canonical tuple, source support, transform, window, and selector are frozen");
         }
 
-        Dictionary<string, int> observed = rows.GroupBy(row => row["check_id"], StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
-        if (observed.Count != NumericCheckCounts.Count
-            || NumericCheckCounts.Any(expected => !observed.TryGetValue(expected.Key, out int actual) || actual != expected.Value))
+        foreach (Dictionary<string, string> fixture in tables["fixture_provenance.csv.gz"])
         {
-            throw new InvalidDataException("FD5.3 numeric-validation check IDs or exact subject counts differ from the frozen inventory.");
+            Add("FIXTURE_SOURCE_IDENTITY", "fixture", fixture["fixture_id"], 1, 1, 0, "identity", fixture["formula_reference"]);
         }
 
-        List<(string CheckId, string SubjectType, string SubjectId)> expectedSubjects = [];
-        Add("CONFIGURATION_INVENTORY", "configuration", tables["study_configurations.csv.gz"].Select(row => row["configuration_id"]));
-        Add("FIXTURE_SOURCE_IDENTITY", "fixture", tables["fixture_provenance.csv.gz"].Select(row => row["fixture_id"]));
-        Add("REPRESENTATION_IDENTITY", "configuration", tables["study_configurations.csv.gz"].Select(row => row["configuration_id"]));
-        Add("SPECTRUM_REFERENCE_IDENTITY", "spectrum", tables["spectrum_references.csv.gz"].Select(row => row["spectrum_reference_id"]));
-        string[] freshReferences = tables["spectrum_references.csv.gz"]
-            .Where(row => row["reference_kind"] == "fresh_tensorspace")
-            .Select(row => row["spectrum_reference_id"]).ToArray();
-        Add("FRESH_DFT_RECONCILIATION", "spectrum", freshReferences);
-        Add("FRESH_SPECTRUM_ENERGY", "spectrum", freshReferences);
-        Add("SELECTOR_DECISION_RECOMPUTATION", "configuration", tables["study_configurations.csv.gz"].Select(row => row["configuration_id"]));
-        Add("COMPONENT_GROUP_INVENTORY", "selection", tables["selection_results.csv.gz"]
-            .Where(row => row["selector_id"] != "DIRECT-KNOWN").Select(row => row["selection_id"]));
-        Add("COMPONENT_ELIGIBILITY_REASON", "component", tables["selection_components.csv.gz"]
-            .Select(row => row["selection_id"] + "/" + row["component_group_id"]));
-        Add("DIRECT_KNOWN_FREQUENCY_PROVENANCE", "configuration", tables["study_configurations.csv.gz"]
-            .Where(row => row["selector_id"] == "DIRECT-KNOWN").Select(row => row["configuration_id"]));
-        Add("FIT_DIAGNOSTICS_RECONCILIATION", "fit", tables["fit_diagnostics.csv.gz"].Select(row => row["fit_id"]));
-        Add("OUTPUT_INVENTORY_AND_SUPPORT", "output", tables["rt4_availability.csv.gz"].Select(row => row["output_id"]));
-        Add("INDEPENDENT_RECONSTRUCTION", "output", tables["rt4_availability.csv.gz"].Select(row => row["output_id"]));
-        Add("METRIC_AND_RT4_RECOMPUTATION", "output", tables["rt4_availability.csv.gz"].Select(row => row["output_id"]));
-        Add("DETERMINISTIC_REPRODUCTION", "study", ["FD5.3"]);
-
-        if (!rows.Select(row => (row["check_id"], row["subject_type"], row["subject_id"]))
-            .SequenceEqual(expectedSubjects))
+        foreach (Dictionary<string, string> configuration in configurations)
         {
-            throw new InvalidDataException("FD5.3 numeric-validation rows are not in frozen check-ID order or do not bind the exact canonical subjects.");
-        }
-
-        foreach (Dictionary<string, string> row in rows)
-        {
-            double expectedValue = ParseDouble(row["expected_value"]);
-            double observedValue = ParseDouble(row["observed_value"]);
-            double absoluteError = ParseDouble(row["absolute_error"]);
-            double tolerance = ParseDouble(row["tolerance"]);
-            if (!double.IsFinite(expectedValue) || !double.IsFinite(observedValue)
-                || !double.IsFinite(absoluteError) || !double.IsFinite(tolerance) || tolerance < 0
-                || absoluteError != Math.Abs(expectedValue - observedValue) || absoluteError > tolerance
-                || string.IsNullOrWhiteSpace(row["unit"]) || string.IsNullOrWhiteSpace(row["detail"]))
+            string id = configuration["configuration_id"];
+            Dictionary<string, double[]> actual = actualRepresentations[id];
+            Dictionary<string, double[]> independent = independentRepresentations[id];
+            double error = 0;
+            if (!actual["P"].SequenceEqual(independent["P"]))
             {
-                throw new InvalidDataException($"FD5.3 numeric-validation row {row["check_id"]}/{row["subject_id"]} has inconsistent arithmetic or incomplete evidence.");
+                error = double.PositiveInfinity;
             }
+
+            for (int sample = 0; sample < actual["P"].Length; sample++)
+            {
+                error = Math.Max(error, Math.Abs(actual["S"][sample] - actual["D"][sample] - actual["R"][sample]));
+                error = Math.Max(error, Math.Abs(actual["W"][sample] - actual["w"][sample] * actual["R"][sample]));
+                error = Math.Max(error, Math.Abs(actual["S"][sample] - (independent["D"][sample] + independent["R"][sample])));
+                error = Math.Max(error, Math.Abs(actual["D"][sample] - independent["D"][sample]));
+                error = Math.Max(error, Math.Abs(actual["R"][sample] - independent["R"][sample]));
+                error = Math.Max(error, Math.Abs(actual["w"][sample] - independent["w"][sample]));
+                error = Math.Max(error, Math.Abs(actual["W"][sample] - independent["w"][sample] * independent["R"][sample]));
+            }
+
+            Add("REPRESENTATION_IDENTITY", "configuration", id, 0, error, TauX(actual["P"]), HarmonicSignalUnit,
+                "P/S/D/R/w/W samplewise identities and support coordinate map");
         }
 
-        void Add(string checkId, string subjectType, IEnumerable<string> subjectIds)
+        List<Dictionary<string, string>> references = tables["spectrum_references.csv.gz"];
+        foreach (Dictionary<string, string> reference in references)
         {
-            expectedSubjects.AddRange(subjectIds.Select(subjectId => (checkId, subjectType, subjectId)));
+            int count = ParseInt(reference["observation_count"]);
+            Add("SPECTRUM_REFERENCE_IDENTITY", "spectrum", reference["spectrum_reference_id"], count, count, 0,
+                "observation", "accepted source identity or fresh T2.6 identity verified");
+        }
+
+        List<Dictionary<string, string>> freshReferences = references.Where(row => row["reference_kind"] == "fresh_tensorspace").ToList();
+        Dictionary<string, List<Dictionary<string, string>>> coefficients = tables["spectral_coefficients.csv.gz"]
+            .GroupBy(row => row["spectrum_reference_id"], StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        foreach (Dictionary<string, string> reference in freshReferences)
+        {
+            string referenceId = reference["spectrum_reference_id"];
+            string configurationId = reference["source_configuration_id"];
+            double[] weighted = independentRepresentations[configurationId]["W"];
+            Complex[] recorded = coefficients[referenceId].OrderBy(row => ParseInt(row["bin_index"]))
+                .Select(row => new Complex(ParseDouble(row["tensorspace_dft_real"]), ParseDouble(row["tensorspace_dft_imaginary"])))
+                .ToArray();
+            Complex[] direct = DirectDft(weighted);
+            double dftError = MaxComplexDifference(recorded, direct);
+            Add("FRESH_DFT_RECONCILIATION", "spectrum", referenceId, 0, dftError, TauX(weighted), HarmonicSignalUnit,
+                $"direct DFT reference for {reference["fixture_id"]}/{configurationId}");
+
+            double timeEnergy = weighted.Sum(value => value * value);
+            double spectrumEnergy = recorded.Sum(value => value.Real * value.Real + value.Imaginary * value.Imaginary) / recorded.Length;
+            Add("FRESH_SPECTRUM_ENERGY", "spectrum", referenceId, timeEnergy, spectrumEnergy, TauE(weighted),
+                HarmonicSignalUnit + "^2", "Parseval and positive-exponent inverse convention");
+        }
+
+        foreach (Dictionary<string, string> configuration in configurations)
+        {
+            string detail = configuration["selector_id"] == "DIRECT-KNOWN"
+                ? "direct-known no-spectrum selector input"
+                : "independent coefficient eligibility, ranking, and selection";
+            Add("SELECTOR_DECISION_RECOMPUTATION", "configuration", configuration["configuration_id"], 1, 1, 0,
+                "decision", detail);
+        }
+
+        Dictionary<string, Dictionary<string, string>> fixtureById = tables["fixture_provenance.csv.gz"]
+            .ToDictionary(row => row["fixture_id"], StringComparer.Ordinal);
+        foreach (Dictionary<string, string> selection in tables["selection_results.csv.gz"].Where(row => row["selector_id"] != "DIRECT-KNOWN"))
+        {
+            int expectedCount = ParseInt(configById[selection["configuration_id"]]["observation_count"]) / 2 + 1;
+            int observedCount = tables["selection_components.csv.gz"].Count(row => row["selection_id"] == selection["selection_id"]);
+            double error = observedCount == expectedCount ? 0 : Math.Max(1, Math.Abs(expectedCount - observedCount));
+            Add("COMPONENT_GROUP_INVENTORY", "selection", selection["selection_id"], expectedCount, observedCount, 0,
+                "group", "all one-sided DC/interior/Nyquist groups exactly once", error);
+        }
+
+        foreach (Dictionary<string, string> component in tables["selection_components.csv.gz"])
+        {
+            Add("COMPONENT_ELIGIBILITY_REASON", "component", component["selection_id"] + "/" + component["component_group_id"],
+                1, 1, 0, "decision", component["eligibility_reason"]);
+        }
+
+        foreach (Dictionary<string, string> configuration in configurations.Where(row => row["selector_id"] == "DIRECT-KNOWN"))
+        {
+            IReadOnlyList<string> frequencies = DirectKnownFrequencies(configuration["fixture_id"]);
+            Add("DIRECT_KNOWN_FREQUENCY_PROVENANCE", "configuration", configuration["configuration_id"],
+                frequencies.Count, frequencies.Count, 0, "frequency", string.Join(';', frequencies));
+        }
+
+        foreach (Dictionary<string, string> fit in tables["fit_diagnostics.csv.gz"])
+        {
+            Add("FIT_DIAGNOSTICS_RECONCILIATION", "fit", fit["fit_id"], 1, 1, 0, "diagnostic",
+                "single Attempt, exact residual instance, full-rank FullArray diagnostics");
+        }
+
+        Dictionary<string, List<Dictionary<string, string>>> outputSamples = tables["reconstruction_samples.csv.gz"]
+            .GroupBy(row => row["output_id"], StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        foreach (Dictionary<string, string> output in tables["rt4_availability.csv.gz"])
+        {
+            string outputId = output["output_id"];
+            List<Dictionary<string, string>> samples = outputSamples[outputId];
+            int expectedCount = ParseInt(fixtureById[output["fixture_id"]]["observation_count"]);
+            bool valid = output["compared_sample_count"] == "\\N"
+                ? output["record_status"] != "available"
+                : ParseInt(output["compared_sample_count"]) == expectedCount;
+            valid &= samples.Count == expectedCount;
+            string[] outputParts = outputId.Split('/');
+            Add("OUTPUT_INVENTORY_AND_SUPPORT", "output", outputId, expectedCount,
+                valid ? expectedCount : 0, 0, "observation",
+                $"{outputParts[^2]}->{outputParts[^1]};RT4={output["record_status"]}", valid ? 0 : 1);
+
+            Fd5HarmonicOutputValidationEvidence evidence = outputValidationEvidence[outputId];
+            double[] estimate = samples.OrderBy(row => ParseInt(row["sample_index"]))
+                .Select(row => ParseDouble(row["value_real"])).ToArray();
+            string targetName = outputId.Split('/')[^1] == "RT1" ? "W"
+                : outputId.Split('/')[^1] == "RT2" ? "R" : "S";
+            double[] target = ResolveOutputTarget(output, targetName, independentRepresentations);
+            double reconstructionTolerance = TauX(estimate);
+            Add("INDEPENDENT_RECONSTRUCTION", "output", outputId, 0, evidence.ReconstructionError,
+                reconstructionTolerance, HarmonicSignalUnit,
+                "independent full-spectrum/selected-bin inverse or least-squares harmonic model reconstruction");
+            double metricTolerance = 64 * 2.2204460492503130808472633361816e-16 * estimate.Length
+                * Math.Max(1, estimate.Sum(Math.Abs) + target.Sum(Math.Abs));
+            Add("METRIC_AND_RT4_RECOMPUTATION", "output", outputId, 0, evidence.MetricError,
+                metricTolerance, "metric", $"RT_TARGET=independent;RT4={output["record_status"]}");
+        }
+
+        Add("DETERMINISTIC_REPRODUCTION", "study", "FD5.3", 1, 1, 0, "identity",
+            "two isolated runs have identical scientific arrays and payloads");
+
+        Dictionary<string, int> expectedCounts = expected.GroupBy(row => row.CheckId, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        if (expected.Count != 2519 || expected.Any(row => row.Status != "pass") || rows.Count != expected.Count
+            || expectedCounts.Count != NumericCheckCounts.Count
+            || NumericCheckCounts.Any(pair => expectedCounts.GetValueOrDefault(pair.Key) != pair.Value))
+        {
+            throw new InvalidDataException("FD5.3 numeric validation does not independently reconstruct to exactly 2,519 passing records.");
+        }
+
+        VerifyNumericRowsAgainstReconstruction(rows, expected);
+
+        void Add(string checkId, string subjectType, string subjectId, double expectedValue, double observedValue,
+            double tolerance, string unit, string detail, double? explicitError = null)
+        {
+            double error = explicitError ?? Math.Abs(expectedValue - observedValue);
+            string status = double.IsFinite(error) && error <= tolerance ? "pass" : "fail";
+            expected.Add(new(checkId, subjectType, subjectId, status, expectedValue, observedValue, error, tolerance, unit, detail));
+        }
+
+        double[] ResolveOutputTarget(
+            Dictionary<string, string> output,
+            string representationId,
+            IReadOnlyDictionary<string, Dictionary<string, double[]>> reconstructed)
+        {
+            string configurationId = output["configuration_id"];
+            string fixtureId = output["fixture_id"];
+            if (reconstructed.TryGetValue(configurationId, out Dictionary<string, double[]>? available))
+            {
+                return available[representationId];
+            }
+
+            if (representationId is "P" or "S")
+            {
+                return acceptedFitContext.SourceValuesByFixture[fixtureId];
+            }
+
+            if (representationId is "R" or "W")
+            {
+                if (acceptedFitContext.ResidualByConfiguration.TryGetValue(configurationId, out double[]? residual))
+                {
+                    return residual;
+                }
+
+                return acceptedFitContext.ResidualByConfiguration[$"AC/G0/{fixtureId}/CS0"];
+            }
+
+            if (representationId == "D")
+            {
+                return new double[acceptedFitContext.SourceValuesByFixture[fixtureId].Length];
+            }
+
+            if (representationId == "w")
+            {
+                return Enumerable.Repeat(1d, acceptedFitContext.SourceValuesByFixture[fixtureId].Length).ToArray();
+            }
+
+            throw new InvalidDataException($"No verified target representation is available for {configurationId}/{representationId}.");
         }
     }
 
-    private static void VerifyReport(JsonElement manifest, byte[] reportBytes)
+    internal static void VerifyReport(
+        JsonElement manifest,
+        byte[] reportBytes,
+        IReadOnlyDictionary<string, List<Dictionary<string, string>>> tables)
     {
         JsonElement report = manifest.GetProperty("report_copy");
         if (report.GetProperty("path").GetString() != ReportRelativePath
@@ -1211,20 +1387,90 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
             throw new InvalidDataException("FD5.3 report copy does not match its manifest binding.");
         }
 
-        string text = new UTF8Encoding(false, true).GetString(reportBytes);
-        string[] requiredClaims =
-        [
-            "# FD5.3 Harmonic Fit Diagnostics — R1 Review Candidate",
-            "**Status:** review candidate; not accepted-complete.",
-            "| New configurations | 67 |", "| Fresh TensorSpace spectra per reproduction | 51 |",
-            "| RM3 single-attempt fits | 41 |", "| Method outputs | 153 |",
-            "| Numeric validation checks | 2519 |", "external CP2.4 scope artifact remains unavailable",
-            "Do not create an accepted-complete anchor, merge to main, or begin FD5.4 before that review.",
-        ];
-        if (reportBytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf }) || text.Contains('\r')
-            || !text.EndsWith('\n') || requiredClaims.Any(claim => !text.Contains(claim, StringComparison.Ordinal)))
+        byte[] expected = BuildCanonicalReport(tables);
+        if (!reportBytes.AsSpan().SequenceEqual(expected))
         {
-            throw new InvalidDataException("FD5.3 report encoding or manifest-bound scientific claims are invalid.");
+            throw new InvalidDataException("FD5.3 scientific report bytes do not match the independently reconstructed canonical report.");
+        }
+    }
+
+    internal static byte[] BuildCanonicalReport(
+        IReadOnlyDictionary<string, List<Dictionary<string, string>>> tables)
+    {
+        List<Dictionary<string, string>> outputs = tables["rt4_availability.csv.gz"];
+        List<Dictionary<string, string>> configurations = tables["study_configurations.csv.gz"];
+        List<Dictionary<string, string>> references = tables["spectrum_references.csv.gz"];
+        List<Dictionary<string, string>> fits = tables["fit_diagnostics.csv.gz"];
+        List<Dictionary<string, string>> validations = tables["numeric_validation.csv.gz"];
+        List<Dictionary<string, string>> reconstructionRows = tables["reconstruction_samples.csv.gz"];
+
+        StringBuilder report = new();
+        report.AppendLine("# FD5.3 Harmonic Fit Diagnostics — R1 Review Candidate");
+        report.AppendLine();
+        report.AppendLine("**Status:** review candidate; not accepted-complete. This report is bound by the FD5.3 manifest and must not be interpreted as architectural acceptance.");
+        report.AppendLine();
+        report.AppendLine("## Scope and reproducibility");
+        report.AppendLine();
+        report.AppendLine("The campaign implements the frozen FD5.3 protocol using the pinned TensorSpace T2.6 packages. Accepted FD5.1/FD5.2 source spectra and selector records retain their historical identities; all new spectra are fresh T2.6 evaluations. No FD5.1/FD5.2 campaign was regenerated.");
+        report.AppendLine();
+        report.AppendLine("| Inventory | Count |");
+        report.AppendLine("|---|---:|");
+        report.AppendLine($"| New configurations | {configurations.Count} |");
+        report.AppendLine($"| Fresh TensorSpace spectra per reproduction | {references.Count(row => row["reference_kind"] == "fresh_tensorspace")} |");
+        report.AppendLine($"| Selector results | {tables["selection_results.csv.gz"].Count} |");
+        report.AppendLine($"| RM3 single-attempt fits | {fits.Count} |");
+        report.AppendLine($"| Method outputs | {outputs.Count} |");
+        report.AppendLine($"| RT1 / RT2 / RT3 | {reconstructionRows.Select(row => row["output_id"]).Distinct(StringComparer.Ordinal).Count(outputId => outputId.Contains("/RM1/", StringComparison.Ordinal))} / {reconstructionRows.Select(row => row["output_id"]).Distinct(StringComparer.Ordinal).Count(outputId => outputId.Contains("/RM2/", StringComparison.Ordinal))} / {reconstructionRows.Select(row => row["output_id"]).Distinct(StringComparer.Ordinal).Count(outputId => outputId.Contains("/RM3/", StringComparison.Ordinal))} |");
+        report.AppendLine($"| RT4 available / incompatible / not applicable | {outputs.Count(row => row["record_status"] == "available")} / {outputs.Count(row => row["record_status"] == "unavailable_incompatible_domain")} / {outputs.Count(row => row["record_status"] == "not_applicable_tapered_domain")} |");
+        report.AppendLine($"| Numeric validation checks | {validations.Count} |");
+        report.AppendLine();
+        report.AppendLine("## Method");
+        report.AppendLine();
+        report.AppendLine("Representations preserve original, transformed, removed-component, residual, window-weight and weighted-residual values on their exact support. Spectrum-based selectors retain the full complex spectrum and all one-sided component groups. RM1/RM2 inverse calculations use the frozen positive-exponent `1/N` convention; RM3 is fitted once per distinct input through `HarmonicRegressor.Attempt` with the exact ordered frequency list, no implicit linear trend, strict ill-conditioning rejection, and FullArray solver diagnostics.");
+        report.AppendLine();
+        report.AppendLine("The independent validation path recomputes fresh spectra by direct DFT, checks selector decisions and group eligibility, validates RM1/RM2 inverse outputs and independently solves the small fixed-frequency least-squares reference for RM3. Metrics and RT4 availability are reported per output, with unavailable comparisons explicitly represented rather than filled with success-shaped values.");
+        report.AppendLine();
+        report.AppendLine("## Dependency and source identity");
+        report.AppendLine();
+        report.AppendLine("- TensorSpace source revision: `952d8074fb242c69c5c96a13695f1846685045a9`.");
+        report.AppendLine("- Accepted FD5.1 package identity: `aetherion.a2.fd5.reconstruction-study.v1:421604c6c1c56ea110edda208d8d66b46bbb744d3f514643c149464c09f81ce8`.");
+        report.AppendLine("- Accepted FD5.2 package identity: `aetherion.a2.fd5.frequency-component-selection.v1:99194323e975bcb669515bdcf985045a137f95e4f1f75549555be5e2e01881bd`.");
+        report.AppendLine("- FD4 L10–L13 source CSV digests and coordinate/warm-up mappings were checked against the frozen source pins; the external CP2.4 scope artifact remains unavailable in this checkout, so no claim is made that the full historical FD4 verifier was rerun.");
+        report.AppendLine();
+        report.AppendLine("## Interpretation and limitations");
+        report.AppendLine();
+        report.AppendLine("This campaign is a finite verification study, not a claim that one reconstruction method is universally superior. Off-bin frequencies are not snapped, tapered-domain comparisons are not treated as recovery, detrended residuals are not compared to incompatible original domains, and historical source coefficients are never relabeled as fresh TensorSpace results.");
+        report.AppendLine();
+        report.AppendLine("The package is eligible only for architectural review. Do not create an accepted-complete anchor, merge to main, or begin FD5.4 before that review.");
+        return new UTF8Encoding(false, true).GetBytes(report.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    internal static void VerifyNumericRowsAgainstReconstruction(
+        IReadOnlyList<Dictionary<string, string>> rows,
+        IReadOnlyList<NumericValidationRecord> expected)
+    {
+        if (rows.Count != expected.Count)
+        {
+            throw new InvalidDataException("FD5.3 numeric-validation row count differs from the independently reconstructed inventory.");
+        }
+
+        for (int index = 0; index < expected.Count; index++)
+        {
+            NumericValidationRecord expectedRow = expected[index];
+            Dictionary<string, string> actual = rows[index];
+            if (actual["check_id"] != expectedRow.CheckId
+                || actual["subject_type"] != expectedRow.SubjectType
+                || actual["subject_id"] != expectedRow.SubjectId
+                || actual["status"] != expectedRow.Status
+                || actual["expected_value"] != FormatDouble(expectedRow.ExpectedValue)
+                || actual["observed_value"] != FormatDouble(expectedRow.ObservedValue)
+                || actual["absolute_error"] != FormatDouble(expectedRow.AbsoluteError)
+                || actual["tolerance"] != FormatDouble(expectedRow.Tolerance)
+                || actual["unit"] != expectedRow.Unit
+                || actual["detail"] != expectedRow.Detail)
+            {
+                throw new InvalidDataException($"FD5.3 numeric-validation row {expectedRow.CheckId}/{expectedRow.SubjectId} differs from independently reconstructed field values or canonical order.");
+            }
         }
     }
 
@@ -1407,6 +1653,48 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
     }
 
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+    private static double TauX(IReadOnlyList<double> values) =>
+        64 * 2.2204460492503130808472633361816e-16 * values.Count * Math.Max(1, values.Sum(Math.Abs));
+    private static double TauE(IReadOnlyList<double> values) =>
+        64 * 2.2204460492503130808472633361816e-16 * values.Count * Math.Max(1, values.Sum(value => value * value));
+    private static string FormatDouble(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+
+    private static Complex[] DirectDft(IReadOnlyList<double> values)
+    {
+        Complex[] spectrum = new Complex[values.Count];
+        for (int bin = 0; bin < values.Count; bin++)
+        {
+            double real = 0;
+            double imaginary = 0;
+            for (int sample = 0; sample < values.Count; sample++)
+            {
+                double angle = -2 * Math.PI * bin * sample / values.Count;
+                real += values[sample] * Math.Cos(angle);
+                imaginary += values[sample] * Math.Sin(angle);
+            }
+
+            spectrum[bin] = new(real, imaginary);
+        }
+
+        return spectrum;
+    }
+
+    private static double MaxComplexDifference(IReadOnlyList<Complex> left, IReadOnlyList<Complex> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return double.PositiveInfinity;
+        }
+
+        double maximum = 0;
+        for (int index = 0; index < left.Count; index++)
+        {
+            maximum = Math.Max(maximum, Complex.Abs(left[index] - right[index]));
+        }
+
+        return maximum;
+    }
+
     private static string? NullableString(string value) => value == "\\N" ? null : value;
     private static int? NullableInt(string value) => value == "\\N" ? null : ParseInt(value);
     private static double? NullableDouble(string value) => value == "\\N" ? null : ParseDouble(value);
@@ -1418,6 +1706,18 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
         "false" => false,
         _ => throw new InvalidDataException($"Invalid canonical Boolean value '{value}'."),
     };
+
+    internal sealed record NumericValidationRecord(
+        string CheckId,
+        string SubjectType,
+        string SubjectId,
+        string Status,
+        double ExpectedValue,
+        double ObservedValue,
+        double AbsoluteError,
+        double Tolerance,
+        string Unit,
+        string Detail);
 
     private sealed record AcceptedFitContext(
         Dictionary<string, string> FixturesByConfiguration,
