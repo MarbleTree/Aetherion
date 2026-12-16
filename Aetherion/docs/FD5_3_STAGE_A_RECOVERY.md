@@ -165,3 +165,11 @@ Run 13 uploaded all eight recovery artifact groups; each is retained on the [wor
 - Local test execution remains blocked by Windows Application Control (`0x800711C7`); hosted results above are the executed test evidence.
 
 Recovery validation and documentation are complete for R0-R1. Stop for architectural review. Do not run the FD5.3 scientific campaign or generate FD5.3 evidence, modify accepted historical evidence, create an acceptance anchor, merge to `main`, or begin FD5.4.
+
+## Current status after FD5.3 pre-R1 verification hardening
+
+The statements above that F1-F3 remained open describe the R0-R1 handoff at that time. The later verification-hardening implementation is recorded in [`FD5_3_VERIFICATION_HARDENING.md`](FD5_3_VERIFICATION_HARDENING.md); it independently addresses numeric validation, canonical report bytes, fixtures/preprocessing, and fit diagnostics. The implementation and the Hamming-window test correction are pushed on `draft/FD5.3` through `d8e72bcfbb5dff3892edd05b579a9386d3f7e13c`.
+
+Recovery-only hosted run [16](https://github.com/MarbleTree/Aetherion/actions/runs/49886142622) completed successfully against that revision. Windows `10.0.26100` and Ubuntu `26.04`, using .NET SDK `11.0.101` / runtime `10.0.16`, passed the FD5 T2.6 suite 123/123 each, production T5 suite 667/667 each, cross-platform diagnostics 2/2 each, FD5.1 prerequisites 469/469 each, and FD5.2 verification 1,445/1,445 each (Windows canonical; Ubuntu explicit Portable). Dependency identities and all eight hosted artifact IDs/digests are recorded in the hardening report. The read-only FD5.3 preflight passed on both platforms.
+
+The external CP2.4 `scope_inventory.csv.gz` remains unavailable; FD4 full accepted-complete verification and its 48-test suite remain blocked. FD5.3 does not directly depend on that inventory, but its exception remains subject to architectural review. No FD5.3 campaign, evidence package, scientific report, or acceptance anchor was generated. Stop for architectural review; do not merge to `main` or begin FD5.4.
