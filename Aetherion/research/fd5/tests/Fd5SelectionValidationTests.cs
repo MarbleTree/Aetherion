@@ -56,12 +56,17 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
         Assert.Equal(AcceptedAnchorSha256, result.ExternalAnchorSha256);
         Assert.All(result.NonExactNumericReconciliations, reconciliation =>
         {
-            Assert.Contains(reconciliation.Field, new[] { "observed_value", "absolute_error" });
-            Assert.Equal("arbitrary-signal-unit", reconciliation.Unit);
+            Assert.Contains(reconciliation.Field, reconciliation.CheckId == "OMITTED_ENERGY_ERROR_RECONCILIATION"
+                ? new[] { "expected_value", "observed_value", "absolute_error" }
+                : new[] { "observed_value", "absolute_error" });
+            Assert.Equal(reconciliation.CheckId == "OMITTED_ENERGY_ERROR_RECONCILIATION"
+                ? "arbitrary-signal-unit^2"
+                : "arbitrary-signal-unit", reconciliation.Unit);
             Assert.Equal(reconciliation.CheckId switch
             {
                 "SPECTRUM_COEFFICIENT_REUSE" => "direct-dft-max-coefficient-error",
                 "INDEPENDENT_INVERSE_RECONSTRUCTION" => "direct-idft-max-complex-error",
+                "OMITTED_ENERGY_ERROR_RECONCILIATION" => "omitted-spectrum-time-domain-energy-reconciliation",
                 _ => throw new InvalidDataException($"Unexpected portable reconciliation category {reconciliation.CheckId}."),
             }, reconciliation.NumericalOperation);
             Assert.InRange(reconciliation.AbsoluteDifference, 0, reconciliation.ComparisonBound);
@@ -71,6 +76,24 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
         {
             Assert.NotEmpty(result.NonExactNumericReconciliations);
         }
+    }
+
+    [Fact]
+    public void PortableModeAcceptsAndReportsBoundedOmittedEnergyReconciliation()
+    {
+        string package = _fixture.CopyPackage("portable-bounded-omitted-energy");
+        string report = _fixture.CopyReport("portable-bounded-omitted-energy");
+        MutateAndRebindNumericValidation(package, "bounded-omitted-energy-observed-value");
+        string anchor = Path.Combine(_fixture.RepositoryRoot, "Aetherion", "docs", "evidence", "FD5", "FD5_2_R1_ACCEPTANCE_ANCHOR.json");
+
+        Fd5SelectionVerificationSummary result = Fd5SelectionPackageVerifier.Verify(
+            package, report, _fixture.RepositoryRoot, Fd5VerificationMode.Portable, anchor, AcceptedAnchorSha256);
+
+        Fd5SelectionNumericReconciliation reconciliation = Assert.Single(result.NonExactNumericReconciliations,
+            item => item.CheckId == "OMITTED_ENERGY_ERROR_RECONCILIATION" && item.Field == "observed_value");
+        Assert.Equal("arbitrary-signal-unit^2", reconciliation.Unit);
+        Assert.Equal("omitted-spectrum-time-domain-energy-reconciliation", reconciliation.NumericalOperation);
+        Assert.InRange(reconciliation.AbsoluteDifference, 0, reconciliation.ComparisonBound);
     }
 
     [Fact]
@@ -106,11 +129,15 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
     {
         double bound = Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 16, 1);
         double inverseBound = Fd5SelectionPackageVerifier.GetPortableReconciliationBound("INDEPENDENT_INVERSE_RECONSTRUCTION", 16, 1);
+        double energyBound = Fd5SelectionPackageVerifier.GetPortableReconciliationBound("OMITTED_ENERGY_ERROR_RECONCILIATION", 16, 1);
 
         Assert.True(bound > 0);
         Assert.True(inverseBound > bound);
+        Assert.True(energyBound > 0);
         Assert.True(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(bound, bound));
         Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(Math.BitIncrement(bound), bound));
+        Assert.True(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(energyBound, energyBound));
+        Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(Math.BitIncrement(energyBound), energyBound));
         Assert.False(Fd5SelectionPackageVerifier.IsWithinPortableReconciliationBound(double.NaN, bound));
         Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("PARSEVAL_SOURCE_ENERGY", 16, 1));
         Assert.Throws<InvalidDataException>(() => Fd5SelectionPackageVerifier.GetPortableReconciliationBound("SPECTRUM_COEFFICIENT_REUSE", 0, 1));
@@ -137,6 +164,7 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
     [InlineData("null-spectrum-value")]
     [InlineData("altered-inverse-observed-value")]
     [InlineData("altered-inverse-absolute-error-small")]
+    [InlineData("altered-omitted-energy-observed-value-large")]
     public void PortableModeRejectsReboundNumericTampering(string attack)
     {
         string package = _fixture.CopyPackage("portable-" + attack);
@@ -187,13 +215,17 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
             bool portableOperationAttack = attack.StartsWith("altered-spectrum-", StringComparison.Ordinal)
                 || attack.StartsWith("wrong-spectrum-", StringComparison.Ordinal)
                 || attack == "null-spectrum-value"
-                || attack.StartsWith("altered-inverse-", StringComparison.Ordinal);
+                || attack.StartsWith("altered-inverse-", StringComparison.Ordinal)
+                || attack.StartsWith("altered-omitted-energy-", StringComparison.Ordinal)
+                || attack.StartsWith("bounded-omitted-energy-", StringComparison.Ordinal);
             int lineIndex = attack == "fabricated-pass"
                 ? FindValidationLine(lines, "SELECTOR_DECISION_RECOMPUTATION")
                 : FindValidationLine(lines, portableOperationAttack
                     ? attack.StartsWith("altered-inverse-", StringComparison.Ordinal)
                         ? "INDEPENDENT_INVERSE_RECONSTRUCTION"
-                        : "SPECTRUM_COEFFICIENT_REUSE"
+                        : attack.StartsWith("altered-omitted-energy-", StringComparison.Ordinal)
+                            ? "OMITTED_ENERGY_ERROR_RECONCILIATION"
+                            : "SPECTRUM_COEFFICIENT_REUSE"
                     : "CONFIGURATION_INVENTORY");
             string[] row = lines[lineIndex].Split(',');
             switch (attack)
@@ -253,6 +285,15 @@ public sealed class Fd5SelectionValidationTests : IClassFixture<Fd5SelectionVali
                 case "altered-inverse-absolute-error-small":
                     row[6] = Math.BitIncrement(double.Parse(row[6], NumberStyles.Float, CultureInfo.InvariantCulture))
                         .ToString("R", CultureInfo.InvariantCulture);
+                    break;
+                case "bounded-omitted-energy-observed-value":
+                    row[5] = Math.BitIncrement(double.Parse(row[5], NumberStyles.Float, CultureInfo.InvariantCulture))
+                        .ToString("R", CultureInfo.InvariantCulture);
+                    row[6] = Math.Abs(double.Parse(row[4], NumberStyles.Float, CultureInfo.InvariantCulture)
+                        - double.Parse(row[5], NumberStyles.Float, CultureInfo.InvariantCulture)).ToString("R", CultureInfo.InvariantCulture);
+                    break;
+                case "altered-omitted-energy-observed-value-large":
+                    row[5] = "1000";
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(attack), attack, "Unknown numeric-validation attack.");

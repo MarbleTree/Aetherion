@@ -1301,20 +1301,24 @@ public static class Fd5SelectionPackageVerifier
                     continue;
                 }
 
-                if (!portable || expectedRow[0] is not ("SPECTRUM_COEFFICIENT_REUSE" or "INDEPENDENT_INVERSE_RECONSTRUCTION")
-                    || field is not ("observed_value" or "absolute_error"))
+                if (!portable || !IsPortableReconciliationFieldAllowed(expectedRow[0], field))
                 {
                     throw new InvalidDataException($"Numeric-validation record {expectedRow[0]}/{expectedRow[2]} field '{field}' differs from the independently reconstructed inventory: expected '{expectedRow[fieldIndex]}', observed '{actualValue}'.");
                 }
 
+                Output? output = expectedRow[0] is "INDEPENDENT_INVERSE_RECONSTRUCTION" or "OMITTED_ENERGY_ERROR_RECONCILIATION"
+                    ? outputs[expectedRow[2]]
+                    : null;
                 SourceFixture source = expectedRow[0] == "SPECTRUM_COEFFICIENT_REUSE"
                     ? sources[expectedRow[2].Split('/')[4]]
-                    : sources[outputs[expectedRow[2]].Configuration.FixtureId];
+                    : sources[output!.Configuration.FixtureId];
                 double operandSum = expectedRow[0] switch
                 {
                     "SPECTRUM_COEFFICIENT_REUSE" => source.Samples.Sum(sample => Math.Abs(sample)),
                     "INDEPENDENT_INVERSE_RECONSTRUCTION" => SumSelectedCoefficientMagnitudes(
-                        selections[outputs[expectedRow[2]].Configuration.Id], source) / source.Length,
+                        selections[output!.Configuration.Id], source) / source.Length,
+                    "OMITTED_ENERGY_ERROR_RECONCILIATION" => GetOmittedEnergyReconciliationOperandSum(
+                        field, expectedRow, output!, source, selections[output!.Configuration.Id]),
                     _ => throw new InvalidDataException($"Portable numerical reconciliation is not defined for check category '{expectedRow[0]}'."),
                 };
                 double bound = GetPortableReconciliationBound(expectedRow[0], source.Length, operandSum);
@@ -1375,17 +1379,28 @@ public static class Fd5SelectionPackageVerifier
 
     internal static double GetPortableReconciliationBound(string checkId, int sampleCount, double absoluteOperandSum)
     {
-        if (checkId is not ("SPECTRUM_COEFFICIENT_REUSE" or "INDEPENDENT_INVERSE_RECONSTRUCTION"))
+        if (checkId is not ("SPECTRUM_COEFFICIENT_REUSE" or "INDEPENDENT_INVERSE_RECONSTRUCTION" or "OMITTED_ENERGY_ERROR_RECONCILIATION"))
         {
             throw new InvalidDataException($"Portable numerical reconciliation is not defined for check category '{checkId}'.");
         }
 
         if (sampleCount is <= 0 or > 128 || !double.IsFinite(absoluteOperandSum) || absoluteOperandSum < 0)
         {
-            throw new InvalidDataException("Portable DFT/IDFT reconciliation requires a sample count from 1 through 128 and a finite nonnegative operand sum.");
+            throw new InvalidDataException("Portable numerical reconciliation requires a sample count from 1 through 128 and a finite nonnegative operand sum.");
         }
 
         double unitRoundoff = Epsilon / 2;
+        if (checkId == "OMITTED_ENERGY_ERROR_RECONCILIATION")
+        {
+            double energyBound = 2 * Gamma(16 * sampleCount + 8, unitRoundoff) * absoluteOperandSum;
+            if (!double.IsFinite(energyBound))
+            {
+                throw new InvalidDataException("Portable omitted-energy reconciliation bound is non-finite for the supplied operands.");
+            }
+
+            return energyBound;
+        }
+
         double angle = 2 * Math.PI * (sampleCount - 1d) * (sampleCount - 1d) / sampleCount;
         double angleError = Gamma(4, unitRoundoff) * angle;
         int arithmeticOperations = checkId == "SPECTRUM_COEFFICIENT_REUSE"
@@ -1420,8 +1435,53 @@ public static class Fd5SelectionPackageVerifier
     {
         "SPECTRUM_COEFFICIENT_REUSE" => "direct-dft-max-coefficient-error",
         "INDEPENDENT_INVERSE_RECONSTRUCTION" => "direct-idft-max-complex-error",
+        "OMITTED_ENERGY_ERROR_RECONCILIATION" => "omitted-spectrum-time-domain-energy-reconciliation",
         _ => throw new InvalidDataException($"Portable numerical reconciliation is not defined for check category '{checkId}'."),
     };
+
+    private static bool IsPortableReconciliationFieldAllowed(string checkId, string field) => checkId switch
+    {
+        "SPECTRUM_COEFFICIENT_REUSE" or "INDEPENDENT_INVERSE_RECONSTRUCTION" => field is "observed_value" or "absolute_error",
+        "OMITTED_ENERGY_ERROR_RECONCILIATION" => field is "expected_value" or "observed_value" or "absolute_error",
+        _ => false,
+    };
+
+    private static double GetOmittedEnergyReconciliationOperandSum(string field, IReadOnlyList<string> expectedRow,
+        Output output, SourceFixture source, Selection selection)
+    {
+        HashSet<int> selectedBins = [];
+        foreach (Decision decision in selection.Decisions.Where(item => item.IsSelected))
+        {
+            selectedBins.Add(decision.Group.K);
+            if (decision.Group.Partner is int partner)
+            {
+                selectedBins.Add(partner);
+            }
+        }
+
+        double spectralEnergyScale = Enumerable.Range(0, source.Length)
+            .Where(bin => !selectedBins.Contains(bin))
+            .Sum(bin =>
+            {
+                Complex coefficient = source.Spectrum[bin];
+                return coefficient.Real * coefficient.Real + coefficient.Imaginary * coefficient.Imaginary;
+            }) / source.Length;
+        double sampleErrorEnergyScale = ParseFinite(expectedRow[5]);
+        double operandSum = field switch
+        {
+            "expected_value" => spectralEnergyScale,
+            "observed_value" => sampleErrorEnergyScale,
+            "absolute_error" => spectralEnergyScale + sampleErrorEnergyScale,
+            _ => throw new InvalidDataException($"Portable omitted-energy reconciliation is not defined for field '{field}'."),
+        };
+
+        if (!double.IsFinite(spectralEnergyScale) || spectralEnergyScale < 0 || !double.IsFinite(operandSum) || operandSum < 0)
+        {
+            throw new InvalidDataException($"Portable omitted-energy reconciliation has invalid operands for {output.Id}.");
+        }
+
+        return operandSum;
+    }
 
     internal static bool IsWithinPortableReconciliationBound(double difference, double bound) =>
         double.IsFinite(difference) && difference >= 0 && double.IsFinite(bound) && bound >= 0 && difference <= bound;
