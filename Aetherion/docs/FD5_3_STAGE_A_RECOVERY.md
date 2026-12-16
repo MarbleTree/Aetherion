@@ -53,7 +53,7 @@ If a portable policy is needed, the proposal for architectural review is to keep
 
 Required adversarial tests for any future implementation include: byte/digest tampering with and without rebound package/manifest hashes; values just inside, exactly on and just outside the frozen bound; alternate numeric formatting and negative zero; NaN/infinity/null rejection; wrong record key/order/unit/tolerance; cross-platform recomputation on accepted inputs; and assurance that external anchor verification still rejects a changed historical package. Compatibility impact: the historical verifier could accept mathematically equivalent recomputations that differ in final floating-point bits, but exact artifact identity and exact recorded-field reconciliation would remain mandatory. This is a proposal only; implementation requires architectural approval.
 
-## Hosted validation evidence currently available
+## Prior baseline and hosted R0 validation
 
 Run 49844584283 is the prior baseline run, not the R0 workflow. Both platforms passed the Release solution build and the focused FD5.3 warm-up/prerequisite preflight (1/1). Full regression results were:
 
@@ -64,7 +64,41 @@ Run 49844584283 is the prior baseline run, not the R0 workflow. Both platforms p
 
 The six common integration failures were the descriptive-execution cases described above. Ubuntu additionally failed the project-reference and ScottPlot metadata tests. The FD5.2 accepted-evidence test failed on Ubuntu at the exact numeric mismatch above. The later accepted-evidence and T2.6/L10–L13 verification workflow steps were skipped after regression failure. These run totals are not R0 results.
 
-R0 workflow results must be added here after the isolated recovery workflow completes. Local Windows execution of test hosts is subject to Application Control (`0x800711C7`); builds may be run, but no local test pass is claimed where the host cannot start.
+## Hosted R0 validation — run 49863581867
+
+Run [49863581867](https://github.com/MarbleTree/Aetherion/actions/runs/49863581867) tested workflow revision `4a7e0467e52ff070cc7421a3d6dc2e7643bd4bcd` on `windows-latest` and `ubuntu-latest`. The workflow conclusion is **failure**, because it correctly stopped production T5 validation on the missing original archives and the Ubuntu FD5.2 accepted-evidence verifier retains its exact-value failure. The path correction was exercised: both T5 jobs reached `Verify-TensorSpaceT5.ps1`, which refused the absent accepted archives. Production restore/build/regression tests were consequently skipped; no production test pass is claimed.
+
+| Job | Job ID | Result |
+|---|---:|---|
+| Production T5 (Windows) | `153654980310` | Failed closed: accepted T5 archive missing; production restore/build/tests skipped |
+| Production T5 (Ubuntu) | `153654980071` | Failed closed: accepted T5 archive missing; production restore/build/tests skipped |
+| Cross-platform diagnostics (Windows) | `153654979600` | Release build passed; 2/2 targeted portability tests passed |
+| Cross-platform diagnostics (Ubuntu) | `153654980468` | Release build passed; 2/2 targeted portability tests passed |
+| FD5 T2.6 (Windows) | `153654979194` | Dependency verification and read-only preflight passed; 80/80 FD5 tests passed |
+| FD5 T2.6 (Ubuntu) | `153654979737` | Dependency verification and read-only preflight passed; 79/80 FD5 tests passed; the one failure is the existing FD5.2 exact-value mismatch |
+| Accepted prerequisites (Windows) | `153654981958` | Read-only warm-up/L10–L13 preflight passed; FD5.1 469/469 and FD5.2 1,445/1,445 accepted-complete checks passed |
+| Accepted prerequisites (Ubuntu) | `153654980230` | Read-only warm-up/L10–L13 preflight and FD5.1 469/469 passed; FD5.2 accepted-complete check failed on the exact-value mismatch |
+
+Both preflight jobs reported the frozen protocol commit `013a1c233692860064ea3e83752c091880833e15`, L10–L13 source hashes and dataset identities, 32 samples and coordinate origin 400 per fixture, and four causal warm-up samples. The external CP2.4 scope artifact was unavailable; the complete FD4 verifier and its 48-test Python suite were not run. No campaign or evidence generation step ran.
+
+**Hosted environment:** SDK `11.0.101`; target framework `net10.0`; selected .NET runtime `10.0.16`; runner RIDs `win-x64` and `linux-x64`. `dotnet --info` reported Windows OS `10.0.26100` and Ubuntu `26.04`. The installed `Microsoft.NETCore.App` runtime set on each runner was `8.0.6`, `8.0.22`, `8.0.34`, `9.0.6`, `9.0.23`, `10.0.8`, `10.0.11`, `10.0.15`, `10.0.16`, `11.0.0`, and `11.0.1`.
+
+**Verified T2.6 dependencies:** The isolated runner and test outputs matched the accepted package and assembly identities on both platforms. Core `1.0.0`: package SHA-256 `667c54343d748b71a2d6bdd229dbd6602118e2470446f6eb9cd88c8be794b86d`, assembly `TensorSpace.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null`, SHA-256 `ffd9c5b59f1d53007bd5ee085c55786b6cda0d52a317624a448716ae1504a184`. SignalProcessing `1.0.0`: package SHA-256 `b1fb6d23fb93fed75708f1cd7ee604d54ece192cc374deebbce9e278e39d1451`, assembly `TensorSpace.SignalProcessing, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null`, SHA-256 `b88eee4fc747ba7363d2b412d41a47e324c513e4ffd76e9f9eb3bca2a999cff2`. Math.NET Numerics `5.0.0`: package SHA-256 `44724254ce8ec6ab8917b9f931b7bfa0d6ee7016e481ee942dc6c07333a0995a`, assembly `MathNet.Numerics, Version=5.0.0.0, Culture=neutral, PublicKeyToken=null`, SHA-256 `83b41a608e438409d6520d01124f52f57409e229791c0e074e315ace7d9f4134`. Authorized TensorSpace T2.6 closure: `d8e3257a8a99138058b7a21653c8655884f2f078`.
+
+**Uploaded run artifacts** (SHA-256 is the GitHub artifact ZIP digest; artifacts expire 2027-01-15):
+
+| Artifact | ID | SHA-256 |
+|---|---:|---|
+| `fd5-3-r0-production-windows` | `17031480081` | `acd4f23d0da79d211166369ac8fdf80be7bf976dc01db482a75055ba798cbe50` |
+| `fd5-3-r0-production-ubuntu` | `17030019527` | `d73e2739f9a4d4432d5d162310dd7106a08ac37e3ba38bceecc2c3897be24490` |
+| `fd5-3-r0-t26-windows` | `17030731024` | `fdde04898c7e200c182734f0e3a8df62219e059ec071b46a347bda90f66befaa` |
+| `fd5-3-r0-t26-ubuntu` | `17031285193` | `55dca08c25c8ae5db85a1cb334ac42f06b25552ce1dc6ffcfb5891a94ba878fc` |
+| `fd5-3-r0-diagnostics-windows` | `17031080714` | `0f957c43efa2de61779c2fd996abdb39260155619e02c1454fc5ebc3ea3dd9f8` |
+| `fd5-3-r0-diagnostics-ubuntu` | `17028709201` | `38ad85bafb764f6c576c0e64bfeb64354ca4e90629a5753ead4afab5cf4a27ec` |
+| `fd5-3-r0-prerequisites-windows` | `17030584211` | `193457720e4ca924b2df573f613fd1625f407f3fbda3df8b39fe7d7fca269ee8` |
+| `fd5-3-r0-prerequisites-ubuntu` | `17030359786` | `3adfa557bb139fd2f2152938788b66585d31536659c1f564545104607997b07e` |
+
+These are validation logs, dependency identities and test results only; no generated scientific evidence was committed. Local Windows execution remains blocked by Application Control (`0x800711C7`); no local test pass is claimed.
 
 ## Dependency versioning proposal
 
@@ -72,9 +106,8 @@ The existing accepted T5 and T2.6 artifacts cannot be rebuilt, relabeled or repl
 
 ## Remaining blockers and stop point
 
-- Original accepted T5 archives are absent. Production T5 dependency verification, complete production builds/tests, and end-to-end T5 compatibility validation cannot pass until those exact archives are recovered.
-- The R0 cross-platform diagnostics and FD5 T2.6 checks must complete on hosted Windows and Ubuntu; their results are not present in the baseline run above.
+- Original accepted T5 archives are absent, so production T5 dependency verification and complete production builds/tests remain blocked. Hosted cross-platform diagnostic tests passed 2/2 per OS; FD5 T2.6 tests passed 80/80 on Windows and 79/80 on Ubuntu.
 - FD5.2's exact-string versus cross-platform recomputation policy needs architectural disposition. No tolerance change or weaker verifier was implemented.
 - The FD4 full verifier and 48-test Python suite remain blocked by the separately accepted external `scope_inventory.csv.gz` being absent from its configured location; no replacement was constructed.
 
-No FD5.3 scientific campaign or evidence generation was run. Stop for architectural review after recording the hosted R0 results and pushing this recovery work. Do not merge to `main` or begin FD5.4.
+No FD5.3 scientific campaign or evidence generation was run. Hosted R0 results are recorded, but the missing T5 archives and Ubuntu FD5.2 verifier discrepancy remain open for architectural review. Do not merge to `main` or begin FD5.4.
