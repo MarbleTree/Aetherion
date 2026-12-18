@@ -104,9 +104,7 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
             throw new InvalidDataException("FD5.3 report copy path does not match the frozen package binding.");
         }
 
-        VerifyFrozenProtocol(root);
-        VerifyAcceptedPrerequisites(root);
-        AcceptedFitContext acceptedFitContext = LoadAcceptedFitContext(root);
+        AcceptedFitContext acceptedFitContext = LoadVerifiedAcceptedFitContext(root);
         string[] actualFiles = Directory.Exists(package)
             ? Directory.EnumerateFileSystemEntries(package).Select(path => Path.GetFileName(path)!).OrderBy(value => value, StringComparer.Ordinal).ToArray()
             : throw new DirectoryNotFoundException($"FD5.3 package directory does not exist: {package}");
@@ -774,13 +772,8 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
                     .Select(row => ParseDouble(row["value"]))
                     .ToArray(),
                 StringComparer.Ordinal);
-        Dictionary<string, List<Dictionary<string, string>>> selectedComponents = components
-            .Where(row => row["is_selected"] == "true")
-            .GroupBy(row => row["selection_id"], StringComparer.Ordinal)
-            .ToDictionary(group => group.Key,
-                group => group.OrderBy(row => ParseInt(row["rank"]))
-                    .ToList(),
-                StringComparer.Ordinal);
+        Dictionary<string, List<Dictionary<string, string>>> selectedComponents =
+            BuildSelectedComponentsBySelection(configurations, selections, components);
 
         foreach (KeyValuePair<string, string> pair in accepted.FixturesByConfiguration)
         {
@@ -791,7 +784,10 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
 
         foreach (KeyValuePair<string, List<Dictionary<string, string>>> pair in accepted.SelectedComponentsBySelection)
         {
-            selectedComponents.Add(pair.Key, pair.Value);
+            if (!selectedComponents.TryAdd(pair.Key, pair.Value))
+            {
+                throw new InvalidDataException($"FD5.3 selector identity collides with accepted source selector data: {pair.Key}.");
+            }
         }
 
         HashSet<string> fitIds = new(StringComparer.Ordinal);
@@ -836,7 +832,7 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
                 expectedSource = "selected_frequency_list";
                 if (!selectedComponents.TryGetValue(selectionId, out List<Dictionary<string, string>>? selected))
                 {
-                    selected = [];
+                    throw new InvalidDataException($"FD5.3 fit diagnostic references selector result {selectionId} without a verified component inventory.");
                 }
 
                 expectedFrequencies = selected.Select(component =>
@@ -892,6 +888,14 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
         string fd52Report = Path.Combine(root, "Aetherion", "docs", "evidence", "FD5", "FD5_2_SCIENTIFIC_REPORT_R1.md");
         string fd52Anchor = Path.Combine(root, "Aetherion", "docs", "evidence", "FD5", "FD5_2_R1_ACCEPTANCE_ANCHOR.json");
         Fd5SelectionPackageVerifier.Verify(fd52Package, fd52Report, root, Fd5VerificationMode.AcceptedComplete, fd52Anchor, AcceptedFd52AnchorSha256);
+    }
+
+    internal static AcceptedFitContext LoadVerifiedAcceptedFitContext(string repositoryRoot)
+    {
+        string root = Path.GetFullPath(repositoryRoot);
+        VerifyFrozenProtocol(root);
+        VerifyAcceptedPrerequisites(root);
+        return LoadAcceptedFitContext(root);
     }
 
     private static AcceptedFitContext LoadAcceptedFitContext(string root)
@@ -952,20 +956,20 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
             residuals.Add(configurationId, residual);
         }
 
-        Dictionary<string, List<Dictionary<string, string>>> selectedComponents = fd52Components
-            .Where(row => row["is_selected"] == "true")
-            .GroupBy(row => row["selection_id"], StringComparer.Ordinal)
-            .ToDictionary(group => group.Key,
-                group => group.OrderBy(row => ParseInt(row["rank"]))
-                    .ToList(),
-                StringComparer.Ordinal);
+        Dictionary<string, List<Dictionary<string, string>>> selectedComponents =
+            BuildSelectedComponentsBySelection(fd52Configurations, fd52Selections, fd52Components);
 
         Dictionary<string, HashSet<int>> selectedBinsByConfiguration = new(StringComparer.Ordinal);
         foreach (Dictionary<string, string> configuration in fd52Configurations.Where(row => row["configuration_id"].StartsWith("AC/G5/", StringComparison.Ordinal)))
         {
             string configurationId = configuration["configuration_id"];
             string selectionId = selectionByConfiguration[configurationId];
-            selectedBinsByConfiguration.Add(configurationId, selectedComponents[selectionId]
+            if (!selectedComponents.TryGetValue(selectionId, out List<Dictionary<string, string>>? selected))
+            {
+                throw new InvalidDataException($"Accepted FD5.2 selector result {selectionId} lacks a verified component inventory.");
+            }
+
+            selectedBinsByConfiguration.Add(configurationId, selected
                 .Select(row => ParseInt(row["positive_bin_index"])).ToHashSet());
         }
 
@@ -983,12 +987,115 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
         {
             string configurationId = $"AC/G0/{fixtureId}/CS0";
             fixtures[configurationId] = fixtureId;
-            selections[configurationId] = fd52Selections.Single(row => row["configuration_id"] == configurationId)["selection_id"];
+            selections[configurationId] = fd51Configurations.Single(row => row["configuration_id"] == configurationId)["selection_id"];
             residuals[configurationId] = residualByFixture[fixtureId];
+        }
+
+        foreach (Dictionary<string, string> configuration in fd51Configurations)
+        {
+            if (!selectedComponents.TryAdd(configuration["selection_id"], []))
+            {
+                throw new InvalidDataException($"FD5.1 baseline selector identity collides with accepted FD5.2 selection data: {configuration["selection_id"]}.");
+            }
         }
 
         return new AcceptedFitContext(fixtures, selections, residuals, selectedComponents,
             sourceValues, spectra, selectedBinsByConfiguration);
+    }
+
+    internal static Dictionary<string, List<Dictionary<string, string>>> BuildSelectedComponentsBySelection(
+        IReadOnlyList<Dictionary<string, string>> configurations,
+        IReadOnlyList<Dictionary<string, string>> selectionResults,
+        IReadOnlyList<Dictionary<string, string>> componentRows)
+    {
+        HashSet<string> expectedConfigurations = configurations
+            .Select(row => row["configuration_id"])
+            .ToHashSet(StringComparer.Ordinal);
+        if (expectedConfigurations.Count != configurations.Count || expectedConfigurations.Count == 0)
+        {
+            throw new InvalidDataException("Selector configuration inventory is empty or contains duplicate identities.");
+        }
+
+        Dictionary<string, string> selectionByConfiguration = new(StringComparer.Ordinal);
+        Dictionary<string, List<Dictionary<string, string>>> selectedBySelection = new(StringComparer.Ordinal);
+        foreach (Dictionary<string, string> result in selectionResults)
+        {
+            string configurationId = result["configuration_id"];
+            string selectionId = result["selection_id"];
+            if (!expectedConfigurations.Contains(configurationId)
+                || selectionId != $"SEL/{configurationId}"
+                || !selectionByConfiguration.TryAdd(configurationId, selectionId)
+                || !selectedBySelection.TryAdd(selectionId, []))
+            {
+                throw new InvalidDataException($"Selector result contains an unknown, inconsistent, or duplicate identity: {selectionId}.");
+            }
+        }
+
+        if (selectionByConfiguration.Count != expectedConfigurations.Count)
+        {
+            throw new InvalidDataException("Required selector-result inventory is incomplete.");
+        }
+
+        Dictionary<string, int> eligibleCounts = expectedConfigurations.ToDictionary(id => id, _ => 0, StringComparer.Ordinal);
+        Dictionary<string, int> selectedCounts = expectedConfigurations.ToDictionary(id => id, _ => 0, StringComparer.Ordinal);
+        Dictionary<string, HashSet<string>> componentIdentities = expectedConfigurations.ToDictionary(
+            id => id, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
+
+        foreach (Dictionary<string, string> component in componentRows)
+        {
+            string configurationId = component["configuration_id"];
+            string selectionId = component["selection_id"];
+            if (!selectionByConfiguration.TryGetValue(configurationId, out string? expectedSelectionId)
+                || expectedSelectionId != selectionId
+                || !selectedBySelection.TryGetValue(selectionId, out List<Dictionary<string, string>>? selected))
+            {
+                throw new InvalidDataException($"Selector component has an unknown or invalid selection association: {selectionId}.");
+            }
+
+            if (!componentIdentities[configurationId].Add(component["component_group_id"]))
+            {
+                throw new InvalidDataException($"Selector component inventory contains a duplicate component for {selectionId}.");
+            }
+
+            bool isEligible = ParseBoolean(component["is_eligible"]);
+            bool isSelected = ParseBoolean(component["is_selected"]);
+            if (isSelected && !isEligible)
+            {
+                throw new InvalidDataException($"Ineligible selector component is marked selected for {selectionId}.");
+            }
+
+            if (isEligible)
+            {
+                eligibleCounts[configurationId]++;
+            }
+
+            if (isSelected)
+            {
+                selectedCounts[configurationId]++;
+                selected.Add(component);
+            }
+        }
+
+        foreach (Dictionary<string, string> result in selectionResults)
+        {
+            string configurationId = result["configuration_id"];
+            string selectionId = result["selection_id"];
+            int expectedEligibleCount = ParseInt(result["eligible_component_count"]);
+            int expectedSelectedCount = ParseInt(result["selected_component_count"]);
+            List<Dictionary<string, string>> selected = selectedBySelection[selectionId];
+            selected.Sort((left, right) => ParseInt(left["rank"]).CompareTo(ParseInt(right["rank"])));
+
+            if (componentIdentities[configurationId].Count == 0
+                || eligibleCounts[configurationId] != expectedEligibleCount
+                || selectedCounts[configurationId] != expectedSelectedCount
+                || selected.Count != expectedSelectedCount
+                || selected.Where((row, index) => ParseInt(row["rank"]) != index + 1).Any())
+            {
+                throw new InvalidDataException($"Selector result counts or canonical component inventory disagree for {selectionId}.");
+            }
+        }
+
+        return selectedBySelection;
     }
 
     private static Complex[] ReadAcceptedFullSpectrum(
@@ -1762,7 +1869,7 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
         string Unit,
         string Detail);
 
-    private sealed record AcceptedFitContext(
+    internal sealed record AcceptedFitContext(
         Dictionary<string, string> FixturesByConfiguration,
         Dictionary<string, string> SelectionByConfiguration,
         Dictionary<string, double[]> ResidualByConfiguration,

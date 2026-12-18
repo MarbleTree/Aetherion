@@ -181,6 +181,150 @@ public sealed class Fd5HarmonicVerificationHardeningTests
             "P", expected, "synthetic/config", expected));
     }
 
+    [Fact]
+    public void SelectorInventoryPreservesValidC03Cs2EmptySelection()
+    {
+        const string configurationId = "AC/G5/C03/CS2-DCEX-0-2OVER-N";
+        Dictionary<string, List<Dictionary<string, string>>> selected = BuildSelectorInventory(
+            [configurationId], [SelectorResult(configurationId, 0, 0)],
+            [Component(configurationId, 0, isEligible: false, isSelected: false, rank: "\\N")]);
+
+        Assert.True(selected.ContainsKey($"SEL/{configurationId}"));
+        Assert.Empty(selected[$"SEL/{configurationId}"]);
+    }
+
+    [Fact]
+    public void SelectorInventoryPreservesUnavailableC09Cs4EmptySelection()
+    {
+        const string configurationId = "AC/G5/C09/CS4-KNOWN";
+        Dictionary<string, string> result = SelectorResult(configurationId, 0, 0);
+        result["status"] = "unavailable";
+
+        Dictionary<string, List<Dictionary<string, string>>> selected = BuildSelectorInventory(
+            [configurationId], [result],
+            [Component(configurationId, 1, isEligible: false, isSelected: false, rank: "\\N")]);
+
+        Assert.Empty(selected[$"SEL/{configurationId}"]);
+    }
+
+    [Fact]
+    public void SelectorInventoryPreservesNonemptyComponentsInCanonicalRankOrder()
+    {
+        const string configurationId = "AC/G5/C03/CS1-K1";
+        Dictionary<string, List<Dictionary<string, string>>> selected = BuildSelectorInventory(
+            [configurationId], [SelectorResult(configurationId, 2, 2)],
+            [
+                Component(configurationId, 2, isEligible: true, isSelected: true, rank: "2"),
+                Component(configurationId, 1, isEligible: true, isSelected: true, rank: "1"),
+            ]);
+
+        Assert.Equal(new[] { "CG/C03/K1", "CG/C03/K2" },
+            selected[$"SEL/{configurationId}"].Select(row => row["component_group_id"]));
+    }
+
+    [Fact]
+    public void SelectorInventoryRejectsUnknownSelectionIdentity()
+    {
+        const string configurationId = "AC/G5/C03/CS1-K1";
+        Dictionary<string, string> component = Component(configurationId, 1, isEligible: true, isSelected: true, rank: "1");
+        component["selection_id"] = "SEL/AC/G5/unknown";
+
+        Assert.Throws<InvalidDataException>(() => BuildSelectorInventory(
+            [configurationId], [SelectorResult(configurationId, 1, 1)], [component]));
+    }
+
+    [Fact]
+    public void SelectorInventoryRejectsMissingRequiredSelectorResult()
+    {
+        Assert.Throws<InvalidDataException>(() => BuildSelectorInventory(
+            ["AC/G5/C03/CS1-K1", "AC/G5/C09/CS4-KNOWN"],
+            [SelectorResult("AC/G5/C03/CS1-K1", 1, 1)],
+            [Component("AC/G5/C03/CS1-K1", 1, isEligible: true, isSelected: true, rank: "1")]));
+    }
+
+    [Fact]
+    public void SelectorInventoryRejectsInconsistentComponentCountsAndAssociations()
+    {
+        const string configurationId = "AC/G5/C03/CS1-K1";
+        Assert.Throws<InvalidDataException>(() => BuildSelectorInventory(
+            [configurationId], [SelectorResult(configurationId, 1, 1)],
+            [Component(configurationId, 1, isEligible: true, isSelected: false, rank: "\\N")]));
+
+        Dictionary<string, string> mismatchedAssociation = Component(
+            configurationId, 1, isEligible: true, isSelected: true, rank: "1");
+        mismatchedAssociation["configuration_id"] = "AC/G5/C09/CS4-KNOWN";
+        Assert.Throws<InvalidDataException>(() => BuildSelectorInventory(
+            [configurationId], [SelectorResult(configurationId, 1, 1)], [mismatchedAssociation]));
+    }
+
+    [Fact]
+    public void ActualAcceptedFitContextPreservesEmptyAndNonemptyFd52Selections()
+    {
+        Fd5HarmonicDiagnosticsPackageVerifier.AcceptedFitContext context =
+            Fd5HarmonicDiagnosticsPackageVerifier.LoadVerifiedAcceptedFitContext(FindRepositoryRoot());
+
+        const string emptySelection = "SEL/AC/G5/C03/CS2-DCEX-0-2OVER-N";
+        const string unavailableSelection = "SEL/AC/G5/C09/CS4-KNOWN";
+        const string nonemptySelection = "SEL/AC/G5/C03/CS1-K1";
+        Assert.Empty(context.SelectedComponentsBySelection[emptySelection]);
+        Assert.Empty(context.SelectedComponentsBySelection[unavailableSelection]);
+        Assert.Equal(new[] { 3 }, context.SelectedComponentsBySelection[nonemptySelection]
+            .Select(row => int.Parse(row["positive_bin_index"], System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Empty(context.SelectedBinsByConfiguration["AC/G5/C03/CS2-DCEX-0-2OVER-N"]);
+        Assert.Empty(context.SelectedBinsByConfiguration["AC/G5/C09/CS4-KNOWN"]);
+    }
+
+    private static Dictionary<string, List<Dictionary<string, string>>> BuildSelectorInventory(
+        IReadOnlyList<string> configurationIds,
+        IReadOnlyList<Dictionary<string, string>> selectionResults,
+        IReadOnlyList<Dictionary<string, string>> componentRows) =>
+        Fd5HarmonicDiagnosticsPackageVerifier.BuildSelectedComponentsBySelection(
+            configurationIds.Select(id => new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["configuration_id"] = id,
+            }).ToArray(), selectionResults, componentRows);
+
+    private static Dictionary<string, string> SelectorResult(string configurationId, int eligibleCount, int selectedCount) =>
+        new(StringComparer.Ordinal)
+        {
+            ["configuration_id"] = configurationId,
+            ["selection_id"] = $"SEL/{configurationId}",
+            ["eligible_component_count"] = eligibleCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["selected_component_count"] = selectedCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["status"] = "selected",
+        };
+
+    private static Dictionary<string, string> Component(
+        string configurationId, int bin, bool isEligible, bool isSelected, string rank) =>
+        new(StringComparer.Ordinal)
+        {
+            ["selection_id"] = $"SEL/{configurationId}",
+            ["configuration_id"] = configurationId,
+            ["component_group_id"] = $"CG/C03/K{bin}",
+            ["positive_bin_index"] = bin.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["frequency_numerator"] = bin.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["frequency_denominator"] = "16",
+            ["is_eligible"] = isEligible ? "true" : "false",
+            ["is_selected"] = isSelected ? "true" : "false",
+            ["rank"] = rank,
+        };
+
+    private static string FindRepositoryRoot()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Aetherion", "research", "fd5", "results-fd5-2-r1", "analysis_manifest.v1.json")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate repository root containing the FD5.2 R1 package.");
+    }
+
     private static Dictionary<string, string> AsRow(Fd5HarmonicDiagnosticsPackageVerifier.NumericValidationRecord row) =>
         new(StringComparer.Ordinal)
         {
