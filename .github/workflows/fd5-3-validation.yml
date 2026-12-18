@@ -1,0 +1,66 @@
+name: FD5.3 hosted validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Select recovery validation or the separately authorized scientific campaign
+        required: true
+        type: choice
+        default: recovery
+        options:
+          - recovery
+          - campaign
+      authorize_campaign:
+        description: Explicitly authorize the frozen FD5.3 campaign
+        required: true
+        type: boolean
+        default: false
+      expected_implementation_commit:
+        description: Exact draft/FD5.3 commit SHA authorized for execution
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  registration-guard:
+    name: Validate FD5.3 dispatch authorization
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the authorized FD5.3 branch and exact campaign revision
+        env:
+          FD53_MODE: ${{ inputs.mode }}
+          AUTHORIZE_CAMPAIGN: ${{ inputs.authorize_campaign }}
+          EXPECTED_IMPLEMENTATION_COMMIT: ${{ inputs.expected_implementation_commit }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [[ "$FD53_MODE" != "recovery" && "$FD53_MODE" != "campaign" ]]; then
+            echo "Unsupported FD5.3 execution mode: $FD53_MODE" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" != "refs/heads/draft/FD5.3" ]]; then
+            echo "FD5.3 dispatch must target refs/heads/draft/FD5.3; scientific execution on main is prohibited." >&2
+            exit 1
+          fi
+          if [[ "$FD53_MODE" == "campaign" ]]; then
+            expected_workflow_ref="$REPOSITORY/.github/workflows/fd5-3-validation.yml@refs/heads/draft/FD5.3"
+            if [[ "$AUTHORIZE_CAMPAIGN" != "true" ]]; then
+              echo "Explicit campaign authorization is required." >&2
+              exit 1
+            fi
+            if [[ "$EXPECTED_IMPLEMENTATION_COMMIT" != "$GITHUB_SHA" ]]; then
+              echo "Expected implementation commit does not match the dispatched revision." >&2
+              exit 1
+            fi
+            if [[ "$WORKFLOW_REF" != "$expected_workflow_ref" || "$WORKFLOW_SHA" != "$EXPECTED_IMPLEMENTATION_COMMIT" ]]; then
+              echo "The registered workflow revision does not match the authorized draft revision." >&2
+              exit 1
+            fi
+          fi
+          echo "Registration-only guard passed. Scientific jobs are defined only by the selected draft/FD5.3 workflow revision."
