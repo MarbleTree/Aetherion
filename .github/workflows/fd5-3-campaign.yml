@@ -230,6 +230,26 @@ jobs:
           & dotnet $runner --study fd5.3 --preflight --repo-root $env:GITHUB_WORKSPACE 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/fd5-3-preflight.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Generate the analysis and unit-test lockfiles used by the manifest
+        shell: pwsh
+        run: |
+          $project = 'Aetherion/tests/Aetherion.UnitTests/Aetherion.UnitTests.csproj'
+          & dotnet restore $project --configfile Aetherion/NuGet.T26.config --force --no-cache --use-lock-file --packages $env:NUGET_PACKAGES 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/lockfile-restore.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $lockFiles = @(
+            'Aetherion/research/fd5/runner/packages.lock.json',
+            'Aetherion/src/Aetherion.Analysis/packages.lock.json',
+            'Aetherion/tests/Aetherion.UnitTests/packages.lock.json'
+          )
+          foreach ($relativePath in $lockFiles) {
+            $path = Join-Path $env:GITHUB_WORKSPACE $relativePath
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Required FD5.3 manifest lockfile was not generated: $relativePath"
+            }
+            $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            Write-Output "$relativePath=$hash"
+          }
+
       - name: Execute frozen FD5.3 campaign in two isolated worktrees
         shell: pwsh
         run: |
@@ -243,6 +263,32 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             & git worktree add --detach $secondRoot $env:GITHUB_SHA 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/worktree-second.log
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            $lockFiles = @(
+              'Aetherion/research/fd5/runner/packages.lock.json',
+              'Aetherion/src/Aetherion.Analysis/packages.lock.json',
+              'Aetherion/tests/Aetherion.UnitTests/packages.lock.json'
+            )
+            $lockHashes = @{}
+            foreach ($relativePath in $lockFiles) {
+              $sourcePath = Join-Path $env:GITHUB_WORKSPACE $relativePath
+              if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+                throw "Required FD5.3 manifest lockfile is missing from the validated campaign workspace: $relativePath"
+              }
+              $lockHashes[$relativePath] = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+            foreach ($root in @($firstRoot, $secondRoot)) {
+              foreach ($relativePath in $lockFiles) {
+                $sourcePath = Join-Path $env:GITHUB_WORKSPACE $relativePath
+                $destinationPath = Join-Path $root $relativePath
+                [System.IO.Directory]::CreateDirectory((Split-Path -Parent $destinationPath)) | Out-Null
+                Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
+                $copiedHash = (Get-FileHash -LiteralPath $destinationPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($copiedHash -ne $lockHashes[$relativePath]) {
+                  throw "FD5.3 manifest lockfile hash changed while staging the isolated worktree: $relativePath"
+                }
+              }
+            }
 
             foreach ($root in @($firstRoot, $secondRoot)) {
               $package = Join-Path $root 'Aetherion/research/fd5/results-fd5-3-r1'
