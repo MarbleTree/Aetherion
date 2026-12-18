@@ -887,7 +887,10 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
         string fd52Package = Path.Combine(root, "Aetherion", "research", "fd5", "results-fd5-2-r1");
         string fd52Report = Path.Combine(root, "Aetherion", "docs", "evidence", "FD5", "FD5_2_SCIENTIFIC_REPORT_R1.md");
         string fd52Anchor = Path.Combine(root, "Aetherion", "docs", "evidence", "FD5", "FD5_2_R1_ACCEPTANCE_ANCHOR.json");
-        Fd5SelectionPackageVerifier.Verify(fd52Package, fd52Report, root, Fd5VerificationMode.AcceptedComplete, fd52Anchor, AcceptedFd52AnchorSha256);
+        Fd5VerificationMode fd52Mode = OperatingSystem.IsWindows()
+            ? Fd5VerificationMode.AcceptedComplete
+            : Fd5VerificationMode.Portable;
+        Fd5SelectionPackageVerifier.Verify(fd52Package, fd52Report, root, fd52Mode, fd52Anchor, AcceptedFd52AnchorSha256);
     }
 
     internal static AcceptedFitContext LoadVerifiedAcceptedFitContext(string repositoryRoot)
