@@ -35,18 +35,9 @@ public static class Fd5HarmonicFixtureVerifier
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
         ArgumentNullException.ThrowIfNull(tables);
         List<Dictionary<string, string>> provenance = tables["fixture_provenance.csv.gz"];
-        if (!provenance.Select(row => row["fixture_id"]).SequenceEqual(FixtureOrder, StringComparer.Ordinal))
-        {
-            throw new InvalidDataException("FD5.3 fixture provenance is not in the frozen 13-fixture order.");
-        }
-
         Dictionary<string, FixtureSource> sources = FixtureOrder.ToDictionary(
             id => id, id => LoadSource(repositoryRoot, id), StringComparer.Ordinal);
-        foreach (Dictionary<string, string> row in provenance)
-        {
-            FixtureSource source = sources[row["fixture_id"]];
-            VerifyProvenance(repositoryRoot, row, source);
-        }
+        VerifyProvenanceRows(repositoryRoot, provenance, sources);
 
         Dictionary<string, Dictionary<string, string>> configurations = tables["study_configurations.csv.gz"]
             .ToDictionary(row => row["configuration_id"], StringComparer.Ordinal);
@@ -159,6 +150,15 @@ public static class Fd5HarmonicFixtureVerifier
         string fixtureId,
         Dictionary<string, string> row) => VerifyProvenance(repositoryRoot, row, LoadSource(repositoryRoot, fixtureId));
 
+    internal static void VerifyFixtureProvenanceRowsForTesting(
+        string repositoryRoot,
+        IReadOnlyList<Dictionary<string, string>> rows)
+    {
+        Dictionary<string, FixtureSource> sources = FixtureOrder.ToDictionary(
+            id => id, id => LoadSource(repositoryRoot, id), StringComparer.Ordinal);
+        VerifyProvenanceRows(repositoryRoot, rows, sources);
+    }
+
     internal static double[] SmoothForTesting(
         IReadOnlyList<double> samples,
         IReadOnlyList<double> warmup,
@@ -252,32 +252,129 @@ public static class Fd5HarmonicFixtureVerifier
 
     private static void VerifyProvenance(string root, Dictionary<string, string> row, FixtureSource expected)
     {
+        List<string> mismatches = CollectProvenanceMismatches(row, expected);
+        AddHistoricalBlobMismatches(root, [expected], mismatches);
+        ThrowProvenanceMismatches(mismatches);
+    }
+
+    private static void VerifyProvenanceRows(
+        string root,
+        IReadOnlyList<Dictionary<string, string>> rows,
+        IReadOnlyDictionary<string, FixtureSource> sources)
+    {
+        List<string> mismatches = [];
+        if (rows.Count != FixtureOrder.Length)
+        {
+            mismatches.Add($"Fixture provenance row count: expected '{FixtureOrder.Length}', actual '{rows.Count}' (FD5.3 frozen 13-fixture inventory).");
+        }
+
+        int comparableRows = Math.Min(rows.Count, FixtureOrder.Length);
+        for (int index = 0; index < comparableRows; index++)
+        {
+            string expectedId = FixtureOrder[index];
+            Dictionary<string, string> row = rows[index];
+            if (!row.TryGetValue("fixture_id", out string? actualId) || actualId != expectedId)
+            {
+                AddProvenanceMismatch(mismatches, expectedId, "fixture_id", expectedId,
+                    actualId ?? "<missing>", "FD5.3 frozen 13-fixture order");
+            }
+
+            mismatches.AddRange(CollectProvenanceMismatches(row, sources[expectedId]));
+        }
+
+        for (int index = comparableRows; index < FixtureOrder.Length; index++)
+        {
+            string fixtureId = FixtureOrder[index];
+            AddProvenanceMismatch(mismatches, fixtureId, "fixture_id", fixtureId, "<missing row>", "FD5.3 frozen 13-fixture inventory");
+        }
+
+        for (int index = FixtureOrder.Length; index < rows.Count; index++)
+        {
+            string actualId = rows[index].TryGetValue("fixture_id", out string? value) ? value : "<missing>";
+            AddProvenanceMismatch(mismatches, actualId, "fixture_id", "<no additional fixture>", actualId,
+                "FD5.3 frozen 13-fixture inventory");
+        }
+
+        AddHistoricalBlobMismatches(root, sources.Values, mismatches);
+        ThrowProvenanceMismatches(mismatches);
+    }
+
+    private static List<string> CollectProvenanceMismatches(Dictionary<string, string> row, FixtureSource expected)
+    {
         string definitionVersion = expected.Type == "accepted_observed" ? "FD4-V1" : "V1";
         string sourceConfiguration = expected.Type == "accepted_observed"
             ? $"{expected.Id}-N32-s400-identity" : $"AC/G0/{expected.Id}/CS0";
-        string? sourceManifest = expected.Id == "A02" ? null : expected.SourceManifest;
-        string manifestToken = sourceManifest ?? "\\N";
-        if (row["fixture_type"] != expected.Type
-            || row["source_protocol_path"] != expected.ProtocolPath
-            || row["source_protocol_git_blob"] != expected.ProtocolBlob
-            || row["source_commit"] != DefinitionCommit
-            || row["definition_version"] != definitionVersion
-            || ParseInt(row["observation_count"]) != expected.Values.Length
-            || row["support_id"] != expected.SupportId
-            || ParseInt(row["coordinate_origin"]) != expected.CoordinateOrigin
-            || row["coordinate_unit"] != "observation"
-            || row["signal_unit"] != "arbitrary-signal-unit"
-            || row["formula_reference"] != expected.FormulaReference
-            || row["source_configuration_id"] != sourceConfiguration
-            || row["source_manifest_sha256"] != manifestToken)
+        string manifestToken = expected.Id == "A02" ? "\\N" : expected.SourceManifest ?? "\\N";
+        string definitionReference = expected.Id == "A02"
+            ? "FD5.3 frozen protocol: analytic A02 fixture definition"
+            : $"{expected.ProtocolPath} ({expected.Id}) at {DefinitionCommit}";
+        string sourceReference = expected.Type == "accepted_observed"
+            ? $"accepted FD4 source binding and {Fd4Manifest}"
+            : expected.Id == "A02"
+                ? "FD5.3 frozen protocol: analytic A02 fixture definition"
+                : $"accepted FD5.1 package manifest {Fd51Manifest} and source configuration {sourceConfiguration}";
+        (string Field, string Value, string Reference)[] fields =
+        [
+            ("fixture_type", expected.Type, definitionReference),
+            ("source_protocol_path", expected.ProtocolPath, definitionReference),
+            ("source_protocol_git_blob", expected.ProtocolBlob, definitionReference),
+            ("source_commit", DefinitionCommit, definitionReference),
+            ("definition_version", definitionVersion, definitionReference),
+            ("observation_count", expected.Values.Length.ToString(CultureInfo.InvariantCulture), definitionReference),
+            ("support_id", expected.SupportId, definitionReference),
+            ("coordinate_origin", expected.CoordinateOrigin.ToString(CultureInfo.InvariantCulture), definitionReference),
+            ("coordinate_unit", "observation", "FD5.3 frozen protocol support coordinates"),
+            ("signal_unit", "arbitrary-signal-unit", "FD5.3 frozen protocol signal-unit contract"),
+            ("formula_reference", expected.FormulaReference, definitionReference),
+            ("source_configuration_id", sourceConfiguration, sourceReference),
+            ("source_manifest_sha256", manifestToken, sourceReference),
+        ];
+        List<string> mismatches = [];
+        foreach ((string field, string expectedValue, string reference) in fields)
         {
-            throw new InvalidDataException($"FD5.3 fixture provenance differs from the frozen source contract for {expected.Id}.");
+            string actualValue = row.TryGetValue(field, out string? value) ? value : "<missing>";
+            if (actualValue != expectedValue)
+            {
+                AddProvenanceMismatch(mismatches, expected.Id, field, expectedValue, actualValue, reference);
+            }
         }
 
-        string gitBlob = RunGit(root, $"rev-parse {DefinitionCommit}:{expected.ProtocolPath}").Trim();
-        if (gitBlob != expected.ProtocolBlob)
+        return mismatches;
+    }
+
+    private static void AddHistoricalBlobMismatches(
+        string root,
+        IEnumerable<FixtureSource> sources,
+        List<string> mismatches)
+    {
+        foreach (FixtureSource source in sources.GroupBy(item => item.ProtocolPath, StringComparer.Ordinal).Select(group => group.First()))
         {
-            throw new InvalidDataException($"FD5.3 fixture source Git blob is not the accepted historical object for {expected.Id}.");
+            string gitBlob = RunGit(root, $"rev-parse {DefinitionCommit}:{source.ProtocolPath}").Trim();
+            if (gitBlob != source.ProtocolBlob)
+            {
+                foreach (FixtureSource fixture in sources.Where(item => item.ProtocolPath == source.ProtocolPath))
+                {
+                    AddProvenanceMismatch(mismatches, fixture.Id, "source_protocol_git_blob", fixture.ProtocolBlob,
+                        gitBlob, $"historical Git object {DefinitionCommit}:{fixture.ProtocolPath}");
+                }
+            }
+        }
+    }
+
+    private static void AddProvenanceMismatch(
+        List<string> mismatches,
+        string fixtureId,
+        string field,
+        string expected,
+        string actual,
+        string sourceReference) => mismatches.Add(
+            $"fixture='{fixtureId}', field='{field}', expected='{expected}', actual='{actual}', source='{sourceReference}'.");
+
+    private static void ThrowProvenanceMismatches(List<string> mismatches)
+    {
+        if (mismatches.Count > 0)
+        {
+            throw new InvalidDataException("FD5.3 fixture provenance mismatches:\n- " + string.Join("\n- ", mismatches));
         }
     }
 

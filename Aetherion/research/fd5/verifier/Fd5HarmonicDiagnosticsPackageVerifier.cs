@@ -1376,8 +1376,18 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
 
     private static List<Dictionary<string, string>> ReadGzipTable(string path)
     {
-        using FileStream file = File.OpenRead(path);
-        using GZipStream gzip = new(file, CompressionMode.Decompress);
+        return ReadGzipTable(File.ReadAllBytes(path));
+    }
+
+    internal static List<Dictionary<string, string>> ReadGzipTableForTesting(byte[] raw)
+    {
+        return ReadGzipTable(raw);
+    }
+
+    private static List<Dictionary<string, string>> ReadGzipTable(byte[] raw)
+    {
+        using MemoryStream input = new(raw, writable: false);
+        using GZipStream gzip = new(input, CompressionMode.Decompress);
         using MemoryStream output = new();
         gzip.CopyTo(output);
         string text = new UTF8Encoding(false, true).GetString(output.ToArray());

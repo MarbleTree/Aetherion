@@ -637,6 +637,13 @@ public static partial class Fd5SelectionStudy
         }
     }
 
+    internal static byte[] BuildHarmonicFixtureProvenanceGzipForTesting(string repositoryRoot)
+    {
+        List<string[]> rows = [];
+        AddHarmonicFixtureProvenance(rows, LoadHarmonicFixtures(Path.GetFullPath(repositoryRoot)));
+        return SerializeHarmonicArtifact(HarmonicArtifactNames[9], HarmonicArtifactHeaders[9], rows).Raw;
+    }
+
     private static void AddUnavailableHarmonicMetricRows(List<string[]> rows, Fd5HarmonicOutput output,
         HarmonicFixture fixture, string status, string reason)
     {
@@ -2535,11 +2542,7 @@ public static partial class Fd5SelectionStudy
         for (int index = 0; index < HarmonicArtifactNames.Length; index++)
         {
             string name = HarmonicArtifactNames[index];
-            List<string[]> tableRows = rows[name];
-            string text = HarmonicArtifactHeaders[index] + "\n"
-                + string.Join("\n", tableRows.Select(row => string.Join(',', row.Select(EscapeCsv)))) + "\n";
-            byte[] decoded = new UTF8Encoding(false, true).GetBytes(text);
-            artifacts.Add(new(name, tableRows.Count, decoded, FixedGzip.Encode(decoded)));
+            artifacts.Add(SerializeHarmonicArtifact(name, HarmonicArtifactHeaders[index], rows[name]));
         }
 
         int[] expectedCounts = [67, 19488, 57, 2672, 67, 1578, 7808, 918, 41, 13, 153, 2519];
@@ -2549,6 +2552,13 @@ public static partial class Fd5SelectionStudy
         }
 
         return artifacts;
+    }
+
+    private static ArtifactPayload SerializeHarmonicArtifact(string name, string header, List<string[]> rows)
+    {
+        string text = header + "\n" + string.Join("\n", rows.Select(row => string.Join(',', row.Select(EscapeCsv)))) + "\n";
+        byte[] decoded = new UTF8Encoding(false, true).GetBytes(text);
+        return new(name, rows.Count, decoded, FixedGzip.Encode(decoded));
     }
 
     private static string SelectorId(string selector) => selector.StartsWith("CS1-", StringComparison.Ordinal) ? "CS1" : selector;

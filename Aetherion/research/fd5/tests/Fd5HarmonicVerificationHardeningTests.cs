@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Aetherion.FD5.Runner;
 using Aetherion.FD5.Verifier;
 
 namespace Aetherion.FD5.Tests;
@@ -226,6 +227,46 @@ public sealed class Fd5HarmonicVerificationHardeningTests
             StringComparison.Ordinal);
         Assert.Throws<InvalidDataException>(() => Fd5HarmonicFixtureVerifier.VerifyObservedFixtureProvenanceForTesting(
             root, fixtureId, provenance));
+    }
+
+    [Fact]
+    public void RunnerGeneratedFixtureProvenanceUsesProductionSerializationAndIndependentContract()
+    {
+        string root = FindRepositoryRoot();
+        byte[] raw = Fd5SelectionStudy.BuildHarmonicFixtureProvenanceGzipForTesting(root);
+        List<Dictionary<string, string>> rows = Fd5HarmonicDiagnosticsPackageVerifier.ReadGzipTableForTesting(raw);
+        string[] fields =
+        [
+            "fixture_type", "source_protocol_path", "source_protocol_git_blob", "source_commit", "definition_version",
+            "observation_count", "support_id", "coordinate_origin", "coordinate_unit", "signal_unit",
+            "formula_reference", "source_configuration_id", "source_manifest_sha256",
+        ];
+        string[] fixtureIds = ["C03", "C08", "C09", "A04c", "A09", "A10", "A02", "C07", "L10", "L11", "L12", "L13", "A01"];
+
+        Assert.Equal(fixtureIds, rows.Select(row => row["fixture_id"]));
+        Assert.All(rows, row => Assert.Equal(fields.Length + 1, row.Count));
+        Fd5HarmonicFixtureVerifier.VerifyFixtureProvenanceRowsForTesting(root, rows);
+
+        foreach (string field in fields)
+        {
+            List<Dictionary<string, string>> changed = rows
+                .Select(row => new Dictionary<string, string>(row, StringComparer.Ordinal))
+                .ToList();
+            foreach (Dictionary<string, string> row in changed)
+            {
+                row[field] = "tampered-" + row["fixture_id"];
+            }
+
+            InvalidDataException error = Assert.Throws<InvalidDataException>(
+                () => Fd5HarmonicFixtureVerifier.VerifyFixtureProvenanceRowsForTesting(root, changed));
+            Assert.Contains($"field='{field}'", error.Message, StringComparison.Ordinal);
+            Assert.Contains("expected=", error.Message, StringComparison.Ordinal);
+            Assert.Contains("actual=", error.Message, StringComparison.Ordinal);
+            foreach (string fixtureId in fixtureIds)
+            {
+                Assert.Contains($"fixture='{fixtureId}'", error.Message, StringComparison.Ordinal);
+            }
+        }
     }
 
     [Fact]
