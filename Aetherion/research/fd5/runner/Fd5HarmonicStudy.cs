@@ -1147,6 +1147,7 @@ public static partial class Fd5SelectionStudy
                 || fixture.SourceBlobOid != provenance["source_protocol_git_blob"]
                 || fixture.SourceCommit != provenance["source_commit"]
                 || fixture.SupportId != provenance["support_id"]
+                || provenance["definition_version"] != "V1"
                 || fixture.CoordinateOrigin != int.Parse(provenance["coordinate_origin"], CultureInfo.InvariantCulture)
                 || provenance["coordinate_unit"] != "observation"
                 || provenance["signal_unit"] != HarmonicSignalUnit
