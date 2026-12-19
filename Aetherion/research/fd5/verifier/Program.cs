@@ -1,6 +1,60 @@
 using System.Text.Json;
 using Aetherion.FD5.Verifier;
 
+if (args.Length > 0 && args[0] == "--study" && args.Length > 2 && args[1] == "fd5.3" && args[2] == "--preflight")
+{
+    if (args.Length == 5 && args[3] == "--repo-root")
+    {
+        IReadOnlyDictionary<string, string> sourceHashes = Fd5HarmonicDiagnosticsPackageVerifier.VerifyHistoricalWorkspacePrerequisites(args[4]);
+        Console.WriteLine(JsonSerializer.Serialize(new { ObservedSourceCsvSha256 = sourceHashes }));
+        return;
+    }
+
+    if (args.Length < 9 || (args.Length - 3) % 2 != 0)
+    {
+        throw new ArgumentException("Usage: Aetherion.FD5.Verifier --study fd5.3 --preflight --repo-root <path> --implementation-commit <sha> --lockfile-sha256 <relative-path>=<sha256> (repeat exactly three times)");
+    }
+
+    Dictionary<string, string> preflightOptions = new(StringComparer.Ordinal);
+    Dictionary<string, string> lockfileHashes = new(StringComparer.Ordinal);
+    for (int index = 3; index < args.Length; index += 2)
+    {
+        string option = args[index];
+        string value = args[index + 1];
+        if (option == "--lockfile-sha256")
+        {
+            string[] identity = value.Split('=', 2);
+            if (identity.Length != 2 || !lockfileHashes.TryAdd(identity[0], identity[1]))
+            {
+                throw new ArgumentException($"Invalid or duplicate lockfile identity '{value}'.");
+            }
+        }
+        else if (option is "--repo-root" or "--implementation-commit")
+        {
+            if (!preflightOptions.TryAdd(option, value))
+            {
+                throw new ArgumentException($"Invalid or duplicate option '{option}'.");
+            }
+        }
+        else
+        {
+            throw new ArgumentException($"Invalid preflight option '{option}'.");
+        }
+    }
+
+    if (preflightOptions.Count != 2
+        || !preflightOptions.TryGetValue("--repo-root", out string? repositoryRoot)
+        || !preflightOptions.TryGetValue("--implementation-commit", out string? implementationCommit))
+    {
+        throw new ArgumentException("Complete FD5.3 preflight requires a repository root and implementation commit.");
+    }
+
+    Fd5HarmonicWorkspacePreflightResult preflight = Fd5HarmonicDiagnosticsPackageVerifier.VerifyCampaignWorkspacePrerequisites(
+        repositoryRoot, implementationCommit, lockfileHashes);
+    Console.WriteLine(JsonSerializer.Serialize(preflight));
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--study" && args.Length > 1 && args[1] == "fd5.3")
 {
     if (args.Length < 4 || (args.Length - 2) % 2 != 0)

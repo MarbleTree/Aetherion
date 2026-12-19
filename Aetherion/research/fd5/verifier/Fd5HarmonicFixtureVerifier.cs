@@ -14,7 +14,7 @@ public static class Fd5HarmonicFixtureVerifier
     private const string Fd4Blob = "eda30b1b5a426d77a849ddeb3d1eeef07892eb09";
     private const string Fd51Manifest = "421604c6c1c56ea110edda208d8d66b46bbb744d3f514643c149464c09f81ce8";
     private const string Fd4Manifest = "e8db810cf7142c0e050a8906d1deaa1296d1bcd845bfc2ee65cb78bd4c2f7ab2";
-    private const string ObservedDirectory = "Aetherion/docs/evidence/FD4/observed";
+    public const string AcceptedObservedFixtureDirectory = "Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures";
 
     private static readonly string[] FixtureOrder =
         ["C03", "C08", "C09", "A04c", "A09", "A10", "A02", "C07", "L10", "L11", "L12", "L13", "A01"];
@@ -121,6 +121,44 @@ public static class Fd5HarmonicFixtureVerifier
         return independentlyReconstructed;
     }
 
+    public static IReadOnlyDictionary<string, string> VerifyAcceptedObservedSources(string repositoryRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
+        string root = Path.GetFullPath(repositoryRoot);
+        Dictionary<string, string> hashes = new(StringComparer.Ordinal);
+        foreach (string fixtureId in ObservedPins.Keys.OrderBy(id => id, StringComparer.Ordinal))
+        {
+            _ = LoadSource(root, fixtureId);
+            hashes.Add(fixtureId, ObservedPins[fixtureId].CsvHash);
+        }
+
+        foreach ((string path, string blob) in new[] { (Fd1Path, Fd1Blob), (Fd4Path, Fd4Blob) })
+        {
+            string fullPath = Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(fullPath)
+                || RunGit(root, $"rev-parse {DefinitionCommit}:{path}").Trim() != blob
+                || RunGit(root, $"hash-object {path}").Trim() != blob)
+            {
+                throw new InvalidDataException($"Accepted historical fixture definition is missing or differs from its pinned Git blob: {path}.");
+            }
+        }
+
+        return hashes;
+    }
+
+    internal static (int CoordinateOrigin, string FormulaReference, string SourceManifestSha256, double[] Values, double[] Warmup)
+        LoadObservedFixtureForTesting(string repositoryRoot, string fixtureId)
+    {
+        FixtureSource source = LoadSource(repositoryRoot, fixtureId);
+        return (source.CoordinateOrigin, source.FormulaReference, source.SourceManifest ?? "\\N",
+            source.Values, source.Warmup);
+    }
+
+    internal static void VerifyObservedFixtureProvenanceForTesting(
+        string repositoryRoot,
+        string fixtureId,
+        Dictionary<string, string> row) => VerifyProvenance(repositoryRoot, row, LoadSource(repositoryRoot, fixtureId));
+
     internal static double[] SmoothForTesting(
         IReadOnlyList<double> samples,
         IReadOnlyList<double> warmup,
@@ -159,7 +197,7 @@ public static class Fd5HarmonicFixtureVerifier
     {
         if (ObservedPins.TryGetValue(fixtureId, out var pin))
         {
-            string path = Path.Combine(root, ObservedDirectory.Replace('/', Path.DirectorySeparatorChar), fixtureId + ".csv");
+            string path = Path.Combine(root, AcceptedObservedFixtureDirectory.Replace('/', Path.DirectorySeparatorChar), fixtureId + ".csv");
             byte[] raw = File.ReadAllBytes(path);
             if (Hash(raw) != pin.CsvHash)
             {

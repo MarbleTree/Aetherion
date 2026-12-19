@@ -15,6 +15,11 @@ public sealed record Fd5HarmonicVerificationSummary(
     string VerificationMode,
     string? ExternalAnchorSha256);
 
+public sealed record Fd5HarmonicWorkspacePreflightResult(
+    string ImplementationCommit,
+    IReadOnlyDictionary<string, string> ManifestLockfileSha256,
+    IReadOnlyDictionary<string, string> ObservedSourceCsvSha256);
+
 public static class Fd5HarmonicDiagnosticsPackageVerifier
 {
     private const string HarmonicSignalUnit = "arbitrary-signal-unit";
@@ -891,6 +896,127 @@ public static class Fd5HarmonicDiagnosticsPackageVerifier
             ? Fd5VerificationMode.AcceptedComplete
             : Fd5VerificationMode.Portable;
         Fd5SelectionPackageVerifier.Verify(fd52Package, fd52Report, root, fd52Mode, fd52Anchor, AcceptedFd52AnchorSha256);
+    }
+
+    public static IReadOnlyDictionary<string, string> VerifyHistoricalWorkspacePrerequisites(string repositoryRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
+        string root = Path.GetFullPath(repositoryRoot);
+        VerifyFrozenProtocol(root);
+        VerifyAcceptedPrerequisites(root);
+        return Fd5HarmonicFixtureVerifier.VerifyAcceptedObservedSources(root);
+    }
+
+    public static Fd5HarmonicWorkspacePreflightResult VerifyCampaignWorkspacePrerequisites(
+        string repositoryRoot,
+        string implementationCommit,
+        IReadOnlyDictionary<string, string> expectedLockfileSha256)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(implementationCommit);
+        ArgumentNullException.ThrowIfNull(expectedLockfileSha256);
+        string root = Path.GetFullPath(repositoryRoot);
+        VerifyImplementationSourceCommit(root, implementationCommit);
+        Dictionary<string, string> lockHashes = VerifyManifestLockfiles(root, expectedLockfileSha256);
+        IReadOnlyDictionary<string, string> sourceHashes = VerifyHistoricalWorkspacePrerequisites(root);
+        return new(implementationCommit, lockHashes, sourceHashes);
+    }
+
+    private static void VerifyImplementationSourceCommit(string root, string implementationCommit)
+    {
+        if (implementationCommit.Length != 40 || implementationCommit.Any(character => !Uri.IsHexDigit(character))
+            || RunGit(root, $"rev-parse {implementationCommit}^{{commit}}").Trim() != implementationCommit)
+        {
+            throw new InvalidDataException("FD5.3 implementation revision is not the requested full Git commit SHA.");
+        }
+
+        _ = RunGit(root, $"merge-base --is-ancestor {ProtocolCommit} {implementationCommit}");
+        string[] paths = RunGit(root, $"ls-tree -r --name-only {implementationCommit} Aetherion/research/fd5")
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(path => path.EndsWith(".cs", StringComparison.Ordinal) || path.EndsWith(".csproj", StringComparison.Ordinal))
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+        if (paths.Length == 0)
+        {
+            throw new InvalidDataException("FD5.3 implementation revision contains no runner or verifier source files.");
+        }
+
+        foreach (string path in paths)
+        {
+            VerifyCommittedWorkspaceInput(root, implementationCommit, path);
+        }
+
+        foreach (string path in new[]
+        {
+            ".github/workflows/fd5-3-campaign.yml",
+            ".github/workflows/fd5-3-validation.yml",
+            "Aetherion/Directory.Build.props",
+            "Aetherion/Directory.Packages.props",
+            "Aetherion/NuGet.T26.config",
+            "Aetherion/NuGet.T5.config",
+            "Aetherion/research/fd5/scripts/Verify-Fd5HostedDependencies.ps1",
+            "Aetherion/research/fd5/scripts/Test-Fd5HarmonicAdversarialPackage.py",
+        })
+        {
+            VerifyCommittedWorkspaceInput(root, implementationCommit, path);
+        }
+
+        string untrackedSource = RunGit(root, "ls-files --others --exclude-standard -- Aetherion/research/fd5")
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(path => path.EndsWith(".cs", StringComparison.Ordinal) || path.EndsWith(".csproj", StringComparison.Ordinal)) ?? string.Empty;
+        if (untrackedSource.Length != 0)
+        {
+            throw new InvalidDataException($"Uncommitted FD5.3 source file would make the executed implementation differ from its commit binding: {untrackedSource}.");
+        }
+    }
+
+    private static void VerifyCommittedWorkspaceInput(string root, string implementationCommit, string path)
+    {
+        string committedBlob = RunGit(root, $"rev-parse {implementationCommit}:{path}").Trim();
+        string workingBlob = RunGit(root, $"hash-object -- {path}").Trim();
+        if (committedBlob != workingBlob)
+        {
+            throw new InvalidDataException($"FD5.3 campaign input differs from its requested commit: {path}.");
+        }
+    }
+
+    private static Dictionary<string, string> VerifyManifestLockfiles(
+        string root,
+        IReadOnlyDictionary<string, string> expectedLockfileSha256)
+    {
+        string[] lockPaths =
+        [
+            "Aetherion/research/fd5/runner/packages.lock.json",
+            "Aetherion/src/Aetherion.Analysis/packages.lock.json",
+            "Aetherion/tests/Aetherion.UnitTests/packages.lock.json",
+        ];
+        if (expectedLockfileSha256.Count != lockPaths.Length
+            || lockPaths.Any(path => !expectedLockfileSha256.ContainsKey(path))
+            || expectedLockfileSha256.Keys.Except(lockPaths, StringComparer.Ordinal).Any())
+        {
+            throw new InvalidDataException("FD5.3 workspace preflight requires the exact three manifest lockfile identities.");
+        }
+
+        Dictionary<string, string> verified = new(StringComparer.Ordinal);
+        foreach (string relativePath in lockPaths)
+        {
+            string expectedHash = expectedLockfileSha256[relativePath];
+            if (expectedHash.Length != 64 || expectedHash.Any(character => !Uri.IsHexDigit(character)))
+            {
+                throw new InvalidDataException($"FD5.3 workspace preflight received an invalid lockfile SHA-256 for {relativePath}.");
+            }
+
+            string path = Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            string actualHash = Hash(File.ReadAllBytes(path));
+            if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"FD5.3 workspace lockfile differs from the validated campaign identity: {relativePath}.");
+            }
+
+            verified.Add(relativePath, actualHash);
+        }
+
+        return verified;
     }
 
     internal static AcceptedFitContext LoadVerifiedAcceptedFitContext(string repositoryRoot)

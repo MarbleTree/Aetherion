@@ -250,10 +250,44 @@ jobs:
             Write-Output "$relativePath=$hash"
           }
 
+      - name: Complete FD5.3 workspace preflight
+        shell: pwsh
+        run: |
+          $runner = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/runner/bin/Release/net10.0/Aetherion.FD5.Runner.dll'
+          $verifier = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/verifier/bin/Release/net10.0/Aetherion.FD5.Verifier.dll'
+          $lockFiles = @(
+            'Aetherion/research/fd5/runner/packages.lock.json',
+            'Aetherion/src/Aetherion.Analysis/packages.lock.json',
+            'Aetherion/tests/Aetherion.UnitTests/packages.lock.json'
+          )
+          $lockHashes = @{}
+          foreach ($relativePath in $lockFiles) {
+            $path = Join-Path $env:GITHUB_WORKSPACE $relativePath
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required FD5.3 preflight lockfile is missing: $relativePath" }
+            $lockHashes[$relativePath] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          [System.IO.File]::WriteAllText('artifacts/fd5-3-campaign/canonical/manifest-lockfile-sha256.json',
+            (ConvertTo-Json -InputObject $lockHashes -Compress), [System.Text.UTF8Encoding]::new($false))
+          & dotnet $runner --study fd5.3 --preflight --repo-root $env:GITHUB_WORKSPACE 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/runner-workspace-preflight.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $preflightArgs = @('--study', 'fd5.3', '--preflight', '--repo-root', $env:GITHUB_WORKSPACE,
+            '--implementation-commit', $env:GITHUB_SHA)
+          foreach ($relativePath in $lockFiles) {
+            $preflightArgs += @('--lockfile-sha256', "$relativePath=$($lockHashes[$relativePath])")
+          }
+          & dotnet $verifier @preflightArgs 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/workspace-preflight.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $runnerSources = (Get-Content -LiteralPath artifacts/fd5-3-campaign/canonical/runner-workspace-preflight.json -Raw | ConvertFrom-Json -AsHashtable).ObservedSourceCsvSha256
+          $verifierSources = (Get-Content -LiteralPath artifacts/fd5-3-campaign/canonical/workspace-preflight.json -Raw | ConvertFrom-Json -AsHashtable).ObservedSourceCsvSha256
+          foreach ($fixtureId in @('L10', 'L11', 'L12', 'L13')) {
+            if ($runnerSources[$fixtureId] -ne $verifierSources[$fixtureId]) { throw "Runner and independent verifier source pins differ for $fixtureId" }
+          }
+
       - name: Execute frozen FD5.3 campaign in two isolated worktrees
         shell: pwsh
         run: |
           $runner = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/runner/bin/Release/net10.0/Aetherion.FD5.Runner.dll'
+          $verifier = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/verifier/bin/Release/net10.0/Aetherion.FD5.Verifier.dll'
           $worktreeRoot = Join-Path $env:RUNNER_TEMP ("fd5-d-reproduction-" + [guid]::NewGuid().ToString('N'))
           $firstRoot = Join-Path $worktreeRoot 'first'
           $secondRoot = Join-Path $worktreeRoot 'second'
@@ -288,6 +322,36 @@ jobs:
                   throw "FD5.3 manifest lockfile hash changed while staging the isolated worktree: $relativePath"
                 }
               }
+            }
+
+            $workspacePreflight = Get-Content -LiteralPath artifacts/fd5-3-campaign/canonical/workspace-preflight.json -Raw | ConvertFrom-Json -AsHashtable
+            $observedDirectory = 'Aetherion/docs/evidence/A2_1_2_2A_3_1_source_fixtures'
+            $observedFixtures = @('L10', 'L11', 'L12', 'L13')
+            foreach ($root in @($firstRoot, $secondRoot)) {
+              foreach ($fixtureId in $observedFixtures) {
+                $relativePath = "$observedDirectory/$fixtureId.csv"
+                $sourcePath = Join-Path $env:GITHUB_WORKSPACE $relativePath
+                $destinationPath = Join-Path $root $relativePath
+                $expectedHash = $workspacePreflight.ObservedSourceCsvSha256[$fixtureId].ToLowerInvariant()
+                $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($sourceHash -ne $expectedHash) { throw "Accepted FD4 source changed before worktree staging: $relativePath" }
+                [System.IO.Directory]::CreateDirectory((Split-Path -Parent $destinationPath)) | Out-Null
+                Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
+                $stagedHash = (Get-FileHash -LiteralPath $destinationPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($stagedHash -ne $expectedHash) { throw "Accepted FD4 source changed during worktree staging: $relativePath" }
+              }
+
+              $runnerPreflightLog = if ($root -eq $firstRoot) { 'worktree-first-runner-preflight.json' } else { 'worktree-second-runner-preflight.json' }
+              & dotnet $runner --study fd5.3 --preflight --repo-root $root 2>&1 | Tee-Object -FilePath (Join-Path 'artifacts/fd5-3-campaign/canonical' $runnerPreflightLog)
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $preflightArgs = @('--study', 'fd5.3', '--preflight', '--repo-root', $root,
+                '--implementation-commit', $env:GITHUB_SHA)
+              foreach ($relativePath in $lockFiles) {
+                $preflightArgs += @('--lockfile-sha256', "$relativePath=$($lockHashes[$relativePath])")
+              }
+              $preflightLog = if ($root -eq $firstRoot) { 'worktree-first-preflight.json' } else { 'worktree-second-preflight.json' }
+              & dotnet $verifier @preflightArgs 2>&1 | Tee-Object -FilePath (Join-Path 'artifacts/fd5-3-campaign/canonical' $preflightLog)
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             }
 
             foreach ($root in @($firstRoot, $secondRoot)) {
@@ -341,7 +405,23 @@ jobs:
       - name: Independently verify complete package
         shell: pwsh
         run: |
+          $runner = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/runner/bin/Release/net10.0/Aetherion.FD5.Runner.dll'
           $verifier = Join-Path $env:GITHUB_WORKSPACE 'Aetherion/research/fd5/verifier/bin/Release/net10.0/Aetherion.FD5.Verifier.dll'
+          $lockFiles = @(
+            'Aetherion/research/fd5/runner/packages.lock.json',
+            'Aetherion/src/Aetherion.Analysis/packages.lock.json',
+            'Aetherion/tests/Aetherion.UnitTests/packages.lock.json'
+          )
+          $lockHashes = Get-Content -LiteralPath artifacts/fd5-3-campaign/canonical/manifest-lockfile-sha256.json -Raw | ConvertFrom-Json -AsHashtable
+          & dotnet $runner --study fd5.3 --preflight --repo-root $env:GITHUB_WORKSPACE 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/final-runner-workspace-preflight.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $preflightArgs = @('--study', 'fd5.3', '--preflight', '--repo-root', $env:GITHUB_WORKSPACE,
+            '--implementation-commit', $env:GITHUB_SHA)
+          foreach ($relativePath in $lockFiles) {
+            $preflightArgs += @('--lockfile-sha256', "$relativePath=$($lockHashes[$relativePath])")
+          }
+          & dotnet $verifier @preflightArgs 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/final-workspace-preflight.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & dotnet $verifier --study fd5.3 --package Aetherion/research/fd5/results-fd5-3-r1 --report Aetherion/docs/evidence/FD5/FD5_3_SCIENTIFIC_REPORT_R1.md --repo-root $env:GITHUB_WORKSPACE --mode package-only 2>&1 | Tee-Object -FilePath artifacts/fd5-3-campaign/canonical/package-only-verification.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

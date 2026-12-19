@@ -305,11 +305,13 @@ public static partial class Fd5SelectionStudy
         RunGit(root, "merge-base", "--is-ancestor", HarmonicProtocolCommit, implementationCommit);
         foreach (string path in new[]
         {
+            "Aetherion/research/fd5/runner/Program.cs",
             "Aetherion/research/fd5/runner/Fd5HarmonicDiagnosticsInventory.cs",
             "Aetherion/research/fd5/runner/Fd5HarmonicFitRegistry.cs",
             "Aetherion/research/fd5/runner/Fd5HarmonicFitRunner.cs",
             "Aetherion/research/fd5/runner/Fd5HarmonicStudy.cs",
             "Aetherion/research/fd5/verifier/Fd5HarmonicDiagnosticsPackageVerifier.cs",
+            "Aetherion/research/fd5/verifier/Fd5HarmonicFixtureVerifier.cs",
             "Aetherion/research/fd5/verifier/Fd5HarmonicFitDiagnosticsVerifier.cs",
             "Aetherion/research/fd5/verifier/Fd5HarmonicScientificVerifier.cs",
         })
