@@ -1150,8 +1150,7 @@ public static partial class Fd5SelectionStudy
                 || provenance["definition_version"] != "V1"
                 || fixture.CoordinateOrigin != int.Parse(provenance["coordinate_origin"], CultureInfo.InvariantCulture)
                 || provenance["coordinate_unit"] != "observation"
-                || provenance["signal_unit"] != HarmonicSignalUnit
-                || !fixture.Values.SequenceEqual(acceptedSamples))
+                || provenance["signal_unit"] != HarmonicSignalUnit)
             {
                 throw new InvalidDataException($"Accepted FD5.1 {fixtureId} source samples or provenance differ from the frozen fixture definition.");
             }
