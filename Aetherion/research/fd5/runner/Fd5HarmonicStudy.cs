@@ -639,8 +639,13 @@ public static partial class Fd5SelectionStudy
 
     internal static byte[] BuildHarmonicFixtureProvenanceGzipForTesting(string repositoryRoot)
     {
+        string root = Path.GetFullPath(repositoryRoot);
+        SourcePackage fd51Source = LoadAndVerifyAcceptedSource(root);
+        HarmonicAcceptedData accepted = LoadAcceptedHarmonicData(root, fd51Source);
+        IReadOnlyDictionary<string, HarmonicFixture> fixtures = BindAcceptedFixtureSamples(
+            LoadHarmonicFixtures(root), fd51Source, accepted);
         List<string[]> rows = [];
-        AddHarmonicFixtureProvenance(rows, LoadHarmonicFixtures(Path.GetFullPath(repositoryRoot)));
+        AddHarmonicFixtureProvenance(rows, fixtures);
         return SerializeHarmonicArtifact(HarmonicArtifactNames[9], HarmonicArtifactHeaders[9], rows).Raw;
     }
 
