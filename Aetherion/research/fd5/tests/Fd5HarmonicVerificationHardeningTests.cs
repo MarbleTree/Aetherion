@@ -247,6 +247,14 @@ public sealed class Fd5HarmonicVerificationHardeningTests
         Assert.All(rows, row => Assert.Equal(fields.Length + 1, row.Count));
         Fd5HarmonicFixtureVerifier.VerifyFixtureProvenanceRowsForTesting(root, rows);
 
+        Dictionary<string, string> a04c = rows.Single(row => row["fixture_id"] == "A04c");
+        Assert.Equal("FD4/A04c in frozen accepted expectations V1", a04c["formula_reference"]);
+        Assert.Equal("421604c6c1c56ea110edda208d8d66b46bbb744d3f514643c149464c09f81ce8",
+            a04c["source_manifest_sha256"]);
+        Dictionary<string, string> c07 = rows.Single(row => row["fixture_id"] == "C07");
+        Assert.Equal("40", c07["observation_count"]);
+        Assert.Equal("SUP/C07/N40/ORIGIN0", c07["support_id"]);
+
         foreach (string field in fields)
         {
             List<Dictionary<string, string>> changed = rows

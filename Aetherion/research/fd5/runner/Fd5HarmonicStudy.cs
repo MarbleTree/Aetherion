@@ -126,6 +126,7 @@ public static partial class Fd5SelectionStudy
         IReadOnlyDictionary<string, List<Dictionary<string, string>>> SelectedComponents,
         IReadOnlyDictionary<string, string> SelectionIds,
         IReadOnlyDictionary<string, string> SourceReferenceIds,
+        IReadOnlyDictionary<string, double[]> AcceptedFixtureSamples,
         IReadOnlyDictionary<string, double[]> A10Representations,
         IReadOnlyDictionary<string, (string ReferenceId, int RowStart, int RowCount)> SourceRows,
         string Fd52ManifestSha256,
@@ -800,6 +801,67 @@ public static partial class Fd5SelectionStudy
             throw new InvalidDataException("Accepted FD5.1 A10 P/R source rows are incomplete or inconsistent.");
         }
 
+        const string a04cConfigurationId = "AC/G0/A04c/CS0";
+        Dictionary<string, string> a04cConfiguration = ReadGzipTable(Path.Combine(fd51Package, "study_configurations.csv.gz"))
+            .Single(row => row["configuration_id"] == a04cConfigurationId);
+        Dictionary<string, string> a04cProvenance = fd51Source.Provenance["A04c"];
+        int a04cCount = int.Parse(a04cConfiguration["observation_count"], CultureInfo.InvariantCulture);
+        string a04cSupportId = $"SUP/A04c/N{a04cCount}/ORIGIN0";
+        if (a04cConfiguration["fixture_id"] != "A04c"
+            || a04cConfiguration["fixture_type"] != a04cProvenance["fixture_type"]
+            || a04cConfiguration["source_protocol_path"] != a04cProvenance["source_protocol_path"]
+            || a04cConfiguration["source_protocol_git_blob"] != a04cProvenance["source_protocol_git_blob"]
+            || a04cConfiguration["source_commit"] != a04cProvenance["source_commit"]
+            || a04cConfiguration["support_id"] != a04cSupportId
+            || a04cConfiguration["coordinate_origin"] != "0"
+            || a04cConfiguration["coordinate_unit"] != "observation"
+            || a04cConfiguration["signal_unit"] != HarmonicSignalUnit
+            || a04cConfiguration["transform_id"] != "Identity"
+            || a04cConfiguration["removed_component_id"] != "D0"
+            || a04cConfiguration["window_id"] != "rectangular"
+            || a04cConfiguration["selector_id"] != "CS0"
+            || int.Parse(a04cProvenance["observation_count"], CultureInfo.InvariantCulture) != a04cCount
+            || a04cProvenance["support_id"] != a04cSupportId)
+        {
+            throw new InvalidDataException("Accepted FD5.1 A04c configuration and provenance identities do not reconcile.");
+        }
+
+        List<Dictionary<string, string>> a04cSampleRows = fd51Representations
+            .Where(row => row["configuration_id"] == a04cConfigurationId && row["representation_id"] == "P")
+            .OrderBy(row => int.Parse(row["sample_index"], CultureInfo.InvariantCulture))
+            .ToList();
+        if (a04cSampleRows.Count != a04cCount)
+        {
+            throw new InvalidDataException("Accepted FD5.1 A04c source samples are incomplete.");
+        }
+
+        double[] a04cSamples = new double[a04cCount];
+        for (int sample = 0; sample < a04cCount; sample++)
+        {
+            Dictionary<string, string> row = a04cSampleRows[sample];
+            if (row["fixture_id"] != "A04c" || row["support_id"] != a04cSupportId
+                || int.Parse(row["sample_index"], CultureInfo.InvariantCulture) != sample
+                || int.Parse(row["coordinate"], CultureInfo.InvariantCulture) != sample
+                || row["value_unit"] != HarmonicSignalUnit
+                || row["availability_status"] != "available")
+            {
+                throw new InvalidDataException($"Accepted FD5.1 A04c source sample identity is invalid at sample {sample}.");
+            }
+
+            a04cSamples[sample] = ParseFinite(row["value"]);
+        }
+
+        Dictionary<string, double[]> acceptedFixtureSamples = fd51Source.Fixtures
+            .Where(fixture => fixture.Id != "A04a")
+            .ToDictionary(fixture => fixture.Id, fixture => fixture.Samples.ToArray(), StringComparer.Ordinal);
+        acceptedFixtureSamples.Add("A04c", a04cSamples);
+        acceptedFixtureSamples.Add("A10", a10Representations["P"].ToArray());
+        string[] acceptedFixtureIds = ["C03", "C07", "C08", "C09", "A01", "A04c", "A09", "A10"];
+        if (!acceptedFixtureSamples.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(acceptedFixtureIds))
+        {
+            throw new InvalidDataException("Accepted FD5.1 fixture sample inventory differs from the eight FD5.3 historical sources.");
+        }
+
         Dictionary<string, Complex[]> spectra = fd51Source.Fixtures.ToDictionary(fixture => fixture.Id, fixture => fixture.Spectrum, StringComparer.Ordinal);
         spectra.Add("A10", ReadAcceptedFullSpectrum(fd51Coefficients, "AC/G0/A10/CS0", "A10", 64));
         string a10SourceReferenceId = "SREF/X/AC/G0/A10/CS0";
@@ -896,7 +958,7 @@ public static partial class Fd5SelectionStudy
             selectedComponents.Add(configurationId, components);
         }
 
-        return new(spectra, selectedComponents, selectionIds, referenceIds, a10Representations, sourceRows,
+        return new(spectra, selectedComponents, selectionIds, referenceIds, acceptedFixtureSamples, a10Representations, sourceRows,
             HarmonicFd52ManifestSha256, manifestBytes.LongLength, artifacts);
     }
 
@@ -1070,36 +1132,37 @@ public static partial class Fd5SelectionStudy
         HarmonicAcceptedData accepted)
     {
         Dictionary<string, HarmonicFixture> bound = new(fixtures, StringComparer.Ordinal);
-        foreach (FixtureSource acceptedFixture in fd51Source.Fixtures)
+        foreach ((string fixtureId, double[] acceptedSamples) in accepted.AcceptedFixtureSamples)
         {
-            if (!bound.TryGetValue(acceptedFixture.Id, out HarmonicFixture? fixture))
+            if (!bound.TryGetValue(fixtureId, out HarmonicFixture? fixture)
+                || !fd51Source.Provenance.TryGetValue(fixtureId, out Dictionary<string, string>? provenance))
             {
-                continue;
+                throw new InvalidDataException($"Accepted FD5.1 source identity is missing for fixture {fixtureId}.");
             }
 
-            if (fixture.Length != acceptedFixture.Samples.Length)
+            int sourceCount = int.Parse(provenance["observation_count"], CultureInfo.InvariantCulture);
+            if (fixture.Length != acceptedSamples.Length || fixture.Length != sourceCount
+                || fixture.FixtureType != provenance["fixture_type"]
+                || fixture.SourcePath != provenance["source_protocol_path"]
+                || fixture.SourceBlobOid != provenance["source_protocol_git_blob"]
+                || fixture.SourceCommit != provenance["source_commit"]
+                || fixture.SupportId != provenance["support_id"]
+                || fixture.CoordinateOrigin != int.Parse(provenance["coordinate_origin"], CultureInfo.InvariantCulture)
+                || provenance["coordinate_unit"] != "observation"
+                || provenance["signal_unit"] != HarmonicSignalUnit
+                || !fixture.Values.SequenceEqual(acceptedSamples))
             {
-                throw new InvalidDataException($"Accepted FD5.1 source sample count does not match the frozen {acceptedFixture.Id} support.");
+                throw new InvalidDataException($"Accepted FD5.1 {fixtureId} source samples or provenance differ from the frozen fixture definition.");
             }
 
-            bound[acceptedFixture.Id] = fixture with
+            bound[fixtureId] = fixture with
             {
-                Values = acceptedFixture.Samples.ToArray(),
+                Values = acceptedSamples.ToArray(),
+                FormulaReference = provenance["formula_reference"],
                 SourceManifestSha256 = Fd5SelectionStudy.AcceptedFd51ManifestSha256,
             };
         }
 
-        HarmonicFixture a10 = bound["A10"];
-        if (!a10.Values.SequenceEqual(accepted.A10Representations["P"]))
-        {
-            throw new InvalidDataException("Accepted FD5.1 A10 source samples do not match the frozen constant-level definition.");
-        }
-
-        bound["A10"] = a10 with
-        {
-            Values = accepted.A10Representations["P"].ToArray(),
-            SourceManifestSha256 = Fd5SelectionStudy.AcceptedFd51ManifestSha256,
-        };
         return bound;
     }
 

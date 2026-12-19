@@ -237,13 +237,10 @@ public static class Fd5HarmonicFixtureVerifier
         string sourcePath = fixtureId is "C03" or "C08" or "C09" or "C07" ? Fd1Path : Fd4Path;
         string sourceBlob = sourcePath == Fd1Path ? Fd1Blob : Fd4Blob;
         string fixtureType = sourcePath == Fd1Path ? "fd1_control" : "fd4_control";
-        string formula = "FD1/" + fixtureId;
-        if (fixtureType == "fd4_control")
-        {
-            formula = "FD4/" + fixtureId;
-        }
+        string formula = (fixtureType == "fd4_control" ? "FD4/" : "FD1/")
+            + fixtureId + " in frozen accepted expectations V1";
 
-        int count = fixtureId is "C03" or "C08" ? 16 : fixtureId == "C09" ? 32 : 64;
+        int count = fixtureId is "C03" or "C08" ? 16 : fixtureId == "C09" ? 32 : fixtureId == "C07" ? 40 : 64;
         double[] samples = Enumerable.Range(0, count).Select(index => EvaluateAnalytical(fixtureId, index)).ToArray();
         double[] warmup = Enumerable.Range(-4, 4).Select(index => EvaluateAnalyticalWarmup(fixtureId, index)).ToArray();
         return new(fixtureId, fixtureType, sourcePath, sourceBlob, $"SUP/{fixtureId}/N{count}/ORIGIN0", 0,
