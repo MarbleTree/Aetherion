@@ -1,0 +1,130 @@
+{
+  "schemaId": "aetherion.fd5.5c.spy-experiments.v1",
+  "datasetIdentifier": "SPY-Aetherion-A1.8-YahooChart-2y",
+  "expectedSourceSha256": "ac71a1924d75a63ec97ec8cabd3582b249c480699cfc8a7a31e6c7a6b567efc6",
+  "expectedObservationCount": 500,
+  "expectedFirstDate": "2024-11-25",
+  "expectedLastDate": "2026-11-23",
+  "endpointAbsoluteObservationCoordinate": 499,
+  "supportId": "SPY-Aetherion-A1.8-YahooChart-2y",
+  "absoluteObservationOrigin": 0,
+  "localSampleOrigin": 0,
+  "sourceUnit": "USD/share",
+  "signalUnit": "USD/share",
+  "commonSettings": {
+    "removedComponent": "linearTrend",
+    "spectralWindow": "rectangular",
+    "selectionMethod": "cs1",
+    "reconstructionTarget": "transformedSignal"
+  },
+  "uniqueConfigurations": [
+    {
+      "configurationId": "C1-Identity",
+      "windowCount": 64,
+      "smoothing": "identity",
+      "topK": 3,
+      "reconstructionMethod": "rm2"
+    },
+    {
+      "configurationId": "C1-MA2",
+      "windowCount": 64,
+      "smoothing": "trailingMa2",
+      "topK": 3,
+      "reconstructionMethod": "rm2"
+    },
+    {
+      "configurationId": "C1-MA3",
+      "windowCount": 64,
+      "smoothing": "trailingMa3",
+      "topK": 3,
+      "reconstructionMethod": "rm2"
+    },
+    {
+      "configurationId": "C1-MA5",
+      "windowCount": 64,
+      "smoothing": "trailingMa5",
+      "topK": 3,
+      "reconstructionMethod": "rm2"
+    },
+    {
+      "configurationId": "C2-N32",
+      "windowCount": 32,
+      "smoothing": "trailingMa2",
+      "topK": 3,
+      "reconstructionMethod": "rm2"
+    },
+    {
+      "configurationId": "C2-N128",
+      "windowCount": 128,
+      "smoothing": "trailingMa2",
+      "topK": 3,
+      "reconstructionMethod": "rm2"
+    },
+    {
+      "configurationId": "C3-RM2-K1",
+      "windowCount": 64,
+      "smoothing": "trailingMa2",
+      "topK": 1,
+      "reconstructionMethod": "rm2"
+    },
+    {
+      "configurationId": "C3-RM2-K5",
+      "windowCount": 64,
+      "smoothing": "trailingMa2",
+      "topK": 5,
+      "reconstructionMethod": "rm2"
+    },
+    {
+      "configurationId": "C3-RM3-K1",
+      "windowCount": 64,
+      "smoothing": "trailingMa2",
+      "topK": 1,
+      "reconstructionMethod": "rm3"
+    },
+    {
+      "configurationId": "C3-RM3-K3",
+      "windowCount": 64,
+      "smoothing": "trailingMa2",
+      "topK": 3,
+      "reconstructionMethod": "rm3"
+    },
+    {
+      "configurationId": "C3-RM3-K5",
+      "windowCount": 64,
+      "smoothing": "trailingMa2",
+      "topK": 5,
+      "reconstructionMethod": "rm3"
+    }
+  ],
+  "experimentReferences": {
+    "C1-SmoothingSensitivity": [
+      "C1-Identity",
+      "C1-MA2",
+      "C1-MA3",
+      "C1-MA5"
+    ],
+    "C2-ObservationWindowSensitivity": [
+      "C2-N32",
+      "C1-MA2",
+      "C2-N128"
+    ],
+    "C3-ReconstructionAndSelectionSensitivity": [
+      "C3-RM2-K1",
+      "C1-MA2",
+      "C3-RM2-K5",
+      "C3-RM3-K1",
+      "C3-RM3-K3",
+      "C3-RM3-K5"
+    ]
+  },
+  "configurationAliases": [
+    {
+      "experimentReference": "C2-N64",
+      "configurationId": "C1-MA2"
+    },
+    {
+      "experimentReference": "C3-RM2-K3",
+      "configurationId": "C1-MA2"
+    }
+  ]
+}
