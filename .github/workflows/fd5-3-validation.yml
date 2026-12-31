@@ -1,9 +1,6 @@
 name: FD5.3 Stage A recovery validation
 
 on:
-  push:
-    branches:
-      - draft/FD5.3
   workflow_dispatch:
     inputs:
       mode:
@@ -91,7 +88,7 @@ jobs:
 
   production-t5:
     name: Production T5 (${{ matrix.platform }})
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery')
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -168,7 +165,7 @@ jobs:
 
   cross-platform-diagnostics:
     name: Cross-platform diagnostics (${{ matrix.platform }})
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery')
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -229,7 +226,7 @@ jobs:
 
   fd5-t26:
     name: FD5 T2.6 (${{ matrix.platform }})
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery')
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -302,7 +299,7 @@ jobs:
 
   fd5-prerequisites:
     name: Accepted prerequisites (${{ matrix.platform }})
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery')
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'recovery'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
