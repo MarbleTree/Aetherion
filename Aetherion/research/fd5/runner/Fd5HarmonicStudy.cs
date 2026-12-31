@@ -149,7 +149,9 @@ public static partial class Fd5SelectionStudy
         string DomainId,
         Complex[] Values,
         string AvailabilityStatus,
-        string AvailabilityReason);
+        string AvailabilityReason,
+        Fd5DynamicFidelityAnalysis DynamicFidelity,
+        Fd5DynamicFidelityAnalysis? OriginalDomainDiscrepancy);
 
     private sealed record HarmonicRun(
         SourcePackage Fd51Source,
@@ -1521,7 +1523,41 @@ public static partial class Fd5SelectionStudy
 
             string domain = definition.MethodId == "RM1" ? "W" : definition.TargetId == "RT3" ? "S" : "R";
             (string status, string reason) = GetRt4Status(definition);
-            outputs.Add(new(definition, fixture, selectionId, spectrumReferenceId, domain, values, status, reason));
+            double[] originalValues = fixtureId == "A10" ? accepted.A10Representations["P"] : fd51Fixtures[fixtureId].Samples;
+            double[] targetValues = representation is not null
+                ? definition.TargetId switch
+                {
+                    "RT1" => representation.W,
+                    "RT2" => representation.R,
+                    "RT3" => representation.S,
+                    _ => throw new InvalidDataException($"Unknown FD5.3 dynamic target {definition.TargetId}."),
+                }
+                : definition.TargetId switch
+                {
+                    "RT1" or "RT2" => r,
+                    "RT3" => originalValues,
+                    _ => throw new InvalidDataException($"Unknown FD5.3 dynamic target {definition.TargetId}."),
+                };
+            string targetRepresentationId = definition.TargetId switch
+            {
+                "RT1" => "W",
+                "RT2" => "R",
+                "RT3" => "S",
+                _ => throw new InvalidDataException($"Unknown FD5.3 dynamic target {definition.TargetId}."),
+            };
+            Fd5DynamicSeries targetSeries = Fd5DynamicSeries.Create(targetRepresentationId, domain, fixture.SupportId,
+                HarmonicSignalUnit, targetValues, fixture.CoordinateOrigin);
+            Fd5DynamicSeries reconstructionSeries = Fd5DynamicSeries.Create(definition.OutputId, domain, fixture.SupportId,
+                HarmonicSignalUnit, values.Select(value => value.Real).ToArray(), fixture.CoordinateOrigin);
+            Fd5DynamicFidelityAnalysis dynamicFidelity = Fd5DynamicFidelityAnalyzer.Analyze(targetSeries, reconstructionSeries);
+            Fd5DynamicFidelityAnalysis? originalDomainDiscrepancy = status == "available"
+                ? Fd5DynamicFidelityAnalyzer.AnalyzeRt4OriginalDiscrepancy(
+                    Fd5DynamicSeries.Create("P", "P", fixture.SupportId, HarmonicSignalUnit, originalValues, fixture.CoordinateOrigin),
+                    Fd5DynamicSeries.Create(definition.OutputId, domain, fixture.SupportId, HarmonicSignalUnit,
+                        values.Select(value => value.Real).ToArray(), fixture.CoordinateOrigin))
+                : null;
+            outputs.Add(new(definition, fixture, selectionId, spectrumReferenceId, domain, values, status, reason,
+                dynamicFidelity, originalDomainDiscrepancy));
         }
 
         int[] targetCounts = [

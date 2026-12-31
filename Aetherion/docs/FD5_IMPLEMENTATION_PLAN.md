@@ -1,6 +1,6 @@
 # Aetherion FD5.0 — Implementation Plan and Approval Gates
 
-**Status: FD5.0–FD5.2 are architecturally accepted; FD5.3 is authorized with its dependency gate complete and its protocol frozen.** FD5.2 was accepted at `5217f667e1e72e699b811b86606731aca7447c6a`; FD5.4–FD5.5 remain unauthorized.
+**Status: FD5.0–FD5.2 are architecturally accepted; FD5.3 implementation is complete with verification deferred; FD5.4 is authorized for functional development.** FD5.2 was accepted at `5217f667e1e72e699b811b86606731aca7447c6a`. FD5.4 work must stop for architectural review; FD5.5 remains unauthorized.
 
 ## 1. Milestone sequence and stop gates
 
@@ -9,8 +9,8 @@
 | **FD5.0 — Architecture and protocol** | Representation domains, selection/reconstruction contracts, metrics, bounded inventory, dependencies, adversarial cases and provenance rules. | Accepted R2 design documents; the broad FD5 protocol remains a design reference. FD5.1 has its own separately frozen protocol. | Accepted at `952d8074`. |
 | **FD5.1 — Mathematical reconstruction controls** | Validate rectangular-window CS0 full-spectrum reconstruction on the exact G0 18-fixture set using RM1→RT1 and RM2→RT2 only. | Exact 18 configuration/36 method-output subset, direct DFT reference and independent verifier; normalization, conjugate/DC/Nyquist, imaginary residual, Parseval and sample-error gates; exact artifact/report association. Stop for architectural review. | Authorized only as specified by `FD5_1_FROZEN_PROTOCOL.md`. |
 | **FD5.2 — Frequency component selection** | Evaluate deterministic CS1–CS4 eligibility, ties, energy accounting, zero-energy and insufficient-component behavior on the approved controls; reuse accepted CS0. | Frozen protocol `FD5_2_FROZEN_PROTOCOL.md`; exact 35 configurations and seven accepted source references; independent selection/reconstruction verifier; review and acceptance anchors. Stop for external digest confirmation. | Architecturally accepted at `5217f667`; final acceptance anchor issued. |
-| **FD5.3 — Preprocessing and reconstruction** | Compare `P/S/D/R/W` and RT1–RT4 across approved causal transforms, level/trend removal and tapers; compare RM1/RM2/RM3 only where supported. | Frozen protocol `FD5_3_FROZEN_PROTOCOL.md`; exact 67 new configurations, 51 fresh spectra, 67 selector results, 153 outputs, 41 T2.6 fit attempts; package/assembly identity pins and independent verifier. Stop for architectural review. | Authorized; protocol frozen in `013a1c233692860064ea3e83752c091880833e15`; scientific implementation/execution pending. |
-| **FD5.4 — Dynamic fidelity and endpoints** | After separate authorization, execute approved first/second-difference, turning-point, endpoint, window-length and endpoint-shift comparisons. | Frozen metric/flat/tie/turn-matching rules and support availability; independent metric verifier; no predictive interpretation. Stop for architectural review. | Not authorized. |
+| **FD5.3 — Preprocessing and reconstruction** | Compare `P/S/D/R/W` and RT1–RT4 across approved causal transforms, level/trend removal and tapers; compare RM1/RM2/RM3 only where supported. | Frozen protocol `FD5_3_FROZEN_PROTOCOL.md`; exact 67 new configurations, 51 fresh spectra, 67 selector results, 153 outputs, 41 T2.6 fit attempts; package/assembly identity pins and independent verifier. | Functional implementation complete at `2d9d38dbf707ecfd721c5da2bbbb9d15371d18e6`; formal verification, campaign, package checks and acceptance remain deferred. |
+| **FD5.4 — Dynamic fidelity and endpoints** | Implement reusable first/second differences, turning-point detection/matching, endpoint measures, G7 shifted support, and bounded overlap-aware window comparisons. | Existing frozen metric contracts; exact support/domain/status handling; focused deterministic tests; no new acceptance infrastructure or predictive interpretation. Stop for architectural review. | Implemented on `draft/FD5.4`; project build succeeds. Focused test execution is blocked by Windows Application Control after an initial run exposed and corrected four test expectations; final assertions remain unverified. |
 | **FD5.5 — Scientific synthesis and final acceptance** | After separate authorization, synthesize all accepted FD5 packages, evidence limits, disagreements and open questions; finalize acceptance candidate. | All package and historical provenance gates; exact source/report associations; complete deviations/negative outcomes; independent final review and explicit architectural acceptance. | Not authorized. |
 
 No gate is inherited merely because the previous milestone passes. FD5.0 acceptance alone is not blanket authority for later FD5 milestones; FD5.1 is separately authorized only by its frozen protocol.
@@ -50,8 +50,10 @@ The design intentionally avoids multiplying every input by every transform, prep
 
 ### FD5.4: dynamics and sensitivity
 
-- Compute first/second differences, direction status/confusion, turning-point matches, endpoint value/slope and sensitivity only on frozen support.
-- Retain flat/undefined/unmatched statuses and denominators. Window-length comparisons identify nested support; shifted endpoints retain absolute and local coordinate maps.
+- Compute first/second differences, direction status/confusion, turning-point matches, endpoint value/slope and sensitivity only on exact matched support. Do not fabricate the first difference at sample zero or second difference at samples zero and one.
+- Reuse existing reconstruction outputs and keep RT1/RT2/RT3 target-domain fidelity separate from RT4 original-domain discrepancy. Do not rerun spectra or harmonic fits for these metrics.
+- Retain flat/undefined/unmatched statuses and denominators. Window-length comparisons identify nested/overlapping support; shifted endpoints retain absolute observation and local sample coordinate maps.
+- G7 adds only A09 shifted supports 1–64 for rectangular and periodic Hann, CS0; preserve the existing RM1→RT1 / RM2→RT2 / RM1→RT1 three-output matrix.
 - No inference, significance, or transfer from synthetic controls to market data.
 
 ### FD5.5: synthesis
@@ -177,3 +179,9 @@ FD5.0 and FD5.1 are accepted and complete. FD5.2 has a separately frozen protoco
 - **Execution boundary:** No fresh campaign reproduction or TensorSpace FFT was executed. The deterministic-reproduction row is reconciled as recorded evidence only.
 - **Observation O1:** FD5.5 synthesis should use matched fixture-level comparisons and paired per-fixture outcomes, not aggregate absolute reconstruction-error rankings. No FD5.3 or FD5.5 work is authorized by this observation.
 - **Stop:** Acceptance-anchor commit `bc905011a10e5a1c35f3c4f3be14b040ec4f7a64` is pushed to `origin/draft/FD5.2`. Stop for external confirmation of the anchor digest. Do not merge into main or begin FD5.3.
+
+## 16. FD5.3 verification deferral and FD5.4 authorization
+
+- FD5.3 remains **Implementation Complete — Verification Deferred**. Its frozen protocol, implementation, dependency identities and provisional research results remain preserved; formal acceptance, a final campaign, acceptance-anchor creation, full package-only verification, public F1–F3 adversarial verification, and review-candidate verification are not prerequisites for FD5.4 development.
+- FD5.4 starts from Aetherion commit `efb158d0dfdbb5832093f6e15a29a77759ecb9fc` on `draft/FD5.4`. It implements only the previously specified difference, turning-point, endpoint, G7, and bounded support-sensitivity analyses. TensorSpace, frozen protocols, accepted evidence, and FD5.3 package schemas remain unchanged.
+- Local checks are limited to the FD5 test project build and focused deterministic controls. The project build succeeds; after four initial test assertion expectations were corrected, Windows Application Control blocked loading the test assembly for the focused rerun. Do not replace this local blocker with hosted validation or a full scientific campaign. Stop for architectural review; do not begin FD5.5 or merge to main.
