@@ -42,6 +42,11 @@ public static class AetherionCliHost
             return await A1ResearchCliHost.RunAsync(args[1..], output, cancellationToken).ConfigureAwait(false);
         }
 
+        if (args.Length > 0 && string.Equals(args[0], "scientific", StringComparison.OrdinalIgnoreCase))
+        {
+            return await ScientificAnalysisCliHost.RunAsync(args[1..], output, cancellationToken).ConfigureAwait(false);
+        }
+
         if (args.Length > 0 && string.Equals(args[0], "research", StringComparison.OrdinalIgnoreCase))
         {
             return await RunResearchCommandAsync(args[1..], output, cancellationToken).ConfigureAwait(false);
@@ -425,6 +430,9 @@ public static class AetherionCliHost
             Usage:
               aetherion --help
               aetherion run
+              aetherion scientific --help
+              aetherion scientific demo --output-dir <directory>
+              aetherion scientific run --config <file>
               aetherion research --help
               aetherion research run --config <file>
               aetherion research inspect --execution <id> --store <directory>
@@ -433,6 +441,7 @@ public static class AetherionCliHost
 
             Commands:
               run             Execute the baseline deterministic research scaffold.
+              scientific     Analyze finite observations and render compatible scientific visualizations.
               research run    Run an offline fixture-based research execution.
 
             Notes:

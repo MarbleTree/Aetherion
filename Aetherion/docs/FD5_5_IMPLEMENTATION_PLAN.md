@@ -1,12 +1,12 @@
 # FD5.5 — Practical Scientific Integration and Visualization
 
-**Status:** FD5.5-A implementation is authorized on `draft/FD5.5`; stop for architectural review after focused local validation. FD5.5-B and FD5.5-C are not authorized. Scientific acceptance remains deferred.
+**Status:** FD5.5-A implementation closure is approved at `b8787e045acaddf0b2fd5a18a54bfa545ad1ee6c`. FD5.5-B implementation is delivered on `draft/FD5.5` and stops for architectural review. FD5.5-C and formal scientific acceptance remain deferred.
 
 ## Milestones and boundaries
 
-- **FD5.5-A — Integrated Scientific Analysis Engine:** reusable, configurable analysis for finite observation series and synthetic signals; structured results and explicitly bounded comparisons. This document records the A implementation.
-- **FD5.5-B — Scientific Visualization:** future visualization and export work; not part of this implementation.
-- **FD5.5-C — Practical Market Data Exploration:** future practical market-data exploration; not part of this implementation.
+- **FD5.5-A — Integrated Scientific Analysis Engine:** reusable, configurable analysis for finite observation series and synthetic signals; structured results and explicitly bounded comparisons. Implementation closure is approved at the revision above.
+- **FD5.5-B — Scientific Visualization:** reusable ScottPlot rendering, machine-readable summaries, bounded comparison reporting, and `scientific` CLI commands. This implementation stops for architectural review.
+- **FD5.5-C — Practical Market Data Exploration:** deferred; not authorized by FD5.5-B.
 
 The original FD5 scientific acceptance milestone is retained as deferred stabilization work. Historical scientific protocols, acceptance requirements, evidence, and interpretation rules are not deleted or reinterpreted. FD5.5-A does not require accepted FD5.3 packages, run historical campaigns, or establish scientific acceptance.
 
@@ -15,7 +15,8 @@ The original FD5 scientific acceptance milestone is retained as deferred stabili
 - **TensorSpace** remains the general-purpose numerical library. No TensorSpace project, source, API, or tests were changed.
 - **`Aetherion.Analysis`** hosts the application-independent configuration, analysis engine, results, shared FD5 selector and dynamic-fidelity implementations. It depends on the existing `TensorSpace.SignalProcessing` package and `Aetherion.Domain`; it does not depend on research runners, tests, CLI, visualization, or a desktop UI.
 - **FD5 research runner** now references `Aetherion.Analysis`. Its selection facade delegates to the shared selector; the G7 inventory/execution remains research-only. The runner's scientific entry points retain their behavior. The dependency direction is runner → Analysis → TensorSpace, never production → research runner.
-- **CLI and future desktop application** remain consumers of the Analysis API. No CLI command, visualization, desktop surface, service, database, web API, plugin framework, or evidence-package workflow was added. The runnable programmatic example below exercises the same public API intended for those consumers.
+- **`Aetherion.Visualization`** consumes `Aetherion.Analysis` directly and owns the ScottPlot renderer and report writer. Its pre-existing `Aetherion.Application` dependency remains for the existing forecast/replay chart; scientific visualization does not call that application path. No new plotting dependency or numerical implementation was added.
+- **Aetherion CLI** consumes Analysis and Visualization, owns JSON input/configuration, invocation, output directories, and the deterministic `scientific demo` entry point. The renderer is independent of CLI parsing and can be reused by a future desktop application. No desktop UI, service, database, web API, plugin framework, or formal evidence-package workflow was added.
 
 Existing implementations reused: TensorSpace `SpectralEstimator`, periodic window generation and `HarmonicRegressor`; the FD5 component-selection contracts, validation and inverse reconstruction; and the FD5 dynamic metrics implementation. The inverse remains the existing direct inverse DFT because TensorSpace has no public inverse API; its quadratic cost is a known limit, not a substitute FFT or a TensorSpace change.
 
@@ -67,14 +68,61 @@ This is a deterministic synthetic example only. Identity and MA-2 use the same d
 - RM3 passes the selected interior frequencies, including an empty collection, directly to TensorSpace `HarmonicRegressor`. The fitter's intercept remains a model parameter independent of selected DC; no periodic component is synthesized. The existing reject-ill-conditioning policy and Nyquist rejection remain in force; removed `D` is restored only for the transformed-signal target.
 - Focused `ScientificAnalysisEngineTests` include controls for empty RM1, RM2/RT2, RM2/RT3; intercept-only RM3 with no selected DC; selection accounting; unsupported Nyquist; and failed spectral computation.
 
+## FD5.5-B visualization and reporting
+
+- `ScientificAnalysisPngRenderer` generates signal/domain panels, a one-sided selected/unselected spectrum, bounded per-component and full-reconstruction charts, first/second-difference and turning-point charts, endpoint details, and compatible-domain comparison overlays. It plots the engine's returned arrays/metrics and selector contributions; it does not detect turning points or recompute scientific analyses. Absolute observation coordinates drive alignment; optional dates are labels only.
+- `ScientificAnalysisReportWriter` emits `analysis-summary.json` and, for multiple configurations, `comparison-summary.md`. Metrics retain value, unit, denominator, status, and reason; frequency groups retain normalized one-sided amplitudes and selection/energy metadata. Different smoothing targets and original-domain discrepancy are described separately. No ranking or automatic parameter search is performed.
+- `scientific run --config <file>` accepts finite observations, units, absolute/local origins, an explicit window, optional ISO-date labels, and one or more typed analysis configurations. `--output-dir`, `--charts`, `--endpoint-length`, and `--max-components` are supported. Output files are not overwritten.
+- The deterministic demo command is:
+
+  ```powershell
+  dotnet run --project .\Aetherion\src\Aetherion.Cli\Aetherion.Cli.csproj -- scientific demo --output-dir .\artifacts\fd5.5b-demo
+  ```
+
+  It declares 64 common analysis observations after three actual warm-up observations; the signal includes a linear trend, two periodic terms, and a higher-frequency disturbance. It compares Identity/RM2, MA-2/RM2, and MA-2/RM3 using CS1 Top-K=2 and transformed-signal targets. The synthetic input is not market-performance evidence.
+
+  A configured run is invoked as:
+
+  ```powershell
+  dotnet run --project .\Aetherion\src\Aetherion.Cli\Aetherion.Cli.csproj -- scientific run --config .\scientific-analysis.json
+  ```
+
+  Minimal JSON shape (repeat the `configurations` entry for explicitly bounded comparisons):
+
+  ```json
+  {
+	"schemaId": "aetherion.scientific-analysis-config.v1",
+	"schemaVersion": 1,
+	"outputDirectory": "scientific-output",
+	"input": {
+	  "supportId": "example-series",
+	  "observations": [10, 11, 12, 11, 10, 9, 10, 11, 12],
+	  "absoluteObservationOrigin": 300,
+	  "localSampleOrigin": 40,
+	  "sourceUnit": "USD/share",
+	  "signalUnit": "USD/share",
+	  "observationDates": ["2025-01-02", "2025-01-03", "2025-01-06", "2025-01-07", "2025-01-08", "2025-01-09", "2025-01-10", "2025-01-13", "2025-01-14"]
+	},
+	"configurations": [{
+	  "configurationId": "identity-rm2",
+	  "observationWindow": { "startIndex": 1, "count": 8 },
+	  "smoothing": "identity",
+	  "removedComponent": "none",
+	  "spectralWindow": "rectangular",
+	  "selection": { "method": "cs1", "topK": 2 },
+	  "reconstructionMethod": "rm2",
+	  "reconstructionTarget": "untaperedResidual"
+	}]
+  }
+  ```
+
+  Select chart subsets with `--charts signal,frequency,waves,dynamics,endpoint,comparison`; names are comma-separated and all chart types are enabled by default. Endpoint length defaults to 10 and only affects display. The output root contains collision-free configuration subdirectories, `configuration-comparison.png` when requested, `analysis-summary.json`, and `comparison-summary.md` for multiple configurations.
+
 ## Focused validation and known limitations
 
-- `Aetherion.Analysis` project build succeeded.
-- The Analysis and UnitTests projects build successfully. Focused test discovery was blocked when Windows Application Control denied loading the UnitTests assembly; 0 tests executed in the latest attempt, so no R1 test pass count is claimed.
-- Existing focused FD5 selector and dynamic-fidelity tests: 33/33 passed after extraction to the shared component.
-- No full regression suite, full FD5 campaign, hosted validation, scientific acceptance, or historical evidence verification was run.
-- RM1/RM2 inverse reconstruction uses the existing quadratic direct inverse and may be slow for large windows. TensorSpace does not expose a reusable inverse transform; a separate TensorSpace change is not authorized.
-- Fit diagnostics expose the existing TensorSpace public rank, condition, solver and fit metadata; singular-value arrays are not part of that public `Fit` result. No private TensorSpace implementation was accessed.
-- Deferred observations: direct inverse DFT performance for large windows; additional TensorSpace solver diagnostic exposure; harmonic-fit cache reuse optimization; stronger scientific configuration compatibility; and common metric status vocabulary reconciliation.
-- The inherited FD5.3 formal verification/campaign, deterministic reproduction, package-level F1–F3 adversarial checks, review-candidate verification, and documented window-identifier mismatch remain deferred. The approved historical CP2.4 scope-artifact limitation is unchanged.
-- Visualization, PNG generation, interactive UI, real-market experiments, forecasting, and the original scientific acceptance milestone remain deferred. No subsequent milestone is authorized by this implementation.
+- Visualization, CLI, and IntegrationTests project builds succeeded. The new focused `ScientificVisualizationIntegrationTests` passed 3/3, covering valid empty inverse and intercept-only output, explicit incompatible/failed states, absolute support coordinates, CLI config mapping, JSON/Markdown comparison output, and PNG signatures. PNG files are created in temporary test directories and are not demonstration artifacts.
+- A direct local `dotnet run ... scientific demo` attempt was blocked by Windows Application Control while loading `Aetherion.Application.dll` (`0x800711C7`). No synthetic demo output was generated or visually inspected. This is separate from the successful targeted integration tests; no hosted validation was substituted.
+- FD5.5-A-R1 Analysis and UnitTests builds succeeded, but R1 test assembly loading was blocked by Windows Application Control; zero R1 tests executed in that attempt, so no R1 pass count is claimed. The previously reported focused selector/dynamic tests remain 33/33.
+- The existing quadratic direct inverse DFT may be slow for large windows. Existing public TensorSpace solver diagnostics are used; no TensorSpace or historical research change was made. Deferred technical observations remain: inverse DFT performance, additional solver diagnostic exposure, harmonic-fit cache reuse, stronger scientific compatibility, and metric status vocabulary reconciliation.
+- FD5.3 formal verification/campaign, deterministic reproduction, package-level F1–F3 adversarial checks, review-candidate verification, and the documented window-identifier mismatch remain deferred; the approved historical CP2.4 scope-artifact limitation is unchanged. FD5.5-B adds no acceptance manifest or scientific evidence package.
+- No full regression suite, hosted workflow, scientific campaign, formal scientific acceptance, forecasting, historical market experiment, desktop UI, or FD5.5-C implementation was performed. Stop for architectural review; do not merge to main.

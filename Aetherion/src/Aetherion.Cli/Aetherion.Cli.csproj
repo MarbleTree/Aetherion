@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Aetherion.Application\Aetherion.Application.csproj" />
+    <ProjectReference Include="..\Aetherion.Analysis\Aetherion.Analysis.csproj" />
     <ProjectReference Include="..\Aetherion.MarketData\Aetherion.MarketData.csproj" />
     <ProjectReference Include="..\Aetherion.Visualization\Aetherion.Visualization.csproj" />
   </ItemGroup>

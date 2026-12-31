@@ -1,6 +1,6 @@
 # Aetherion FD5.0 — Implementation Plan and Approval Gates
 
-**Status: FD5.0–FD5.2 are architecturally accepted; FD5.3 implementation is complete with verification deferred; FD5.4 implementation is closed; FD5.5-A is authorized for implementation.** FD5.2 was accepted at `5217f667e1e72e699b811b86606731aca7447c6a`. Formal scientific acceptance remains deferred. FD5.5-A must stop for architectural review; FD5.5-B/C are not authorized.
+**Status: FD5.0–FD5.2 are architecturally accepted; FD5.3 implementation is complete with verification deferred; FD5.4 implementation is closed; FD5.5-A implementation closure is approved at `b8787e045acaddf0b2fd5a18a54bfa545ad1ee6c`; FD5.5-B implementation is delivered on `draft/FD5.5` and stops for architectural review.** FD5.2 was accepted at `5217f667e1e72e699b811b86606731aca7447c6a`. Formal scientific acceptance and FD5.5-C remain deferred.
 
 ## 1. Milestone sequence and stop gates
 
@@ -18,9 +18,9 @@ No gate is inherited merely because the previous milestone passes. FD5.0 accepta
 ### Revised FD5.5 implementation milestones
 
 - **FD5.5 — Practical Scientific Integration and Visualization.** This revised implementation direction is distinct from, and does not replace, the deferred original scientific acceptance milestone above.
-- **FD5.5-A — Integrated Scientific Analysis Engine:** authorized implementation on `draft/FD5.5`; reusable application-independent analysis, configuration/result contracts, bounded comparison, and focused local tests. Stop for architectural review after validation.
-- **FD5.5-B — Scientific Visualization:** deferred; not authorized by FD5.5-A.
-- **FD5.5-C — Practical Market Data Exploration:** deferred; not authorized by FD5.5-A.
+- **FD5.5-A — Integrated Scientific Analysis Engine:** implementation closure approved at `b8787e045acaddf0b2fd5a18a54bfa545ad1ee6c`; F1–F2 semantics and the R1 local test-execution blocker are recorded in `FD5_5_IMPLEMENTATION_PLAN.md`.
+- **FD5.5-B — Scientific Visualization:** implemented on `draft/FD5.5` using the existing ScottPlot layer, the structured Analysis results, and the `scientific` CLI; focused tests and direct CLI runtime limitation are recorded in `FD5_5_IMPLEMENTATION_PLAN.md`. Stop for architectural review.
+- **FD5.5-C — Practical Market Data Exploration:** deferred; not authorized by FD5.5-B.
 
 ## 2. Bounded execution inventory and scope controls
 
@@ -192,3 +192,9 @@ FD5.0 and FD5.1 are accepted and complete. FD5.2 has a separately frozen protoco
 - FD5.3 remains **Implementation Complete — Verification Deferred**. Its frozen protocol, implementation, dependency identities and provisional research results remain preserved; formal acceptance, a final campaign, acceptance-anchor creation, full package-only verification, public F1–F3 adversarial verification, and review-candidate verification are not prerequisites for FD5.4 development.
 - FD5.4 starts from Aetherion commit `efb158d0dfdbb5832093f6e15a29a77759ecb9fc` on `draft/FD5.4`. It implements only the previously specified difference, turning-point, endpoint, G7, and bounded support-sensitivity analyses. TensorSpace, frozen protocols, accepted evidence, and FD5.3 package schemas remain unchanged.
 - Local checks are limited to the FD5 test project build and focused deterministic controls. The project build succeeds; after four initial test assertion expectations were corrected, Windows Application Control blocked loading the test assembly for the focused rerun. Do not replace this local blocker with hosted validation or a full scientific campaign. Stop for architectural review; do not begin FD5.5 or merge to main.
+
+## 17. FD5.5 implementation closure and visualization
+
+- FD5.4 implementation closure is recorded at `d54d9994fa293285837eda15fd010603d272fad6`, with its reported 19/19 focused dynamic tests; formal acceptance remains deferred. FD5.5-A-R1 closure is approved at `b8787e045acaddf0b2fd5a18a54bfa545ad1ee6c`. Valid empty inverse selections remain zero reconstructions, RM3 permits TensorSpace intercept-only fitting, and the R1 local test attempt was blocked by Windows Application Control after successful reported builds (zero tests executed in that attempt).
+- FD5.5-B keeps analysis in `Aetherion.Analysis`, plotting/reporting in `Aetherion.Visualization`, and input/configuration/output in the CLI. It reuses ScottPlot and existing analysis outputs; it adds no numerical algorithm, plotting dependency, formal evidence package, or market-data experiment. The direct demo launch was blocked by Windows Application Control; focused integration tests and project builds are recorded in the companion implementation plan.
+- FD5.3 verification, formal scientific acceptance, and the original acceptance milestone remain deferred. FD5.5-C, main merge, hosted validation, full campaign, and full regression execution are not authorized.
