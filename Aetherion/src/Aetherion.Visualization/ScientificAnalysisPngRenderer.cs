@@ -99,15 +99,21 @@ public sealed class ScientificAnalysisPngRenderer
         ScientificAnalysisResult[] available = comparison.Analyses
             .Where(item => item.Reconstruction.AvailabilityStatus == "available")
             .ToArray();
-        IGrouping<(string SupportId, string DomainId, string Unit), ScientificAnalysisResult>? compatibleGroup = available
+        IGrouping<(string SupportId, string DomainId, string Unit), ScientificAnalysisResult>[] compatibleGroups = available
             .GroupBy(item => (item.SupportId, item.Reconstruction.DomainId, item.Reconstruction.Unit))
-            .FirstOrDefault(group => group.Count() >= 2
+            .Where(group => group.Count() >= 2
                 && group.All(item => SameCoordinates(item.Original.AbsoluteObservationCoordinates,
-                    group.First().Original.AbsoluteObservationCoordinates)));
+                    group.First().Original.AbsoluteObservationCoordinates)))
+            .ToArray();
+        IGrouping<(string SupportId, string DomainId, string Unit), ScientificAnalysisResult>? compatibleGroup = compatibleGroups.FirstOrDefault();
         ScientificAnalysisResult[] compatible = compatibleGroup?.ToArray() ?? [];
+        IReadOnlyList<ScientificConfigurationChartCoverage> coverage = BuildComparisonCoverage(
+            comparison.Analyses, compatible, compatibleGroups);
+        string displayedIds = string.Join(", ", coverage.Where(item => item.Displayed).Select(item => item.ConfigurationId));
+        string omittedIds = string.Join(", ", coverage.Where(item => !item.Displayed).Select(item => item.ConfigurationId));
+        int omittedConfigurations = coverage.Count - compatible.Length;
         string status = "unavailable_incompatible_domain";
-        string? reason = "No two available reconstructions share a support, domain, and unit.";
-        int displayed = 0;
+        string? reason = "No two available reconstructions share a support, domain, unit, and absolute observation coordinates.";
         if (compatible.Length >= 2)
         {
             ScientificAnalysisResult first = compatible[0];
@@ -139,17 +145,16 @@ public sealed class ScientificAnalysisPngRenderer
                         _ => LinePattern.DenselyDashed,
                     },
                     options, includeLegend: true);
-                displayed++;
             }
 
             SetAbsoluteObservationAxis(plot, coordinates, options);
             plot.YLabel($"Value ({first.Reconstruction.Unit}) — domain {first.Reconstruction.DomainId}");
-            plot.Title($"Compatible reconstruction overlay | support {first.SupportId}\nTargets are configuration-specific; transformed-domain errors are not original-signal accuracy.");
+            plot.Title($"Compatible reconstruction overlay | support {first.SupportId}\nDisplayed ({compatible.Length}): {displayedIds} | Omitted ({omittedConfigurations}): {(omittedIds.Length == 0 ? "none" : omittedIds)}. See comparison report for omission reasons.\nTargets are configuration-specific; transformed-domain errors are not original-signal accuracy.");
         }
 
         if (status != "available")
         {
-            plot.Title($"Configuration comparison unavailable: {reason}\n{string.Join(", ", comparison.Analyses.Select(item => item.ConfigurationId))}");
+            plot.Title($"Configuration comparison unavailable: {reason}\nDisplayed (0): none | Omitted ({omittedConfigurations}): {(omittedIds.Length == 0 ? "none" : omittedIds)}. See comparison report for omission reasons.");
             plot.XLabel("Absolute observation coordinate");
             plot.YLabel("Value (no compatible reconstruction domain)");
             ScientificAnalysisResult? first = comparison.Analyses.FirstOrDefault();
@@ -165,7 +170,10 @@ public sealed class ScientificAnalysisPngRenderer
         ScientificAnalysisResult? reference = compatible.FirstOrDefault() ?? comparison.Analyses.FirstOrDefault();
         return CreateArtifact("configuration-comparison", fullPath, null, reference,
             status == "available" ? reference?.Reconstruction.DomainId : null,
-            status == "available" ? reference?.Reconstruction.Unit : null, displayed, 0, status, reason);
+            status == "available" ? reference?.Reconstruction.Unit : null, 0, 0, status, reason) with
+        {
+            ConfigurationCoverage = coverage,
+        };
     }
 
     private static void RenderSignalRepresentations(
@@ -340,13 +348,30 @@ public sealed class ScientificAnalysisPngRenderer
             ? "Fitted harmonic contributions; these are mathematical components, not established physical forces."
             : "Inverse-DFT component contributions; these are mathematical components, not established physical forces.")
             + $" {BuildProcessingSubtitle(configuration, analysis)}";
+        ScientificComponentContribution[] dcContributions = reconstruction.ComponentContributions
+            .Where(contribution => contribution.FrequencyCyclesPerObservation == 0)
+            .ToArray();
         ScientificComponentContribution[] periodic = reconstruction.ComponentContributions
-            .Where(contribution => contribution.FrequencyCyclesPerObservation.HasValue)
+            .Where(contribution => contribution.FrequencyCyclesPerObservation is > 0)
             .OrderBy(contribution => contribution.PositiveBinIndex)
             .ToArray();
         ScientificComponentContribution[] visible = periodic.Take(options.MaximumVisibleComponents).ToArray();
         int omitted = Math.Max(0, periodic.Length - visible.Length);
         int visibleCount = 0;
+        foreach (ScientificComponentContribution contribution in dcContributions)
+        {
+            Plot dcPlot = CreatePlot(options, $"Zero-frequency DC contribution | {contribution.ContributionId}",
+                "Frequency: 0 cycles per observation; period: undefined. This spectral contribution is distinct from an RM3 fitted intercept.");
+            AddSeries(dcPlot, target.AbsoluteObservationCoordinates, contribution.Values,
+                contribution.ContributionId, ComponentColors[0], LinePattern.Solid, options);
+            SetAbsoluteObservationAxis(dcPlot, target.AbsoluteObservationCoordinates, options);
+            dcPlot.YLabel($"DC contribution ({contribution.Unit})");
+            artifacts.Add(SaveAnalysisPlot(dcPlot,
+                Path.Combine(directory, $"wave-dc-{SafeFileSegment(contribution.ContributionId)}.png"),
+                "dc-contribution", analysis, reconstruction.DomainId, contribution.Unit, 1, 0,
+                reconstruction.AvailabilityStatus, reconstruction.AvailabilityReason, options));
+        }
+
         foreach (ScientificComponentContribution contribution in visible)
         {
             Plot componentPlot = CreatePlot(options, $"{explanation} | {contribution.ContributionId}",
@@ -369,7 +394,10 @@ public sealed class ScientificAnalysisPngRenderer
                 || contribution.ContributionId.Contains("fit_intercept", StringComparison.OrdinalIgnoreCase)
                 ? ComponentColors[1]
                 : RemovedColor;
-            Plot contributionPlot = CreatePlot(options, $"Separate reconstruction contribution | {contribution.ContributionId}", explanation);
+            bool isFittedIntercept = contribution.ContributionId.Contains("intercept", StringComparison.OrdinalIgnoreCase);
+            Plot contributionPlot = CreatePlot(options,
+                isFittedIntercept ? "RM3 fitted intercept (not a selected DC spectrum component)" : $"Separate reconstruction contribution | {contribution.ContributionId}",
+                explanation);
             AddSeries(contributionPlot, target.AbsoluteObservationCoordinates, contribution.Values,
                 contribution.ContributionId, color, LinePattern.Solid, options);
             SetAbsoluteObservationAxis(contributionPlot, target.AbsoluteObservationCoordinates, options);
@@ -423,7 +451,9 @@ public sealed class ScientificAnalysisPngRenderer
             reconstruction.AvailabilityStatus == "available" ? 2 : 1, omitted,
             reconstruction.AvailabilityStatus, reconstruction.AvailabilityReason, options));
 
-        if (visible.Length == 0 && reconstruction.AvailabilityStatus == "available")
+        if (periodic.Length == 0 && dcContributions.Length == 0
+            && reconstruction.ComponentContributions.Count == 0
+            && reconstruction.AvailabilityStatus == "available")
         {
             Plot empty = CreatePlot(options, "No individual frequency components selected",
                 $"Valid {reconstruction.Method} reconstruction is shown in wave-combined-reconstruction.png; no periodic waves were fabricated.");
@@ -889,6 +919,70 @@ public sealed class ScientificAnalysisPngRenderer
         ScientificReconstructionTarget.TransformedSignal => "S",
         _ => throw new ArgumentOutOfRangeException(nameof(target)),
     };
+
+    private static IReadOnlyList<ScientificConfigurationChartCoverage> BuildComparisonCoverage(
+        IReadOnlyList<ScientificAnalysisResult> analyses,
+        IReadOnlyList<ScientificAnalysisResult> displayed,
+        IReadOnlyList<IGrouping<(string SupportId, string DomainId, string Unit), ScientificAnalysisResult>> compatibleGroups)
+    {
+        ScientificAnalysisResult? reference = displayed.FirstOrDefault();
+        HashSet<string> displayedIds = displayed.Select(item => item.ConfigurationId).ToHashSet(StringComparer.Ordinal);
+        List<ScientificConfigurationChartCoverage> coverage = new(analyses.Count);
+        foreach (ScientificAnalysisResult analysis in analyses)
+        {
+            if (displayedIds.Contains(analysis.ConfigurationId))
+            {
+                coverage.Add(new(analysis.ConfigurationId, true, null));
+                continue;
+            }
+
+            List<string> reasons = [];
+            if (analysis.Reconstruction.AvailabilityStatus != "available")
+            {
+                reasons.Add($"reconstruction unavailable ({analysis.Reconstruction.AvailabilityStatus}): {analysis.Reconstruction.AvailabilityReason ?? "no reason provided"}");
+            }
+
+            if (reference is not null)
+            {
+                if (!string.Equals(analysis.SupportId, reference.SupportId, StringComparison.Ordinal))
+                {
+                    reasons.Add($"incompatible support ({analysis.SupportId} vs {reference.SupportId})");
+                }
+
+                if (!string.Equals(analysis.Reconstruction.DomainId, reference.Reconstruction.DomainId, StringComparison.Ordinal))
+                {
+                    reasons.Add($"incompatible reconstruction domain ({analysis.Reconstruction.DomainId} vs {reference.Reconstruction.DomainId})");
+                }
+
+                if (!string.Equals(analysis.Reconstruction.Unit, reference.Reconstruction.Unit, StringComparison.Ordinal))
+                {
+                    reasons.Add($"incompatible unit ({analysis.Reconstruction.Unit} vs {reference.Reconstruction.Unit})");
+                }
+
+                if (!SameCoordinates(analysis.Original.AbsoluteObservationCoordinates, reference.Original.AbsoluteObservationCoordinates))
+                {
+                    reasons.Add("absolute observation coordinates differ");
+                }
+            }
+
+            IGrouping<(string SupportId, string DomainId, string Unit), ScientificAnalysisResult>? otherGroup =
+                compatibleGroups.FirstOrDefault(group => !group.Any(item => displayedIds.Contains(item.ConfigurationId))
+                    && group.Any(item => item.ConfigurationId == analysis.ConfigurationId));
+            if (otherGroup is not null)
+            {
+                reasons.Add($"belongs to another compatible group (support {otherGroup.Key.SupportId}, domain {otherGroup.Key.DomainId}, unit {otherGroup.Key.Unit}); only one overlay is rendered");
+            }
+
+            if (reasons.Count == 0)
+            {
+                reasons.Add("not part of a compatible group with at least two available reconstructions sharing support, domain, unit, and coordinates");
+            }
+
+            coverage.Add(new(analysis.ConfigurationId, false, string.Join("; ", reasons)));
+        }
+
+        return coverage.AsReadOnly();
+    }
 
     private static bool SameCoordinates(IReadOnlyList<long> first, IReadOnlyList<long> second) => first.SequenceEqual(second);
 

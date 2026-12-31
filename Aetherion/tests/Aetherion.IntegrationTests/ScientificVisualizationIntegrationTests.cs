@@ -49,6 +49,7 @@ public sealed class ScientificVisualizationIntegrationTests
             Assert.Contains(inverseCharts.Charts, chart => chart.ChartType == "wave-empty-selection");
             Assert.Contains(harmonicCharts.Charts, chart => chart.ChartType == "fitted-intercept");
             Assert.DoesNotContain(harmonicCharts.Charts, chart => chart.ChartType == "wave-component");
+            Assert.DoesNotContain(harmonicCharts.Charts, chart => chart.ChartType == "dc-contribution");
             AssertPngsAreValid(inverseCharts.Charts.Concat(harmonicCharts.Charts));
         }
         finally
@@ -131,6 +132,117 @@ public sealed class ScientificVisualizationIntegrationTests
     }
 
     [Fact]
+    public async Task ComparisonChart_ReportsEveryDisplayedAndOmittedConfiguration()
+    {
+        string root = CreateTemporaryDirectory();
+        try
+        {
+            double[] observations = Enumerable.Range(0, 24)
+                .Select(index => 15 + (0.25 * index) + Math.Sin(2 * Math.PI * index / 7))
+                .ToArray();
+            ScientificAnalysisInput input = new("comparison-coverage", observations, 5_000, 30, "USD/share", "USD/share");
+            ScientificObservationWindow primaryWindow = new(1, 20);
+            ScientificObservationWindow alternateWindow = new(2, 19);
+            ScientificAnalysisConfiguration[] configurations =
+            [
+                CreateConfiguration("shown-identity", primaryWindow, ScientificSmoothing.Identity),
+                CreateConfiguration("shown-ma2", primaryWindow, ScientificSmoothing.TrailingMa2),
+                CreateConfiguration("other-support-1", alternateWindow, ScientificSmoothing.Identity),
+                CreateConfiguration("other-support-2", alternateWindow, ScientificSmoothing.TrailingMa2),
+                new("other-domain", primaryWindow, ScientificSmoothing.Identity, ScientificRemovedComponent.None,
+                    ScientificSpectralWindow.Rectangular, ScientificSelectionConfiguration.Cs1(1),
+                    ScientificReconstructionMethod.Rm1, ScientificReconstructionTarget.TaperedResidual),
+                new("unavailable", primaryWindow, ScientificSmoothing.Identity, ScientificRemovedComponent.None,
+                    ScientificSpectralWindow.Rectangular, ScientificSelectionConfiguration.Cs1(1),
+                    ScientificReconstructionMethod.Rm2, ScientificReconstructionTarget.TaperedResidual),
+                CreateConfiguration("other-unit", primaryWindow, ScientificSmoothing.Identity),
+            ];
+            ScientificComparisonResult comparison = new ScientificAnalysisEngine().Compare("coverage", input, configurations);
+            ScientificAnalysisResult[] analyses = comparison.Analyses.ToArray();
+            int otherUnitIndex = Array.FindIndex(analyses, item => item.ConfigurationId == "other-unit");
+            analyses[otherUnitIndex] = analyses[otherUnitIndex] with
+            {
+                Reconstruction = analyses[otherUnitIndex].Reconstruction with { Unit = "EUR/share" },
+            };
+            comparison = comparison with { Analyses = analyses };
+
+            ScientificAnalysisPngRenderer renderer = new();
+            ScientificChartArtifact chart = renderer.RenderComparison(
+                comparison, configurations, Path.Combine(root, "configuration-comparison.png"));
+
+            Assert.Equal("available", chart.AvailabilityStatus);
+            Assert.Equal(0, chart.DisplayedComponentCount);
+            Assert.Equal(0, chart.OmittedComponentCount);
+            Assert.Equal(2, chart.ConfigurationCoverage.Count(item => item.Displayed));
+            Assert.Equal(5, chart.ConfigurationCoverage.Count(item => !item.Displayed));
+            Assert.Contains(chart.ConfigurationCoverage, item => item.ConfigurationId == "shown-identity" && item.Displayed);
+            Assert.Contains(chart.ConfigurationCoverage, item => item.ConfigurationId == "shown-ma2" && item.Displayed);
+            Assert.Contains(chart.ConfigurationCoverage, item => item.ConfigurationId == "other-support-1"
+                && item.OmissionReason!.Contains("incompatible support", StringComparison.Ordinal)
+                && item.OmissionReason.Contains("another compatible group", StringComparison.Ordinal));
+            Assert.Contains(chart.ConfigurationCoverage, item => item.ConfigurationId == "other-domain"
+                && item.OmissionReason!.Contains("incompatible reconstruction domain", StringComparison.Ordinal));
+            Assert.Contains(chart.ConfigurationCoverage, item => item.ConfigurationId == "unavailable"
+                && item.OmissionReason!.Contains("reconstruction unavailable", StringComparison.Ordinal));
+            Assert.Contains(chart.ConfigurationCoverage, item => item.ConfigurationId == "other-unit"
+                && item.OmissionReason!.Contains("incompatible unit", StringComparison.Ordinal));
+
+            ScientificAnalysisReportFiles reports = await ScientificAnalysisReportWriter.WriteAsync(
+                analyses, configurations, comparison, [chart], root);
+            using JsonDocument summary = JsonDocument.Parse(await File.ReadAllTextAsync(reports.JsonSummaryPath));
+            Assert.Equal(configurations.Length, summary.RootElement.GetProperty("analyses").GetArrayLength());
+            JsonElement chartMetadata = summary.RootElement.GetProperty("chartArtifacts")[0];
+            Assert.Equal(2, chartMetadata.GetProperty("displayedConfigurationCount").GetInt32());
+            Assert.Equal(5, chartMetadata.GetProperty("omittedConfigurationCount").GetInt32());
+            Assert.Contains("another compatible group", await File.ReadAllTextAsync(reports.ComparisonMarkdownPath!));
+            AssertPngIsValid(chart.OutputPath);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WaveDecomposition_RendersDcSeparatelyAndLimitsOnlyPositiveFrequencyComponents()
+    {
+        string root = CreateTemporaryDirectory();
+        try
+        {
+            const int count = 32;
+            double[] observations = Enumerable.Range(0, count)
+                .Select(index => 10 + Math.Cos(2 * Math.PI * 3 * index / count) + 0.5 * Math.Sin(2 * Math.PI * 6 * index / count))
+                .ToArray();
+            ScientificAnalysisConfiguration configuration = new("all-components", new(0, count),
+                ScientificSmoothing.Identity, ScientificRemovedComponent.None, ScientificSpectralWindow.Rectangular,
+                ScientificSelectionConfiguration.Cs0(), ScientificReconstructionMethod.Rm2,
+                ScientificReconstructionTarget.UntaperedResidual);
+            ScientificAnalysisResult analysis = new ScientificAnalysisEngine().Analyze(
+                new ScientificAnalysisInput("dc-series", observations, 100, 0, "unit", "unit"), configuration);
+            int positiveFrequencyCount = analysis.Reconstruction.ComponentContributions
+                .Count(item => item.FrequencyCyclesPerObservation is > 0);
+
+            ScientificVisualizationResult charts = new ScientificAnalysisPngRenderer().RenderAnalysis(
+                analysis, configuration, Path.Combine(root, "charts"),
+                new ScientificVisualizationOptions(maximumVisibleComponents: 1), [ScientificChartKind.WaveDecomposition]);
+
+            ScientificChartArtifact dc = Assert.Single(charts.Charts, chart => chart.ChartType == "dc-contribution");
+            Assert.Equal(1, dc.DisplayedComponentCount);
+            Assert.Equal(0, dc.OmittedComponentCount);
+            ScientificChartArtifact periodic = Assert.Single(charts.Charts, chart => chart.ChartType == "wave-component");
+            Assert.Equal(1, periodic.DisplayedComponentCount);
+            Assert.Equal(positiveFrequencyCount - 1, periodic.OmittedComponentCount);
+            ScientificChartArtifact combined = Assert.Single(charts.Charts, chart => chart.ChartType == "wave-combined-reconstruction");
+            Assert.Equal(positiveFrequencyCount - 1, combined.OmittedComponentCount);
+            AssertPngsAreValid(charts.Charts);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ScientificCli_MapsConfigurationsAndWritesComparisonChartsAndReports()
     {
         string root = CreateTemporaryDirectory();
@@ -198,14 +310,27 @@ public sealed class ScientificVisualizationIntegrationTests
             Assert.Equal("TrailingMa2", analyses[1].GetProperty("configuration").GetProperty("smoothing").GetString());
             Assert.Equal("R", analyses[1].GetProperty("reconstruction").GetProperty("domainId").GetString());
             Assert.Equal("available", summary.RootElement.GetProperty("comparisons")[0].GetProperty("availabilityStatus").GetString());
+            JsonElement chartMetadata = Assert.Single(summary.RootElement.GetProperty("chartArtifacts").EnumerateArray(),
+                chart => chart.GetProperty("chartType").GetString() == "configuration-comparison");
+            Assert.Equal(2, chartMetadata.GetProperty("displayedConfigurationCount").GetInt32());
+            Assert.Equal(0, chartMetadata.GetProperty("omittedConfigurationCount").GetInt32());
             Assert.Contains("Original-domain discrepancy", await File.ReadAllTextAsync(reportPath), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Configuration comparison chart coverage", await File.ReadAllTextAsync(reportPath), StringComparison.OrdinalIgnoreCase);
             Assert.Contains("no configuration is identified as a winner", await File.ReadAllTextAsync(reportPath), StringComparison.OrdinalIgnoreCase);
         }
+
         finally
         {
             Directory.Delete(root, recursive: true);
         }
     }
+
+    private static ScientificAnalysisConfiguration CreateConfiguration(
+        string id,
+        ScientificObservationWindow window,
+        ScientificSmoothing smoothing) => new(id, window, smoothing, ScientificRemovedComponent.None,
+        ScientificSpectralWindow.Rectangular, ScientificSelectionConfiguration.Cs1(1),
+        ScientificReconstructionMethod.Rm2, ScientificReconstructionTarget.UntaperedResidual);
 
     private static string CreateTemporaryDirectory()
     {

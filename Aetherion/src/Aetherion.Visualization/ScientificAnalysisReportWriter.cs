@@ -58,6 +58,14 @@ public static class ScientificAnalysisReportWriter
                 xAxisCoordinateBasis = "absolute observation coordinates; optional source dates are labels only",
                 chart.DisplayedComponentCount,
                 chart.OmittedComponentCount,
+                displayedConfigurationCount = chart.ConfigurationCoverage.Count(item => item.Displayed),
+                omittedConfigurationCount = chart.ConfigurationCoverage.Count(item => !item.Displayed),
+                configurationCoverage = chart.ConfigurationCoverage.Select(item => new
+                {
+                    item.ConfigurationId,
+                    item.Displayed,
+                    item.OmissionReason,
+                }).ToArray(),
                 chart.AvailabilityStatus,
                 chart.AvailabilityReason,
             }).ToArray(),
@@ -403,6 +411,26 @@ public static class ScientificAnalysisReportWriter
             }
 
             text.AppendLine();
+        }
+
+        ScientificChartArtifact[] coverageCharts = charts.Where(chart => chart.ConfigurationCoverage.Count > 0).ToArray();
+        if (coverageCharts.Length > 0)
+        {
+            text.AppendLine("## Configuration comparison chart coverage");
+            text.AppendLine();
+            foreach (ScientificChartArtifact chart in coverageCharts)
+            {
+                text.AppendLine($"Displayed configurations: {chart.ConfigurationCoverage.Count(item => item.Displayed)}; omitted configurations: {chart.ConfigurationCoverage.Count(item => !item.Displayed)}.");
+                text.AppendLine();
+                text.AppendLine("| Configuration | Chart status | Omission reason |");
+                text.AppendLine("|---|---|---|");
+                foreach (ScientificConfigurationChartCoverage item in chart.ConfigurationCoverage)
+                {
+                    text.AppendLine($"| {Escape(item.ConfigurationId)} | {(item.Displayed ? "displayed" : "omitted")} | {Escape(item.OmissionReason ?? string.Empty)} |");
+                }
+
+                text.AppendLine();
+            }
         }
 
         text.AppendLine("## Pairwise compatible-domain comparisons");

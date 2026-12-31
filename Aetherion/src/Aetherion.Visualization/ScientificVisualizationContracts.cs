@@ -78,7 +78,16 @@ public sealed record ScientificChartArtifact(
     int DisplayedComponentCount,
     int OmittedComponentCount,
     string AvailabilityStatus,
-    string? AvailabilityReason);
+    string? AvailabilityReason)
+{
+    public IReadOnlyList<ScientificConfigurationChartCoverage> ConfigurationCoverage { get; init; } =
+        Array.Empty<ScientificConfigurationChartCoverage>();
+}
+
+public sealed record ScientificConfigurationChartCoverage(
+    string ConfigurationId,
+    bool Displayed,
+    string? OmissionReason);
 
 public sealed record ScientificVisualizationResult(
     IReadOnlyList<ScientificChartArtifact> Charts);
