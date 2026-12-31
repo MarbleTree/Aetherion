@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aetherion.Analysis.Scientific;
 using Aetherion.FD5.Runner;
 
 namespace Aetherion.FD5.Tests;

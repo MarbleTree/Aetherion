@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
+using Aetherion.Analysis.Scientific;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 

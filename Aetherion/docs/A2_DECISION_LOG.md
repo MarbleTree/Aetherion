@@ -1,5 +1,11 @@
 # Aetherion A2 Decision Log
 
+## FD5.4 implementation closure and revised FD5.5 direction
+
+- **FD5.4 closure:** Implementation closure is recorded at `d54d9994fa293285837eda15fd010603d272fad6` on `draft/FD5.4`. FD5.4-R1 resolved the reported F1–F3 findings; its closure note describes the corrections as flat-run midpoint coordinates, turning-point availability when the reference has no turning points, and nested-support classification, without imposing a separate one-to-one label mapping. Its focused local dynamic-metric tests were reported passing 19/19. This is implementation closure only; formal scientific acceptance and FD5.3 deferred verification remain open.
+- **Revised FD5.5:** The practical direction is FD5.5-A Integrated Scientific Analysis Engine, FD5.5-B Scientific Visualization, and FD5.5-C Practical Market Data Exploration. Only A implementation is authorized on `draft/FD5.5`; stop for architectural review after focused local validation. The original scientific acceptance scope remains deferred and its historical protocols, evidence, and requirements are preserved.
+- **FD5.5-A architecture:** The reusable orchestration and typed contracts reside in `Aetherion.Analysis`, using TensorSpace's existing public algorithms. The FD5 research runner depends on Analysis; Analysis does not depend on research runners, tests, CLI, or presentation projects. TensorSpace and historical evidence are unchanged. Implementation details and focused validation are in `FD5_5_IMPLEMENTATION_PLAN.md`.
+
 ## FD1 original candidate — preserved historical package
 
 - The original candidate revision is `0474e6631b6c70ef6068be5a07f1026921ad6330`, identity `aetherion.a2.fd1.fft-mathematical-controls.v1:8573e9f7ddc778ea0fb42ee3af40f61f66e6efcf8da5148f91a6f6a34073c29a`, and manifest SHA-256 `4e52cd4c9c38765f2b95d676d03fa2fc27428bcdfefcc62231949352b4969f78`. Its package and report copy remain unchanged.

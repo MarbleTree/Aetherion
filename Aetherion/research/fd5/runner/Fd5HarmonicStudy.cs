@@ -12,6 +12,7 @@ using TensorSpace.SignalProcessing.Harmonic;
 using TensorSpace.SignalProcessing.Spectral;
 using TensorSpace.SignalProcessing.Windows;
 using System.Text;
+using Aetherion.Analysis.Scientific;
 
 [assembly: InternalsVisibleTo("Aetherion.FD5.Tests")]
 

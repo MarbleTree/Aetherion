@@ -1,6 +1,6 @@
 # Aetherion FD5.0 — Implementation Plan and Approval Gates
 
-**Status: FD5.0–FD5.2 are architecturally accepted; FD5.3 implementation is complete with verification deferred; FD5.4 is authorized for functional development.** FD5.2 was accepted at `5217f667e1e72e699b811b86606731aca7447c6a`. FD5.4 work must stop for architectural review; FD5.5 remains unauthorized.
+**Status: FD5.0–FD5.2 are architecturally accepted; FD5.3 implementation is complete with verification deferred; FD5.4 implementation is closed; FD5.5-A is authorized for implementation.** FD5.2 was accepted at `5217f667e1e72e699b811b86606731aca7447c6a`. Formal scientific acceptance remains deferred. FD5.5-A must stop for architectural review; FD5.5-B/C are not authorized.
 
 ## 1. Milestone sequence and stop gates
 
@@ -10,10 +10,17 @@
 | **FD5.1 — Mathematical reconstruction controls** | Validate rectangular-window CS0 full-spectrum reconstruction on the exact G0 18-fixture set using RM1→RT1 and RM2→RT2 only. | Exact 18 configuration/36 method-output subset, direct DFT reference and independent verifier; normalization, conjugate/DC/Nyquist, imaginary residual, Parseval and sample-error gates; exact artifact/report association. Stop for architectural review. | Authorized only as specified by `FD5_1_FROZEN_PROTOCOL.md`. |
 | **FD5.2 — Frequency component selection** | Evaluate deterministic CS1–CS4 eligibility, ties, energy accounting, zero-energy and insufficient-component behavior on the approved controls; reuse accepted CS0. | Frozen protocol `FD5_2_FROZEN_PROTOCOL.md`; exact 35 configurations and seven accepted source references; independent selection/reconstruction verifier; review and acceptance anchors. Stop for external digest confirmation. | Architecturally accepted at `5217f667`; final acceptance anchor issued. |
 | **FD5.3 — Preprocessing and reconstruction** | Compare `P/S/D/R/W` and RT1–RT4 across approved causal transforms, level/trend removal and tapers; compare RM1/RM2/RM3 only where supported. | Frozen protocol `FD5_3_FROZEN_PROTOCOL.md`; exact 67 new configurations, 51 fresh spectra, 67 selector results, 153 outputs, 41 T2.6 fit attempts; package/assembly identity pins and independent verifier. | Functional implementation complete at `2d9d38dbf707ecfd721c5da2bbbb9d15371d18e6`; formal verification, campaign, package checks and acceptance remain deferred. |
-| **FD5.4 — Dynamic fidelity and endpoints** | Implement reusable first/second differences, turning-point detection/matching, endpoint measures, G7 shifted support, and bounded overlap-aware window comparisons. | Existing frozen metric contracts; exact support/domain/status handling; focused deterministic tests; no new acceptance infrastructure or predictive interpretation. Stop for architectural review. | Implemented on `draft/FD5.4`; project build succeeds. Focused test execution is blocked by Windows Application Control after an initial run exposed and corrected four test expectations; final assertions remain unverified. |
-| **FD5.5 — Scientific synthesis and final acceptance** | After separate authorization, synthesize all accepted FD5 packages, evidence limits, disagreements and open questions; finalize acceptance candidate. | All package and historical provenance gates; exact source/report associations; complete deviations/negative outcomes; independent final review and explicit architectural acceptance. | Not authorized. |
+| **FD5.4 — Dynamic fidelity and endpoints** | Implement reusable first/second differences, turning-point detection/matching, endpoint measures, G7 shifted support, and bounded overlap-aware window comparisons. | Existing frozen metric contracts; exact support/domain/status handling; focused deterministic tests; no new acceptance infrastructure or predictive interpretation. Stop for architectural review. | Implementation closed at `d54d9994fa293285837eda15fd010603d272fad6` on `draft/FD5.4`; F1–F3 corrections are recorded in the R1 closure note and the focused dynamic-metric tests were reported passing 19/19. Formal scientific acceptance remains deferred. |
+| **FD5.5 original scientific acceptance milestone (deferred)** | Preserve the original scope: synthesize scientific evidence, limitations, disagreements and open questions; prepare and review an acceptance candidate. | All historical package/provenance gates, exact source/report associations, deviations/negative outcomes, independent review, and explicit architectural acceptance. | Deferred stabilization work; requirements and historical contracts are not removed or reinterpreted. |
 
 No gate is inherited merely because the previous milestone passes. FD5.0 acceptance alone is not blanket authority for later FD5 milestones; FD5.1 is separately authorized only by its frozen protocol.
+
+### Revised FD5.5 implementation milestones
+
+- **FD5.5 — Practical Scientific Integration and Visualization.** This revised implementation direction is distinct from, and does not replace, the deferred original scientific acceptance milestone above.
+- **FD5.5-A — Integrated Scientific Analysis Engine:** authorized implementation on `draft/FD5.5`; reusable application-independent analysis, configuration/result contracts, bounded comparison, and focused local tests. Stop for architectural review after validation.
+- **FD5.5-B — Scientific Visualization:** deferred; not authorized by FD5.5-A.
+- **FD5.5-C — Practical Market Data Exploration:** deferred; not authorized by FD5.5-A.
 
 ## 2. Bounded execution inventory and scope controls
 

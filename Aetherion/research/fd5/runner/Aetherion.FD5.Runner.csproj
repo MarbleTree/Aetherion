@@ -5,6 +5,7 @@
     <RestoreLockedMode>true</RestoreLockedMode>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Aetherion.Analysis\Aetherion.Analysis.csproj" />
     <PackageReference Include="TensorSpace.Core" />
     <PackageReference Include="TensorSpace.SignalProcessing" />
   </ItemGroup>
