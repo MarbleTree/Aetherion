@@ -406,21 +406,24 @@ public static class Fd5DynamicFidelityAnalyzer
             return new Fd5TurningPointMatch(targetPoint, estimatePoint, displacement, Math.Abs(displacement));
         }).ToArray();
         string status = target.Count == 0
-            ? referenceStatus == "flat_no_turning_points" && estimate.Count == 0
+            ? referenceStatus == "flat_no_turning_points" && reconstructionStatus == "flat_no_turning_points"
                 ? "flat_no_turning_points"
                 : "unavailable_no_reference_turning_points"
             : "available";
         string? reason = status switch
         {
             "flat_no_turning_points" => "Both matched series are flat and contain no turning points.",
-            "unavailable_no_reference_turning_points" => "No reference turning point exists; turning-point recall is unavailable.",
+            "unavailable_no_reference_turning_points" => "No reference turning point exists; turning-point precision and recall are unavailable.",
             _ => null,
         };
-        Fd5DynamicMetricValue precision = estimate.Count == 0
-            ? Unavailable("unavailable_zero_denominator", "The reconstruction contains no turning points.", "fraction")
+        Fd5DynamicMetricValue precision = target.Count == 0
+            ? Unavailable("unavailable_no_reference_turning_points",
+                "Precision is unavailable because the reference contains no turning points; extra reconstruction turns remain counted.", "fraction")
+            : estimate.Count == 0
+                ? Unavailable("unavailable_zero_denominator", "The reconstruction contains no turning points.", "fraction")
             : Available((double)matches.Length / estimate.Count, matches.Length, estimate.Count, "fraction");
         Fd5DynamicMetricValue recall = target.Count == 0
-            ? Unavailable("unavailable_zero_denominator", "The reference contains no turning points.", "fraction")
+            ? Unavailable("unavailable_no_reference_turning_points", "Recall is unavailable because the reference contains no turning points.", "fraction")
             : Available((double)matches.Length / target.Count, matches.Length, target.Count, "fraction");
         Fd5DynamicMetricValue meanSigned = matches.Length == 0
             ? Unavailable("unavailable_insufficient_samples", "No turning points were matched.", "observation")
@@ -515,9 +518,9 @@ public static class Fd5DynamicFidelityAnalyzer
             double localCoordinate;
             if (currentIndex - previousIndex > 1)
             {
-                absoluteCoordinate = Midpoint(series.AbsoluteObservationCoordinates[previousIndex + 2],
+                absoluteCoordinate = Midpoint(series.AbsoluteObservationCoordinates[previousIndex + 1],
                     series.AbsoluteObservationCoordinates[currentIndex]);
-                localCoordinate = Midpoint(series.LocalSampleCoordinates[previousIndex + 2],
+                localCoordinate = Midpoint(series.LocalSampleCoordinates[previousIndex + 1],
                     series.LocalSampleCoordinates[currentIndex]);
             }
             else
@@ -758,8 +761,10 @@ public static class Fd5DynamicFidelityAnalyzer
             return "same_support";
         }
 
-        bool firstWithinSecond = first.Count <= second.Count && first.SequenceEqual(second.Take(first.Count));
-        bool secondWithinFirst = second.Count <= first.Count && second.SequenceEqual(first.Take(second.Count));
+        bool firstWithinSecond = first.Count > 0 && second.Count > 0
+            && first[0] >= second[0] && first[first.Count - 1] <= second[second.Count - 1];
+        bool secondWithinFirst = first.Count > 0 && second.Count > 0
+            && second[0] >= first[0] && second[second.Count - 1] <= first[first.Count - 1];
         if (firstWithinSecond || secondWithinFirst)
         {
             return "nested";

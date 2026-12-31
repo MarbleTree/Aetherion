@@ -96,16 +96,55 @@ public sealed class Fd5DynamicFidelityTests
         Fd5DynamicSeries plateau = Series([0, 1, 1, 1, 0]);
         Fd5DynamicSeries same = Series([0, 1, 1, 1, 0]);
         Fd5DynamicFidelityAnalysis plateauAnalysis = Fd5DynamicFidelityAnalyzer.Analyze(plateau, same);
+        Fd5DynamicFidelityAnalysis evenPlateau = Analyze([0, 1, 1, 0], [0, 1, 1, 0]);
+        Fd5DynamicFidelityAnalysis troughPlateau = Analyze([0, -1, -1, -1, 0], [0, -1, -1, -1, 0]);
+        Fd5DynamicFidelityAnalysis offsetPlateau = Fd5DynamicFidelityAnalyzer.Analyze(
+            Series([0, 1, 1, 1, 0], absoluteOrigin: 10, localOrigin: 20),
+            Series([0, 1, 1, 1, 0], absoluteOrigin: 10, localOrigin: 20));
         Fd5DynamicFidelityAnalysis monotone = Analyze([0, 1, 2, 3], [0, 1, 2, 3]);
+        Fd5DynamicFidelityAnalysis plateauMonotone = Analyze([0, 1, 1, 2], [0, 1, 1, 2]);
 
         Fd5TurningPoint point = Assert.Single(plateauAnalysis.TurningPoints.Matches).Reference;
         Assert.Equal(Fd5TurningPolarity.Peak, point.Polarity);
-        Assert.Equal(2.5, point.AbsoluteObservationCoordinate);
-        Assert.Equal(2.5, point.LocalSampleCoordinate);
+        Assert.Equal(2, point.AbsoluteObservationCoordinate);
+        Assert.Equal(2, point.LocalSampleCoordinate);
+        Fd5TurningPoint evenPeak = Assert.Single(evenPlateau.TurningPoints.Matches).Reference;
+        Assert.Equal(1.5, evenPeak.AbsoluteObservationCoordinate);
+        Assert.Equal(1.5, evenPeak.LocalSampleCoordinate);
+        Fd5TurningPoint trough = Assert.Single(troughPlateau.TurningPoints.Matches).Reference;
+        Assert.Equal(Fd5TurningPolarity.Trough, trough.Polarity);
+        Assert.Equal(2, trough.AbsoluteObservationCoordinate);
+        Assert.Equal(2, trough.LocalSampleCoordinate);
+        Assert.Equal(12, Assert.Single(offsetPlateau.TurningPoints.Matches).Reference.AbsoluteObservationCoordinate);
+        Assert.Equal(22, Assert.Single(offsetPlateau.TurningPoints.Matches).Reference.LocalSampleCoordinate);
         Assert.Equal("available_no_turning_points", monotone.TurningPoints.ReferenceDetectionStatus);
         Assert.Equal("unavailable_no_reference_turning_points", monotone.TurningPoints.AvailabilityStatus);
         Assert.Null(monotone.TurningPoints.Recall.Value);
-        Assert.Equal("unavailable_zero_denominator", monotone.TurningPoints.Recall.AvailabilityStatus);
+        Assert.Equal("unavailable_no_reference_turning_points", monotone.TurningPoints.Recall.AvailabilityStatus);
+        Assert.Equal("available_no_turning_points", plateauMonotone.TurningPoints.ReferenceDetectionStatus);
+        Assert.Empty(plateauMonotone.TurningPoints.Matches);
+    }
+
+    [Fact]
+    public void NoReferenceTurningPointsDoNotImplyBothSignalsAreFlatOrProducePrecisionRecallRatios()
+    {
+        Fd5DynamicFidelityAnalysis monotoneReconstruction = Analyze([4, 4, 4, 4], [0, 1, 2, 3]);
+        Assert.Equal("flat_no_turning_points", monotoneReconstruction.TurningPoints.ReferenceDetectionStatus);
+        Assert.Equal("available_no_turning_points", monotoneReconstruction.TurningPoints.ReconstructedDetectionStatus);
+        Assert.Equal("unavailable_no_reference_turning_points", monotoneReconstruction.TurningPoints.AvailabilityStatus);
+        Assert.Equal(0, monotoneReconstruction.TurningPoints.ReconstructedPeakCount);
+        Assert.Equal(0, monotoneReconstruction.TurningPoints.ReconstructedTroughCount);
+        Assert.Null(monotoneReconstruction.TurningPoints.Precision.Value);
+        Assert.Null(monotoneReconstruction.TurningPoints.Recall.Value);
+        Assert.Contains("reference contains no turning points", monotoneReconstruction.TurningPoints.Precision.AvailabilityReason);
+        Assert.Contains("no turning points", monotoneReconstruction.TurningPoints.Recall.AvailabilityReason);
+
+        Fd5DynamicFidelityAnalysis extraTurns = Analyze([4, 4, 4, 4], [0, 1, 0, 1]);
+        Assert.Equal("unavailable_no_reference_turning_points", extraTurns.TurningPoints.AvailabilityStatus);
+        Assert.Equal(2, extraTurns.TurningPoints.ExtraCount);
+        Assert.Equal(0, extraTurns.TurningPoints.MatchedCount);
+        Assert.Null(extraTurns.TurningPoints.Precision.Value);
+        Assert.Null(extraTurns.TurningPoints.Recall.Value);
     }
 
     [Fact]
@@ -155,7 +194,7 @@ public sealed class Fd5DynamicFidelityTests
     }
 
     [Fact]
-    public void NestedWindowSensitivityReportsFullAndCommonPrefixComparisons()
+    public void NestedWindowSensitivityReportsFullAndCommonSupportComparisons()
     {
         double[] shortTarget = Enumerable.Range(0, 64).Select(index => (double)index).ToArray();
         double[] longTarget = Enumerable.Range(0, 128).Select(index => (double)index).ToArray();
@@ -173,6 +212,30 @@ public sealed class Fd5DynamicFidelityTests
         Assert.Equal(1d / 127, comparison.FullFirstDifferenceMae.SignedDifference.Value);
         Assert.Equal(0, comparison.OverlapFirstDifferenceMae.AbsoluteDifference.Value);
         Assert.Equal(0d, comparison.OverlapSecondDifferenceMae.AbsoluteDifference.Value);
+    }
+
+    [Theory]
+    [InlineData(0, 64, 0, 128, "nested")]
+    [InlineData(64, 64, 0, 128, "nested")]
+    [InlineData(32, 64, 0, 128, "nested")]
+    [InlineData(0, 64, 1, 64, "overlapping")]
+    [InlineData(0, 64, 64, 64, "disjoint")]
+    public void WindowSensitivityClassifiesContainmentAndOverlapAcrossSupportPositions(
+        int firstStart,
+        int firstLength,
+        int secondStart,
+        int secondLength,
+        string expectedRelationship)
+    {
+        Fd5DynamicSeries first = Series(Enumerable.Range(firstStart, firstLength).Select(value => (double)value).ToArray(),
+            "first", firstStart);
+        Fd5DynamicSeries second = Series(Enumerable.Range(secondStart, secondLength).Select(value => (double)value).ToArray(),
+            "second", secondStart);
+
+        Fd5WindowSensitivityComparison comparison = Fd5DynamicFidelityAnalyzer.CompareWindowSensitivity(
+            first, first, second, second);
+
+        Assert.Equal(expectedRelationship, comparison.SupportRelationship);
     }
 
     [Fact]
