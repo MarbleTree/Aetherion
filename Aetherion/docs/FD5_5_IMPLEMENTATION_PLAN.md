@@ -61,13 +61,20 @@ double? endpointError = harmonic.Reconstruction.DynamicFidelity?.Endpoint.Absolu
 
 This is a deterministic synthetic example only. Identity and MA-2 use the same declared support, MA-2 consumes the actual preceding observation, and RM2/RM3 target the untapered residual.
 
+## FD5.5-A-R1 targeted reconstruction semantics
+
+- RM1/RM2 preserve a valid empty selected spectrum as a zero inverse reconstruction. The empty frequency-contribution list remains empty; RM2 restores `D` once only for the transformed-signal target. Pointwise and dynamic metrics are computed against the declared target. Selection status and energy accounting remain attached to the frequency result. Failed spectra, invalid selections, and incompatible configurations remain explicit non-success states.
+- RM3 passes the selected interior frequencies, including an empty collection, directly to TensorSpace `HarmonicRegressor`. The fitter's intercept remains a model parameter independent of selected DC; no periodic component is synthesized. The existing reject-ill-conditioning policy and Nyquist rejection remain in force; removed `D` is restored only for the transformed-signal target.
+- Focused `ScientificAnalysisEngineTests` include controls for empty RM1, RM2/RT2, RM2/RT3; intercept-only RM3 with no selected DC; selection accounting; unsupported Nyquist; and failed spectral computation.
+
 ## Focused validation and known limitations
 
 - `Aetherion.Analysis` project build succeeded.
-- New focused `ScientificAnalysisEngineTests`: 10/10 passed (configuration validation, causal warm-up/support, original preservation, target compatibility, contribution reconciliation, metrics, explicit failure/unsupported states, and matched/incompatible comparisons).
+- The Analysis and UnitTests projects build successfully. Focused test discovery was blocked when Windows Application Control denied loading the UnitTests assembly; 0 tests executed in the latest attempt, so no R1 test pass count is claimed.
 - Existing focused FD5 selector and dynamic-fidelity tests: 33/33 passed after extraction to the shared component.
 - No full regression suite, full FD5 campaign, hosted validation, scientific acceptance, or historical evidence verification was run.
 - RM1/RM2 inverse reconstruction uses the existing quadratic direct inverse and may be slow for large windows. TensorSpace does not expose a reusable inverse transform; a separate TensorSpace change is not authorized.
 - Fit diagnostics expose the existing TensorSpace public rank, condition, solver and fit metadata; singular-value arrays are not part of that public `Fit` result. No private TensorSpace implementation was accessed.
+- Deferred observations: direct inverse DFT performance for large windows; additional TensorSpace solver diagnostic exposure; harmonic-fit cache reuse optimization; stronger scientific configuration compatibility; and common metric status vocabulary reconciliation.
 - The inherited FD5.3 formal verification/campaign, deterministic reproduction, package-level F1–F3 adversarial checks, review-candidate verification, and documented window-identifier mismatch remain deferred. The approved historical CP2.4 scope-artifact limitation is unchanged.
 - Visualization, PNG generation, interactive UI, real-market experiments, forecasting, and the original scientific acceptance milestone remain deferred. No subsequent milestone is authorized by this implementation.

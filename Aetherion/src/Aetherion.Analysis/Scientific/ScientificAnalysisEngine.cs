@@ -143,16 +143,6 @@ public sealed class ScientificAnalysisEngine
         Fd5SelectionResult selection = Select(supportId, selectionSamples, spectrum.FullSpectrum, configuration.Selection, cache, spectrum.CacheKey);
         ScientificFrequencyAnalysis frequencyAnalysis = new("available", null, "X", sourceRepresentationId,
             input.SignalUnit, "cycles/observation", spectralWindow, spectrum.Bins, selection);
-        if (selection.SelectedCount == 0 && configuration.ReconstructionMethod != ScientificReconstructionMethod.Rm3)
-        {
-            string reason = $"No frequency components were selected ({selection.Status}).";
-            ScientificReconstruction unavailable = UnavailableReconstruction(configuration, input.SignalUnit, "unavailable", reason);
-            return new(configuration.ConfigurationId, configuration.ConfigurationId, "unavailable", reason,
-                input.SourceUnit, input.SignalUnit, supportId, warmup, originalRepresentation, smoothedRepresentation,
-                removedRepresentation, residualRepresentation, weightsRepresentation, taperedRepresentation,
-                frequencyAnalysis, unavailable, UnavailableOriginalFidelity("unavailable_reconstruction", reason));
-        }
-
         ScientificReconstruction reconstruction = configuration.ReconstructionMethod switch
         {
             ScientificReconstructionMethod.Rm1 or ScientificReconstructionMethod.Rm2 => ReconstructByInverse(
@@ -256,21 +246,11 @@ public sealed class ScientificAnalysisEngine
                 fitDiagnostics: unsupportedNyquist);
         }
 
-        bool selectedDc = selection.Components.Any(component => component.IsSelected && component.ComponentKind == "dc");
         double[] frequencies = selection.Components
             .Where(component => component.IsSelected && component.ComponentKind == "conjugate_pair")
             .OrderBy(component => component.PositiveBinIndex)
             .Select(component => (double)component.PositiveBinIndex / residual.Count)
             .ToArray();
-        if (frequencies.Length == 0 && !selectedDc)
-        {
-            ScientificFitDiagnostics emptyFit = new("unavailable_empty_frequency_set", "tensorspace.harmonic.empty_frequency_set",
-                "RM3 requires at least one selected interior conjugate pair; DC is represented by the fit intercept.",
-                residual.Count, null, null, null, null, null, HarmonicRegressor.AlgorithmDescriptor.Id,
-                HarmonicRegressor.AlgorithmDescriptor.Version.ToString(), null, null);
-            return UnavailableReconstruction(configuration, unit, "unavailable", emptyFit.ErrorMessage!,
-                fitDiagnostics: emptyFit);
-        }
 
         string fitKey = $"{spectrumCacheKey}|R={HashSamples(residual)}|RM3|{string.Join(",", frequencies.Select(value => value.ToString("R", CultureInfo.InvariantCulture)))}";
         if (!cache.Fits.TryGetValue(fitKey, out HarmonicFitComputation? fit))
@@ -616,7 +596,7 @@ public sealed class ScientificAnalysisEngine
         IReadOnlyList<ScientificComponentContribution> restored,
         ScientificReconstructionTarget target)
     {
-        if (output.Count == 0 || contributions.Count == 0)
+        if (output.Count == 0)
         {
             return false;
         }

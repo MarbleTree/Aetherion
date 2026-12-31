@@ -107,6 +107,55 @@ public sealed class ScientificAnalysisEngineTests
     }
 
     [Fact]
+    public void Analyze_EmptyInverseSelectionsReconstructZeroAndRestoreRemovedMeanOnce()
+    {
+        const int count = 16;
+        double[] observations = Enumerable.Repeat(5d, count).ToArray();
+        ScientificAnalysisResult rm1 = engine.Analyze(Input(observations), Configuration(
+            "empty-rm1", 0, count, ScientificSmoothing.Identity, ScientificRemovedComponent.Mean,
+            ScientificReconstructionMethod.Rm1, ScientificReconstructionTarget.TaperedResidual,
+            ScientificSpectralWindow.PeriodicHann, ScientificSelectionConfiguration.Cs2()));
+        ScientificAnalysisResult rm2 = engine.Analyze(Input(observations), Configuration(
+            "empty-rm2", 0, count, ScientificSmoothing.Identity, ScientificRemovedComponent.None,
+            ScientificReconstructionMethod.Rm2, ScientificReconstructionTarget.UntaperedResidual,
+            selection: ScientificSelectionConfiguration.Cs2()));
+        ScientificAnalysisResult rm2Restored = engine.Analyze(Input(observations), Configuration(
+            "empty-rm2-restored", 0, count, ScientificSmoothing.Identity, ScientificRemovedComponent.Mean,
+            ScientificReconstructionMethod.Rm2, ScientificReconstructionTarget.TransformedSignal,
+            selection: ScientificSelectionConfiguration.Cs2()));
+
+        foreach (ScientificAnalysisResult result in new[] { rm1, rm2, rm2Restored })
+        {
+            Assert.Equal("available", result.AvailabilityStatus);
+            Assert.Equal("no_eligible_components", result.FrequencyAnalysis.Selection!.Status);
+            Assert.Equal(0, result.FrequencyAnalysis.Selection.SelectedCount);
+            Assert.Equal(0, result.FrequencyAnalysis.Selection.SelectedEnergy);
+            Assert.Empty(result.Reconstruction.ComponentContributions);
+            Assert.Equal("available", result.Reconstruction.Fidelity!.Mae.AvailabilityStatus);
+            Assert.Equal("available", result.Reconstruction.DynamicFidelity!.FirstDifferences.AvailabilityStatus);
+            Assert.Equal("available", result.Reconstruction.DynamicFidelity.Endpoint.AvailabilityStatus);
+        }
+
+        Fd5SelectionResult rm2Selection = rm2.FrequencyAnalysis.Selection!;
+        Assert.All(rm1.Reconstruction.Values, value => Assert.Equal(0, value));
+        Assert.Equal("W", rm1.Reconstruction.DomainId);
+        Assert.Equal(0, rm1.Reconstruction.Fidelity!.Mae.Value);
+        Assert.All(rm2.Reconstruction.Values, value => Assert.Equal(0, value));
+        Assert.Equal("R", rm2.Reconstruction.DomainId);
+        Assert.Equal(count * 25d, rm2Selection.TotalSpectrumEnergy);
+        Assert.Equal(count * 25d, rm2Selection.TotalTimeDomainEnergy);
+        Assert.Equal("unavailable_zero_denominator", rm2Selection.SelectedEnergyRetentionStatus);
+        Assert.Equal("available", rm2Selection.TotalEnergyRetentionStatus);
+        Assert.Equal(5, rm2.Reconstruction.Fidelity!.Mae.Value);
+        Assert.Equal(5, rm2.Reconstruction.DynamicFidelity!.Endpoint.AbsoluteEndpointError.Value);
+        Assert.Equal("S", rm2Restored.Reconstruction.DomainId);
+        Assert.Equal(observations, rm2Restored.Reconstruction.Values);
+        Assert.Single(rm2Restored.Reconstruction.RestoredContributions);
+        Assert.Equal("D:mean_level", rm2Restored.Reconstruction.RestoredContributions[0].ContributionId);
+        Assert.Equal(0, rm2Restored.Reconstruction.Fidelity!.Mae.Value);
+    }
+
+    [Fact]
     public void Analyze_Rm3FitsSelectedInteriorFrequencyAndExposesComponentsAndDiagnostics()
     {
         const int count = 64;
@@ -130,19 +179,15 @@ public sealed class ScientificAnalysisEngineTests
     }
 
     [Fact]
-    public void Analyze_ReturnsExplicitIncompatibleAndFailedStates()
+    public void Analyze_ReturnsExplicitIncompatibleInterceptOnlyAndFailedStates()
     {
         ScientificAnalysisInput input = Input(Enumerable.Range(0, 16).Select(index => 5d).ToArray());
         ScientificAnalysisResult incompatible = engine.Analyze(input, Configuration(
             "bad-target", 0, 16, ScientificSmoothing.Identity, ScientificRemovedComponent.None,
             ScientificReconstructionMethod.Rm1, ScientificReconstructionTarget.UntaperedResidual));
-        ScientificAnalysisResult failedFit = engine.Analyze(input, Configuration(
+        ScientificAnalysisResult interceptFit = engine.Analyze(input, Configuration(
             "empty-fit", 0, 16, ScientificSmoothing.Identity, ScientificRemovedComponent.None,
             ScientificReconstructionMethod.Rm3, ScientificReconstructionTarget.UntaperedResidual,
-            selection: ScientificSelectionConfiguration.Cs2()));
-        ScientificAnalysisResult emptyInverse = engine.Analyze(input, Configuration(
-            "empty-inverse", 0, 16, ScientificSmoothing.Identity, ScientificRemovedComponent.None,
-            ScientificReconstructionMethod.Rm2, ScientificReconstructionTarget.UntaperedResidual,
             selection: ScientificSelectionConfiguration.Cs2()));
         ScientificAnalysisResult failedSpectrum = engine.Analyze(Input([double.MaxValue, double.MaxValue]), Configuration(
             "numeric-failure", 0, 2, ScientificSmoothing.Identity, ScientificRemovedComponent.None,
@@ -150,14 +195,50 @@ public sealed class ScientificAnalysisEngineTests
 
         Assert.Equal("incompatible", incompatible.AvailabilityStatus);
         Assert.Equal("not_run_incompatible_reconstruction", incompatible.FrequencyAnalysis.AvailabilityStatus);
-        Assert.Equal("unavailable", failedFit.Reconstruction.AvailabilityStatus);
-        Assert.Equal("unavailable_empty_frequency_set", failedFit.Reconstruction.FitDiagnostics!.AvailabilityStatus);
-        Assert.Equal("no_eligible_components", failedFit.FrequencyAnalysis.Selection!.Status);
-        Assert.Null(failedFit.Reconstruction.Fidelity);
-        Assert.Equal("unavailable", emptyInverse.Reconstruction.AvailabilityStatus);
-        Assert.Equal("No frequency components were selected (no_eligible_components).", emptyInverse.Reconstruction.AvailabilityReason);
+        Assert.Equal("available", interceptFit.Reconstruction.AvailabilityStatus);
+        Assert.Equal("available", interceptFit.Reconstruction.FitDiagnostics!.AvailabilityStatus);
+        Assert.Equal(1, interceptFit.Reconstruction.FitDiagnostics.ParameterCount);
+        Assert.Equal("no_eligible_components", interceptFit.FrequencyAnalysis.Selection!.Status);
+        Assert.Equal(0, interceptFit.FrequencyAnalysis.Selection.SelectedCount);
+        Assert.DoesNotContain(interceptFit.FrequencyAnalysis.Selection.Components,
+            component => component.IsSelected && component.ComponentKind == "dc");
+        Assert.Single(interceptFit.Reconstruction.ComponentContributions);
+        Assert.Equal("fit_intercept", interceptFit.Reconstruction.ComponentContributions[0].ContributionId);
+        Assert.Equal(5, interceptFit.Reconstruction.Values[0]);
+        Assert.Equal("available", interceptFit.Reconstruction.Fidelity!.Mae.AvailabilityStatus);
         Assert.Equal("failed", failedSpectrum.AvailabilityStatus);
         Assert.Equal("failed", failedSpectrum.FrequencyAnalysis.AvailabilityStatus);
+    }
+
+    [Fact]
+    public void Analyze_Rm3InterceptOnlyRestoresRemovedMeanOnlyForTransformedSignal()
+    {
+        const int count = 16;
+        double[] observations = Enumerable.Repeat(5d, count).ToArray();
+        ScientificAnalysisResult result = engine.Analyze(Input(observations), Configuration(
+            "intercept-only-restored", 0, count, ScientificSmoothing.Identity, ScientificRemovedComponent.Mean,
+            ScientificReconstructionMethod.Rm3, ScientificReconstructionTarget.TransformedSignal,
+            selection: ScientificSelectionConfiguration.Cs2()));
+        ScientificAnalysisResult residualOnly = engine.Analyze(Input(observations), Configuration(
+            "intercept-only-residual", 0, count, ScientificSmoothing.Identity, ScientificRemovedComponent.Mean,
+            ScientificReconstructionMethod.Rm3, ScientificReconstructionTarget.UntaperedResidual,
+            selection: ScientificSelectionConfiguration.Cs2()));
+
+        Assert.Equal("available", result.Reconstruction.AvailabilityStatus);
+        Assert.Equal(1, result.Reconstruction.FitDiagnostics!.ParameterCount);
+        Assert.Equal("no_eligible_components", result.FrequencyAnalysis.Selection!.Status);
+        Assert.Equal(0, result.FrequencyAnalysis.Selection.SelectedCount);
+        Assert.Single(result.Reconstruction.ComponentContributions);
+        Assert.Equal("fit_intercept", result.Reconstruction.ComponentContributions[0].ContributionId);
+        Assert.Single(result.Reconstruction.RestoredContributions);
+        Assert.Equal("D:mean_level", result.Reconstruction.RestoredContributions[0].ContributionId);
+        Assert.Equal(observations, result.Reconstruction.Values);
+        Assert.Equal(0, result.Reconstruction.Fidelity!.Mae.Value);
+        Assert.Equal("available", result.Reconstruction.DynamicFidelity!.Endpoint.AvailabilityStatus);
+        Assert.Equal("available", residualOnly.Reconstruction.AvailabilityStatus);
+        Assert.Equal("R", residualOnly.Reconstruction.DomainId);
+        Assert.Empty(residualOnly.Reconstruction.RestoredContributions);
+        Assert.All(residualOnly.Reconstruction.Values, value => Assert.Equal(0, value));
     }
 
     [Fact]
