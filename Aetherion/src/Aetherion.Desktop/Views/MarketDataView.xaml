@@ -1,0 +1,117 @@
+<UserControl x:Class="Aetherion.Desktop.Views.MarketDataView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:marketData="clr-namespace:Aetherion.Desktop.MarketData">
+    <Grid Background="{DynamicResource AppBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="250" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="300" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Grid Grid.Row="0" Grid.ColumnSpan="2" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Historical Market Data" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" />
+                <TextBlock Text="Verified local datasets and observations. Charting is reserved for UI2-C." Margin="0,4,0,0" Foreground="{DynamicResource SecondaryTextBrush}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal"><Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="8,0" Padding="14,7" /><Button Content="Cancel refresh" Command="{Binding RefreshCancelCommand}" Margin="8,0" Padding="14,7" /></StackPanel>
+            <TextBlock Grid.Column="2" Text="Import is not available in this milestone" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+        </Grid>
+
+        <Border Grid.Row="1" Grid.RowSpan="2" Grid.Column="0" Margin="0,0,12,0" Padding="12" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBlock Text="Datasets" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
+                    <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Filter by instrument or dataset identity" />
+                    <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,8,0,0" />
+                </StackPanel>
+                <ListBox ItemsSource="{Binding Datasets}"
+                         SelectedItem="{Binding SelectedDataset, Mode=TwoWay}"
+                         Background="{DynamicResource SurfaceBrush}"
+                         BorderThickness="0"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type marketData:HistoricalDatasetListItem}">
+                            <StackPanel Margin="2,5">
+                                <TextBlock Text="{Binding InstrumentText}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" />
+                                <TextBlock Text="{Binding DatasetIdentifier}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" /><TextBlock Text="{Binding SourceIdentifier, StringFormat=Source: {0}}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Text="{Binding ImportId}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Text="{Binding ObservationCount, StringFormat=Observations: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Text="{Binding ReadinessStatus, StringFormat=Readiness: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Grid.Column="1" Margin="0,0,0,12" Padding="12" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Selected dataset details" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding SelectedDetails.ImportId, StringFormat=Stored identity: {0}}" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <StackPanel><TextBlock Text="{Binding SelectedDetails.DatasetIdentifier, StringFormat=Dataset identifier: {0}}" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryTextBrush}" /><TextBlock Text="{Binding SelectedDetails.SourceIdentifier, StringFormat=Source identifier: {0}}" Foreground="{DynamicResource PrimaryTextBrush}" /><TextBlock Text="{Binding SelectedDetails.SourceFormatSummary, StringFormat=Source format: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" /><TextBlock Text="{Binding SelectedDetails.ProviderRevisionIdentifier, StringFormat=Provider revision: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" /><TextBlock Text="{Binding SelectedDetails.AvailabilityPolicy, StringFormat=Availability policy: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" /><TextBlock Text="{Binding SelectedDetails.SourceRetrievedAtText, StringFormat=Source retrieved (UTC): {0}}" Foreground="{DynamicResource SecondaryTextBrush}" /></StackPanel>
+                    <TextBlock Text="{Binding SelectedDetails.Instrument, StringFormat=Instrument: {0}}" Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.DateCoverage, StringFormat=Date coverage: {0}}" Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.ObservationCount, StringFormat=Observation count: {0}}" Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.PriceSemantics, StringFormat=Price adjustment: {0}}" Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.VolumeSemantics, StringFormat=Volume adjustment: {0}}" Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.ReadinessStatus, StringFormat=Existing readiness: {0}}" Foreground="{DynamicResource PrimaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.SourceSha256, StringFormat=Source SHA-256: {0}}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.ResearchFingerprint, StringFormat=Research fingerprint: {0}}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.ImportedAtUtc, StringFormat=Stored at (UTC): {0:u}}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.MissingTradingSessions, StringFormat=Missing sessions: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.RejectedObservations, StringFormat=Rejected observations: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.WarningCount, StringFormat=Quality warnings: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding SelectedDetails.ErrorCount, StringFormat=Quality errors: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="Data quality diagnostics" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding SelectedDetails.QualityDiagnostics}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="Readiness limitations" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding SelectedDetails.ReadinessReasons}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="Provenance limitations" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding SelectedDetails.ProvenanceLimitations}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Border Grid.Row="2" Grid.Column="1" Padding="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Historical observations — read only" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" />
+                <DataGrid ItemsSource="{Binding Observations}"
+                          IsReadOnly="True"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          EnableRowVirtualization="True"
+                          EnableColumnVirtualization="True"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          ScrollViewer.CanContentScroll="True"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal">
+                    <DataGrid.Columns><DataGridTextColumn Header="Source row" Binding="{Binding SourceRowNumber}" Width="85" />
+                        <DataGridTextColumn Header="Session" Binding="{Binding SessionDate, StringFormat={}{0:yyyy-MM-dd}}" Width="105" />
+                        <DataGridTextColumn Header="Open" Binding="{Binding Open, StringFormat={}{0:N4}}" Width="90" />
+                        <DataGridTextColumn Header="High" Binding="{Binding High, StringFormat={}{0:N4}}" Width="90" />
+                        <DataGridTextColumn Header="Low" Binding="{Binding Low, StringFormat={}{0:N4}}" Width="90" />
+                        <DataGridTextColumn Header="Close (raw)" Binding="{Binding Close, StringFormat={}{0:N4}}" Width="105" />
+                        <DataGridTextColumn Header="Provider adjusted close" Binding="{Binding ProviderAdjustedClose, StringFormat={}{0:N4}}" Width="150" />
+                        <DataGridTextColumn Header="Normalized adjusted close" Binding="{Binding NormalizedAdjustedClose, StringFormat={}{0:N4}}" Width="170" />
+                        <DataGridTextColumn Header="Volume" Binding="{Binding Volume, StringFormat={}{0:N0}}" Width="110" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -6,7 +6,7 @@ public interface INavigationService
 {
     ReadOnlyObservableCollection<NavigationItemViewModel> Items { get; }
 
-    DesktopPageViewModel CurrentPage { get; }
+    IDesktopPageViewModel CurrentPage { get; }
 
     DesktopDestination SelectedDestination { get; }
 

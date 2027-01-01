@@ -1,5 +1,14 @@
 # Aetherion A2 Decision Log
 
+## Desktop UI2-A historical data integration (2026-12-31)
+
+- **Authorization/base:** UI2-A is implemented on `draft/Desktop-UI2`, based on the exact approved UI1 commit `404cc6c86a7945ee9e48fece205d3cdce79a3399`. No main merge.
+- **UI1 closure:** The approved record is a successful Desktop build with zero warnings/errors, all 10 focused tests reportedly passed, and product-owner verification of Windows launch, all seven destinations, theme/layout, unavailable-feature truthfulness, and startup/shutdown. No UI1-R1 or further regression is required. Debug output was not independently captured and startup-failure injection was not performed. Windows-targeted build requirements remain separate from platform-neutral scientific builds. UI1 placeholders and hardcoded dataset context were expected to evolve during UI2.
+- **Implementation decision:** Reuse the production `HistoricalDatasetArtifactStore` for verified listing and exact `ImportId` retrieval. Its existing integrity, replay, identity, quality, and readiness calculations remain authoritative. Desktop adds a local storage reader adapter and presentation projections only; no parallel historical domain model or pass-through Application service is added. Direct Desktop project reference: Application; its existing MarketData and Domain references are transitive.
+- **Storage/context:** Default user-writable root is `%LOCALAPPDATA%\Aetherion\MarketData`; the existing package layout is below `historical-data\imports\<importId>`. A shared context publishes the instrument and verified dataset identity/fingerprint to the shell only after successful retrieval.
+- **Verification/delivery:** Focused Windows Desktop build succeeded; 17 focused Desktop tests passed with no failures or skips. GUI manual acceptance/screenshots were not performed. No full regression, hosted workflow, scientific campaign, or GitHub Actions run.
+- **Roadmap/stop:** UI2-B CSV import/admission, UI2-C ScottPlot.WPF interactive charts, and UI2-D integrated product-owner acceptance remain deferred. Scientific verification deferrals and data redistribution restrictions are unchanged. Stop for architectural and product-owner review; do not begin UI2-B.
+
 ## Desktop UI0 approval and UI1 implementation (2026-12-31)
 
 - **Authorization/base:** UI0 architecture was approved at `1a3b2aa296ee3baf50da1e8079d09d5c755324c5`. UI1 is authorized on `draft/Desktop-UI1` from that exact revision. No UI0-R1 is required; no main merge is authorized.

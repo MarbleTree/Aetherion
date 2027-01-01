@@ -1,7 +1,7 @@
 <Window x:Class="Aetherion.Desktop.Shell.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:navigation="clr-namespace:Aetherion.Desktop.Navigation"
+        xmlns:navigation="clr-namespace:Aetherion.Desktop.Navigation" xmlns:marketData="clr-namespace:Aetherion.Desktop.MarketData" xmlns:views="clr-namespace:Aetherion.Desktop.Views"
         Title="Aetherion | Scientific Market Analysis Workstation"
         Width="1280"
         Height="800"
@@ -74,11 +74,11 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="Scientific analysis workspace"
+                    <TextBlock Text="{Binding Navigation.CurrentPage.Title}"
                                FontSize="16"
                                FontWeight="SemiBold" />
                     <TextBlock Margin="0,3,0,0"
-                               Text="Foundation only - analysis and data features are not active"
+                               Text="{Binding Navigation.CurrentPage.Description}"
                                FontSize="12"
                                Foreground="{StaticResource SecondaryTextBrush}" />
                 </StackPanel>
@@ -89,7 +89,7 @@
                                FontWeight="SemiBold"
                                Foreground="{StaticResource SecondaryTextBrush}" />
                     <TextBlock Margin="0,3,0,0"
-                               Text="No dataset selected"
+                               Text="{Binding SelectedDatasetContext.HeaderText}"
                                HorizontalAlignment="Right"
                                FontSize="12" />
                 </StackPanel>
@@ -126,7 +126,7 @@
                                        Foreground="{StaticResource SecondaryTextBrush}" />
                         </StackPanel>
                     </DataTemplate>
-                </ContentControl.Resources>
+                <DataTemplate DataType="{x:Type marketData:MarketDataViewModel}"><views:MarketDataView /></DataTemplate></ContentControl.Resources>
             </ContentControl>
         </Border>
 
@@ -141,7 +141,7 @@
             </StatusBarItem>
             <Separator />
             <StatusBarItem HorizontalAlignment="Right">
-                <TextBlock Text="No market data loaded"
+                <TextBlock Text="{Binding SelectedDatasetContext.StatusText}"
                            FontSize="11"
                            Foreground="{StaticResource SecondaryTextBrush}" />
             </StatusBarItem>

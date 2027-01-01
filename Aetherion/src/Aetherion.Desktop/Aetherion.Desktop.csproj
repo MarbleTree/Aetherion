@@ -13,4 +13,8 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Aetherion.Application\Aetherion.Application.csproj" />
+  </ItemGroup>
+
 </Project>

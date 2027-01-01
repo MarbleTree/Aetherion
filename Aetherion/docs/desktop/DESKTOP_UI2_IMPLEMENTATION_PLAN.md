@@ -1,0 +1,31 @@
+# Desktop UI2 Implementation Plan
+
+## Authorization and baseline
+
+UI2-A is the only authorized implementation scope. Create and maintain `draft/Desktop-UI2` from the exact approved UI1 revision `404cc6c86a7945ee9e48fece205d3cdce79a3399`. Do not merge to `main` and stop after the UI2-A delivery for architectural and product-owner review.
+
+UI1 closure is recorded as follows: the Desktop build reportedly completed with zero warnings and errors; all 10 focused automated tests reportedly passed; the product owner verified Windows launch, all seven navigation destinations, dark-theme readability and window layout, truthful identification of unavailable functionality, and application startup/shutdown. No UI1-R1 or further regression testing is required. Preserve these nonblocking limitations: Debug output was not independently captured, startup failure injection was not performed, Windows-targeted build requirements remain distinct from platform-neutral scientific builds, and UI1 placeholders/hardcoded dataset context are expected to evolve during UI2.
+
+## UI2 milestone subdivision
+
+| Milestone | Scope | Authorization |
+|---|---|---|
+| UI2-A — Historical data integration and dataset browsing | Existing local storage integration, dataset discovery/listing, exact-identity selection, verified retrieval, observation browsing, quality/provenance display, and shared selected-dataset context. | Authorized by this instruction. |
+| UI2-B — CSV import and admission workflow | User file selection, source metadata, existing import/admission execution, quality results, and persistent dataset registration. | Deferred; not authorized here. |
+| UI2-C — Interactive historical price visualization | ScottPlot.WPF 5.1.59, historical chart, pan/zoom, cursor inspection, and price-field selection. | Deferred; not authorized here. |
+| UI2-D — Workspace integration and acceptance | Integrated workspace behavior, focused usability corrections, and product-owner manual acceptance. | Deferred; not authorized here. |
+
+## UI2-A implementation approach
+
+1. Reuse the production `HistoricalDatasetArtifactStore` for listing and exact `ImportId` retrieval. Its existing `ListAsync` and `GetAsync` verification paths remain authoritative for package checksums, replay validation, dataset identity, quality, and readiness. Do not copy parser, admission, integrity, identity, quality, or readiness logic into Desktop.
+2. Add only the Desktop-to-Application project reference required to use the store. Keep WPF, UI state, and WPF projections in Desktop. Do not add Analysis, Visualization, ScottPlot.WPF, providers, numerical or database dependencies, or direct Research references.
+3. Configure an injectable, user-writable storage root defaulting to `%LOCALAPPDATA%\Aetherion\MarketData`. Follow the existing store layout beneath that root; do not discover CLI roots, create data automatically, or change existing packages.
+4. Extend UI1 navigation with a dedicated Market Data view and persistent ViewModel. Keep the remaining six destinations truthful placeholders. Bind the shell header/status to a shared verified dataset context rather than hardcoded symbols or dataset claims.
+5. List stored datasets as distinct package identities, even when instrument identifiers match. Permit a simple instrument/dataset filter and manual refresh; never auto-select a dataset.
+6. Retrieve the selected package by its exact `ImportId` using verified storage retrieval. Clear previous observations and context before a new retrieval, distinguish empty/loading/loaded/unavailable/failure states, cancel obsolete requests when possible, and guard against late results replacing a newer selection.
+7. Bind the read-only, virtualized observation table directly to existing observations, keeping raw close, provider adjusted close, and normalized adjusted close distinct. Present only available metadata and existing quality/readiness/provenance results; mark absent metadata as unavailable and do not infer experiment suitability from admission/readiness.
+8. Reuse the Windows-targeted Desktop test project with isolated temporary storage. Focus tests on empty storage, multiple packages for one instrument, exact retrieval, context synchronization, integrity failure, stale results, unavailable metadata, and navigation/workspace retention. Do not run full regression or hosted workflows.
+
+## Acceptance and stop conditions
+
+UI2-A is complete when focused Windows Desktop builds/tests pass, the storage contract and actual existing service entry points are documented, empty and failure states remain truthful, no UI2-B/UI2-C work is present, and delivery is pushed to `draft/Desktop-UI2`. Record actual local GUI checks only if performed. Otherwise provide exact local launch and supported dataset-preparation instructions and explicitly state that manual visual acceptance was not performed. Stop for architectural and product-owner review; do not begin UI2-B.

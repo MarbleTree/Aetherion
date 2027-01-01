@@ -1,4 +1,5 @@
 using Aetherion.Desktop.Navigation;
+using Aetherion.Desktop.MarketData;
 using Aetherion.Desktop.Shell;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -7,7 +8,7 @@ namespace Aetherion.Desktop.Composition;
 
 public static class DesktopCompositionRoot
 {
-    public static ServiceProvider CreateServiceProvider()
+    public static ServiceProvider CreateServiceProvider(string? historicalDataStorageRoot = null)
     {
         var services = new ServiceCollection();
 
@@ -17,6 +18,14 @@ public static class DesktopCompositionRoot
             logging.AddDebug();
         });
 
+        var storageRoot = historicalDataStorageRoot ?? HistoricalDatasetWorkspaceReader.GetDefaultStorageRoot();
+        services.AddSingleton<SelectedDatasetContext>();
+        services.AddSingleton<IHistoricalDatasetWorkspaceReader>(_ => new HistoricalDatasetWorkspaceReader(storageRoot));
+        services.AddSingleton<MarketDataViewModel>(provider => new MarketDataViewModel(
+            provider.GetRequiredService<IHistoricalDatasetWorkspaceReader>(),
+            provider.GetRequiredService<SelectedDatasetContext>(),
+            provider.GetRequiredService<ILogger<MarketDataViewModel>>(),
+            storageRoot));
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();

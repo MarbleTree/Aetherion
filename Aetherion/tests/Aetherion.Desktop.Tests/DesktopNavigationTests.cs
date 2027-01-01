@@ -20,7 +20,7 @@ public sealed class DesktopNavigationTests
     }
 
     [Theory]
-    [InlineData(DesktopDestination.MarketData, "Market Data", "PLANNED - NOT AVAILABLE IN UI1")]
+    [InlineData(DesktopDestination.MarketData, "Market Data", "AVAILABLE - LOCAL DATA")]
     [InlineData(DesktopDestination.ScientificAnalysis, "Scientific Analysis", "PLANNED - NOT AVAILABLE IN UI1")]
     [InlineData(DesktopDestination.Comparison, "Comparison", "PLANNED - NOT AVAILABLE IN UI1")]
     [InlineData(DesktopDestination.Forecasting, "Forecasting", "UNAVAILABLE - FUTURE CAPABILITY")]

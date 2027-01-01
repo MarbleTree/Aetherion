@@ -2,6 +2,8 @@
 
 **Status:** Implemented on `draft/Desktop-UI1` from approved UI0 revision `1a3b2aa296ee3baf50da1e8079d09d5c755324c5`; awaiting architectural and product-owner review. UI1 does not authorize UI2.
 
+UI1 closure recorded for UI2-A baseline: approved base revision `404cc6c86a7945ee9e48fece205d3cdce79a3399`; Desktop build reported successful with zero warnings/errors; all 10 focused automated tests reportedly passed; product owner verified Windows application launch, seven navigation destinations, dark-theme readability/window layout, truthful unavailable-feature identification, and startup/shutdown; no UI1-R1 or additional regression testing required. Preserve limitations: Debug output was not independently captured, startup failure injection was not performed, Windows-targeted solution build requirements differ from platform-neutral scientific builds, and UI1 placeholder navigation/hardcoded dataset context were planned to evolve in UI2. Do not reopen UI1 for unrelated changes. Retain all scientific verification deferrals.
+
 ## Project structure and boundaries
 
 ```text
@@ -95,8 +97,16 @@ The local image-view provider could not read PNG bytes for visual inspection. Th
 
 - UI1 is a foundation only: no market-data import/browsing, providers, database, historical chart, scientific configuration/execution, comparison, forecasting or persistence is implemented.
 - Persistent desktop preferences may be deferred. Existing historical dataset file storage remains the only authorized dataset persistence approach.
-- The accepted Application-to-Research dependency remains unchanged. Desktop currently has no Application reference and must not directly reference Research, research runners or CLI.
-- ScottPlot.WPF 5.1.59 is intentionally deferred to UI2; native chart packaging/build checks belong to that milestone.
+- The accepted Application-to-Research dependency remains unchanged. UI1 had no Application reference; UI2-A now references Application only for its historical storage API and must not directly reference Research, research runners or CLI.
+- ScottPlot.WPF 5.1.59 remains deferred to UI2-C; native chart packaging/build checks belong to that milestone.
 - No installer or production logging sink is included. Debug logging is development-time diagnostics only.
 - Visual screenshot review is outstanding. Existing scientific verification deferrals and market-data redistribution restrictions are unchanged.
-- Stop at UI1 review. UI2, FD6, main merge and scientific acceptance work are not authorized by this implementation.
+- UI1 stopped at its review boundary. Its implementation did not authorize UI2, FD6, main merge or scientific acceptance; UI2-A is authorized separately by the current instruction. Do not reopen UI1 for unrelated improvements.
+
+## UI1 closure recorded for the UI2-A baseline
+
+- The approved UI1 revision is `404cc6c86a7945ee9e48fece205d3cdce79a3399`. Desktop build was reported successful with zero warnings and errors, and all 10 focused automated tests were reported passing.
+- The product owner verified application launch on Windows; all seven navigation destinations; dark-theme readability and window layout; truthful identification of unimplemented functionality; and application startup/shutdown.
+- No UI1-R1 or additional regression testing is required.
+- Nonblocking limitations remain: actual Debug logging output was not independently captured; startup failure injection was not performed; Windows-targeted solution build requirements must be considered separately from platform-neutral scientific builds; UI1 placeholder navigation and hardcoded dataset context were expected to evolve during UI2.
+- These closure records do not constitute scientific acceptance or change any scientific verification deferral.

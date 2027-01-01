@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aetherion.Desktop;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     private ServiceProvider? _serviceProvider;
     private ILogger<App>? _logger;

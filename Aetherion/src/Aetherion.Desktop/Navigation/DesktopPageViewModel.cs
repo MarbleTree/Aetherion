@@ -1,3 +1,3 @@
 namespace Aetherion.Desktop.Navigation;
 
-public sealed record DesktopPageViewModel(string Title, string AvailabilityLabel, string Description);
+public sealed record DesktopPageViewModel(string Title, string AvailabilityLabel, string Description) : IDesktopPageViewModel;

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Aetherion.Desktop.MarketData;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 
@@ -16,8 +17,8 @@ public sealed class NavigationService : ObservableObject, INavigationService
         new(
             DesktopDestination.MarketData,
             "Market Data",
-            "PLANNED - NOT AVAILABLE IN UI1",
-            "Historical data browsing, import, and dataset inspection are not implemented yet."),
+            "AVAILABLE - LOCAL DATA",
+            "Browse locally stored, verified historical datasets."),
         new(
             DesktopDestination.ScientificAnalysis,
             "Scientific Analysis",
@@ -46,12 +47,14 @@ public sealed class NavigationService : ObservableObject, INavigationService
     ];
 
     private readonly ILogger<NavigationService> _logger;
-    private DesktopPageViewModel _currentPage = CreatePage(DesktopDestination.Dashboard);
+    private readonly MarketDataViewModel _marketDataViewModel;
+    private IDesktopPageViewModel _currentPage = CreatePage(DesktopDestination.Dashboard);
     private DesktopDestination _selectedDestination = DesktopDestination.Dashboard;
 
-    public NavigationService(ILogger<NavigationService> logger)
+    public NavigationService(ILogger<NavigationService> logger, MarketDataViewModel marketDataViewModel)
     {
         _logger = logger;
+        _marketDataViewModel = marketDataViewModel;
         var items = PageDefinitions
             .Select(page => new NavigationItemViewModel(
                 page.Destination,
@@ -62,7 +65,7 @@ public sealed class NavigationService : ObservableObject, INavigationService
 
     public ReadOnlyObservableCollection<NavigationItemViewModel> Items { get; }
 
-    public DesktopPageViewModel CurrentPage
+    public IDesktopPageViewModel CurrentPage
     {
         get => _currentPage;
         private set => SetProperty(ref _currentPage, value);
@@ -88,10 +91,12 @@ public sealed class NavigationService : ObservableObject, INavigationService
         }
 
         SelectedDestination = destination;
-        CurrentPage = new DesktopPageViewModel(
-            pageDefinition.Title,
-            pageDefinition.AvailabilityLabel,
-            pageDefinition.Description);
+        CurrentPage = destination == DesktopDestination.MarketData
+            ? _marketDataViewModel
+            : new DesktopPageViewModel(
+                pageDefinition.Title,
+                pageDefinition.AvailabilityLabel,
+                pageDefinition.Description);
         _logger.LogInformation("Navigated to desktop destination {Destination}.", destination);
     }
 
