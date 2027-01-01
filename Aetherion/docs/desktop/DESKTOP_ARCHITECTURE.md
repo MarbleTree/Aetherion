@@ -1,10 +1,10 @@
 # Aetherion Desktop Architecture
 
-**Status:** UI0 planning proposal based on approved FD5.5-C revision `22f9d4562ea135ca8ddd4a5e9c2f5e6d03865958`. No production code, project, package or schema is changed by this document. The proposed dependency graph is not an approved change.
+**Status:** UI0 architecture approved at `1a3b2aa296ee3baf50da1e8079d09d5c755324c5`; UI1 implementation is authorized from that revision. UI1 adds one Windows WPF executable with no Aetherion production project references. No scientific contracts or historical storage were changed.
 
 ## 1. Existing solution inventory
 
-`Aetherion/Aetherion.slnx` contains the following primary production projects. Repository-wide `Aetherion/Directory.Build.props` sets `net10.0`, nullable reference types, implicit usings, warnings-as-errors and current analyzers for these projects; a WPF app would override to `net10.0-windows` and enable WPF.
+`Aetherion/Aetherion.slnx` contains the following primary production projects. Repository-wide `Aetherion/Directory.Build.props` sets `net10.0`, nullable reference types, implicit usings, warnings-as-errors and current analyzers for these projects; the new WPF Desktop project overrides the target to `net10.0-windows` and enables WPF.
 
 | Project | Responsibility and actual project references |
 |---|---|
@@ -21,7 +21,7 @@ Other solution projects include FD1-FD5 research runners, FD5 tests/verifier, `A
 ### Current package and test conventions
 
 - Central package management is enabled in `Aetherion/Directory.Packages.props`. Existing package versions include ScottPlot **5.1.59**, TensorSpace.Core **1.0.0**, TensorSpace.SignalProcessing **1.0.0**, Microsoft.NET.Test.Sdk **17.14.1**, xunit **2.9.3**, xunit.runner.visualstudio **3.1.4** and coverlet.collector **6.0.4**.
-- No CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.Logging or ScottPlot.WPF dependency is present. Source search found no `IServiceCollection`, DI registration, `ILogger<T>` or logging setup convention. Existing application classes use explicit constructors/default adapters and async methods accept cancellation tokens.
+- At the UI0 baseline, no CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.Logging or ScottPlot.WPF dependency was present. UI1 adds the first three only to Desktop. Source search found no prior shared `IServiceCollection`, DI registration, `ILogger<T>` or logging setup convention. Existing application classes use explicit constructors/default adapters and async methods accept cancellation tokens.
 - `System.Text.Json` is already used by application, CLI and artifact code; .NET 10 includes it.
 - Unit tests live in `Aetherion.UnitTests`; integration/CLI/visualization tests in `Aetherion.IntegrationTests`; research tests in `Aetherion.ResearchTests`. They use xUnit and inherit `net10.0`. Additional FD5 research tests are separately organized under `research/fd5/tests`; TensorSpace has its own test projects. None is a WPF-targeted desktop test project.
 
@@ -46,9 +46,11 @@ Aetherion.MarketData       Aetherion.Analysis ----> TensorSpace.SignalProcessing
 Aetherion.Cli ----+  (also references Application, Analysis, MarketData)
 ```
 
+UI1 adds `Aetherion.Desktop` with no Aetherion project references; its NuGet dependencies are Desktop-local. The dedicated `Aetherion.Desktop.Tests` project references only Desktop. The current graph above preserves the existing production relationships.
+
 The accurate project references are: MarketData -> Domain; Analysis -> Domain + TensorSpace.SignalProcessing; Research -> Domain + Analysis; Application -> Analysis + Domain + Research + MarketData; Visualization -> Application + Analysis + ScottPlot; CLI -> Application + Analysis + MarketData + Visualization. TensorSpace.SignalProcessing itself depends on TensorSpace.Core.
 
-There is no project-reference cycle in this graph. Important existing coupling is `Application -> Research` and `Visualization -> Application`. A desktop reference to Application therefore brings Research transitively into the build graph, even if Desktop does not directly reference or invoke Research. UI0 does not refactor this existing coupling. The proposed design must not add a direct Desktop -> Research/runner reference, expose research-runner contracts in desktop ViewModels, or treat research execution as the primary interactive analysis mechanism. If product/architecture approval requires zero transitive research dependency, decoupling the reusable Application surface is a separate scoped decision before UI1; it is not silently included here.
+There is no project-reference cycle in this graph. The existing `Application -> Research` coupling is accepted for now under approved decision D2; UI1 does not refactor it. UI1 Desktop has no Aetherion project reference and therefore does not acquire that transitive dependency. If a later milestone references Application, the transitive Research dependency remains accepted unless separately reviewed. Desktop must not directly reference Research, research runners or CLI, or expose runner contracts in ViewModels.
 
 ## 3. Existing data and application capabilities
 
@@ -77,28 +79,18 @@ There is no project-reference cycle in this graph. Important existing coupling i
 - Incremental reuse: use the result's existing arrays, domain/unit/support/availability and contribution classifications; keep CLI renderer/report output unchanged. In a later chart milestone, extract only a narrowly scoped, UI-framework-independent chart-series/label description if actual duplication appears. Keep ScottPlot.WPF controls in Desktop; do not require a full renderer rewrite before UI1 or duplicate FFT, smoothing, selection, reconstruction, metric or turning-point logic.
 - `ScientificAnalysisCliHost` provides a reference for strict JSON configuration parsing, mapping to Analysis contracts, date labels and output/report handling. Desktop must invoke the engine/service in-process rather than start the CLI executable.
 
-## 4. Proposed desktop project and boundaries
+## 4. Desktop project and boundaries
 
-**Proposed path:** `Aetherion/src/Aetherion.Desktop/Aetherion.Desktop.csproj`
-**Proposed target:** `net10.0-windows` with `<UseWPF>true</UseWPF>`.
+**Implemented UI1 project:** `Aetherion/src/Aetherion.Desktop/Aetherion.Desktop.csproj`
+**Target:** `net10.0-windows` with `<UseWPF>true</UseWPF>`.
 
-One executable project is sufficient for the initial workstation. Suggested internal organization:
+UI1's actual organization is `App.xaml`/`App.xaml.cs`, `Composition`, `Shell`, `Navigation`, and `Resources/Themes`/`Resources/Styles`. The executable references no Aetherion projects; it uses only the approved MVVM, DI and logging packages. A separate Windows-targeted test project references Desktop. UI1 does not consume Application, Analysis, MarketData, Research, Visualization, TensorSpace or CLI.
 
-```text
-Aetherion.Desktop/
-  App.xaml, App.xaml.cs                 # startup, shutdown and composition root
-  Composition/                           # desktop-only DI/logging registrations
-  Shell/                                 # MainWindow and shell ViewModel
-  Navigation/                            # navigation contract/state and destinations
-  Views/{Dashboard,MarketData,Analysis,Comparison,Workspace,Settings}/
-  ViewModels/{Dashboard,MarketData,Analysis,Comparison,Workspace,Settings}/
-  Presentation/Services/                 # dialogs, status and presentation-only services
-  Presentation/Charts/                   # ScottPlot.WPF adapters; no scientific algorithms
-  Presentation/Models/                   # desktop-only view state and chart series descriptors
-  Resources/Themes/                      # dark theme, styles and shared resource dictionaries
-```
+UI1 centrally pins only CommunityToolkit.Mvvm 8.4.2 and Microsoft.Extensions.DependencyInjection, Logging and Logging.Debug 10.0.16. The project keeps all Aetherion production projects out of its reference graph. `App.xaml.cs` composes and displays one `MainWindow`; Debug is the only logging provider.
 
 Keep the composition root and WPF lifecycle in the desktop executable. Do not create a separate presentation-core library absent a concrete second presentation host requiring shared UI behavior.
+
+Later workspace milestones may add `Views`, page-specific `ViewModels`, `Presentation/Charts` and desktop-only presentation models when those features exist. UI1 deliberately has no empty page-specific or chart-adapter layers.
 
 ### Proposed dependency graph (future full workspace)
 
@@ -116,7 +108,7 @@ Aetherion.Application -> Aetherion.Analysis + Domain + MarketData + Research (ex
 Aetherion.Analysis -> Domain + TensorSpace.SignalProcessing -> TensorSpace.Core
 ```
 
-References should be staged by milestone: UI1 shell should not add unused scientific/data project references; UI2 adds the existing Application/MarketData surface as needed; UI3 adds Analysis contracts and ScottPlot.WPF chart dependencies; Visualization is referenced only if a concrete report/static-export path is used. Desktop must never reference CLI, `Aetherion.Research` or a research runner directly. All WPF and ScottPlot.WPF dependencies stay in Desktop; Analysis, Domain and TensorSpace stay framework-neutral. Shared Application services must have no desktop-specific dependencies.
+References are staged by feature: UI1 has no Aetherion project references; UI2 adds the existing Application/MarketData capabilities as consumed and introduces ScottPlot.WPF 5.1.59 for its first interactive chart; UI3 adds Analysis contracts but no new chart package. Visualization is referenced only if a concrete report/static-export path is used. Desktop must never reference CLI, `Aetherion.Research` or a research runner directly. All WPF and ScottPlot.WPF dependencies stay in Desktop; Analysis, Domain and TensorSpace stay framework-neutral. Shared Application services must have no desktop-specific dependencies.
 
 ### Small application-layer adapters recommended for later UI milestones
 
@@ -153,17 +145,17 @@ For later desktop persistence, keep preferences and saved scientific configurati
 
 ## 8. Architecture risks and open decisions
 
-| Risk / question | Current evidence | UI0 recommendation |
+| Risk / question | Current evidence | Current disposition |
 |---|---|---|
-| Application project transitively includes Research | `Aetherion.Application.csproj` references `Aetherion.Research.csproj`; its existing façade directly uses research-runner contracts. | No direct Desktop reference or use of Research/runner types. Decide separately whether strict transitive isolation is required before UI1; no refactor is in UI0. |
+| Application project transitively includes Research | `Aetherion.Application.csproj` references `Aetherion.Research.csproj`; its existing façade directly uses research-runner contracts. | Accepted for now (D2); do not refactor during UI1. Desktop has no Application reference in UI1 and must not directly reference/use Research or expose runner contracts. |
 | Existing Application surface is research-oriented, not a desktop service catalog | Main `AetherionApplicationService` wraps research experiment execution; historical store/workflow are other concrete capabilities. | Add only focused, WPF-free historical and scientific application adapters after approval; do not assume broad DI registrations already exist. |
 | Engine execution is synchronous/no progress callback | `Analyze`/`Compare` accept cancellation but return results synchronously. | Offload CPU work in an app service; show indeterminate busy state and propagate cancellation. No invented percentages. |
-| WPF and ScottPlot.WPF Windows-only | ScottPlot.WPF 5.1.59 metadata matches ScottPlot 5.1.59 and net10 Windows. | Approve Windows-only scope and verify actual build/packaging at UI1. Reopen framework decision if macOS/Linux is required. |
-| Interactive chart logic is private in PNG renderer | Renderer owns static ScottPlot plots and file output; no reusable WPF view adapter exists. | Keep PNG/report path; add only incremental shared, framework-neutral presentation descriptors after use is demonstrated. Do not block UI1 on renderer refactoring. |
-| Historical import flow requires a JSON file and current importer is CSV-only | Existing workflow is file-configured; data admission and verified storage are reusable. | Add a typed Application adapter for desktop dialogs; delegate rules unchanged. No provider/database. |
-| Provenance and redistribution | FD5.5-C source availability, adjustment revision lineage and redistribution terms remain limited/unconfirmed. | Show warnings, don't bundle the data, and require separate authorization for any distribution. |
-| Large charts/arrays and native dependencies | ScottPlot.WPF introduces OpenTK and SkiaSharp WPF dependencies; engine includes a known quadratic direct inverse DFT path for some sizes. | Profile real workloads only after UI3 authorization; use cancellation, display sampling only as presentation, never change underlying scientific data. |
-| Future web interface | WPF XAML is not reusable as web UI. | Reuse application contracts/services and persisted schemas; make a separate future web architecture decision rather than coupling UI0 to a speculative host. |
+| WPF and ScottPlot.WPF Windows-only | ScottPlot.WPF 5.1.59 metadata matches ScottPlot 5.1.59 and net10 Windows. | Windows-first WPF is approved. Add ScottPlot.WPF 5.1.59 only in UI2, when the first interactive chart is implemented; no plot dependency is used by UI1. Reopen framework decision only if cross-platform becomes a requirement. |
+| Interactive chart logic is private in PNG renderer | Renderer owns static ScottPlot plots and file output; no reusable WPF view adapter exists. | Keep PNG/report paths; introduce only narrowly scoped framework-neutral chart descriptions if UI2/UI3 demonstrate duplication. Do not duplicate scientific interpretation or block on a full renderer refactor. |
+| Historical import flow requires a JSON file and current importer is CSV-only | Existing workflow is file-configured; data admission and verified storage are reusable. | A later desktop adapter may accept typed requests and delegate admission/storage unchanged. No provider/database is authorized. |
+| Provenance and redistribution | FD5.5-C source availability, adjustment revision lineage and redistribution terms remain limited/unconfirmed. | Preserve source/availability limitations; do not bundle the dataset or distribute it without separate rights approval. |
+| Large charts/arrays and native dependencies | ScottPlot.WPF brings OpenTK and SkiaSharp WPF dependencies; some engine inverse-DFT paths are computationally expensive. | Verify packaging and profile only in authorized chart/analysis milestones; display sampling is presentation-only and must not alter scientific inputs/results. |
+| Future web interface | WPF XAML is not reusable as web UI. | Reuse application contracts/services and persisted schemas; make a separate future web decision rather than coupling UI1 to a speculative host. |
 
 ## 9. Low-fidelity shell specification
 

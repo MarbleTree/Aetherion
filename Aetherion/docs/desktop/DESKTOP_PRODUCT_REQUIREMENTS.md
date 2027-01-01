@@ -1,6 +1,14 @@
 # Aetherion Desktop Product Requirements
 
-**Status:** UI0 planning draft; subject to architectural and product-owner approval. No desktop implementation is authorized by this document.
+**Status:** Approved product requirements for the Windows-first UI1 foundation; implementation details and current validation are recorded in `DESKTOP_UI1_IMPLEMENTATION.md`.
+
+## Approved desktop foundation decisions
+
+- Windows-first WPF on .NET 10 (`net10.0-windows`), C#/XAML and MVVM; use CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection and Microsoft.Extensions.Logging. The initial theme is dark and execution is local/in-process.
+- The existing Aetherion.Application-to-Aetherion.Research dependency is accepted for now; UI1 does not refactor it. Desktop does not directly reference Research, research runners or CLI, and ViewModels do not expose runner contracts.
+- Add packages only when an implemented feature consumes them. ScottPlot.WPF 5.1.59 is deferred to UI2, the first interactive-chart milestone.
+- Keep existing platform-neutral test targets unchanged; use a separate Windows-targeted test project where WPF project testing is needed. No presentation-core project is justified solely for testing.
+- Retain file-based historical dataset storage; no new database is authorized. Persistent desktop preferences may be deferred.
 
 ## Product objective
 

@@ -1,123 +1,53 @@
 # Aetherion Desktop UI1 Implementation Plan
 
-**Status:** Planning only. UI1 is not authorized by UI0 and must not start until the UI0 technology/architecture proposal is reviewed and approved, followed by explicit UI1 authorization.
+**Status:** UI1 authorized and implemented for review on `draft/Desktop-UI1`, based directly on approved UI0 revision `1a3b2aa296ee3baf50da1e8079d09d5c755324c5`. No UI0-R1 is required. See `DESKTOP_UI1_IMPLEMENTATION.md` for actual implementation and validation results.
 
-## Objective and boundary
+## Approved decisions and scope
 
-Create a minimal, maintainable WPF desktop foundation: application lifecycle, composition root, logging, MVVM, main shell, navigation, initial dark theme and truthful status management. UI1 does not implement historical data import/browsing, scientific analysis, interactive charts, comparisons, forecasting, trading controls, provider access, persistence of market data, or any numerical algorithm. Placeholder pages must not imply that these features are functional.
+D1 approves Windows-first WPF/.NET 10 (`net10.0-windows`), C#/XAML, MVVM, CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection/Logging, an initial dark theme and local in-process execution. D2 accepts the existing Application-to-Research dependency for now; no refactor is included. Desktop must not directly reference Research, research runners or CLI, and ViewModels must not expose runner contracts. D3 requires incremental feature-driven package additions; ScottPlot.WPF 5.1.59 is deferred to UI2. D4 keeps existing platform-neutral test projects unchanged and permits a small Windows-targeted test project. D5 retains file-based dataset storage, authorizes no database and permits preference persistence to be deferred.
 
-## Preconditions
+UI1 establishes WPF startup/shutdown, a desktop-local composition root, DI, Debug logging, an MVVM shell, navigation, a dark theme, truthful status/error presentation and application lifecycle management. It does not implement market data, scientific analysis, interactive charts, comparison, forecasting or persistence.
 
-1. Product owner and architect approve WPF, Windows-only initial support, `net10.0-windows`, MVVM and initial theme direction.
-2. Product owner approves the initial navigation and whether Forecasting appears as a clearly unavailable future destination.
-3. Resolve whether Desktop may carry the current `Aetherion.Application -> Aetherion.Research` transitive reference, or authorize a separate scoped decoupling first. UI1 must not directly reference or invoke Research/runner types.
-4. Approve package versions/license review and ScottPlot.WPF 5.1.59 native dependency packaging approach. ScottPlot.WPF need not be added until the UI milestone that introduces charts; the package metadata match is documented in `DESKTOP_TECHNOLOGY_DECISION.md`.
-5. Authorize UI1 implementation on a branch based on the reviewed UI0 commit. No main merge is implied.
+## Project and package design
 
-## Proposed project and solution changes
+Create one executable at `Aetherion/src/Aetherion.Desktop/Aetherion.Desktop.csproj` with `WinExe`, `net10.0-windows` and `UseWPF=true`. Inherit nullable, implicit usings, analyzers and warnings-as-errors from `Directory.Build.props`. Keep it under `/src/` in `Aetherion.slnx`.
 
-Create `Aetherion/src/Aetherion.Desktop/Aetherion.Desktop.csproj` as a WPF executable targeting `net10.0-windows`, with `<UseWPF>true</UseWPF>`. Add it to the existing `Aetherion/Aetherion.slnx` under `/src/`.
+The central package pins implemented in UI1 are:
 
-For UI1, add only dependencies the shell uses:
+| Package | Version | Purpose |
+|---|---:|---|
+| `CommunityToolkit.Mvvm` | 8.4.2 | Observable shell/navigation state and commands. |
+| `Microsoft.Extensions.DependencyInjection` | 10.0.16 | Desktop-local composition and constructor injection. |
+| `Microsoft.Extensions.Logging` | 10.0.16 | Startup/shutdown and navigation diagnostics. |
+| `Microsoft.Extensions.Logging.Debug` | 10.0.16 | Visual Studio Debug output provider. |
 
-- `CommunityToolkit.Mvvm` for observable ViewModels and commands.
-- `Microsoft.Extensions.DependencyInjection` for desktop-local composition.
-- `Microsoft.Extensions.Logging` with `Microsoft.Extensions.Logging.Debug` for development diagnostics in Visual Studio's Debug output; do not add a second logging framework or a persistent log sink in UI1.
-- Use the .NET 10 `System.Text.Json` runtime APIs only if preferences/theme serialization is included; UI1 may defer persistent preferences.
+All four direct packages and the resolved Microsoft.Extensions transitive dependencies declare MIT in NuGet metadata. No existing package versions are upgraded. Do not add ScottPlot.WPF in UI1; UI2 is the first chart milestone. Do not add Generic Host or a separate System.Text.Json package.
 
-Use central package management in `Aetherion/Directory.Packages.props` if approved. Package versions are intentionally not fixed here except that `ScottPlot.WPF` 5.1.59 matches ScottPlot 5.1.59 for a future chart milestone. Do not upgrade existing dependencies. UI1 shell does not need `Aetherion.Visualization`, CLI, research or TensorSpace project references. Add Application/MarketData references in UI2 and Analysis/Visualization references in UI3 only when consumed; Domain is direct only if a Desktop API actually exposes/uses its types.
+UI1 Desktop has no Aetherion project references. It does not reference Application, MarketData, Analysis, Research, Visualization, TensorSpace or CLI. The accepted Application-to-Research relationship is untouched. No separate presentation-core project is introduced.
 
-## Proposed internal file organization
+## Internal organization
 
-```text
-Aetherion/src/Aetherion.Desktop/
-  Aetherion.Desktop.csproj
-  App.xaml
-  App.xaml.cs
-  Composition/DesktopCompositionRoot.cs
-  Shell/MainWindow.xaml
-  Shell/MainWindow.xaml.cs
-  Shell/MainWindowViewModel.cs
-  Navigation/INavigationService.cs
-  Navigation/NavigationService.cs
-  Navigation/NavigationDestination.cs
-  Navigation/NavigationItemViewModel.cs
-  Views/DashboardView.xaml
-  Views/MarketDataView.xaml
-  Views/ScientificAnalysisView.xaml
-  Views/ComparisonView.xaml
-  Views/ForecastingView.xaml
-  Views/WorkspaceView.xaml
-  Views/SettingsView.xaml
-  ViewModels/PlaceholderPageViewModel.cs
-  Presentation/Models/DesktopStatus.cs
-  Resources/Themes/DarkTheme.xaml
-  Resources/Styles/Controls.xaml
-```
+Use only folders/types required for the implemented shell: `App.xaml` and `App.xaml.cs`; `Composition`; `Shell`; `Navigation`; `Resources/Themes`; and `Resources/Styles`. The shell uses a single content template for explicit placeholder page state rather than empty page-specific abstractions. A dedicated `tests/Aetherion.Desktop.Tests` target uses `net10.0-windows` and references Desktop; existing test targets remain unchanged.
 
-Keep the initial implementation smaller if a type/folder has no real behavior. Use one shell ViewModel and a small navigation contract rather than a general plugin or docking system. No separate presentation-core project is proposed.
+## Lifecycle and user experience
 
-## Implementation sequence
+- `App.xaml` declares `OnMainWindowClose`; `App.OnStartup` builds and validates the provider, resolves the main window, sets `Application.MainWindow` and shows it.
+- Startup errors are logged when the logger is available and shown in an error dialog. `App.OnExit` logs shutdown and disposes the owned provider.
+- Logging uses one Microsoft.Extensions pipeline with the Debug provider. No credentials, source market rows or sensitive user data are logged; no persistent sink or Generic Host is added.
+- The grid shell has identity/navigation, a context header, page content and a status bar. It shows no loaded instrument, dataset, metrics or forecast unless real state exists.
+- Seven navigation destinations are observable and selectable. Unimplemented pages explicitly say planned/unavailable; Forecasting says unavailable/future and contains no forecast values or trading controls.
+- Status is Ready on idle, and Error is used only for a real navigation error. No Working state or progress is simulated. ViewModels remain WPF-control independent.
 
-### 1. Create project and central package entries
+## Focused validation plan
 
-- Add the Windows-targeted WPF executable with nullable, implicit usings, warnings-as-errors and analyzers inherited from `Directory.Build.props`.
-- Set `<OutputType>WinExe</OutputType>` and `<UseWPF>true</UseWPF>`.
-- Add only approved package entries and use central package versions.
-- Add the project to the existing solution structure. Do not alter Aetherion.Analysis, Domain, TensorSpace or existing project references.
+- Restore and build the Desktop project with zero warnings/errors.
+- Resolve the shell ViewModel and navigation service from the validated composition root; test navigation, selected-item state, unavailable pages, error presentation and provider disposal.
+- Run only the dedicated Windows-targeted desktop tests; do not make platform-neutral projects Windows-dependent or run a full regression suite.
+- Launch locally on Windows. Verify startup, resize, all seven destinations, selected state, unavailable/future labels, no fabricated forecasts and clean close. Record any GUI/screenshot limitation truthfully.
+- Capture real dashboard, Scientific Analysis placeholder and Forecasting unavailable screenshots only when local GUI capture works; never fabricate them.
 
-### 2. Establish startup, composition and disposal
+## Acceptance and boundaries
 
-- Use `App.xaml` for resources and `App.xaml.cs` as the composition root/lifecycle boundary.
-- Build the DI container with desktop-only registrations for `MainWindow`, shell/navigation ViewModels and `INavigationService`.
-- Configure a single `ILoggerFactory`/logger pipeline with the Debug provider. Exclude credentials, full source rows and sensitive provider input. Decide on a bounded persistent log destination during UI7 packaging/stabilization rather than adding one in UI1.
-- Resolve/show the main window on startup. Catch only top-level startup failures to log and show a clear fatal message; do not hide service failures behind default data.
-- On exit, dispose the service provider and any owned disposable application-level services. Avoid introducing Generic Host unless background lifetime/configuration needs justify the package.
+UI1 code and focused validation are complete; product-owner acceptance remains pending. Startup and clean shutdown were exercised locally. The UIA smoke navigated all seven destinations and resized the live window; focused tests passed. The three actual window screenshots are retained under `docs/desktop/screenshots/`; the session image reader could not visually inspect them, so visual approval remains with the product owner.
 
-### 3. Implement MVVM shell and navigation
-
-- Build a simple grid-based `MainWindow`: navigation rail; context bar; content presenter; status bar.
-- Use CommunityToolkit.Mvvm observable properties and commands for shell state. ViewModels must not reference WPF controls or compute scientific values.
-- Navigate among Dashboard, Market Data, Scientific Analysis, Comparison, Forecasting, Workspace and Settings placeholders. Reuse one placeholder ViewModel/view where practical; do not build page-specific controls yet.
-- Forecasting page is visibly marked future/unavailable and contains no generated price line, mock probability or order-related control.
-- Keep main navigation selection and current page state in the shell. Navigation does not start any calculation or load a real dataset in UI1.
-
-### 4. Apply initial theme and status behavior
-
-- Add a small dark palette through resource dictionaries, with readable text, focus/selection states and consistent button/spacing styles.
-- Avoid custom control libraries or complex theme switching. Keep contrast and accessibility for later review.
-- Implement shell statuses such as Ready, Working, Canceled and Error only where real shell events exist. Do not show fake percentages or simulated data operations.
-- Surface navigation/startup errors explicitly. Logging and user-facing messaging must not claim a successful operation when an exception occurred.
-
-### 5. Add focused tests and manual smoke checks
-
-- Preserve existing UnitTests/IntegrationTests/ResearchTests targets and do not turn them into Windows-only suites.
-- Add a small `Aetherion.Desktop.Tests` project targeting `net10.0-windows` only if needed to exercise shell navigation/DI using WPF; keep it xUnit and reuse centrally pinned test package versions. This dedicated Windows target avoids changing the current `net10.0` test suite. If all testable shell logic can live in plain .NET code without WPF references, use existing tests instead and do not add a project merely for organization.
-- Automated checks: Desktop project build; DI graph resolves required shell services; navigation state transitions among declared destinations; startup failure is surfaced; shutdown disposes owned services.
-- Manual smoke: launch on supported Windows, verify dark theme and window resize/minimize/close; navigate all placeholders; confirm Forecasting is clearly unavailable and no trading controls/forecast values appear; inspect logs for startup/shutdown and absence of secrets.
-- Do not run full regression tests as a blanket step; run only authorized targeted checks and record exact results.
-
-## Expected UI1 deliverables
-
-- WPF executable in the solution, targeting `net10.0-windows`.
-- Desktop-local dependency injection and logging composition, with clean app shutdown.
-- MVVM shell and navigation using a simple, maintainable layout.
-- Initial dark theme and basic status/error presentation.
-- Focused tests or smoke checklist, concise developer launch instructions and updated solution documentation.
-- No scientific/data/trading behavior and no change to existing product or scientific contracts.
-
-## Acceptance checklist
-
-- [ ] UI0 framework and UI1 scope separately approved; branch base recorded.
-- [ ] Desktop project uses inherited repository build settings and Windows-only WPF target.
-- [ ] Project is included in `Aetherion.slnx` and builds without warnings/errors under the authorized environment.
-- [ ] DI registration resolves only desktop shell components; no direct CLI, Research or runner reference is added.
-- [ ] Logging works without exposing credentials/source data and startup/shutdown errors are explicit.
-- [ ] Shell navigates all listed destinations; Forecasting remains unavailable and contains no fabricated result/control.
-- [ ] Main window and WPF resources are only accessed on the dispatcher; no long-running task blocks the UI.
-- [ ] Owned services are disposed on shutdown; focused checks pass; no full regression, hosted workflow or scientific campaign is started without separate authorization.
-- [ ] No changes to TensorSpace, scientific algorithms, datasets, providers, generated PNG/report contracts or main branch.
-
-## Explicit out of scope
-
-UI2 data integration; UI3 analysis controls, engine execution, progress, charts or metrics; UI4 comparisons and persistence; UI5 forecast integration; UI6 watchlists; UI7 packaging/release stabilization; data redistribution decisions; commercial frameworks; new database; background job infrastructure; FD6 implementation; and scientific acceptance.
+No UI2 data/chart work, UI3 engine integration, UI4 comparison, UI5 forecasting, FD6, TensorSpace change, market-data package, new database, installer, full regression suite, GitHub Actions run or main merge is authorized by this milestone.

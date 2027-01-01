@@ -3,11 +3,13 @@
     <Project Path="src/Aetherion.Analysis/Aetherion.Analysis.csproj" />
     <Project Path="src/Aetherion.Application/Aetherion.Application.csproj" />
     <Project Path="src/Aetherion.Cli/Aetherion.Cli.csproj" />
+    <Project Path="src/Aetherion.Desktop/Aetherion.Desktop.csproj" />
     <Project Path="src/Aetherion.Domain/Aetherion.Domain.csproj" />
     <Project Path="src/Aetherion.MarketData/Aetherion.MarketData.csproj" />
     <Project Path="src/Aetherion.Research/Aetherion.Research.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Aetherion.Desktop.Tests/Aetherion.Desktop.Tests.csproj" />
     <Project Path="tests/Aetherion.IntegrationTests/Aetherion.IntegrationTests.csproj" />
     <Project Path="tests/Aetherion.ResearchTests/Aetherion.ResearchTests.csproj" />
     <Project Path="tests/Aetherion.UnitTests/Aetherion.UnitTests.csproj" />

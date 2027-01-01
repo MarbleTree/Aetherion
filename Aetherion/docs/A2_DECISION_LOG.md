@@ -1,5 +1,16 @@
 # Aetherion A2 Decision Log
 
+## Desktop UI0 approval and UI1 implementation (2026-12-31)
+
+- **Authorization/base:** UI0 architecture was approved at `1a3b2aa296ee3baf50da1e8079d09d5c755324c5`. UI1 is authorized on `draft/Desktop-UI1` from that exact revision. No UI0-R1 is required; no main merge is authorized.
+- **D1 - Technology:** Windows-first WPF/.NET 10 (`net10.0-windows`), C#/XAML, MVVM, CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection/Logging, initial dark theme and local in-process execution. Cross-platform support is not an initial requirement.
+- **D2 - Research coupling:** Accept the existing Application-to-Research dependency for now; do not refactor it during UI1. Desktop must not directly reference Research, research runners or CLI; ViewModels must not expose runner contracts.
+- **D3 - Incremental dependencies:** UI1 uses no scientific/data/research/visualization/TensorSpace project references. Add ScottPlot.WPF 5.1.59 in UI2, the first interactive chart milestone. Do not add packages before an implemented feature consumes them.
+- **D4 - Tests:** Keep existing platform-neutral test targets unchanged. Use a small Windows-targeted test project as needed; no presentation-core project solely for testing.
+- **D5 - Persistence:** Retain file-based historical dataset storage; no new database. Desktop preferences may be deferred.
+- **UI1 implementation:** A single WPF executable, desktop-local DI and Debug logging, grid shell, seven MVVM navigation destinations, initial dark theme, truthful unavailable/future states and clean provider disposal were implemented. No market-data, scientific, chart or forecast functionality was added. Focused Windows-targeted tests and local UI smoke results are recorded in `docs/desktop/DESKTOP_UI1_IMPLEMENTATION.md`.
+- **Validation boundary:** Desktop build completed with zero warnings/errors; focused desktop tests passed 10/10. The live app displayed, navigated all destinations, resized and exited cleanly. Actual dashboard, scientific placeholder and unavailable-forecast screenshots are retained; they could not be visually inspected in this session. This is implementation completion, not product-owner acceptance or scientific acceptance. Existing scientific verification deferrals remain unchanged. Stop for architectural/product-owner review; do not begin UI2.
+
 ## FD5.5-C implementation closure and Desktop UI0 planning (2026-12-31)
 
 - **FD5 implementation phase:** FD5.5-C implementation closure is recorded from approved base revision `22f9d4562ea135ca8ddd4a5e9c2f5e6d03865958`. The exploratory SPY run reportedly completed all 11 unique configurations and all 11 analyses were available; 180 chart artifacts were generated, 13 representative charts retained, and 36 of 55 pairwise comparisons were compatible/available while 19 were explicitly unavailable for incompatible supports. Existing C1-C3 findings are retained in `FD5_5_IMPLEMENTATION_PLAN.md` and `FD5_5C_MARKET_EXPLORATION.md`. No FD5.5-C-R1 or additional regression testing is required for implementation closure.

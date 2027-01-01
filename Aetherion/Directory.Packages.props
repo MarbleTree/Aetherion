@@ -4,6 +4,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+		<PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+		<PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
 		<PackageVersion Include="ScottPlot" Version="5.1.59" />
 	<PackageVersion Include="TensorSpace.Core" Version="1.0.0" />
 	<PackageVersion Include="TensorSpace.SignalProcessing" Version="1.0.0" />
