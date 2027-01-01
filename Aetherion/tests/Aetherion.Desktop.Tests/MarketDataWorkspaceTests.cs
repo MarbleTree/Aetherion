@@ -364,11 +364,112 @@ public sealed class MarketDataWorkspaceTests
         Assert.Equal(recovered.ImportId, context.SelectedDatasetImportId);
     }
 
+    [Fact]
+    public async Task PersistedImportIsRefreshedAndSelectedByExactImportId()
+    {
+        using var root = new TemporaryDirectory();
+        var first = await CreateValidPackageAsync(root.Path, "fixture-import-selection-a");
+        var second = await CreateValidPackageAsync(root.Path, "fixture-import-selection-b");
+        var reader = new CountingStoreReader(new HistoricalDatasetArtifactStore(root.Path));
+        var context = new SelectedDatasetContext();
+        var importDialog = new StaticImportDialogService(new HistoricalImportDialogResult(true, second.ImportId, "Admitted."));
+        var viewModel = CreateViewModel(reader, context, root.Path, importDialog);
+
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        viewModel.SelectedDataset = viewModel.Datasets.Single(dataset => dataset.ImportId == first.ImportId);
+        await viewModel.SelectionLoadTask;
+        viewModel.FilterText = "fixture-import-selection-a";
+
+        await viewModel.ImportCsvCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, reader.ListCount);
+        Assert.Equal(string.Empty, viewModel.FilterText);
+        Assert.Equal(second.ImportId, viewModel.SelectedDataset?.ImportId);
+        Assert.Equal(second.ImportId, viewModel.SelectedDetails?.ImportId);
+        Assert.Equal(second.ImportId, context.SelectedDatasetImportId);
+        Assert.Equal(HistoricalDatasetLoadState.Loaded, viewModel.LoadState);
+        Assert.Contains("persisted, rediscovered, and verified", viewModel.StatusMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PersistedImportIsNotReportedAsLoadedWhenCatalogRefreshFails()
+    {
+        using var root = new TemporaryDirectory();
+        var stored = await CreateValidPackageAsync(root.Path, "fixture-import-refresh-failure");
+        var context = new SelectedDatasetContext();
+        var importDialog = new StaticImportDialogService(new HistoricalImportDialogResult(true, stored.ImportId, "Admitted."));
+        var viewModel = CreateViewModel(new ThrowingListReader(), context, root.Path, importDialog);
+
+        await viewModel.ImportCsvCommand.ExecuteAsync(null);
+
+        Assert.Equal(HistoricalDatasetLoadState.Failed, viewModel.LoadState);
+        Assert.Contains("was persisted, but catalog refresh failed", viewModel.StatusMessage, StringComparison.Ordinal);
+        Assert.Contains("no newly imported dataset was loaded", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("rediscovered, and verified", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(context.SelectedDatasetImportId);
+        Assert.Empty(viewModel.Observations);
+    }
+
+    [Fact]
+    public async Task PersistedImportIsNotReportedAsLoadedWhenVerifiedRetrievalFails()
+    {
+        using var root = new TemporaryDirectory();
+        var stored = await CreateValidPackageAsync(root.Path, "fixture-import-retrieval-failure");
+        var context = new SelectedDatasetContext();
+        var importDialog = new StaticImportDialogService(new HistoricalImportDialogResult(true, stored.ImportId, "Admitted."));
+        var viewModel = CreateViewModel(new ThrowingGetReader(new HistoricalDatasetArtifactStore(root.Path)), context, root.Path, importDialog);
+
+        await viewModel.ImportCsvCommand.ExecuteAsync(null);
+
+        Assert.Equal(HistoricalDatasetLoadState.Failed, viewModel.LoadState);
+        Assert.Contains("was persisted, but verified retrieval did not complete", viewModel.StatusMessage, StringComparison.Ordinal);
+        Assert.Null(context.SelectedDatasetImportId);
+        Assert.Empty(viewModel.Observations);
+    }
+
+    [Fact]
+    public async Task RejectedImportDoesNotDiscardPreviouslyVerifiedSelection()
+    {
+        using var root = new TemporaryDirectory();
+        var stored = await CreateValidPackageAsync(root.Path, "fixture-import-rejection-preserves-selection");
+        var context = new SelectedDatasetContext();
+        var importDialog = new StaticImportDialogService(new HistoricalImportDialogResult(false, "rejected-import", "Admission rejected."));
+        var viewModel = CreateViewModel(new HistoricalDatasetWorkspaceReader(root.Path), context, root.Path, importDialog);
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        var selected = Assert.Single(viewModel.Datasets);
+        viewModel.SelectedDataset = selected;
+        await viewModel.SelectionLoadTask;
+        var selectedClose = viewModel.Observations[0].Close;
+
+        await viewModel.ImportCsvCommand.ExecuteAsync(null);
+
+        Assert.Equal(stored.ImportId, viewModel.SelectedDataset?.ImportId);
+        Assert.Equal(stored.ImportId, context.SelectedDatasetImportId);
+        Assert.Equal(HistoricalDatasetLoadState.Loaded, viewModel.LoadState);
+        Assert.Equal(selectedClose, viewModel.Observations[0].Close);
+        Assert.Equal("Admission rejected.", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task UnsuccessfulStoredImportsAreNotListedAsBrowseableDatasets()
+    {
+        using var root = new TemporaryDirectory();
+        await CreateRejectedPackageAsync(root.Path);
+        var viewModel = CreateViewModel(new HistoricalDatasetWorkspaceReader(root.Path), new SelectedDatasetContext(), root.Path);
+
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Empty(viewModel.Datasets);
+        Assert.Null(viewModel.SelectedDataset);
+        Assert.Equal(HistoricalDatasetLoadState.NoSelection, viewModel.LoadState);
+    }
+
     private static MarketDataViewModel CreateViewModel(
         IHistoricalDatasetWorkspaceReader reader,
         SelectedDatasetContext context,
-        string storageRoot) =>
-        new(reader, context, NullLogger<MarketDataViewModel>.Instance, storageRoot);
+        string storageRoot,
+        IHistoricalImportDialogService? importDialogService = null) =>
+        new(reader, context, NullLogger<MarketDataViewModel>.Instance, storageRoot, importDialogService);
 
     private static Task RunOnStaThread(Func<Task> action)
     {
@@ -445,6 +546,52 @@ public sealed class MarketDataWorkspaceTests
         return await new HistoricalDatasetArtifactStore(storageRoot).SaveAsync(
             HistoricalDatasetArtifactStore.CreateImportId(),
             new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero),
+            source,
+            result,
+            CancellationToken.None);
+    }
+
+    private static async Task<HistoricalDatasetStoredImport> CreateRejectedPackageAsync(string storageRoot)
+    {
+        var specification = new HistoricalDatasetImportSpecification(
+            "fixture-rejected-import",
+            new Instrument("US:NYSE:REJECT", "REJECT", "NYSE", "USD", AssetType.Equity),
+            "fixture-source",
+            "csv",
+            "1",
+            "fixture-rejected-import.csv",
+            "NYSE",
+            "America/New_York",
+            PriceAdjustmentPolicy.SplitAdjusted,
+            HistoricalVolumeAdjustmentPolicy.Raw,
+            providerRevisionIdentifier: null,
+            providerAdjustmentMethodology: null,
+            providerVolumeAdjustmentMethodology: null,
+            sourceRetrievedAtUtc: null,
+            HistoricalAvailabilityPolicy.UnknownHistoricalAvailability,
+            HistoricalImportCalendarResolver.UsEquityCalendarIdentifier,
+            HistoricalImportCalendarResolver.UsEquityCalendarVersion,
+            HistoricalMissingSessionPolicy.RejectImport,
+            HistoricalDuplicateSessionPolicy.RejectImport,
+            HistoricalInvalidRowPolicy.RejectImport,
+            importAdjustedCloseColumn: true,
+            importAvailabilityColumn: false,
+            importProviderRevisionColumn: false,
+            closeEqualsAdjustedCloseDeclared: false,
+            exceptionalCalendarClosures: []);
+        var source = Encoding.UTF8.GetBytes(
+            "Date,Open,High,Low,Close,AdjustedClose,Volume\n" +
+            "2023-01-03,100,98,101,100,99,1000\n");
+        var result = new CsvHistoricalMarketDataImporter().Import(
+            specification,
+            new UsEquityTradingCalendar("NYSE", []),
+            source,
+            CancellationToken.None);
+        Assert.False(result.Succeeded);
+
+        return await new HistoricalDatasetArtifactStore(storageRoot).SaveAsync(
+            HistoricalDatasetArtifactStore.CreateImportId(),
+            DateTimeOffset.UtcNow,
             source,
             result,
             CancellationToken.None);
@@ -529,5 +676,28 @@ public sealed class MarketDataWorkspaceTests
                 Directory.Delete(Path, recursive: true);
             }
         }
+    }
+
+    private sealed class ThrowingListReader : IHistoricalDatasetWorkspaceReader
+    {
+        public Task<ImmutableArray<HistoricalDatasetStoredImport>> ListAsync(CancellationToken cancellationToken) =>
+            Task.FromException<ImmutableArray<HistoricalDatasetStoredImport>>(new IOException("Catalog is unavailable."));
+
+        public Task<HistoricalDatasetStoredImport> GetAsync(string importId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Catalog failure prevents retrieval.");
+    }
+
+    private sealed class ThrowingGetReader(HistoricalDatasetArtifactStore store) : IHistoricalDatasetWorkspaceReader
+    {
+        public Task<ImmutableArray<HistoricalDatasetStoredImport>> ListAsync(CancellationToken cancellationToken) =>
+            store.ListAsync(cancellationToken);
+
+        public Task<HistoricalDatasetStoredImport> GetAsync(string importId, CancellationToken cancellationToken) =>
+            Task.FromException<HistoricalDatasetStoredImport>(new IOException("Verified retrieval failed."));
+    }
+
+    private sealed class StaticImportDialogService(HistoricalImportDialogResult? result) : IHistoricalImportDialogService
+    {
+        public HistoricalImportDialogResult? ShowDialog() => result;
     }
 }

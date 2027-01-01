@@ -1,5 +1,15 @@
 # Aetherion A2 Decision Log
 
+## Desktop UI2-B CSV import and admission (implementation for architectural/product-owner review)
+
+- **Authorization/base:** UI2-A/R1 implementation closure was approved at `02a4ff1c7f6be95b5c61ee826e9e9377e8512ba0`. UI2-B alone was authorized on `draft/Desktop-UI2`; no main merge and no UI2-C.
+- **UI2-A closure:** F1-F3 accepted; Desktop and test-project builds were reported successful and all 21 focused tests reportedly passed. Product owner verified build/launch, Market Data, and empty storage. Dataset-dependent manual checks remain pending because no local admitted dataset existed; UI2-A-R2/additional regression are not required. Earlier UI1 closure and retained Debug-output/startup-failure-injection limitations remain in the UI2-A record.
+- **Reuse/contract:** Added `HistoricalDatasetImportWorkflow.ImportAsync(HistoricalDatasetImportConfiguration, CancellationToken)` and routed the existing JSON configuration overload through the same bounded-read/import/persistence implementation. The CSV CLI path remains unchanged. Production importer, typed specification, calendar resolver, artifact store, quality/readiness, provenance, source checksum, research fingerprint, and immutable ImportId behavior remain authoritative.
+- **Desktop behavior:** Added a WPF modal dialog and injectable Windows CSV picker. After successful persistence, clear the filter, refresh the verified catalog, locate by exact ImportId, and retrieve through the UI2-A verification path before selecting/updating shared context. Exclude unsuccessful imports from the browseable catalog; distinguish persisted-but-refresh/retrieval-failed outcomes. Preserve unknown metadata explicitly.
+- **Boundaries:** No project/package additions, CLI process, new domain models, mapping engine, charting, provider, database, Research direct reference, or scientific behavior changes. Supported headers/policies and the only `us-equity` 1.0 calendar are documented in `DESKTOP_UI2B_IMPLEMENTATION.md`.
+- **Verification/acceptance:** Desktop, Desktop.Tests, and IntegrationTests builds succeeded; all 30 Desktop tests passed with no failures or skips. The focused typed-workflow integration test was blocked before execution by Windows Application Control (`0x800711C7`); no integration test pass is claimed. No GUI/manual smoke or screenshots were produced. Product-owner import acceptance and deferred UI2-A dataset checks remain pending. Stop for architectural/product-owner review; do not begin UI2-C. Existing scientific verification deferrals and data redistribution restrictions remain unchanged.
+
+
 ## Desktop UI2-A historical data integration (2026-12-31)
 
 - **Authorization/base:** UI2-A is implemented on `draft/Desktop-UI2`, based on the exact approved UI1 commit `404cc6c86a7945ee9e48fece205d3cdce79a3399`. No main merge.

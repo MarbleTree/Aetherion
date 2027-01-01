@@ -1,0 +1,125 @@
+# Desktop UI2-B — CSV Import and Admission
+
+## Authorization and UI2-A closure
+
+UI2-B is implemented on `draft/Desktop-UI2` from the approved UI2-A-R1 base `02a4ff1c7f6be95b5c61ee826e9e9377e8512ba0`. No main merge was performed. This document records implementation evidence and preparation for review; it does not claim product-owner acceptance of UI2-B or authorize UI2-C.
+
+UI2-A and UI2-A-R1 closure decisions are retained:
+
+- F1-F3 corrections were accepted. Desktop and its Windows-targeted test project builds were reported successful, and all 21 focused automated tests were reported passing.
+- The product owner verified application build/launch, the Market Data workspace, and empty storage.
+- Dataset-dependent UI2-A manual checks were not performed because no locally admitted dataset existed and UI2-A had no import interface. These checks are explicitly deferred to UI2-B, not recorded as passed.
+- UI2-A-R2 and additional regression testing are not required.
+- Original UI1 closure and its nonblocking Debug-output/startup-failure-injection limitations remain recorded in [DESKTOP_UI2A_IMPLEMENTATION.md](DESKTOP_UI2A_IMPLEMENTATION.md).
+
+## Existing import and admission contracts
+
+The Desktop calls the production `Aetherion.Application.HistoricalData.HistoricalDatasetImportWorkflow` in-process. It does not launch the CLI, parse packages, validate observations, calculate checksums/fingerprints, or implement parallel quality/readiness logic.
+
+- Existing `ImportAsync(string configurationPath, CancellationToken)` continues to load the versioned JSON configuration and delegates into the same shared importer/persistence implementation.
+- New `ImportAsync(HistoricalDatasetImportConfiguration configuration, CancellationToken)` accepts the existing typed configuration directly. Its source path, storage directory, specification, and trading calendar are supplied without creating a temporary JSON file. The typed path validates nonblank paths and the source filename/specification match, then uses the existing bounded file read, `IHistoricalMarketDataImporter`, import-ID creation, and `HistoricalDatasetArtifactStore.SaveAsync` path.
+- `HistoricalDatasetImportConfigurationLoader`, `HistoricalDatasetImportSpecification`, `HistoricalImportCalendarResolver`, `CsvHistoricalMarketDataImporter`, `HistoricalDatasetArtifactStore`, and the existing import result/quality/readiness/provenance contracts remain authoritative. The existing CLI configuration-file path is preserved; `HistoricalDatasetImportWorkflowIntegrationTests.ImportWorkflow_PersistsImmutableAuditablePackageAndSupportsCliCommands` remains the CLI compatibility test.
+- The existing package store keeps its immutable package semantics under `<storageRoot>\historical-data\imports\<importId>`. A failed/rejected result may still be persisted by the production workflow for diagnostics; Desktop does not expose it as a browseable successful dataset.
+
+### Supported CSV format
+
+The importer accepts UTF-8 CSV (a UTF-8 BOM is permitted) with exact, case-sensitive headers in any order:
+
+- Required: `Date`, `Open`, `High`, `Low`, `Close`, `Volume`.
+- Optional: `AdjustedClose`, `DataAvailableAtUtc`, `ProviderRevisionId`. Each optional column must be explicitly enabled in the import configuration; an unconfigured or unsupported header is rejected.
+- Session dates use `yyyy-MM-dd`; decimal values use invariant notation. `DataAvailableAtUtc` values must be ISO UTC timestamps ending in `Z`.
+- The source file is read in place, never modified or copied by Desktop. The existing importer/workflow enforces its source-size bound (16 MiB).
+
+No arbitrary column mapping, provider download, CSV format detection, or scientific admission-rule changes were added.
+
+### Metadata and supported policies
+
+The dialog requires the selected source file, dataset identifier, instrument identifier, symbol, exchange, currency, asset type, a price-adjustment policy, a volume-adjustment policy, and explicit confirmation of the only current calendar, `us-equity` version `1.0`. Asset type choices are the existing `Equity` and `Etf` values. The calendar resolver uses the configured instrument exchange and any explicitly supplied exceptional closures; it is not a general calendar selector.
+
+Source format/version are fixed to the importer contract (`csv`/`1`). Optional metadata remains blank/unknown unless supplied: source identifier, declared market/time zone, provider revision, provider price/volume methodology, source retrieval timestamp, and exceptional calendar closures. The filename-derived dataset identifier is only a suggestion and can be edited. Retrieval time must be supplied as UTC ending in `Z`; it is never filled with the current time.
+
+The UI uses existing policy enum values. Price adjustment: `Unknown`, `Raw`, `SplitAdjusted`, `DividendAdjusted`, `TotalReturnAdjusted`, `ProviderDefined`. Volume adjustment: `Unknown`, `Raw`, `SplitAdjusted`, `ProviderDefined`. Availability: `UnknownHistoricalAvailability` or `ExplicitPerObservation`; the reserved `DocumentedProviderPolicy` is not offered because v1 rejects it. Missing sessions: `Warn` or `RejectImport`. Duplicate sessions: `RejectImport` or `ExcludeDuplicateRows`. Invalid rows: `RejectImport` or `ExcludeInvalidRows`. `ProviderDefined` requires its corresponding methodology text; explicit per-observation availability requires the matching CSV column. Unknown source retrieval/provenance remains null/Unknown.
+
+## Desktop workflow and state behavior
+
+The Market Data workspace now exposes **Import CSV** and opens a modal WPF import window. Standard Windows file selection is isolated behind `IHistoricalCsvFileSelectionService`. The dialog shows the selected path, required CSV columns, metadata fields, validation errors, operation status, actual returned result, quality diagnostics, readiness limitations, and provenance limitations. No fake percentage progress is shown.
+
+Configuration and file accessibility are checked before execution. The existing workflow runs off the WPF dispatcher through an asynchronous MVVM command. Repeated execution is disabled while active; cancellation is supported through the existing importer/workflow token path. If cancellation happens during persistence, the UI does not claim rollback: it states that any already committed package remains stored and can be verified by refresh.
+
+Admission success is distinct from research readiness. The dialog displays the actual `Succeeded` result, stored `ImportId`, source checksum, research fingerprint, input/accepted/rejected counts, session coverage, missing sessions, warning/error counts, quality diagnostics, readiness status/reasons, provenance limitations, and price/volume semantics. Warning-bearing admitted data remains visibly warning-bearing. Readiness is not presented as suitability for every experiment. A rejected diagnostic artifact is not listed as a browseable dataset.
+
+After an admitted/persisted result, the workspace clears the list filter, runs the existing cancellable verified catalog refresh, locates the item by the exact returned `ImportId`, and retrieves it through the existing verified `GetAsync` path. Only that verification path updates observations and shared `SelectedDatasetContext`. A catalog refresh failure or exact-ID retrieval failure is reported as “persisted, but not loaded”; no import observations are injected directly. A canceled or rejected import does not refresh or invalidate an unrelated selected dataset. Existing UI2-A-R1 selection generation, stale-request, filtering, and refresh protections remain in force.
+
+## Dependencies and project boundaries
+
+No project reference or package dependency was added. Desktop still directly references `Aetherion.Application`; its existing references provide MarketData and Domain transitively. The Windows Desktop test project already references the existing contracts. WPF types and dialog/view-model behavior remain in Desktop. No Analysis, Visualization, ScottPlot.WPF, provider, database, numerical, Research, or CLI reference was added to Desktop. The accepted transitive Application-to-Research dependency is unchanged.
+
+## Focused build/test verification and GUI status
+
+The following focused builds succeeded during this implementation:
+
+- `Aetherion.Desktop.csproj`
+- `Aetherion.Desktop.Tests.csproj`
+- `Aetherion.IntegrationTests.csproj`
+
+Focused tests were added for typed workflow persistence/discovery, import configuration and result behavior, warnings and unknown provenance, unsupported CSV headers, cancellation/duplicate prevention, exact-ImportId workspace selection, unsuccessful-import exclusion, preservation of a prior selection after rejection, and persisted-but-refresh/retrieval-failed outcomes. Existing CLI import integration coverage remains present.
+
+The Windows-targeted Desktop test project ran all 30 tests after the final edits: 30 passed, 0 failed, and 0 skipped. The new typed-workflow integration test compiled as part of the successful IntegrationTests build, but its focused runtime attempt was blocked before test execution because Windows Application Control denied loading the integration-test assembly (`0x800711C7`). No integration-test pass is claimed, and no attempt was made to bypass the policy. No GitHub Actions, full regression suite, scientific acceptance campaign, or GUI/manual smoke test was run. No screenshots were captured.
+
+## Manual validation preparation
+
+From the repository root `D:\workspace\Aetherion`, launch Desktop:
+
+```powershell
+dotnet run --project .\Aetherion\src\Aetherion.Desktop\Aetherion.Desktop.csproj
+```
+
+The default local storage root is `%LOCALAPPDATA%\Aetherion\MarketData`. To produce a deliberate missing-session warning with synthetic data, create a local file such as `C:\AetherionTest\synthetic-demo.csv` with these exact contents (test data only; not provider data):
+
+```csv
+Date,Open,High,Low,Close,Volume
+2023-01-03,100,101,99,100,1000
+2023-01-05,102,103,101,102,1100
+```
+
+Then:
+
+1. Open **Market Data** and click **Import CSV**.
+2. Select `synthetic-demo.csv`; review/change the suggested dataset identifier to `synthetic-demo-2023`.
+3. Explicitly enter instrument ID `US:NYSE:DEMO`, symbol `DEMO`, exchange `NYSE`, currency `USD`, and asset type `Equity`. These are settings for this synthetic fixture, not defaults for other instruments.
+4. Enter source identifier `synthetic-test-data`, declared market `NYSE`, and time zone `America/New_York`. Keep source retrieval time, provider revision, and provider methodology blank because none exists for this synthetic file.
+5. Choose `Unknown` for price and volume adjustment and `UnknownHistoricalAvailability`; confirm the supported `us-equity 1.0` calendar. Set missing-session policy to `Warn`; leave duplicate and invalid-row policies at `RejectImport`. Leave all optional CSV-column flags unchecked.
+6. Import and inspect the actual stored ImportId, checksum/fingerprint, accepted/rejected row counts, missing-session warning, readiness, and explicit unknown provenance. Close the dialog; the workspace should refresh, find the exact ImportId, verify it, select it, show its observations, and synchronize shared context.
+7. Filter the list, navigate to another destination and back, and run an explicit refresh. Confirm the selected dataset is retained when visible and no result is claimed loaded after a failed verification.
+8. Close and restart Desktop using the same user profile/storage root. The package should remain discoverable; select it again and verify observations/metadata. Close the application cleanly.
+
+### Existing SPY CSV
+
+The existing A1.8 SPY CSV is not bundled in the repository and must not be downloaded, copied into the checkout, or redistributed. Its documented expected header is already the importer’s exact supported form: `Date,Open,High,Low,Close,AdjustedClose,Volume`. If the authorized external file is available and its actual header matches, it can be selected directly with **AdjustedClose** enabled; no header conversion is needed. A different Yahoo export using `Adj Close` (with a space), additional unconfigured columns, or other headers is not this supported CSV format and will be rejected; there is no general-purpose mapping UI.
+
+For the exact recorded A1.8 SPY file only, use the existing metadata recorded in `samples/a1.8/SPY_Aetherion_A1_8_IMPORT.json` and `samples/a1.8/SPY_Aetherion_A1_8_PROVENANCE.md`: instrument `US:NYSEARCA:SPY`, `SPY`, `NYSEARCA`, `USD`, `Etf`; source identifier `Yahoo Finance chart response (user-provided; provenance document)`; declared market `US`; time zone `America/New_York`; calendar `us-equity`/`1.0`; exceptional closure `2025-01-09`; volume `Unknown`; availability `UnknownHistoricalAvailability`; missing-session policy `Warn`; duplicate/invalid-row policies `RejectImport`; enable only `AdjustedClose`. Keep source retrieval time and provider revision blank. The recorded price policy is `ProviderDefined` solely to preserve the user-supplied Yahoo adjusted-close field, with this explicit caveat from the existing record: “Yahoo Finance chart indicators.adjclose[0].adjclose field preserved as supplied; exact corporate-action methodology and revision lineage are not documented in supplied provenance and are not independently verified.” This does not assert a specific split/dividend rule or point-in-time evidence. Do not reuse these settings for a different SPY export or claim its usage terms are resolved. The original source JSON is unavailable and the existing guide says the converted CSV and source terms cannot be independently replayed/confirmed.
+
+## Consolidated product-owner acceptance checklist
+
+The following UI2-A dataset checks remain pending until performed with an admitted dataset. UI2-B implementation/build completion is not manual acceptance.
+
+| Acceptance item | Status |
+|---|---|
+| Launch application on Windows | UI2-A baseline launch was owner-verified; UI2-B manual recheck pending |
+| Empty storage behavior | Owner-verified for UI2-A |
+| Open Market Data and import dialog | Pending |
+| Import supported synthetic CSV successfully | Pending |
+| Catalog registration and exact ImportId selection | Pending |
+| Verified observation retrieval and shared context | Pending |
+| Source Close vs provider/normalized adjusted-price semantics | Pending |
+| Quality diagnostics, readiness, and provenance limitations | Pending |
+| Dataset filtering and selected-state behavior | Pending |
+| Navigation away/back with loaded dataset | Pending |
+| Explicit refresh and verification-failure behavior | Pending |
+| Persistence after application restart | Pending |
+| Invalid/unsupported CSV and admission-error handling | Pending |
+| Clean application shutdown after import | UI1 shutdown was owner-verified; UI2-B manual recheck pending |
+
+## Known limitations and stop condition
+
+The typed-workflow integration test must be run in an environment where Application Control permits the test assembly to load. The Desktop UI2-B import path has not been manually exercised or visually reviewed here; the product owner must execute the preparation steps and checklist above. Existing CSV admission, normalization, quality, readiness, identity, checksum, and immutable-store behavior is unchanged. Existing scientific verification deferrals and data redistribution restrictions remain intact. ScottPlot.WPF and interactive charts remain deferred to UI2-C; UI2-D consolidated product-owner acceptance is also deferred. Stop for architectural and product-owner review; do not begin UI2-C.

@@ -13,30 +13,69 @@ public sealed class HistoricalDatasetImportWorkflow(IHistoricalMarketDataImporte
         HistoricalDatasetImportConfiguration configuration = await HistoricalDatasetImportConfigurationLoader
             .LoadAsync(configurationPath, cancellationToken)
             .ConfigureAwait(false);
+
+        return await ImportAsync(configuration, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<HistoricalDatasetImportOutcome> ImportAsync(
+        HistoricalDatasetImportConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentException.ThrowIfNullOrWhiteSpace(configuration.SourceFilePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(configuration.StorageDirectory);
+        ArgumentNullException.ThrowIfNull(configuration.Specification);
+        ArgumentNullException.ThrowIfNull(configuration.Calendar);
+        if (!string.Equals(
+            Path.GetFileName(configuration.SourceFilePath),
+            configuration.Specification.SourceFilename,
+            StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "The configured source filename must match the selected CSV file.",
+                nameof(configuration));
+        }
+
         FileInfo sourceFile = new(configuration.SourceFilePath);
         if (!sourceFile.Exists)
         {
-            throw new FileNotFoundException("Configured historical CSV source does not exist.", configuration.SourceFilePath);
+            throw new FileNotFoundException(
+                "Configured historical CSV source does not exist.",
+                configuration.SourceFilePath);
         }
 
         if (sourceFile.Length > CsvHistoricalMarketDataImporter.MaximumSourceBytes)
         {
-            throw new IOException($"Source exceeds the {CsvHistoricalMarketDataImporter.MaximumSourceBytes}-byte import limit.");
+            throw new IOException(
+                $"Source exceeds the {CsvHistoricalMarketDataImporter.MaximumSourceBytes}-byte import limit.");
         }
 
-        byte[] sourceContent = await ReadBoundedSourceAsync(configuration.SourceFilePath, cancellationToken).ConfigureAwait(false);
+        byte[] sourceContent = await ReadBoundedSourceAsync(
+            configuration.SourceFilePath,
+            cancellationToken).ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
+
         DateTimeOffset importedAtUtc = DateTimeOffset.UtcNow;
+
         HistoricalDatasetImportResult result = importer.Import(
             configuration.Specification,
             configuration.Calendar,
             sourceContent,
             cancellationToken);
+
         string importId = HistoricalDatasetArtifactStore.CreateImportId();
-        HistoricalDatasetStoredImport stored = await new HistoricalDatasetArtifactStore(configuration.StorageDirectory)
-            .SaveAsync(importId, importedAtUtc, sourceContent, result, cancellationToken)
-            .ConfigureAwait(false);
+
+        HistoricalDatasetStoredImport stored =
+            await new HistoricalDatasetArtifactStore(configuration.StorageDirectory)
+                .SaveAsync(
+                    importId,
+                    importedAtUtc,
+                    sourceContent,
+                    result,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
         return new HistoricalDatasetImportOutcome(stored);
     }
 

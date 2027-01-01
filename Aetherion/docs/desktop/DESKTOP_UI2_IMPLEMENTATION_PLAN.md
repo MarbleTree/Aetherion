@@ -2,7 +2,7 @@
 
 ## Authorization and baseline
 
-UI2-A is the only authorized implementation scope. Create and maintain `draft/Desktop-UI2` from the exact approved UI1 revision `404cc6c86a7945ee9e48fece205d3cdce79a3399`. Do not merge to `main` and stop after the UI2-A delivery for architectural and product-owner review.
+UI2-A and UI2-A-R1 implementation closure were approved at `02a4ff1c7f6be95b5c61ee826e9e9377e8512ba0`. The current authorization is limited to UI2-B on the existing `draft/Desktop-UI2` branch. Do not merge to `main`; after UI2-B, stop for architectural and product-owner review. UI2-C is not authorized.
 
 UI1 closure is recorded as follows: the Desktop build reportedly completed with zero warnings and errors; all 10 focused automated tests reportedly passed; the product owner verified Windows launch, all seven navigation destinations, dark-theme readability and window layout, truthful identification of unavailable functionality, and application startup/shutdown. No UI1-R1 or further regression testing is required. Preserve these nonblocking limitations: Debug output was not independently captured, startup failure injection was not performed, Windows-targeted build requirements remain distinct from platform-neutral scientific builds, and UI1 placeholders/hardcoded dataset context are expected to evolve during UI2.
 
@@ -10,8 +10,8 @@ UI1 closure is recorded as follows: the Desktop build reportedly completed with 
 
 | Milestone | Scope | Authorization |
 |---|---|---|
-| UI2-A — Historical data integration and dataset browsing | Existing local storage integration, dataset discovery/listing, exact-identity selection, verified retrieval, observation browsing, quality/provenance display, and shared selected-dataset context. | Authorized by this instruction. |
-| UI2-B — CSV import and admission workflow | User file selection, source metadata, existing import/admission execution, quality results, and persistent dataset registration. | Deferred; not authorized here. |
+| UI2-A — Historical data integration and dataset browsing | Existing local storage integration, dataset discovery/listing, exact-identity selection, verified retrieval, observation browsing, quality/provenance display, and shared selected-dataset context. | Implementation closed at the approved UI2-A-R1 base; dataset-dependent manual checks remain pending. |
+| UI2-B — CSV import and admission workflow | User file selection, source metadata, existing import/admission execution, quality results, and persistent dataset registration. | Authorized and implemented on `draft/Desktop-UI2` for review; product-owner acceptance remains pending. |
 | UI2-C — Interactive historical price visualization | ScottPlot.WPF 5.1.59, historical chart, pan/zoom, cursor inspection, and price-field selection. | Deferred; not authorized here. |
 | UI2-D — Workspace integration and acceptance | Integrated workspace behavior, focused usability corrections, and product-owner manual acceptance. | Deferred; not authorized here. |
 
@@ -28,7 +28,15 @@ UI1 closure is recorded as follows: the Desktop build reportedly completed with 
 
 ## Acceptance and stop conditions
 
-UI2-A is complete when focused Windows Desktop builds/tests pass, the storage contract and actual existing service entry points are documented, empty and failure states remain truthful, no UI2-B/UI2-C work is present, and delivery is pushed to `draft/Desktop-UI2`. Record actual local GUI checks only if performed. Otherwise provide exact local launch and supported dataset-preparation instructions and explicitly state that manual visual acceptance was not performed. Stop for architectural and product-owner review; do not begin UI2-B.
+UI2-A closure is recorded above; its dataset-dependent product-owner checks remain pending. UI2-B implementation is complete for review with no new project/package references, a typed workflow entry point that preserves the CLI JSON path, supported CSV metadata/quality presentation, and exact-ImportId verified workspace integration. Desktop, Desktop.Tests, and IntegrationTests builds succeeded; all 30 Desktop tests passed. The focused typed-workflow integration test could not execute because Windows Application Control blocked loading its test assembly (`0x800711C7`). No manual GUI validation was performed. See `DESKTOP_UI2B_IMPLEMENTATION.md` for exact contracts, manual instructions, pending acceptance checklist, and known limitations. Stop for architectural and product-owner review; do not begin UI2-C.
+
+## UI2-B implementation and review state
+
+- Reuse `HistoricalDatasetImportWorkflow` and its `HistoricalDatasetImportConfiguration`. The new typed overload and existing JSON-config CLI overload share the same bounded source read, importer, ImportId generation, and immutable artifact-store save path.
+- The dialog supports only the existing strict CSV schema: required `Date,Open,High,Low,Close,Volume`; optional exact `AdjustedClose`, `DataAvailableAtUtc`, and `ProviderRevisionId` columns when configured. UI metadata and policies use existing specification, enum, and `us-equity` 1.0 calendar contracts; unknown source provenance stays unknown.
+- WPF dialog/file-picker/MVVM state remains in Desktop. No project references or packages changed. Import runs asynchronously with cancellation and duplicate-execution prevention. A rejected diagnostic artifact is not listed as browseable; admitted data is catalog-refreshed and retrieved by exact ImportId before context changes.
+- Desktop, Desktop.Tests, and IntegrationTests builds succeeded; all 30 Desktop tests passed. The focused typed-workflow integration test was blocked before execution by Windows Application Control (`0x800711C7`). No manual GUI checks or screenshots were produced. Product-owner manual acceptance remains pending.
+- The exact supported contract, synthetic test-data steps, SPY provenance/settings, acceptance checklist, and known limitations are in `DESKTOP_UI2B_IMPLEMENTATION.md`. UI2-C charting and UI2-D acceptance remain deferred; stop for architectural/product-owner review.
 
 ## UI2-A-R1 focused corrections
 

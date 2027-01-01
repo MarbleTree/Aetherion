@@ -15,6 +15,7 @@ namespace Aetherion.Desktop.MarketData;
 public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPageViewModel, IDisposable
 {
     private readonly IHistoricalDatasetWorkspaceReader _reader;
+    private readonly IHistoricalImportDialogService? _importDialogService;
     private readonly SelectedDatasetContext _datasetContext;
     private readonly ILogger<MarketDataViewModel> _logger;
     private readonly ObservableCollection<HistoricalDatasetListItem> _datasets = [];
@@ -34,11 +35,13 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
         IHistoricalDatasetWorkspaceReader reader,
         SelectedDatasetContext datasetContext,
         ILogger<MarketDataViewModel> logger,
-        string? storageRoot = null)
+        string? storageRoot = null,
+        IHistoricalImportDialogService? importDialogService = null)
     {
         _reader = reader;
         _datasetContext = datasetContext;
         _logger = logger;
+        _importDialogService = importDialogService;
         StorageRoot = storageRoot ?? HistoricalDatasetWorkspaceReader.GetDefaultStorageRoot();
     }
 
@@ -78,11 +81,15 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
             if (SetProperty(ref _isRefreshing, value))
             {
                 OnPropertyChanged(nameof(CanSelectDataset));
+                OnPropertyChanged(nameof(CanImportCsv));
+                ImportCsvCommand.NotifyCanExecuteChanged();
             }
         }
     }
 
     public bool CanSelectDataset => !IsRefreshing;
+
+    public bool CanImportCsv => !IsRefreshing;
 
     public HistoricalDatasetListItem? SelectedDataset
     {
@@ -112,6 +119,84 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
     {
         get => _statusMessage;
         private set => SetProperty(ref _statusMessage, value);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanImportCsv))]
+    private async Task ImportCsvAsync()
+    {
+        if (_importDialogService is null)
+        {
+            StatusMessage = "CSV import is not configured in this application instance.";
+            return;
+        }
+
+        HistoricalImportDialogResult? importResult;
+        try
+        {
+            importResult = _importDialogService.ShowDialog();
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "The historical CSV import dialog failed to open.");
+            StatusMessage = "The import dialog could not be opened. See application logs for details.";
+            return;
+        }
+
+        if (importResult is null)
+        {
+            return;
+        }
+
+        if (!importResult.ImportSucceeded || string.IsNullOrWhiteSpace(importResult.ImportId))
+        {
+            StatusMessage = importResult.StatusMessage;
+            return;
+        }
+
+        FilterText = string.Empty;
+        await RefreshCommand.ExecuteAsync(null);
+        if (LoadState == HistoricalDatasetLoadState.Failed)
+        {
+            StatusMessage = $"Import {importResult.ImportId} was persisted, but catalog refresh failed; no newly imported dataset was loaded. {StatusMessage}";
+            return;
+        }
+
+        if (LoadState == HistoricalDatasetLoadState.Canceled)
+        {
+            StatusMessage = $"Import {importResult.ImportId} was persisted, but catalog refresh was canceled; no newly imported dataset was loaded.";
+            return;
+        }
+
+        var importedDataset = Datasets.FirstOrDefault(dataset =>
+            string.Equals(dataset.ImportId, importResult.ImportId, StringComparison.Ordinal));
+        if (importedDataset is null)
+        {
+            _logger.LogWarning(
+                "Persisted historical import {ImportId} was not found in the refreshed verified catalog.",
+                importResult.ImportId);
+            StatusMessage = $"Import {importResult.ImportId} was persisted, but it was not found in the refreshed catalog and was not loaded.";
+            return;
+        }
+
+        SelectedDataset = importedDataset;
+        var selectionLoad = SelectionLoadTask;
+        await selectionLoad;
+        if (SelectedDataset is not null
+            && string.Equals(SelectedDataset.ImportId, importResult.ImportId, StringComparison.Ordinal)
+            && LoadState == HistoricalDatasetLoadState.Loaded)
+        {
+            StatusMessage = $"Import {importResult.ImportId} was persisted, rediscovered, and verified for browsing.";
+            return;
+        }
+
+        if (SelectedDataset is not null
+            && string.Equals(SelectedDataset.ImportId, importResult.ImportId, StringComparison.Ordinal))
+        {
+            StatusMessage = $"Import {importResult.ImportId} was persisted, but verified retrieval did not complete: {StatusMessage}";
+            return;
+        }
+
+        StatusMessage = $"Import {importResult.ImportId} was persisted; the active selection changed before its verified retrieval completed.";
     }
 
     [RelayCommand(IncludeCancelCommand = true)]
@@ -368,6 +453,7 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
     {
         var existingById = Datasets.ToDictionary(dataset => dataset.ImportId, StringComparer.Ordinal);
         var desired = storedDatasets
+            .Where(stored => stored.Result.Succeeded)
             .Select(stored => existingById.TryGetValue(stored.ImportId, out var existing)
                 ? existing
                 : CreateListItem(stored))

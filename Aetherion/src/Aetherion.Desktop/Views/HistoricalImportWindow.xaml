@@ -1,0 +1,161 @@
+<Window x:Class="Aetherion.Desktop.Views.HistoricalImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Import Historical CSV"
+        Width="920"
+        Height="820"
+        MinWidth="720"
+        MinHeight="560"
+        MaxHeight="1000"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="Import historical CSV" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" />
+            <TextBlock Text="Supported format: UTF-8 CSV with exact headers Date, Open, High, Low, Close, Volume. Optional exact headers are AdjustedClose, DataAvailableAtUtc, and ProviderRevisionId; enable each matching option below. Dates use yyyy-MM-dd and numbers use invariant decimal notation." TextWrapping="Wrap" Margin="0,6,0,4" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <TextBlock Text="Local storage root" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" />
+            <TextBlock Text="{Binding StorageRoot}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <GroupBox Header="Source file" Margin="0,0,0,10">
+                    <StackPanel Margin="8">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse..." Command="{Binding BrowseForCsvCommand}" Margin="8,0,0,0" Padding="12,5" />
+                            <TextBox Text="{Binding SourceFilePath, UpdateSourceTrigger=PropertyChanged}" ToolTip="Selected source file path" />
+                        </DockPanel>
+                        <TextBlock Text="The source file is read in place and is not modified or copied into the repository." TextWrapping="Wrap" Margin="0,5,0,0" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Required instrument and dataset metadata" Margin="0,0,0,10">
+                    <Grid Margin="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Dataset identifier *" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Column="1" Text="{Binding DatasetIdentifier, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
+                        <TextBlock Grid.Row="1" Text="Instrument identifier *" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding InstrumentIdentifier, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
+                        <TextBlock Grid.Row="2" Text="Symbol *" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Symbol, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
+                        <TextBlock Grid.Row="3" Text="Exchange / market *" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Exchange, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
+                        <TextBlock Grid.Row="4" Text="Currency *" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Currency, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" />
+                        <TextBlock Grid.Row="5" Text="Asset type *" VerticalAlignment="Center" Margin="0,4" />
+                        <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding AssetTypes}" SelectedItem="{Binding SelectedAssetType}" Margin="0,4" />
+                    </Grid>
+                </GroupBox>
+
+                <GroupBox Header="Required import semantics" Margin="0,0,0,10">
+                    <StackPanel Margin="8">
+                        <TextBlock Text="Select Unknown when the source's adjustment semantics are not documented. The desktop does not infer a provider, currency, or adjustment policy." TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <DockPanel Margin="0,3">
+                            <TextBlock Text="Price adjustment *" Width="190" VerticalAlignment="Center" />
+                            <ComboBox ItemsSource="{Binding PriceAdjustmentPolicies}" SelectedItem="{Binding SelectedPriceAdjustmentPolicy}" />
+                        </DockPanel>
+                        <DockPanel Margin="0,3">
+                            <TextBlock Text="Volume adjustment *" Width="190" VerticalAlignment="Center" />
+                            <ComboBox ItemsSource="{Binding VolumeAdjustmentPolicies}" SelectedItem="{Binding SelectedVolumeAdjustmentPolicy}" />
+                        </DockPanel>
+                        <DockPanel Margin="0,3">
+                            <TextBlock Text="Availability policy *" Width="190" VerticalAlignment="Center" />
+                            <ComboBox ItemsSource="{Binding AvailabilityPolicies}" SelectedItem="{Binding AvailabilityPolicy}" />
+                        </DockPanel>
+                        <DockPanel Margin="0,3">
+                            <TextBlock Text="Missing sessions" Width="190" VerticalAlignment="Center" />
+                            <ComboBox ItemsSource="{Binding MissingSessionPolicies}" SelectedItem="{Binding MissingSessionPolicy}" />
+                        </DockPanel>
+                        <DockPanel Margin="0,3">
+                            <TextBlock Text="Duplicate sessions" Width="190" VerticalAlignment="Center" />
+                            <ComboBox ItemsSource="{Binding DuplicateSessionPolicies}" SelectedItem="{Binding DuplicateSessionPolicy}" />
+                        </DockPanel>
+                        <DockPanel Margin="0,3">
+                            <TextBlock Text="Invalid rows" Width="190" VerticalAlignment="Center" />
+                            <ComboBox ItemsSource="{Binding InvalidRowPolicies}" SelectedItem="{Binding InvalidRowPolicy}" />
+                        </DockPanel>
+                        <CheckBox Content="I confirm the supported us-equity 1.0 calendar applies to this instrument and exchange." IsChecked="{Binding ConfirmedUsEquityCalendar}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </GroupBox>
+
+                <Expander Header="Optional provenance and advanced metadata" IsExpanded="True" Margin="0,0,0,10">
+                    <StackPanel Margin="8">
+                        <TextBlock Text="Leave unknown values blank or select the explicit Unknown policy. Do not enter guessed provider provenance." TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <TextBlock Text="Source identifier (optional)" />
+                        <TextBox Text="{Binding SourceIdentifier, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                        <TextBlock Text="Declared market (optional)" />
+                        <TextBox Text="{Binding DeclaredMarket, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                        <TextBlock Text="Declared time-zone ID (optional)" />
+                        <TextBox Text="{Binding DeclaredTimeZoneId, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                        <TextBlock Text="Provider revision identifier (optional)" />
+                        <TextBox Text="{Binding ProviderRevisionIdentifier, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                        <TextBlock Text="Provider price-adjustment methodology (required only for ProviderDefined)" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding ProviderAdjustmentMethodology, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                        <TextBlock Text="Provider volume-adjustment methodology (required only for ProviderDefined)" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding ProviderVolumeAdjustmentMethodology, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                        <TextBlock Text="Source retrieval timestamp in UTC ending in Z (optional; blank means unknown)" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding SourceRetrievedAtUtc, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" />
+                        <TextBlock Text="Exceptional calendar closures (optional; yyyy-MM-dd, comma or line separated)" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding ExceptionalCalendarClosures, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="54" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,2,0,6" />
+                        <CheckBox Content="Read the exact AdjustedClose CSV column" IsChecked="{Binding ImportAdjustedCloseColumn}" Margin="0,3" />
+                        <CheckBox Content="Read the exact DataAvailableAtUtc CSV column (requires ExplicitPerObservation)" IsChecked="{Binding ImportAvailabilityColumn}" Margin="0,3" />
+                        <CheckBox Content="Read the exact ProviderRevisionId CSV column" IsChecked="{Binding ImportProviderRevisionColumn}" Margin="0,3" />
+                        <CheckBox Content="I explicitly know source Close equals AdjustedClose" IsChecked="{Binding CloseEqualsAdjustedCloseDeclared}" Margin="0,3" />
+                    </StackPanel>
+                </Expander>
+
+                <GroupBox Header="Validation and import result" Margin="0,0,0,10">
+                    <StackPanel Margin="8">
+                        <TextBlock Text="Operation state" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding StateText}" Margin="0,2,0,6" />
+                        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <TextBlock Text="{Binding ValidationMessage}" TextWrapping="Wrap" Foreground="{DynamicResource ErrorBrush}" Margin="0,0,0,6" />
+                        <TextBlock Text="Stored ImportId" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding ImportId}" TextWrapping="Wrap" />
+                        <TextBlock Text="Research fingerprint" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding ResearchFingerprint}" TextWrapping="Wrap" FontSize="11" />
+                        <TextBlock Text="Source SHA-256" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding SourceChecksum}" TextWrapping="Wrap" FontSize="11" />
+                        <TextBlock Text="Input rows / accepted observations / rejected rows" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding ObservationCountsText}" />
+                        <TextBlock Text="First / last session" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding SessionCoverageText}" />
+                        <TextBlock Text="Missing trading sessions / warnings / errors" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding QualitySummaryText}" />
+                        <TextBlock Text="Readiness status" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding ReadinessStatus}" />
+                        <TextBlock Text="Price / volume semantics" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding PriceSemantics}" TextWrapping="Wrap" /><TextBlock Text="{Binding VolumeSemantics}" TextWrapping="Wrap" />
+                        <TextBlock Text="Quality diagnostics" FontWeight="SemiBold" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding QualityDiagnostics}" TextWrapping="Wrap" />
+                        <TextBlock Text="Readiness limitations" FontWeight="SemiBold" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding ReadinessReasons}" TextWrapping="Wrap" />
+                        <TextBlock Text="Provenance limitations" FontWeight="SemiBold" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding ProvenanceLimitations}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Import CSV" Command="{Binding ImportCommand}" Padding="14,7" Margin="4,0" />
+            <Button Content="Cancel import" Command="{Binding ImportCancelCommand}" Padding="14,7" Margin="4,0" />
+            <Button Content="Close" Command="{Binding CloseCommand}" Padding="14,7" Margin="4,0" />
+        </StackPanel>
+    </Grid>
+</Window>
