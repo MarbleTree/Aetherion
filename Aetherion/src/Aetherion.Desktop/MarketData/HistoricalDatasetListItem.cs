@@ -18,4 +18,13 @@ public sealed record HistoricalDatasetListItem(
     HistoricalResearchReadinessStatus ReadinessStatus)
 {
     public string InstrumentText => $"{Instrument.Symbol} ({Instrument.InstrumentId})";
+
+    public string DateCoverage => FirstObservationDate is null || LastObservationDate is null
+        ? "Unavailable"
+        : $"{FirstObservationDate:yyyy-MM-dd} to {LastObservationDate:yyyy-MM-dd}";
+
+    public string PriceAdjustmentText => PriceAdjustmentPolicy.ToString();
+
+    public string SummaryText =>
+        $"Observations: {ObservationCount} | Coverage: {DateCoverage} | Price adjustment: {PriceAdjustmentText}";
 }

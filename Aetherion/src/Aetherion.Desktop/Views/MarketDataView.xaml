@@ -34,7 +34,8 @@
                     <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Filter by instrument or dataset identity" />
                     <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,8,0,0" />
                 </StackPanel>
-                <ListBox ItemsSource="{Binding Datasets}"
+                <ListBox ItemsSource="{Binding DatasetsView}"
+                         IsEnabled="{Binding CanSelectDataset}"
                          SelectedItem="{Binding SelectedDataset, Mode=TwoWay}"
                          Background="{DynamicResource SurfaceBrush}"
                          BorderThickness="0"
@@ -47,7 +48,7 @@
                                 <TextBlock Text="{Binding InstrumentText}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" />
                                 <TextBlock Text="{Binding DatasetIdentifier}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" /><TextBlock Text="{Binding SourceIdentifier, StringFormat=Source: {0}}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
                                 <TextBlock Text="{Binding ImportId}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                <TextBlock Text="{Binding ObservationCount, StringFormat=Observations: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
                                 <TextBlock Text="{Binding ReadinessStatus, StringFormat=Readiness: {0}}" Foreground="{DynamicResource SecondaryTextBrush}" />
                             </StackPanel>
                         </DataTemplate>
@@ -105,7 +106,7 @@
                         <DataGridTextColumn Header="Open" Binding="{Binding Open, StringFormat={}{0:N4}}" Width="90" />
                         <DataGridTextColumn Header="High" Binding="{Binding High, StringFormat={}{0:N4}}" Width="90" />
                         <DataGridTextColumn Header="Low" Binding="{Binding Low, StringFormat={}{0:N4}}" Width="90" />
-                        <DataGridTextColumn Header="Close (raw)" Binding="{Binding Close, StringFormat={}{0:N4}}" Width="105" />
+                        <DataGridTextColumn Header="Close (source)" Binding="{Binding Close, StringFormat={}{0:N4}}" Width="105" />
                         <DataGridTextColumn Header="Provider adjusted close" Binding="{Binding ProviderAdjustedClose, StringFormat={}{0:N4}}" Width="150" />
                         <DataGridTextColumn Header="Normalized adjusted close" Binding="{Binding NormalizedAdjustedClose, StringFormat={}{0:N4}}" Width="170" />
                         <DataGridTextColumn Header="Volume" Binding="{Binding Volume, StringFormat={}{0:N0}}" Width="110" />

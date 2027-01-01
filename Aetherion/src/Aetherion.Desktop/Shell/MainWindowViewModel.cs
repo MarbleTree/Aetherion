@@ -12,6 +12,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly ILogger<MainWindowViewModel> _logger;
     private readonly MarketDataViewModel _marketData;
     private readonly SelectedDatasetContext _selectedDatasetContext;
+    private bool _marketDataActivated;
 
     public MainWindowViewModel(
         INavigationService navigationService,
@@ -42,8 +43,9 @@ public partial class MainWindowViewModel : ObservableObject
             _navigationService.NavigateTo(destination);
             StatusMessage = "Ready - local desktop foundation";
 
-            if (destination == DesktopDestination.MarketData)
+            if (destination == DesktopDestination.MarketData && !_marketDataActivated)
             {
+                _marketDataActivated = true;
                 _marketData.RefreshCommand.Execute(null);
             }
         }

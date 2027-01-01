@@ -1,14 +1,18 @@
 using System.Collections.Immutable;
 using System.Text;
 using Aetherion.Application.HistoricalData;
-using Aetherion.Desktop.Composition;
 using Aetherion.Desktop.MarketData;
+using Aetherion.Desktop.Navigation;
+using Aetherion.Desktop.Shell;
 using Aetherion.Domain.Entities;
 using Aetherion.Domain.MarketData;
 using Aetherion.MarketData.Calendars;
 using Aetherion.MarketData.Historical;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Threading;
 
 namespace Aetherion.Desktop.Tests;
 
@@ -132,6 +136,52 @@ public sealed class MarketDataWorkspaceTests
     }
 
     [Fact]
+    public async Task SelectedDatasetRemovedDuringRefreshIsReportedAsUnavailable()
+    {
+        using var root = new TemporaryDirectory();
+        var removed = await CreateValidPackageAsync(root.Path, "fixture-removed-on-refresh");
+        var remaining = await CreateValidPackageAsync(root.Path, "fixture-remains-on-refresh");
+        var context = new SelectedDatasetContext();
+        var viewModel = CreateViewModel(
+            new HistoricalDatasetWorkspaceReader(root.Path),
+            context,
+            root.Path);
+
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        viewModel.SelectedDataset = viewModel.Datasets.Single(dataset => dataset.ImportId == removed.ImportId);
+        await viewModel.SelectionLoadTask;
+        Assert.Equal(removed.ImportId, context.SelectedDatasetImportId);
+
+        Directory.Delete(Path.Combine(root.Path, "historical-data", "imports", removed.ImportId), recursive: true);
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Equal(HistoricalDatasetLoadState.Unavailable, viewModel.LoadState);
+        Assert.Contains("no longer available", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(viewModel.SelectedDataset);
+        Assert.Null(viewModel.SelectedDetails);
+        Assert.Empty(viewModel.Observations);
+        Assert.Null(context.SelectedDatasetImportId);
+        Assert.Equal(remaining.ImportId, Assert.Single(viewModel.Datasets).ImportId);
+    }
+
+    [Fact]
+    public async Task CancelingDiscoveryClearsDisplayedDataWithoutReportingIntegrityFailure()
+    {
+        var context = new SelectedDatasetContext();
+        var viewModel = CreateViewModel(new CancellableListReader(), context, Path.GetTempPath());
+
+        var refresh = viewModel.RefreshCommand.ExecuteAsync(null);
+        viewModel.RefreshCancelCommand.Execute(null);
+        await refresh;
+
+        Assert.Equal(HistoricalDatasetLoadState.Canceled, viewModel.LoadState);
+        Assert.Contains("canceled", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("integrity", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(context.SelectedDatasetImportId);
+        Assert.Empty(viewModel.Datasets);
+    }
+
+    [Fact]
     public async Task SlowEarlierSelectionCannotReplaceNewerDatasetContext()
     {
         using var root = new TemporaryDirectory();
@@ -156,18 +206,162 @@ public sealed class MarketDataWorkspaceTests
     }
 
     [Fact]
-    public void NavigationPreservesTheMarketDataWorkspaceInstance()
+    public async Task WpfSelectionBindingPreservesVisibleSelectionAndClearsExcludedSelection()
     {
-        using var services = DesktopCompositionRoot.CreateServiceProvider();
-        var navigation = services.GetRequiredService<Aetherion.Desktop.Navigation.INavigationService>();
-        var workspace = services.GetRequiredService<MarketDataViewModel>();
+        using var root = new TemporaryDirectory();
+        await CreateValidPackageAsync(root.Path, "fixture-filter-a");
+        await CreateValidPackageAsync(root.Path, "fixture-filter-b");
 
-        navigation.NavigateTo(Aetherion.Desktop.Navigation.DesktopDestination.MarketData);
-        Assert.Same(workspace, navigation.CurrentPage);
-        navigation.NavigateTo(Aetherion.Desktop.Navigation.DesktopDestination.Dashboard);
-        navigation.NavigateTo(Aetherion.Desktop.Navigation.DesktopDestination.MarketData);
+        await RunOnStaThread(async () =>
+        {
+            var reader = new CountingStoreReader(new HistoricalDatasetArtifactStore(root.Path));
+            var context = new SelectedDatasetContext();
+            var viewModel = CreateViewModel(reader, context, root.Path);
+            await viewModel.RefreshCommand.ExecuteAsync(null);
+
+            var listBox = new ListBox { ItemsSource = viewModel.DatasetsView };
+            BindingOperations.SetBinding(
+                listBox,
+                Selector.SelectedItemProperty,
+                new System.Windows.Data.Binding(nameof(MarketDataViewModel.SelectedDataset))
+                {
+                    Source = viewModel,
+                    Mode = System.Windows.Data.BindingMode.TwoWay,
+                });
+            var selected = viewModel.Datasets.Single(dataset => dataset.DatasetIdentifier == "fixture-filter-a");
+            listBox.SelectedItem = selected;
+            BindingOperations.GetBindingExpression(listBox, Selector.SelectedItemProperty)?.UpdateSource();
+            await viewModel.SelectionLoadTask;
+
+            Assert.Same(selected, viewModel.SelectedDataset);
+            Assert.Equal(selected.ImportId, context.SelectedDatasetImportId);
+            var retrievalCount = reader.GetCount;
+            var details = viewModel.SelectedDetails;
+            var observationClose = viewModel.Observations[0].Close;
+
+            viewModel.FilterText = "fixture-filter-a";
+            listBox.UpdateLayout();
+            Assert.Same(selected, listBox.SelectedItem);
+            Assert.Same(selected, viewModel.SelectedDataset);
+            Assert.Same(details, viewModel.SelectedDetails);
+            Assert.Equal(observationClose, viewModel.Observations[0].Close);
+            Assert.Equal(selected.ImportId, context.SelectedDatasetImportId);
+            Assert.Equal(retrievalCount, reader.GetCount);
+
+            viewModel.FilterText = "fixture-filter-b";
+            listBox.UpdateLayout();
+            Assert.Null(listBox.SelectedItem);
+            Assert.Null(viewModel.SelectedDataset);
+            Assert.Null(context.SelectedDatasetImportId);
+            Assert.Empty(viewModel.Observations);
+
+            viewModel.FilterText = string.Empty;
+            listBox.UpdateLayout();
+            Assert.Null(listBox.SelectedItem);
+            Assert.Null(viewModel.SelectedDataset);
+            Assert.Equal(retrievalCount, reader.GetCount);
+        });
+    }
+
+    [Fact]
+    public async Task ShellNavigationPreservesLoadedWorkspaceAndDoesNotRefreshOnReturn()
+    {
+        using var root = new TemporaryDirectory();
+        await CreateValidPackageAsync(root.Path, "fixture-navigation");
+        var reader = new CountingStoreReader(new HistoricalDatasetArtifactStore(root.Path));
+        var context = new SelectedDatasetContext();
+        var workspace = CreateViewModel(reader, context, root.Path);
+        var navigation = new NavigationService(NullLogger<NavigationService>.Instance, workspace);
+        var shell = new MainWindowViewModel(
+            navigation,
+            NullLogger<MainWindowViewModel>.Instance,
+            workspace,
+            context);
+
+        shell.NavigateCommand.Execute(DesktopDestination.MarketData);
+        await workspace.RefreshCommand.ExecutionTask!;
+        Assert.Equal(1, reader.ListCount);
+
+        var selected = Assert.Single(workspace.Datasets);
+        workspace.SelectedDataset = selected;
+        await workspace.SelectionLoadTask;
+        var getCount = reader.GetCount;
+        var observationClose = workspace.Observations[0].Close;
+
+        shell.NavigateCommand.Execute(DesktopDestination.Dashboard);
+        shell.NavigateCommand.Execute(DesktopDestination.MarketData);
 
         Assert.Same(workspace, navigation.CurrentPage);
+        Assert.Same(selected, workspace.SelectedDataset);
+        Assert.Equal(HistoricalDatasetLoadState.Loaded, workspace.LoadState);
+        Assert.Equal(selected.ImportId, context.SelectedDatasetImportId);
+        Assert.Equal(observationClose, workspace.Observations[0].Close);
+        Assert.Equal(1, reader.ListCount);
+        Assert.Equal(getCount, reader.GetCount);
+
+        await workspace.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(2, reader.ListCount);
+        Assert.Equal(getCount + 1, reader.GetCount);
+        Assert.Equal(HistoricalDatasetLoadState.Loaded, workspace.LoadState);
+        Assert.Equal(selected.ImportId, context.SelectedDatasetImportId);
+    }
+
+    [Fact]
+    public async Task DiscoveryFailureInvalidatesPendingSelectionAndSuccessfulRefreshRecovers()
+    {
+        using var root = new TemporaryDirectory();
+        var stored = await CreateValidPackageAsync(root.Path, "fixture-refresh-failure");
+        var reader = new CountingStoreReader(new HistoricalDatasetArtifactStore(root.Path));
+        var context = new SelectedDatasetContext();
+        var viewModel = CreateViewModel(reader, context, root.Path);
+
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        var selected = Assert.Single(viewModel.Datasets);
+        viewModel.SelectedDataset = selected;
+        await viewModel.SelectionLoadTask;
+        Assert.Equal(stored.ImportId, context.SelectedDatasetImportId);
+
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(2, reader.GetCount);
+        Assert.Equal(HistoricalDatasetLoadState.Loaded, viewModel.LoadState);
+        Assert.Equal(stored.ImportId, context.SelectedDatasetImportId);
+
+        viewModel.SelectedDataset = null;
+        var pendingSelection = new TaskCompletionSource<HistoricalDatasetStoredImport>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reader.DelayNextGet(pendingSelection.Task);
+        viewModel.SelectedDataset = selected;
+        var staleRequest = viewModel.SelectionLoadTask;
+
+        var sourcePath = Path.Combine(root.Path, "historical-data", "imports", stored.ImportId, "source.csv");
+        await File.AppendAllTextAsync(sourcePath, "tampered");
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Equal(HistoricalDatasetLoadState.Failed, viewModel.LoadState);
+        Assert.Contains("discovery failed", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(viewModel.Datasets);
+        Assert.Null(viewModel.SelectedDataset);
+        Assert.Null(viewModel.SelectedDetails);
+        Assert.Empty(viewModel.Observations);
+        Assert.Null(context.SelectedDatasetImportId);
+
+        pendingSelection.SetResult(stored);
+        await staleRequest;
+        Assert.Equal(HistoricalDatasetLoadState.Failed, viewModel.LoadState);
+        Assert.Null(context.SelectedDatasetImportId);
+        Assert.Empty(viewModel.Observations);
+
+        Directory.Delete(Path.Combine(root.Path, "historical-data", "imports", stored.ImportId), recursive: true);
+        var recovered = await CreateValidPackageAsync(root.Path, "fixture-refresh-recovery");
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Equal(HistoricalDatasetLoadState.NoSelection, viewModel.LoadState);
+        Assert.Null(context.SelectedDatasetImportId);
+        Assert.Equal(recovered.ImportId, Assert.Single(viewModel.Datasets).ImportId);
+
+        viewModel.SelectedDataset = viewModel.Datasets.Single();
+        await viewModel.SelectionLoadTask;
+        Assert.Equal(HistoricalDatasetLoadState.Loaded, viewModel.LoadState);
+        Assert.Equal(recovered.ImportId, context.SelectedDatasetImportId);
     }
 
     private static MarketDataViewModel CreateViewModel(
@@ -175,6 +369,38 @@ public sealed class MarketDataWorkspaceTests
         SelectedDatasetContext context,
         string storageRoot) =>
         new(reader, context, NullLogger<MarketDataViewModel>.Instance, storageRoot);
+
+    private static Task RunOnStaThread(Func<Task> action)
+    {
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            dispatcher.BeginInvoke(new Action(() => _ = ExecuteAsync()));
+            Dispatcher.Run();
+
+            async Task ExecuteAsync()
+            {
+                try
+                {
+                    await action();
+                    completion.SetResult(true);
+                }
+                catch (Exception exception)
+                {
+                    completion.SetException(exception);
+                }
+                finally
+                {
+                    dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+                }
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return completion.Task;
+    }
 
     private static async Task<HistoricalDatasetStoredImport> CreateValidPackageAsync(string storageRoot, string datasetIdentifier)
     {
@@ -247,6 +473,43 @@ public sealed class MarketDataWorkspaceTests
             string.Equals(importId, first.ImportId, StringComparison.Ordinal)
                 ? pendingFirst
                 : Task.FromResult(second);
+    }
+
+    private sealed class CountingStoreReader(HistoricalDatasetArtifactStore store) : IHistoricalDatasetWorkspaceReader
+    {
+        private Task<HistoricalDatasetStoredImport>? _nextGet;
+
+        public int ListCount { get; private set; }
+
+        public int GetCount { get; private set; }
+
+        public Task<ImmutableArray<HistoricalDatasetStoredImport>> ListAsync(CancellationToken cancellationToken)
+        {
+            ListCount++;
+            return store.ListAsync(cancellationToken);
+        }
+
+        public Task<HistoricalDatasetStoredImport> GetAsync(string importId, CancellationToken cancellationToken)
+        {
+            GetCount++;
+            var nextGet = _nextGet;
+            _nextGet = null;
+            return nextGet ?? store.GetAsync(importId, cancellationToken);
+        }
+
+        public void DelayNextGet(Task<HistoricalDatasetStoredImport> pendingGet) => _nextGet = pendingGet;
+    }
+
+    private sealed class CancellableListReader : IHistoricalDatasetWorkspaceReader
+    {
+        public async Task<ImmutableArray<HistoricalDatasetStoredImport>> ListAsync(CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return ImmutableArray<HistoricalDatasetStoredImport>.Empty;
+        }
+
+        public Task<HistoricalDatasetStoredImport> GetAsync(string importId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("No dataset retrieval is expected in the cancellation test.");
     }
 
     private sealed class TemporaryDirectory : IDisposable

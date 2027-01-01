@@ -29,3 +29,15 @@ UI1 closure is recorded as follows: the Desktop build reportedly completed with 
 ## Acceptance and stop conditions
 
 UI2-A is complete when focused Windows Desktop builds/tests pass, the storage contract and actual existing service entry points are documented, empty and failure states remain truthful, no UI2-B/UI2-C work is present, and delivery is pushed to `draft/Desktop-UI2`. Record actual local GUI checks only if performed. Otherwise provide exact local launch and supported dataset-preparation instructions and explicitly state that manual visual acceptance was not performed. Stop for architectural and product-owner review; do not begin UI2-B.
+
+## UI2-A-R1 focused corrections
+
+Reviewed revision: `f497175e473e4441288d24ee20a5911929e2d997`. R1 is limited to selection/filtering preservation, refresh failure state, and price-field presentation; it does not authorize UI2-B.
+
+- Use a stable WPF collection view for dataset filtering. Preserve selection and loaded state by exact `ImportId` when visible; clear selected data/context when excluded; do not reselect automatically when the filter is cleared. Reconcile refresh results without replacing unchanged item objects.
+- Discover on first Market Data activation only. Returning through shell navigation preserves the loaded workspace; an explicit refresh still retrieves and verifies the selected dataset.
+- Invalidate data/context before discovery. On discovery failure, clear stale catalog/selection and prevent late requests from restoring context; distinguish cancellation from integrity failure. Keep the existing artifact store's verification and all-or-fail behavior unchanged.
+- Label `Close` as source-defined; retain separate provider-adjusted and normalized-adjusted fields and show the existing adjustment policy.
+- Add focused coverage for actual WPF selection binding, shell navigation, refresh re-verification, disappearance, failure/stale-request invalidation, recovery, and cancellation.
+
+R1 Desktop and test-project builds succeeded. Visual Studio Test Explorer and `dotnet test ... --no-build` each passed **21/21** focused Desktop tests with zero failures and zero skips. GUI/manual validation and screenshots were not performed. Keep the documented CLI synthetic-data preparation procedure for product-owner acceptance and stop for architectural review before any UI2-B work.

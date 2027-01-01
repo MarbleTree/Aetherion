@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
+using System.Windows.Data;
 using Aetherion.Application.HistoricalData;
 using Aetherion.Domain.Entities;
 using Aetherion.MarketData.Historical;
@@ -15,9 +17,13 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
     private readonly IHistoricalDatasetWorkspaceReader _reader;
     private readonly SelectedDatasetContext _datasetContext;
     private readonly ILogger<MarketDataViewModel> _logger;
-    private readonly List<HistoricalDatasetListItem> _allDatasets = [];
+    private readonly ObservableCollection<HistoricalDatasetListItem> _datasets = [];
+    private ICollectionView? _datasetsView;
     private CancellationTokenSource? _selectionCancellation;
     private long _selectionVersion;
+    private bool _selectionChangedDuringRefresh;
+    private bool _reconcilingDatasets;
+    private bool _isRefreshing;
     private string _filterText = string.Empty;
     private HistoricalDatasetListItem? _selectedDataset;
     private HistoricalDatasetDetails? _selectedDetails;
@@ -44,7 +50,9 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
 
     public string StorageRoot { get; }
 
-    public ObservableCollection<HistoricalDatasetListItem> Datasets { get; } = [];
+    public ObservableCollection<HistoricalDatasetListItem> Datasets => _datasets;
+
+    public ICollectionView DatasetsView => _datasetsView ??= CreateDatasetsView();
 
     public ObservableCollection<HistoricalDatasetObservation> Observations { get; } = [];
 
@@ -61,6 +69,20 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
             }
         }
     }
+
+    public bool IsRefreshing
+    {
+        get => _isRefreshing;
+        private set
+        {
+            if (SetProperty(ref _isRefreshing, value))
+            {
+                OnPropertyChanged(nameof(CanSelectDataset));
+            }
+        }
+    }
+
+    public bool CanSelectDataset => !IsRefreshing;
 
     public HistoricalDatasetListItem? SelectedDataset
     {
@@ -95,50 +117,120 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
     [RelayCommand(IncludeCancelCommand = true)]
     private async Task RefreshAsync(CancellationToken cancellationToken)
     {
+        if (IsRefreshing)
+        {
+            return;
+        }
+
+        var selectedImportId = SelectedDataset?.ImportId;
+        _selectionChangedDuringRefresh = false;
+        IsRefreshing = true;
+        InvalidateDatasetData();
+        LoadState = HistoricalDatasetLoadState.Discovering;
+        StatusMessage = "Refreshing and verifying locally stored datasets...";
+
         try
         {
             var storedDatasets = await _reader.ListAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
-            var selectedImportId = SelectedDataset?.ImportId;
-            _allDatasets.Clear();
-            _allDatasets.AddRange(storedDatasets.Select(CreateListItem));
-            ApplyFilter();
-
-            if (selectedImportId is not null)
+            ReplaceDatasets(storedDatasets);
+            var requestedImportId = _selectionChangedDuringRefresh
+                ? SelectedDataset?.ImportId
+                : selectedImportId;
+            if (requestedImportId is null)
             {
-                var refreshedSelection = _allDatasets.FirstOrDefault(
-                    dataset => string.Equals(dataset.ImportId, selectedImportId, StringComparison.Ordinal));
-                if (refreshedSelection is null)
+                SelectedDataset = null;
+                LoadState = HistoricalDatasetLoadState.NoSelection;
+                StatusMessage = Datasets.Count == 0
+                    ? "No historical datasets are available in local storage."
+                    : $"Found {Datasets.Count} historical dataset(s). Select a dataset to verify and browse it.";
+                return;
+            }
+
+            var refreshedSelection = Datasets.FirstOrDefault(
+                dataset => string.Equals(dataset.ImportId, requestedImportId, StringComparison.Ordinal));
+            if (refreshedSelection is null)
+            {
+                SelectedDataset = null;
+                LoadState = HistoricalDatasetLoadState.Unavailable;
+                StatusMessage = "The previously selected dataset is no longer available.";
+                return;
+            }
+
+            SelectedDataset = refreshedSelection;
+            _selectionChangedDuringRefresh = false;
+            while (true)
+            {
+                await StartSelectionLoad(refreshedSelection, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!_selectionChangedDuringRefresh)
                 {
+                    break;
+                }
+
+                var nextImportId = SelectedDataset?.ImportId;
+                _selectionChangedDuringRefresh = false;
+                if (nextImportId is null)
+                {
+                    InvalidateDatasetData();
+                    LoadState = HistoricalDatasetLoadState.NoSelection;
+                    StatusMessage = "No dataset selected.";
+                    return;
+                }
+
+                var nextSelection = Datasets.FirstOrDefault(
+                    dataset => string.Equals(dataset.ImportId, nextImportId, StringComparison.Ordinal));
+                if (nextSelection is null)
+                {
+                    InvalidateDatasetData();
                     SelectedDataset = null;
                     LoadState = HistoricalDatasetLoadState.Unavailable;
-                    StatusMessage = "The previously selected dataset is no longer available.";
+                    StatusMessage = "The selected dataset is no longer available.";
+                    return;
                 }
-                else
-                {
-                    SelectedDataset = refreshedSelection;
-                }
-            }
-            else
-            {
-                StatusMessage = _allDatasets.Count == 0
-                    ? "No historical datasets are available in local storage."
-                    : $"Found {_allDatasets.Count} historical dataset(s). Select a dataset to verify and browse it.";
+
+                SelectedDataset = nextSelection;
+                _selectionChangedDuringRefresh = false;
+                refreshedSelection = nextSelection;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            StatusMessage = "Dataset discovery was canceled.";
+            ClearCatalogAfterRefreshFailure();
+            LoadState = HistoricalDatasetLoadState.Canceled;
+            StatusMessage = "Dataset refresh was canceled; displayed dataset information and verified context were cleared.";
         }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Failed to discover historical datasets in {StorageRoot}.", StorageRoot);
-            StatusMessage = "Dataset discovery failed. See application logs for details.";
+            ClearCatalogAfterRefreshFailure();
+            LoadState = HistoricalDatasetLoadState.Failed;
+            StatusMessage = "Dataset discovery failed; displayed dataset information and verified context were cleared. See application logs for details.";
+        }
+        finally
+        {
+            IsRefreshing = false;
         }
     }
 
     private void OnSelectedDatasetChanged(HistoricalDatasetListItem? value)
+    {
+        if (IsRefreshing)
+        {
+            if (!_reconcilingDatasets)
+            {
+                _selectionChangedDuringRefresh = true;
+                _selectionCancellation?.Cancel();
+            }
+
+            return;
+        }
+
+        _ = StartSelectionLoad(value);
+    }
+
+    private Task StartSelectionLoad(HistoricalDatasetListItem? value, CancellationToken refreshToken = default)
     {
         _selectionCancellation?.Cancel();
         _selectionCancellation?.Dispose();
@@ -154,14 +246,17 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
             LoadState = HistoricalDatasetLoadState.NoSelection;
             StatusMessage = "No dataset selected.";
             SelectionLoadTask = Task.CompletedTask;
-            return;
+            return SelectionLoadTask;
         }
 
-        _selectionCancellation = new CancellationTokenSource();
+        _selectionCancellation = refreshToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(refreshToken)
+            : new CancellationTokenSource();
         var cancellationToken = _selectionCancellation.Token;
         LoadState = HistoricalDatasetLoadState.Loading;
         StatusMessage = $"Verifying and loading {value.Instrument.Symbol} dataset {value.ImportId}...";
         SelectionLoadTask = LoadSelectionAsync(value, version, cancellationToken);
+        return SelectionLoadTask;
     }
 
     private async Task LoadSelectionAsync(
@@ -240,20 +335,108 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
 
     private void ApplyFilter()
     {
-        var filter = FilterText.Trim();
-        var visibleDatasets = string.IsNullOrEmpty(filter)
-            ? _allDatasets
-            : _allDatasets.Where(dataset =>
-                dataset.Instrument.Symbol.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                || dataset.Instrument.InstrumentId.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                || dataset.DatasetIdentifier.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                || dataset.ImportId.Contains(filter, StringComparison.OrdinalIgnoreCase));
-
-        Datasets.Clear();
-        foreach (var dataset in visibleDatasets)
+        _datasetsView?.Refresh();
+        if (SelectedDataset is not null && !MatchesFilter(SelectedDataset, FilterText))
         {
-            Datasets.Add(dataset);
+            SelectedDataset = null;
+            StatusMessage = "The filter hides the selected dataset; selection and verified context were cleared.";
         }
+    }
+
+    private bool IsDatasetVisible(object item) =>
+        item is HistoricalDatasetListItem dataset && MatchesFilter(dataset, FilterText);
+
+    private ICollectionView CreateDatasetsView()
+    {
+        var view = CollectionViewSource.GetDefaultView(Datasets);
+        view.Filter = IsDatasetVisible;
+        return view;
+    }
+
+    private static bool MatchesFilter(HistoricalDatasetListItem dataset, string filterText)
+    {
+        var filter = filterText.Trim();
+        return string.IsNullOrEmpty(filter)
+            || dataset.Instrument.Symbol.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || dataset.Instrument.InstrumentId.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || dataset.SourceIdentifier.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || dataset.DatasetIdentifier.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || dataset.ImportId.Contains(filter, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ReplaceDatasets(IEnumerable<HistoricalDatasetStoredImport> storedDatasets)
+    {
+        var existingById = Datasets.ToDictionary(dataset => dataset.ImportId, StringComparer.Ordinal);
+        var desired = storedDatasets
+            .Select(stored => existingById.TryGetValue(stored.ImportId, out var existing)
+                ? existing
+                : CreateListItem(stored))
+            .ToArray();
+        var desiredIds = desired.Select(dataset => dataset.ImportId).ToHashSet(StringComparer.Ordinal);
+
+        _reconcilingDatasets = true;
+        try
+        {
+            for (var index = Datasets.Count - 1; index >= 0; index--)
+            {
+                if (!desiredIds.Contains(Datasets[index].ImportId))
+                {
+                    Datasets.RemoveAt(index);
+                }
+            }
+
+            for (var targetIndex = 0; targetIndex < desired.Length; targetIndex++)
+            {
+                if (targetIndex < Datasets.Count
+                    && string.Equals(Datasets[targetIndex].ImportId, desired[targetIndex].ImportId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var existingIndex = -1;
+                for (var index = targetIndex + 1; index < Datasets.Count; index++)
+                {
+                    if (string.Equals(Datasets[index].ImportId, desired[targetIndex].ImportId, StringComparison.Ordinal))
+                    {
+                        existingIndex = index;
+                        break;
+                    }
+                }
+
+                if (existingIndex >= 0)
+                {
+                    Datasets.Move(existingIndex, targetIndex);
+                }
+                else
+                {
+                    Datasets.Insert(targetIndex, desired[targetIndex]);
+                }
+            }
+        }
+        finally
+        {
+            _reconcilingDatasets = false;
+        }
+    }
+
+    private void InvalidateDatasetData()
+    {
+        _selectionCancellation?.Cancel();
+        _selectionCancellation?.Dispose();
+        _selectionCancellation = null;
+        Interlocked.Increment(ref _selectionVersion);
+        SelectionLoadTask = Task.CompletedTask;
+        Observations.Clear();
+        SelectedDetails = null;
+        _datasetContext.Clear();
+    }
+
+    private void ClearCatalogAfterRefreshFailure()
+    {
+        InvalidateDatasetData();
+        SelectedDataset = null;
+        Datasets.Clear();
+        _datasetsView?.Refresh();
     }
 
     private bool IsCurrentSelection(HistoricalDatasetListItem selection, long version) =>
