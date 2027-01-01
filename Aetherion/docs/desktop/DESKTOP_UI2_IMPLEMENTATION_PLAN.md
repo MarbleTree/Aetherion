@@ -28,15 +28,23 @@ UI1 closure is recorded as follows: the Desktop build reportedly completed with 
 
 ## Acceptance and stop conditions
 
-UI2-A closure is recorded above; its dataset-dependent product-owner checks remain pending. UI2-B implementation is complete for review with no new project/package references, a typed workflow entry point that preserves the CLI JSON path, supported CSV metadata/quality presentation, and exact-ImportId verified workspace integration. Desktop, Desktop.Tests, and IntegrationTests builds succeeded; all 30 Desktop tests passed. The focused typed-workflow integration test could not execute because Windows Application Control blocked loading its test assembly (`0x800711C7`). No manual GUI validation was performed. See `DESKTOP_UI2B_IMPLEMENTATION.md` for exact contracts, manual instructions, pending acceptance checklist, and known limitations. Stop for architectural and product-owner review; do not begin UI2-C.
+UI2-A closure is recorded above; its dataset-dependent product-owner checks remain pending. UI2-B and focused UI2-B-R1 corrections are complete for architectural review with no new project/package references, a typed workflow entry point that preserves the CLI JSON path, supported CSV metadata/quality presentation, and exact-ImportId verified workspace integration. Desktop, Desktop.Tests, and IntegrationTests builds succeeded; all 30 Desktop tests and both focused import integration tests passed. No manual GUI validation was performed. See `DESKTOP_UI2B_IMPLEMENTATION.md` for the F1/F2 decisions, exact contracts, manual instructions, pending acceptance checklist, and known limitations. Stop for architectural review; do not begin UI2-C.
 
 ## UI2-B implementation and review state
 
 - Reuse `HistoricalDatasetImportWorkflow` and its `HistoricalDatasetImportConfiguration`. The new typed overload and existing JSON-config CLI overload share the same bounded source read, importer, ImportId generation, and immutable artifact-store save path.
 - The dialog supports only the existing strict CSV schema: required `Date,Open,High,Low,Close,Volume`; optional exact `AdjustedClose`, `DataAvailableAtUtc`, and `ProviderRevisionId` columns when configured. UI metadata and policies use existing specification, enum, and `us-equity` 1.0 calendar contracts; unknown source provenance stays unknown.
 - WPF dialog/file-picker/MVVM state remains in Desktop. No project references or packages changed. Import runs asynchronously with cancellation and duplicate-execution prevention. A rejected diagnostic artifact is not listed as browseable; admitted data is catalog-refreshed and retrieved by exact ImportId before context changes.
-- Desktop, Desktop.Tests, and IntegrationTests builds succeeded; all 30 Desktop tests passed. The focused typed-workflow integration test was blocked before execution by Windows Application Control (`0x800711C7`). No manual GUI checks or screenshots were produced. Product-owner manual acceptance remains pending.
+- Desktop, Desktop.Tests, and IntegrationTests builds succeeded; all 30 Desktop tests passed. The initial focused integration attempt was blocked by Windows Application Control (`0x800711C7`); during UI2-B-R1, the typed-workflow and existing JSON/CLI compatibility tests passed (2/2). No manual GUI checks or screenshots were produced. Product-owner manual acceptance remains pending.
 - The exact supported contract, synthetic test-data steps, SPY provenance/settings, acceptance checklist, and known limitations are in `DESKTOP_UI2B_IMPLEMENTATION.md`. UI2-C charting and UI2-D acceptance remain deferred; stop for architectural/product-owner review.
+
+## UI2-B-R1 focused corrections
+
+Reviewed UI2-B revision: `2993a6233b8f1deab8ec02068d92d68593e43307`. Only F1 and F2 were authorized.
+
+- Resolve the initial import calendar from the persisted specification. Reject a caller-supplied calendar whose supported implementation, exchange, or exceptional closures differ, and use the canonical resolved instance for import so artifact replay applies identical semantics. Preserve the JSON-config CLI entry point.
+- After successful persistence, make the import dialog read-only and disable further import/file selection; retain the result/ImportId and return it when closing. Validation failures, admission rejections, and cancellations remain retryable; each new dialog is a new import session.
+- Application, Desktop, Desktop.Tests, and IntegrationTests builds succeeded. Desktop tests passed 30/30; the focused typed import and existing JSON/CLI compatibility integration tests passed 2/2. GUI/manual validation was not performed; acceptance remains pending. UI2-C remains unauthorized.
 
 ## UI2-A-R1 focused corrections
 

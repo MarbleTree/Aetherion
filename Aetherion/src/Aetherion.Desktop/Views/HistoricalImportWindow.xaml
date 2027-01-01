@@ -24,7 +24,7 @@
         </StackPanel>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <GroupBox Header="Source file" Margin="0,0,0,10">
+                <GroupBox Header="Source file" IsEnabled="{Binding CanEditConfiguration}" Margin="0,0,0,10">
                     <StackPanel Margin="8">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Browse..." Command="{Binding BrowseForCsvCommand}" Margin="8,0,0,0" Padding="12,5" />
@@ -34,7 +34,7 @@
                     </StackPanel>
                 </GroupBox>
 
-                <GroupBox Header="Required instrument and dataset metadata" Margin="0,0,0,10">
+                <GroupBox Header="Required instrument and dataset metadata" IsEnabled="{Binding CanEditConfiguration}" Margin="0,0,0,10">
                     <Grid Margin="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="190" />
@@ -63,7 +63,7 @@
                     </Grid>
                 </GroupBox>
 
-                <GroupBox Header="Required import semantics" Margin="0,0,0,10">
+                <GroupBox Header="Required import semantics" IsEnabled="{Binding CanEditConfiguration}" Margin="0,0,0,10">
                     <StackPanel Margin="8">
                         <TextBlock Text="Select Unknown when the source's adjustment semantics are not documented. The desktop does not infer a provider, currency, or adjustment policy." TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{DynamicResource SecondaryTextBrush}" />
                         <DockPanel Margin="0,3">
@@ -94,7 +94,7 @@
                     </StackPanel>
                 </GroupBox>
 
-                <Expander Header="Optional provenance and advanced metadata" IsExpanded="True" Margin="0,0,0,10">
+                <Expander Header="Optional provenance and advanced metadata" IsEnabled="{Binding CanEditConfiguration}" IsExpanded="True" Margin="0,0,0,10">
                     <StackPanel Margin="8">
                         <TextBlock Text="Leave unknown values blank or select the explicit Unknown policy. Do not enter guessed provider provenance." TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{DynamicResource SecondaryTextBrush}" />
                         <TextBlock Text="Source identifier (optional)" />

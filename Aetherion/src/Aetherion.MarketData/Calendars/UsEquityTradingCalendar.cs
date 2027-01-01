@@ -46,6 +46,8 @@ public sealed class UsEquityTradingCalendar : ITradingCalendar, IMarketCalendar
 
     public string Exchange { get; }
 
+    public ImmutableHashSet<DateOnly> ExceptionalClosures => exceptionalClosures;
+
     public DateOnly FirstSupportedTradingSession { get; }
 
     public DateOnly LastSupportedTradingSession { get; }

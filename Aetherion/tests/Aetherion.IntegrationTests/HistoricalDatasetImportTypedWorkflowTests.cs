@@ -2,6 +2,7 @@ using System.Text;
 using Aetherion.Application.HistoricalData;
 using Aetherion.Domain.Entities;
 using Aetherion.Domain.MarketData;
+using Aetherion.MarketData.Calendars;
 using Aetherion.MarketData.Historical;
 
 namespace Aetherion.IntegrationTests;
@@ -21,7 +22,7 @@ public sealed class HistoricalDatasetImportTypedWorkflowTests
                 sourcePath,
                 "Date,Open,High,Low,Close,AdjustedClose,Volume\n" +
                 "2023-01-03,100,101,99,100,98,1000\n" +
-                "2023-01-04,101,102,100,101,99,1000\n",
+                "2023-01-05,102,103,101,102,100,1000\n",
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
             var specification = new HistoricalDatasetImportSpecification(
@@ -49,15 +50,15 @@ public sealed class HistoricalDatasetImportTypedWorkflowTests
                 importAvailabilityColumn: false,
                 importProviderRevisionColumn: false,
                 closeEqualsAdjustedCloseDeclared: false,
-                exceptionalCalendarClosures: []);
+                exceptionalCalendarClosures: [new DateOnly(2023, 1, 4)]);
             var configuration = new HistoricalDatasetImportConfiguration(
                 sourcePath,
                 storageRoot,
                 specification,
                 HistoricalImportCalendarResolver.Resolve(specification));
 
-            var outcome = await new HistoricalDatasetImportWorkflow()
-                .ImportAsync(configuration, CancellationToken.None);
+            var workflow = new HistoricalDatasetImportWorkflow();
+            var outcome = await workflow.ImportAsync(configuration, CancellationToken.None);
 
             Assert.True(outcome.StoredImport.Result.Succeeded, string.Join(Environment.NewLine, outcome.StoredImport.Result.QualityReport.Diagnostics));
             Assert.Equal(2, outcome.StoredImport.Result.Observations.Length);
@@ -71,6 +72,15 @@ public sealed class HistoricalDatasetImportTypedWorkflowTests
             Assert.Equal(outcome.StoredImport.ImportId, retrieved.ImportId);
             Assert.Equal(outcome.StoredImport.Result.ResearchFingerprint, retrieved.Result.ResearchFingerprint);
             Assert.Equal(outcome.StoredImport.Result.SourceSha256, retrieved.Result.SourceSha256);
+            Assert.Equal(new DateOnly(2023, 1, 4), Assert.Single(retrieved.Result.Specification.ExceptionalCalendarClosures));
+
+            var conflictingConfiguration = configuration with
+            {
+                Calendar = new UsEquityTradingCalendar("NYSE", [new DateOnly(2023, 1, 6)]),
+            };
+            await Assert.ThrowsAsync<ArgumentException>(
+                () => workflow.ImportAsync(conflictingConfiguration, CancellationToken.None));
+            Assert.Single(await store.ListAsync(CancellationToken.None));
         }
         finally
         {

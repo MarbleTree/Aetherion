@@ -1333,3 +1333,11 @@
 - Desktop, Desktop.Tests, and IntegrationTests builds succeeded. All 30 Desktop tests passed (0 failed, 0 skipped). The focused typed-workflow IntegrationTests run was blocked before execution by Windows Application Control (`0x800711C7`); no integration test pass is claimed.
 - No GUI/manual smoke or screenshots were produced. Product-owner UI2-B acceptance and dataset-dependent UI2-A checks remain pending. Supported CSV, metadata, SPY settings, synthetic manual instructions, checklist, limitations, and deferred UI2-C/UI2-D are in `docs/desktop/DESKTOP_UI2B_IMPLEMENTATION.md`.
 - No project/package references, providers, charting, database, Research direct reference, or scientific behavior changes; redistribution and scientific verification restrictions remain unchanged. Stop for architectural/product-owner review; do not begin UI2-C.
+
+## Desktop UI2-B-R1 - focused calendar and dialog lifecycle corrections
+
+- Reviewed UI2-B revision `2993a6233b8f1deab8ec02068d92d68593e43307`; only F1/F2 corrections were authorized. Overall UI2-B architecture remains approved; no UI2-C or main merge.
+- **F1:** The typed workflow resolves the canonical calendar from the persisted specification, verifies caller calendar type/exchange/exceptional closures match, rejects conflicts, and passes the canonical instance to import. JSON-config CLI behavior remains unchanged.
+- **F2:** After a successful persisted import, the dialog becomes read-only, prevents another import or metadata edit, retains the stored result/ImportId, and returns it on close. Validation failure, rejection, and cancellation remain retryable; a new dialog is a new session.
+- Application, Desktop, Desktop.Tests, and IntegrationTests builds succeeded. Desktop tests passed 30/30; focused typed-workflow and existing JSON/CLI integration tests passed 2/2.
+- GUI/manual validation and screenshots were not performed; product-owner acceptance remains pending. Updated manual workflow and limitations are in `docs/desktop/DESKTOP_UI2B_IMPLEMENTATION.md`. Scientific verification deferrals remain; stop for architectural review and do not begin UI2-C.

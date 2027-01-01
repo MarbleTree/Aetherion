@@ -44,6 +44,7 @@ public sealed partial class HistoricalImportViewModel : ObservableObject
     private bool _importProviderRevisionColumn;
     private bool _closeEqualsAdjustedCloseDeclared;
     private bool _isImporting;
+    private bool _hasSuccessfulImport;
     private string _stateText = "Ready";
     private string _statusMessage = "Select a supported CSV file and enter its instrument and source metadata.";
     private string _validationMessage = string.Empty;
@@ -88,157 +89,157 @@ public sealed partial class HistoricalImportViewModel : ObservableObject
     public string SourceFilePath
     {
         get => _sourceFilePath;
-        set => SetProperty(ref _sourceFilePath, value);
+        set => SetConfigurationProperty(ref _sourceFilePath, value);
     }
 
     public string DatasetIdentifier
     {
         get => _datasetIdentifier;
-        set => SetProperty(ref _datasetIdentifier, value);
+        set => SetConfigurationProperty(ref _datasetIdentifier, value);
     }
 
     public string InstrumentIdentifier
     {
         get => _instrumentIdentifier;
-        set => SetProperty(ref _instrumentIdentifier, value);
+        set => SetConfigurationProperty(ref _instrumentIdentifier, value);
     }
 
     public string Symbol
     {
         get => _symbol;
-        set => SetProperty(ref _symbol, value);
+        set => SetConfigurationProperty(ref _symbol, value);
     }
 
     public string Exchange
     {
         get => _exchange;
-        set => SetProperty(ref _exchange, value);
+        set => SetConfigurationProperty(ref _exchange, value);
     }
 
     public string Currency
     {
         get => _currency;
-        set => SetProperty(ref _currency, value);
+        set => SetConfigurationProperty(ref _currency, value);
     }
 
     public string SourceIdentifier
     {
         get => _sourceIdentifier;
-        set => SetProperty(ref _sourceIdentifier, value);
+        set => SetConfigurationProperty(ref _sourceIdentifier, value);
     }
 
     public string DeclaredMarket
     {
         get => _declaredMarket;
-        set => SetProperty(ref _declaredMarket, value);
+        set => SetConfigurationProperty(ref _declaredMarket, value);
     }
 
     public string DeclaredTimeZoneId
     {
         get => _declaredTimeZoneId;
-        set => SetProperty(ref _declaredTimeZoneId, value);
+        set => SetConfigurationProperty(ref _declaredTimeZoneId, value);
     }
 
     public string ProviderRevisionIdentifier
     {
         get => _providerRevisionIdentifier;
-        set => SetProperty(ref _providerRevisionIdentifier, value);
+        set => SetConfigurationProperty(ref _providerRevisionIdentifier, value);
     }
 
     public string ProviderAdjustmentMethodology
     {
         get => _providerAdjustmentMethodology;
-        set => SetProperty(ref _providerAdjustmentMethodology, value);
+        set => SetConfigurationProperty(ref _providerAdjustmentMethodology, value);
     }
 
     public string ProviderVolumeAdjustmentMethodology
     {
         get => _providerVolumeAdjustmentMethodology;
-        set => SetProperty(ref _providerVolumeAdjustmentMethodology, value);
+        set => SetConfigurationProperty(ref _providerVolumeAdjustmentMethodology, value);
     }
 
     public string SourceRetrievedAtUtc
     {
         get => _sourceRetrievedAtUtc;
-        set => SetProperty(ref _sourceRetrievedAtUtc, value);
+        set => SetConfigurationProperty(ref _sourceRetrievedAtUtc, value);
     }
 
     public string ExceptionalCalendarClosures
     {
         get => _exceptionalCalendarClosures;
-        set => SetProperty(ref _exceptionalCalendarClosures, value);
+        set => SetConfigurationProperty(ref _exceptionalCalendarClosures, value);
     }
 
     public AssetType? SelectedAssetType
     {
         get => _selectedAssetType;
-        set => SetProperty(ref _selectedAssetType, value);
+        set => SetConfigurationProperty(ref _selectedAssetType, value);
     }
 
     public PriceAdjustmentPolicy? SelectedPriceAdjustmentPolicy
     {
         get => _selectedPriceAdjustmentPolicy;
-        set => SetProperty(ref _selectedPriceAdjustmentPolicy, value);
+        set => SetConfigurationProperty(ref _selectedPriceAdjustmentPolicy, value);
     }
 
     public HistoricalVolumeAdjustmentPolicy? SelectedVolumeAdjustmentPolicy
     {
         get => _selectedVolumeAdjustmentPolicy;
-        set => SetProperty(ref _selectedVolumeAdjustmentPolicy, value);
+        set => SetConfigurationProperty(ref _selectedVolumeAdjustmentPolicy, value);
     }
 
     public HistoricalAvailabilityPolicy AvailabilityPolicy
     {
         get => _availabilityPolicy;
-        set => SetProperty(ref _availabilityPolicy, value);
+        set => SetConfigurationProperty(ref _availabilityPolicy, value);
     }
 
     public HistoricalMissingSessionPolicy MissingSessionPolicy
     {
         get => _missingSessionPolicy;
-        set => SetProperty(ref _missingSessionPolicy, value);
+        set => SetConfigurationProperty(ref _missingSessionPolicy, value);
     }
 
     public HistoricalDuplicateSessionPolicy DuplicateSessionPolicy
     {
         get => _duplicateSessionPolicy;
-        set => SetProperty(ref _duplicateSessionPolicy, value);
+        set => SetConfigurationProperty(ref _duplicateSessionPolicy, value);
     }
 
     public HistoricalInvalidRowPolicy InvalidRowPolicy
     {
         get => _invalidRowPolicy;
-        set => SetProperty(ref _invalidRowPolicy, value);
+        set => SetConfigurationProperty(ref _invalidRowPolicy, value);
     }
 
     public bool ConfirmedUsEquityCalendar
     {
         get => _confirmedUsEquityCalendar;
-        set => SetProperty(ref _confirmedUsEquityCalendar, value);
+        set => SetConfigurationProperty(ref _confirmedUsEquityCalendar, value);
     }
 
     public bool ImportAdjustedCloseColumn
     {
         get => _importAdjustedCloseColumn;
-        set => SetProperty(ref _importAdjustedCloseColumn, value);
+        set => SetConfigurationProperty(ref _importAdjustedCloseColumn, value);
     }
 
     public bool ImportAvailabilityColumn
     {
         get => _importAvailabilityColumn;
-        set => SetProperty(ref _importAvailabilityColumn, value);
+        set => SetConfigurationProperty(ref _importAvailabilityColumn, value);
     }
 
     public bool ImportProviderRevisionColumn
     {
         get => _importProviderRevisionColumn;
-        set => SetProperty(ref _importProviderRevisionColumn, value);
+        set => SetConfigurationProperty(ref _importProviderRevisionColumn, value);
     }
 
     public bool CloseEqualsAdjustedCloseDeclared
     {
         get => _closeEqualsAdjustedCloseDeclared;
-        set => SetProperty(ref _closeEqualsAdjustedCloseDeclared, value);
+        set => SetConfigurationProperty(ref _closeEqualsAdjustedCloseDeclared, value);
     }
 
     public bool IsImporting
@@ -249,12 +250,19 @@ public sealed partial class HistoricalImportViewModel : ObservableObject
             if (SetProperty(ref _isImporting, value))
             {
                 OnPropertyChanged(nameof(CanClose));
+                OnPropertyChanged(nameof(CanEditConfiguration));
                 ImportCommand.NotifyCanExecuteChanged();
+                BrowseForCsvCommand.NotifyCanExecuteChanged();
+                CloseCommand.NotifyCanExecuteChanged();
             }
         }
     }
 
     public bool CanClose => !IsImporting;
+
+    public bool CanEditConfiguration => !IsImporting && !_hasSuccessfulImport;
+
+    public bool HasSuccessfulImport => _hasSuccessfulImport;
 
     public string StateText
     {
@@ -400,7 +408,7 @@ public sealed partial class HistoricalImportViewModel : ObservableObject
             ? $"ProviderDefined: {StoredImport.Result.Specification.ProviderVolumeAdjustmentMethodology ?? "Unavailable"}"
             : StoredImport.Result.Specification.VolumeAdjustmentPolicy.ToString();
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEditConfiguration))]
     private void BrowseForCsv()
     {
         var selectedFile = _fileSelectionService.SelectCsvFile();
@@ -418,10 +426,10 @@ public sealed partial class HistoricalImportViewModel : ObservableObject
         ValidationMessage = string.Empty;
     }
 
-    [RelayCommand(CanExecute = nameof(CanStartImport), IncludeCancelCommand = true)]
+    [RelayCommand(CanExecute = nameof(CanEditConfiguration), IncludeCancelCommand = true)]
     private async Task ImportAsync(CancellationToken cancellationToken)
     {
-        if (IsImporting)
+        if (!CanEditConfiguration)
         {
             return;
         }
@@ -455,10 +463,15 @@ public sealed partial class HistoricalImportViewModel : ObservableObject
 
             if (outcome.StoredImport.Result.Succeeded)
             {
+                _hasSuccessfulImport = true;
+                OnPropertyChanged(nameof(HasSuccessfulImport));
+                OnPropertyChanged(nameof(CanEditConfiguration));
+                ImportCommand.NotifyCanExecuteChanged();
+                BrowseForCsvCommand.NotifyCanExecuteChanged();
                 StateText = "Completed";
                 StatusMessage = outcome.StoredImport.Result.QualityReport.WarningCount > 0
-                    ? "Import was admitted and persisted with quality warnings. Review the diagnostics and readiness limitations."
-                    : "Import was admitted and persisted. Review its quality, readiness, and provenance details.";
+                    ? "Import was admitted and persisted with quality warnings. Review the diagnostics and readiness limitations; close this read-only dialog to return to Market Data."
+                    : "Import was admitted and persisted. Review its quality, readiness, and provenance details; close this read-only dialog to return to Market Data.";
                 _dialogResult = new HistoricalImportDialogResult(
                     true,
                     outcome.StoredImport.ImportId,
@@ -497,7 +510,7 @@ public sealed partial class HistoricalImportViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanClose))]
     private void Close()
     {
         if (CanClose)
@@ -508,7 +521,8 @@ public sealed partial class HistoricalImportViewModel : ObservableObject
 
     public HistoricalImportDialogResult? DialogResult => _dialogResult;
 
-    private bool CanStartImport() => !IsImporting;
+    private bool SetConfigurationProperty<T>(ref T field, T value) =>
+        CanEditConfiguration && SetProperty(ref field, value);
 
     private bool TryCreateConfiguration(
         out HistoricalDatasetImportConfiguration configuration,

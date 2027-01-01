@@ -2,7 +2,7 @@
 
 ## Authorization and UI2-A closure
 
-UI2-B is implemented on `draft/Desktop-UI2` from the approved UI2-A-R1 base `02a4ff1c7f6be95b5c61ee826e9e9377e8512ba0`. No main merge was performed. This document records implementation evidence and preparation for review; it does not claim product-owner acceptance of UI2-B or authorize UI2-C.
+UI2-B was implemented on `draft/Desktop-UI2` from the approved UI2-A-R1 base `02a4ff1c7f6be95b5c61ee826e9e9377e8512ba0`. UI2-B-R1 corrections F1/F2 were reviewed against `2993a6233b8f1deab8ec02068d92d68593e43307`; the overall UI2-B architecture is approved, and only F1/F2 were in scope. No main merge was performed. This document records implementation evidence and preparation for review; it does not claim product-owner acceptance of UI2-B or authorize UI2-C.
 
 UI2-A and UI2-A-R1 closure decisions are retained:
 
@@ -64,7 +64,7 @@ The following focused builds succeeded during this implementation:
 
 Focused tests were added for typed workflow persistence/discovery, import configuration and result behavior, warnings and unknown provenance, unsupported CSV headers, cancellation/duplicate prevention, exact-ImportId workspace selection, unsuccessful-import exclusion, preservation of a prior selection after rejection, and persisted-but-refresh/retrieval-failed outcomes. Existing CLI import integration coverage remains present.
 
-The Windows-targeted Desktop test project ran all 30 tests after the final edits: 30 passed, 0 failed, and 0 skipped. The new typed-workflow integration test compiled as part of the successful IntegrationTests build, but its focused runtime attempt was blocked before test execution because Windows Application Control denied loading the integration-test assembly (`0x800711C7`). No integration-test pass is claimed, and no attempt was made to bypass the policy. No GitHub Actions, full regression suite, scientific acceptance campaign, or GUI/manual smoke test was run. No screenshots were captured.
+The Windows-targeted Desktop test project ran all 30 tests after the final edits: 30 passed, 0 failed, and 0 skipped. An initial focused integration-test attempt during UI2-B was blocked by Windows Application Control (`0x800711C7`); during UI2-B-R1, the typed-workflow calendar-consistency test and existing JSON/CLI compatibility integration test both passed (2/2). No attempt was made to bypass the earlier policy block. No GitHub Actions, full regression suite, scientific acceptance campaign, or GUI/manual smoke test was run. No screenshots were captured.
 
 ## Manual validation preparation
 
@@ -89,9 +89,9 @@ Then:
 3. Explicitly enter instrument ID `US:NYSE:DEMO`, symbol `DEMO`, exchange `NYSE`, currency `USD`, and asset type `Equity`. These are settings for this synthetic fixture, not defaults for other instruments.
 4. Enter source identifier `synthetic-test-data`, declared market `NYSE`, and time zone `America/New_York`. Keep source retrieval time, provider revision, and provider methodology blank because none exists for this synthetic file.
 5. Choose `Unknown` for price and volume adjustment and `UnknownHistoricalAvailability`; confirm the supported `us-equity 1.0` calendar. Set missing-session policy to `Warn`; leave duplicate and invalid-row policies at `RejectImport`. Leave all optional CSV-column flags unchecked.
-6. Import and inspect the actual stored ImportId, checksum/fingerprint, accepted/rejected row counts, missing-session warning, readiness, and explicit unknown provenance. Close the dialog; the workspace should refresh, find the exact ImportId, verify it, select it, show its observations, and synchronize shared context.
+6. Import and inspect the actual stored ImportId, checksum/fingerprint, accepted/rejected row counts, missing-session warning, readiness, and explicit unknown provenance. After a successful import the dialog becomes read-only; close it to return the successful ImportId to Market Data. The workspace should refresh, find that exact ImportId, verify it, select it, show its observations, and synchronize shared context.
 7. Filter the list, navigate to another destination and back, and run an explicit refresh. Confirm the selected dataset is retained when visible and no result is claimed loaded after a failed verification.
-8. Close and restart Desktop using the same user profile/storage root. The package should remain discoverable; select it again and verify observations/metadata. Close the application cleanly.
+8. Close and restart Desktop using the same user profile/storage root. The package should remain discoverable; select it again and verify observations/metadata. Open a new Import CSV dialog for any subsequent import; each successful dialog session accepts only one successful import. Close the application cleanly.
 
 ### Existing SPY CSV
 
@@ -120,6 +120,14 @@ The following UI2-A dataset checks remain pending until performed with an admitt
 | Invalid/unsupported CSV and admission-error handling | Pending |
 | Clean application shutdown after import | UI1 shutdown was owner-verified; UI2-B manual recheck pending |
 
+## UI2-B-R1 focused corrections
+
+Reviewed base: `2993a6233b8f1deab8ec02068d92d68593e43307`. Only F1 calendar consistency and F2 single-success dialog lifecycle were authorized; UI2-C remains out of scope.
+
+- **F1 — Canonical calendar:** `HistoricalDatasetImportWorkflow` resolves the calendar from the persisted import specification, verifies the caller-supplied calendar is the existing `UsEquityTradingCalendar` with the same normalized exchange and exact exceptional-closure set, rejects conflicts, and passes the canonical instance to import. `UsEquityTradingCalendar.ExceptionalClosures` exposes its immutable configuration for this comparison. The JSON configuration loader already resolves from the specification and remains compatible. The typed-workflow test admits a package with an exceptional closure, retrieves it through deterministic artifact replay, and verifies a conflicting calendar is rejected without creating another package.
+- **F2 — Dialog lifecycle:** The first successful persisted import makes the dialog read-only, disables further import and file-selection commands, prevents metadata setters from changing the displayed result, and retains the successful stored result and ImportId until Close. Validation failures, rejected imports, and cancellations remain retryable. Close returns the successful dialog result to Market Data; the existing exact-ImportId refresh/retrieval path is unchanged. A new transient dialog/ViewModel permits a subsequent import.
+- **Focused validation:** Application, Desktop, Desktop.Tests, and IntegrationTests builds succeeded. All 30 Desktop tests passed (0 failed, 0 skipped). The focused typed-workflow test and existing JSON/CLI compatibility integration test both passed (2/2). No GUI/manual smoke test or screenshots were produced; product-owner acceptance remains pending.
+
 ## Known limitations and stop condition
 
-The typed-workflow integration test must be run in an environment where Application Control permits the test assembly to load. The Desktop UI2-B import path has not been manually exercised or visually reviewed here; the product owner must execute the preparation steps and checklist above. Existing CSV admission, normalization, quality, readiness, identity, checksum, and immutable-store behavior is unchanged. Existing scientific verification deferrals and data redistribution restrictions remain intact. ScottPlot.WPF and interactive charts remain deferred to UI2-C; UI2-D consolidated product-owner acceptance is also deferred. Stop for architectural and product-owner review; do not begin UI2-C.
+The Desktop UI2-B import path has not been manually exercised or visually reviewed here; the product owner must execute the preparation steps and checklist above. Existing CSV admission, normalization, quality, readiness, identity, checksum, and immutable-store behavior is unchanged. Existing scientific verification deferrals and data redistribution restrictions remain intact. ScottPlot.WPF and interactive charts remain deferred to UI2-C; UI2-D consolidated product-owner acceptance is also deferred. Stop for architectural review; do not begin UI2-C.

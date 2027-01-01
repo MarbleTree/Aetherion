@@ -1,4 +1,5 @@
 using Aetherion.MarketData.Historical;
+using Aetherion.MarketData.Calendars;
 
 namespace Aetherion.Application.HistoricalData;
 
@@ -36,6 +37,17 @@ public sealed class HistoricalDatasetImportWorkflow(IHistoricalMarketDataImporte
                 nameof(configuration));
         }
 
+        var canonicalCalendar = HistoricalImportCalendarResolver.Resolve(configuration.Specification);
+        if (configuration.Calendar is not UsEquityTradingCalendar suppliedCalendar
+            || canonicalCalendar is not UsEquityTradingCalendar specificationCalendar
+            || !string.Equals(suppliedCalendar.Exchange, specificationCalendar.Exchange, StringComparison.Ordinal)
+            || !suppliedCalendar.ExceptionalClosures.SetEquals(specificationCalendar.ExceptionalClosures))
+        {
+            throw new ArgumentException(
+                "The supplied trading calendar must match the specification's supported calendar, exchange, and exceptional closures.",
+                nameof(configuration));
+        }
+
         FileInfo sourceFile = new(configuration.SourceFilePath);
         if (!sourceFile.Exists)
         {
@@ -60,7 +72,7 @@ public sealed class HistoricalDatasetImportWorkflow(IHistoricalMarketDataImporte
 
         HistoricalDatasetImportResult result = importer.Import(
             configuration.Specification,
-            configuration.Calendar,
+            canonicalCalendar,
             sourceContent,
             cancellationToken);
 
