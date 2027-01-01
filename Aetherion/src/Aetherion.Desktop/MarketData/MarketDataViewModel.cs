@@ -154,7 +154,7 @@ public sealed partial class MarketDataViewModel : ObservableObject, IDesktopPage
         }
 
         FilterText = string.Empty;
-        await RefreshCommand.ExecuteAsync(null);
+        await RefreshAsync(CancellationToken.None);
         if (LoadState == HistoricalDatasetLoadState.Failed)
         {
             StatusMessage = $"Import {importResult.ImportId} was persisted, but catalog refresh failed; no newly imported dataset was loaded. {StatusMessage}";

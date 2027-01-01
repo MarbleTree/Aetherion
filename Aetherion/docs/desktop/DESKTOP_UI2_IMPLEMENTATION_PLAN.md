@@ -28,7 +28,7 @@ UI1 closure is recorded as follows: the Desktop build reportedly completed with 
 
 ## Acceptance and stop conditions
 
-UI2-A closure is recorded above; its dataset-dependent product-owner checks remain pending. UI2-B and focused UI2-B-R1 corrections are complete for architectural review with no new project/package references, a typed workflow entry point that preserves the CLI JSON path, supported CSV metadata/quality presentation, and exact-ImportId verified workspace integration. Desktop, Desktop.Tests, and IntegrationTests builds succeeded; all 30 Desktop tests and both focused import integration tests passed. No manual GUI validation was performed. See `DESKTOP_UI2B_IMPLEMENTATION.md` for the F1/F2 decisions, exact contracts, manual instructions, pending acceptance checklist, and known limitations. Stop for architectural review; do not begin UI2-C.
+UI2-A closure is recorded above; its dataset-dependent product-owner checks remain pending. UI2-B-R2 F3/F4 corrections are implemented from approved base `2a0c321c84ecd3d6a2ee40f53f2f1cb9e09223dd`. Desktop and Desktop.Tests builds succeeded. The focused WPF tests were blocked before assertions by Windows Application Control (`0x800711C7`); no F3/F4 test pass or manual GUI verification is claimed. Previous UI2-B/R1 focused results remain recorded below. See `DESKTOP_UI2B_IMPLEMENTATION.md` for root-cause trace, corrections, synthetic/SPY instructions, deferred UX, and pending acceptance. Stop for architectural review; do not begin UI2-C.
 
 ## UI2-B implementation and review state
 
@@ -46,14 +46,10 @@ Reviewed UI2-B revision: `2993a6233b8f1deab8ec02068d92d68593e43307`. Only F1 and
 - After successful persistence, make the import dialog read-only and disable further import/file selection; retain the result/ImportId and return it when closing. Validation failures, admission rejections, and cancellations remain retryable; each new dialog is a new import session.
 - Application, Desktop, Desktop.Tests, and IntegrationTests builds succeeded. Desktop tests passed 30/30; the focused typed import and existing JSON/CLI compatibility integration tests passed 2/2. GUI/manual validation was not performed; acceptance remains pending. UI2-C remains unauthorized.
 
-## UI2-A-R1 focused corrections
+## UI2-B-R2 essential functional corrections
 
-Reviewed revision: `f497175e473e4441288d24ee20a5911929e2d997`. R1 is limited to selection/filtering preservation, refresh failure state, and price-field presentation; it does not authorize UI2-B.
+Reviewed base: `2a0c321c84ecd3d6a2ee40f53f2f1cb9e09223dd`. Only F3 and F4 were authorized.
 
-- Use a stable WPF collection view for dataset filtering. Preserve selection and loaded state by exact `ImportId` when visible; clear selected data/context when excluded; do not reselect automatically when the filter is cleared. Reconcile refresh results without replacing unchanged item objects.
-- Discover on first Market Data activation only. Returning through shell navigation preserves the loaded workspace; an explicit refresh still retrieves and verifies the selected dataset.
-- Invalidate data/context before discovery. On discovery failure, clear stale catalog/selection and prevent late requests from restoring context; distinguish cancellation from integrity failure. Keep the existing artifact store's verification and all-or-fail behavior unchanged.
-- Label `Close` as source-defined; retain separate provider-adjusted and normalized-adjusted fields and show the existing adjustment policy.
-- Add focused coverage for actual WPF selection binding, shell navigation, refresh re-verification, disappearance, failure/stale-request invalidation, recovery, and cancellation.
-
-R1 Desktop and test-project builds succeeded. Visual Studio Test Explorer and `dotnet test ... --no-build` each passed **21/21** focused Desktop tests with zero failures and zero skips. GUI/manual validation and screenshots were not performed. Keep the documented CLI synthetic-data preparation procedure for product-owner acceptance and stop for architectural review before any UI2-B work.
+- F3 adds shared ComboBox/ComboBoxItem styles using existing dark theme resources so closed selections and popup items remain readable in normal, hover, selected, and disabled states.
+- F4 traces the common injected storage root and retained ImportId handoff, and removes the post-dialog generated-command reentry by directly awaiting the existing verified catalog refresh core. Exact-ImportId retrieval remains authoritative; failures are reported as persisted but not loaded. A production-path WPF dialog-to-workspace test was added. Since the focused WPF test was blocked before assertions and no GUI run was possible, runtime root cause and behavior remain unconfirmed pending manual acceptance.
+- Desktop and Desktop.Tests builds succeeded. Focused F3/F4 WPF tests could not execute because Windows Application Control blocked loading the Desktop assembly (`0x800711C7`). No GUI verification was performed. F5/import UX work and Yahoo Finance integration are deferred; scientific verification deferrals remain.

@@ -1,9 +1,11 @@
 using System.Collections.Immutable;
 using System.Text;
+using System.Windows;
 using Aetherion.Application.HistoricalData;
 using Aetherion.Desktop.MarketData;
 using Aetherion.Desktop.Navigation;
 using Aetherion.Desktop.Shell;
+using Aetherion.Desktop.Views;
 using Aetherion.Domain.Entities;
 using Aetherion.Domain.MarketData;
 using Aetherion.MarketData.Calendars;
@@ -12,6 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Aetherion.Desktop.Tests;
@@ -33,6 +36,114 @@ public sealed class MarketDataWorkspaceTests
         Assert.Equal(HistoricalDatasetLoadState.NoSelection, viewModel.LoadState);
         Assert.Contains("No historical datasets", viewModel.StatusMessage, StringComparison.Ordinal);
         Assert.Equal("No dataset selected", context.HeaderText);
+    }
+
+    [Fact]
+    public async Task ComboBoxAndPopupItemsUseReadableDarkThemeColors()
+    {
+        await RunOnStaThread(async () =>
+        {
+            var window = new Window { Width = 280, Height = 120 };
+            AddDesktopThemeResources(window.Resources);
+            var comboBox = new ComboBox { ItemsSource = new[] { "Equity", "ETF" }, SelectedIndex = 0 };
+            window.Content = comboBox;
+            window.Show();
+            comboBox.IsDropDownOpen = true;
+            window.UpdateLayout();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+            var primaryText = (System.Windows.Media.Brush)window.FindResource("PrimaryTextBrush");
+            var secondaryText = (System.Windows.Media.Brush)window.FindResource("SecondaryTextBrush");
+            var surface = (System.Windows.Media.Brush)window.FindResource("SurfaceBrush");
+            var selection = (System.Windows.Media.Brush)window.FindResource("SelectionBrush");
+            var item = Assert.IsType<ComboBoxItem>(comboBox.ItemContainerGenerator.ContainerFromIndex(0));
+
+            Assert.Equal(primaryText, comboBox.Foreground);
+            Assert.Equal(surface, comboBox.Background);
+            Assert.Equal(primaryText, item.Foreground);
+            Assert.Equal(selection, item.Background);
+
+            comboBox.IsEnabled = false;
+            Assert.Equal(secondaryText, comboBox.Foreground);
+            Assert.Equal(secondaryText, item.Foreground);
+
+            var itemStyle = Assert.IsType<Style>(window.FindResource(typeof(ComboBoxItem)));
+            Assert.Contains(itemStyle.Triggers.OfType<Trigger>(), trigger =>
+                trigger.Property == ComboBoxItem.IsHighlightedProperty && Equals(trigger.Value, true));
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task ClosingProductionImportDialogRefreshesAndLoadsVerifiedDataset()
+    {
+        using var root = new TemporaryDirectory();
+        var storageRoot = Path.Combine(root.Path, "local-market-data");
+        var sourcePath = Path.Combine(root.Path, "synthetic-production-flow.csv");
+        await File.WriteAllTextAsync(
+            sourcePath,
+            "Date,Open,High,Low,Close,Volume\n" +
+            "2023-01-03,100,101,99,100,1000\n" +
+            "2023-01-04,101,102,100,101,1100\n");
+
+        var importViewModel = CreateConfiguredImportViewModel(sourcePath, storageRoot);
+        var dialogService = new HistoricalImportDialogService(new FixedImportViewModelServiceProvider(importViewModel));
+        var context = new SelectedDatasetContext();
+        MarketDataViewModel? workspace = null;
+
+        await RunOnStaThread(async () =>
+        {
+            workspace = CreateViewModel(
+                new HistoricalDatasetWorkspaceReader(storageRoot),
+                context,
+                storageRoot,
+                dialogService);
+            var marketDataView = new MarketDataView { DataContext = workspace };
+            var window = new Window { Content = marketDataView, Width = 1100, Height = 720 };
+            AddDesktopThemeResources(window.Resources);
+            window.Show();
+            var dialogInteraction = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var interactionTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            interactionTimer.Tick += async (_, _) =>
+            {
+                interactionTimer.Stop();
+                try
+                {
+                    await importViewModel.ImportCommand.ExecuteAsync(null);
+                    importViewModel.CloseCommand.Execute(null);
+                    dialogInteraction.TrySetResult(true);
+                }
+                catch (Exception exception)
+                {
+                    dialogInteraction.TrySetException(exception);
+                    importViewModel.CloseCommand.Execute(null);
+                }
+            };
+            interactionTimer.Start();
+
+            await workspace.ImportCsvCommand.ExecuteAsync(null);
+            await dialogInteraction.Task;
+            window.UpdateLayout();
+
+            Assert.Equal(HistoricalDatasetLoadState.Loaded, workspace.LoadState);
+            Assert.NotNull(importViewModel.DialogResult?.ImportId);
+            Assert.Equal(importViewModel.DialogResult.ImportId, workspace.SelectedDataset?.ImportId);
+            Assert.Equal(importViewModel.DialogResult.ImportId, workspace.SelectedDetails?.ImportId);
+            Assert.Equal(2, workspace.Observations.Count);
+            Assert.NotNull(workspace.SelectedDetails?.QualityDiagnostics);
+            Assert.NotNull(workspace.SelectedDetails?.ProvenanceLimitations);
+            Assert.Equal(importViewModel.DialogResult.ImportId, context.SelectedDatasetImportId);
+
+            var listBox = FindVisualChild<ListBox>(marketDataView);
+            Assert.NotNull(listBox);
+            Assert.Equal(importViewModel.DialogResult.ImportId, (listBox.SelectedItem as HistoricalDatasetListItem)?.ImportId);
+            window.Close();
+        });
+
+        Assert.NotNull(workspace);
+        var stored = await new HistoricalDatasetArtifactStore(storageRoot)
+            .GetAsync(importViewModel.DialogResult!.ImportId!, CancellationToken.None);
+        Assert.Equal(importViewModel.DialogResult.ImportId, stored.ImportId);
     }
 
     [Fact]
@@ -471,6 +582,60 @@ public sealed class MarketDataWorkspaceTests
         IHistoricalImportDialogService? importDialogService = null) =>
         new(reader, context, NullLogger<MarketDataViewModel>.Instance, storageRoot, importDialogService);
 
+    private static HistoricalImportViewModel CreateConfiguredImportViewModel(string sourcePath, string storageRoot)
+    {
+        var viewModel = new HistoricalImportViewModel(
+            new HistoricalDatasetImportWorkflow(),
+            new StaticCsvFileSelectionService(sourcePath),
+            NullLogger<HistoricalImportViewModel>.Instance,
+            storageRoot);
+        viewModel.BrowseForCsvCommand.Execute(null);
+        viewModel.DatasetIdentifier = "production-dialog-flow";
+        viewModel.InstrumentIdentifier = "US:NYSE:FLOW";
+        viewModel.Symbol = "FLOW";
+        viewModel.Exchange = "NYSE";
+        viewModel.Currency = "USD";
+        viewModel.SelectedAssetType = AssetType.Equity;
+        viewModel.SourceIdentifier = "synthetic-test-data";
+        viewModel.SelectedPriceAdjustmentPolicy = PriceAdjustmentPolicy.Unknown;
+        viewModel.SelectedVolumeAdjustmentPolicy = HistoricalVolumeAdjustmentPolicy.Unknown;
+        viewModel.ConfirmedUsEquityCalendar = true;
+        return viewModel;
+    }
+
+    private static void AddDesktopThemeResources(ResourceDictionary resources)
+    {
+        resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/Aetherion.Desktop;component/Resources/Themes/DarkTheme.xaml", UriKind.Relative),
+        });
+        resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/Aetherion.Desktop;component/Resources/Styles/Controls.xaml", UriKind.Relative),
+        });
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent)
+        where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is T result)
+            {
+                return result;
+            }
+
+            var descendant = FindVisualChild<T>(child);
+            if (descendant is not null)
+            {
+                return descendant;
+            }
+        }
+
+        return null;
+    }
+
     private static Task RunOnStaThread(Func<Task> action)
     {
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -501,6 +666,17 @@ public sealed class MarketDataWorkspaceTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return completion.Task;
+    }
+
+    private sealed class StaticCsvFileSelectionService(string path) : IHistoricalCsvFileSelectionService
+    {
+        public string? SelectCsvFile() => path;
+    }
+
+    private sealed class FixedImportViewModelServiceProvider(HistoricalImportViewModel viewModel) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) =>
+            serviceType == typeof(HistoricalImportViewModel) ? viewModel : null;
     }
 
     private static async Task<HistoricalDatasetStoredImport> CreateValidPackageAsync(string storageRoot, string datasetIdentifier)
