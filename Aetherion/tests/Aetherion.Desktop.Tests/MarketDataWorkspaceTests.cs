@@ -75,6 +75,67 @@ public sealed class MarketDataWorkspaceTests
     }
 
     [Fact]
+    public async Task DisabledButtonsAndSelectedObservationGridUseReadableDarkThemeColors()
+    {
+        await RunOnStaThread(async () =>
+        {
+            var window = new Window { Width = 480, Height = 260 };
+            AddDesktopThemeResources(window.Resources);
+            var button = new Button { Content = "Cancel", IsEnabled = false };
+            var grid = new DataGrid
+            {
+                Height = 160,
+                IsReadOnly = true,
+                AutoGenerateColumns = false,
+                HeadersVisibility = DataGridHeadersVisibility.Column,
+            };
+            grid.Columns.Add(new DataGridTextColumn
+            {
+                Header = "Session",
+                Binding = new Binding(nameof(TestObservation.Session)),
+            });
+            grid.ItemsSource = new[] { new TestObservation("2025-01-02") };
+
+            var content = new StackPanel();
+            content.Children.Add(button);
+            content.Children.Add(grid);
+            window.Content = content;
+            window.Show();
+            grid.SelectedIndex = 0;
+            window.UpdateLayout();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+            var primaryText = (Brush)window.FindResource("PrimaryTextBrush");
+            var secondaryText = (Brush)window.FindResource("SecondaryTextBrush");
+            var surface = (Brush)window.FindResource("SurfaceBrush");
+            var hover = (Brush)window.FindResource("SurfaceHoverBrush");
+            var selection = (Brush)window.FindResource("SelectionBrush");
+            var buttonBorder = Assert.IsType<Border>(button.Template.FindName("ButtonBorder", button));
+            var buttonContent = Assert.IsType<ContentPresenter>(FindVisualChild<ContentPresenter>(buttonBorder));
+            var header = Assert.IsType<DataGridColumnHeader>(FindVisualChild<DataGridColumnHeader>(grid));
+            var row = Assert.IsType<DataGridRow>(FindVisualChild<DataGridRow>(grid));
+            var cell = Assert.IsType<DataGridCell>(FindVisualChild<DataGridCell>(grid));
+
+            Assert.Equal(secondaryText, button.Foreground);
+            Assert.Equal(surface, buttonBorder.Background);
+            Assert.Equal("Cancel", buttonContent.Content);
+            Assert.Contains(button.Template.Triggers.OfType<Trigger>(), trigger => trigger.Property == UIElement.IsMouseOverProperty);
+            Assert.Contains(button.Template.Triggers.OfType<Trigger>(), trigger => trigger.Property == ButtonBase.IsPressedProperty);
+            Assert.Contains(button.Template.Triggers.OfType<Trigger>(), trigger =>
+                trigger.Property == UIElement.IsEnabledProperty && Equals(trigger.Value, false));
+            Assert.Equal(surface, grid.Background);
+            Assert.Equal(primaryText, header.Foreground);
+            Assert.Equal(hover, header.Background);
+            Assert.True(row.IsSelected);
+            Assert.Equal(selection, row.Background);
+            Assert.Equal(primaryText, cell.Foreground);
+            Assert.Equal(selection, cell.Background);
+
+            window.Close();
+        });
+    }
+
+    [Fact]
     public async Task ClosingProductionImportDialogRefreshesAndLoadsVerifiedDataset()
     {
         using var root = new TemporaryDirectory();
@@ -853,6 +914,8 @@ public sealed class MarketDataWorkspaceTests
             }
         }
     }
+
+    private sealed record TestObservation(string Session);
 
     private sealed class ThrowingListReader : IHistoricalDatasetWorkspaceReader
     {
